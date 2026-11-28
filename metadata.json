@@ -1,0 +1,6 @@
+{
+  "name": "EARTHHITTA",
+  "description": "Handcrafted Ayurvedic botanical apothecary offering small-batch herbal teas, traditional face oils, ubtans, and hair & lip rituals.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

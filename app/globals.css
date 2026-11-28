@@ -1,0 +1,83 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@theme {
+  --color-surface: #fdf9ef;
+  --color-background: #fdf9ef;
+  --color-surface-bright: #fdf9ef;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-low: #f7f3e9;
+  --color-surface-container: #f1eee4;
+  --color-surface-container-high: #ece8de;
+  --color-surface-container-highest: #e6e2d8;
+  --color-surface-variant: #e6e2d8;
+  --color-surface-dim: #dddad0;
+
+  --color-on-surface: #1c1c16;
+  --color-on-background: #1c1c16;
+  --color-on-surface-variant: #434842;
+
+  --color-primary: #1e3423;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #344b38;
+  --color-on-primary-container: #a0baa2;
+  --color-primary-fixed: #ceead0;
+  --color-primary-fixed-dim: #b3cdb4;
+  --color-on-primary-fixed: #0a2010;
+  --color-on-primary-fixed-variant: #354c39;
+  --color-inverse-primary: #b3cdb4;
+  --color-surface-tint: #4c6450;
+
+  --color-secondary: #576245;
+  --color-on-secondary: #ffffff;
+  --color-secondary-container: #d8e4c0;
+  --color-on-secondary-container: #5b6749;
+  --color-secondary-fixed: #dbe7c3;
+  --color-secondary-fixed-dim: #bfcba8;
+  --color-on-secondary-fixed: #151e08;
+  --color-on-secondary-fixed-variant: #404a2f;
+
+  --color-tertiary: #502207;
+  --color-on-tertiary: #ffffff;
+  --color-tertiary-container: #6c371b;
+  --color-on-tertiary-container: #eda27e;
+  --color-tertiary-fixed: #ffdbcc;
+  --color-tertiary-fixed-dim: #ffb693;
+  --color-on-tertiary-fixed: #351000;
+  --color-on-tertiary-fixed-variant: #6e381c;
+
+  --color-outline: #737972;
+  --color-outline-variant: #c3c8c0;
+  --color-inverse-surface: #31312a;
+  --color-inverse-on-surface: #f4f0e6;
+  --color-error: #ba1a1a;
+  --color-on-error: #ffffff;
+  --color-error-container: #ffdad6;
+  --color-on-error-container: #93000a;
+
+  --font-serif: var(--font-playfair), Georgia, serif;
+  --font-sans: var(--font-manrope), system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #fdf9ef;
+    color: #1c1c16;
+  }
+
+  body {
+    overscroll-behavior: none;
+    font-family: var(--font-manrope), system-ui, -apple-system, sans-serif;
+    background-color: #fdf9ef;
+    color: #1c1c16;
+  }
+}
+
+.font-display {
+  font-family: var(--font-playfair), Georgia, serif;
+}
+
+.font-body {
+  font-family: var(--font-manrope), system-ui, -apple-system, sans-serif;
+}

@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_standard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "on-secondary": "#ffffff", "tertiary-container": "#6c371b", "surface-container-lowest": "#ffffff", "tertiary": "#502207", "primary-fixed-dim": "#b3cdb4", "secondary-container": "#d8e4c0", "on-tertiary-fixed-variant": "#6e381c", "inverse-surface": "#31312a", "surface-container-high": "#ece8de", "secondary": "#576245", "error": "#ba1a1a", "surface-variant": "#e6e2d8", "on-tertiary-container": "#eda27e", "primary": "#1e3423", "surface-container-highest": "#e6e2d8", "on-error": "#ffffff", "inverse-primary": "#b3cdb4", "on-secondary-fixed": "#151e08", "on-error-container": "#93000a", "on-primary-fixed-variant": "#354c39", "error-container": "#ffdad6", "secondary-fixed": "#dbe7c3", "on-secondary-container": "#5b6749", "surface": "#fdf9ef", "on-tertiary": "#ffffff", "outline-variant": "#c3c8c0", "on-surface": "#1c1c16", "on-primary-fixed": "#0a2010", "on-background": "#1c1c16", "surface-tint": "#4c6450", "on-primary": "#ffffff", "on-tertiary-fixed": "#351000", "tertiary-fixed": "#ffdbcc", "surface-dim": "#dddad0", "tertiary-fixed-dim": "#ffb693", "surface-container-low": "#f7f3e9", "background": "#fdf9ef", "on-secondary-fixed-variant": "#404a2f", "surface-bright": "#fdf9ef", "surface-container": "#f1eee4", "on-surface-variant": "#434842", "primary-fixed": "#ceead0", "outline": "#737972", "primary-container": "#344b38", "on-primary-container": "#a0baa2", "inverse-on-surface": "#f4f0e6", "secondary-fixed-dim": "#bfcba8" }, "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, "spacing": { "margin-desktop": "4rem", "space-md": "1rem", "space-sm": "0.5rem", "margin": "1.25rem", "gutter-desktop": "2.5rem", "space-lg": "1.75rem", "space-xl": "3rem", "gutter": "1.5rem", "space-xs": "0.25rem", "margin-tablet": "2.5rem" }, "fontFamily": { "label-md": ["Manrope"], "body-md": ["Manrope"], "headline-sm": ["Playfair Display"], "display-lg-mobile": ["Playfair Display"], "display-lg": ["Playfair Display"], "headline-md": ["Playfair Display"], "headline-lg-mobile": ["Playfair Display"], "label-sm": ["Manrope"], "body-lg": ["Manrope"], "headline-lg": ["Playfair Display"], "title-md": ["Manrope"] }, "fontSize": { "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.08em", "fontWeight": "600" }], "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "400" }], "headline-sm": ["22px", { "lineHeight": "30px", "fontWeight": "500" }], "display-lg-mobile": ["38px", { "lineHeight": "46px", "letterSpacing": "-0.01em", "fontWeight": "400" }], "display-lg": ["56px", { "lineHeight": "64px", "letterSpacing": "-0.02em", "fontWeight": "400" }], "headline-md": ["28px", { "lineHeight": "36px", "fontWeight": "400" }], "headline-lg-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "0em", "fontWeight": "400" }], "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.1em", "fontWeight": "500" }], "body-lg": ["16px", { "lineHeight": "26px", "fontWeight": "400" }], "headline-lg": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.01em", "fontWeight": "400" }], "title-md": ["18px", { "lineHeight": "26px", "letterSpacing": "0.01em", "fontWeight": "600" }] } } } };</script></head><body class="bg-surface font-body-md text-on-surface antialiased"><header class="fixed top-0 left-0 right-0 z-50 bg-surface-container-low/90 backdrop-blur-xl transition-all duration-300 shadow-[0_1px_8px_rgba(0,0,0,0.03)]"><div class="bg-primary-container text-on-primary text-center py-2 px-margin text-xs uppercase tracking-widest font-medium"><p class="font-label-sm text-label-sm text-on-primary">Handcrafted in Small Batches | Rooted in Nature — Complimentary ritual sample with all orders over $75</p></div><div class="h-20 w-full px-margin-tablet lg:px-margin-desktop flex items-center justify-between gap-gutter"><!-- Left: Hamburger Menu Button --><div class="flex items-center"><button aria-label="Open Navigation Menu" class="group flex items-center gap-2.5 py-2 px-1 text-primary hover:text-primary-container focus:outline-none transition-colors" id="open-sidebar-btn" type="button"><span class="flex flex-col justify-center items-start gap-1.5 w-6 h-5"><span class="w-6 h-[1.5px] bg-primary group-hover:bg-primary-container transition-all"></span><span class="w-4 h-[1.5px] bg-primary group-hover:w-6 group-hover:bg-primary-container transition-all"></span><span class="w-5 h-[1.5px] bg-primary group-hover:bg-primary-container transition-all"></span></span><span class="hidden sm:inline font-label-md text-label-md uppercase tracking-widest text-primary group-hover:text-primary-container font-semibold">Menu</span></button></div><!-- Center: Brand Logo / Wordmark --><a class="flex items-center gap-3 shrink-0" href="#"><img alt="EARTHHITTA Brand Logo" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/ALJJyrBTQiOSO1tJgtlDzpA72RnVNiNZwps-Q1DqeErSnYHO0Mtny64XTI0hLGugYEtEySRN8eyXQWPw8kaRX9z2gt8KPa83SfJL2q8-jiPMFf6R_pcBT07mIvwolOIAuhdBv2sRkYar5Ij9shOxeXoY-gXYdwmN09vzrchQPBL44vJjx-3HYceYeoF_9firDg1HLQjX8idzJvm9URZd9JzQNE4unLLdHTmPoBNZeSg4SJpY1Q"/><span class="font-headline-md text-headline-md text-primary tracking-tight font-medium">EARTHHITTA</span></a><!-- Right: Utility Actions --><div class="flex items-center gap-space-md"><button aria-label="Search" class="text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center p-1.5 focus:outline-none" type="button"><span class="material-symbols-outlined text-[20px]">search</span></button><a aria-label="Account" class="text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center p-1.5 focus:outline-none" data-path="account" href="#"><span class="material-symbols-outlined text-[20px]">person</span></a><button aria-label="Shopping Bag" class="relative text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center p-1.5 focus:outline-none" type="button"><span class="material-symbols-outlined text-[20px]">shopping_bag</span><span class="absolute -top-0.5 -right-0.5 bg-primary text-on-primary font-label-sm text-[10px] w-4 h-4 rounded-full flex items-center justify-center leading-none">0</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><!-- SIDEBAR DRAWER NAVIGATION & BACKDROP --><div class="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm opacity-0 pointer-events-none transition-opacity duration-300 ease-in-out" id="sidebar-backdrop"></div><aside class="fixed top-0 left-0 bottom-0 z-50 w-full sm:w-96 max-w-[85vw] bg-surface-container-low text-on-surface shadow-2xl flex flex-col justify-between -translate-x-full transition-transform duration-300 ease-in-out overflow-y-auto" id="sidebar-drawer"><div class="p-6 md:p-8 flex flex-col gap-6"><!-- Top Bar with Logo & Close Button --><div class="flex items-center justify-between pb-6 border-b border-primary/10"><div class="flex items-center gap-2.5"><img alt="EARTHHITTA Brand Logo" class="h-6 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/ALJJyrBTQiOSO1tJgtlDzpA72RnVNiNZwps-Q1DqeErSnYHO0Mtny64XTI0hLGugYEtEySRN8eyXQWPw8kaRX9z2gt8KPa83SfJL2q8-jiPMFf6R_pcBT07mIvwolOIAuhdBv2sRkYar5Ij9shOxeXoY-gXYdwmN09vzrchQPBL44vJjx-3HYceYeoF_9firDg1HLQjX8idzJvm9URZd9JzQNE4unLLdHTmPoBNZeSg4SJpY1Q"/><span class="font-headline-sm text-headline-sm text-primary tracking-tight font-medium">EARTHHITTA</span></div><button aria-label="Close Navigation Menu" class="w-9 h-9 rounded-full bg-surface-container flex items-center justify-center text-primary hover:bg-primary hover:text-on-primary transition-colors focus:outline-none" id="close-sidebar-btn" type="button"><span class="material-symbols-outlined text-[20px]">close</span></button></div><!-- Provenance Tag in Drawer --><div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface-container text-xs w-fit"><span class="w-1.5 h-1.5 rounded-full bg-secondary"></span><span class="font-label-sm text-label-sm uppercase tracking-widest text-primary">Apothecary Dispensary</span></div><!-- Navigation Links --><nav class="flex flex-col gap-4 mt-1"><a class="font-headline-sm text-headline-sm text-primary hover:text-tertiary-container hover:translate-x-1 transition-all duration-200" href="#">Home</a><a class="font-headline-sm text-headline-sm text-primary hover:text-tertiary-container hover:translate-x-1 transition-all duration-200" href="#featured-products">Shop All</a><a class="font-headline-sm text-headline-sm text-primary hover:text-tertiary-container hover:translate-x-1 transition-all duration-200" href="#">Herbal Teas</a><a class="font-headline-sm text-headline-sm text-primary hover:text-tertiary-container hover:translate-x-1 transition-all duration-200" href="#">Face Oils &amp; Ubtans</a><a class="font-headline-sm text-headline-sm text-primary hover:text-tertiary-container hover:translate-x-1 transition-all duration-200" href="#">Hair &amp; Lip Care</a><div class="h-px bg-primary/10 my-1"></div><a class="font-body-lg text-body-lg text-on-surface-variant hover:text-primary transition-colors" href="#brand-philosophy">Our Story</a><a class="font-body-lg text-body-lg text-on-surface-variant hover:text-primary transition-colors" href="#">Ingredients</a><a class="font-body-lg text-body-lg text-on-surface-variant hover:text-primary transition-colors" href="#">Journal</a><a class="font-body-lg text-body-lg text-on-surface-variant hover:text-primary transition-colors" href="#">Contact</a></nav></div><!-- Drawer Footer --><div class="p-6 md:p-8 bg-surface-container/60 border-t border-primary/10 flex flex-col gap-3"><div class="flex items-center gap-2 text-secondary font-label-sm text-label-sm uppercase tracking-wider"><span class="material-symbols-outlined text-[16px]">eco</span><span>Micro-Batches of 40 • Zero Synthetics</span></div><p class="font-body-md text-xs text-on-surface-variant">Western Ghats &amp; Himalayas, India</p><div class="flex items-center gap-4 pt-1 font-label-sm text-label-sm uppercase tracking-widest text-on-surface-variant"><a class="hover:text-primary transition-colors" href="#">Instagram</a><a class="hover:text-primary transition-colors" href="#">Journal</a><a class="hover:text-primary transition-colors" href="#">Care FAQ</a></div></div></aside><script>const openBtn = document.getElementById('open-sidebar-btn');
+const closeBtn = document.getElementById('close-sidebar-btn');
+const backdrop = document.getElementById('sidebar-backdrop');
+const drawer = document.getElementById('sidebar-drawer');
+
+function openSidebar() {
+  backdrop.classList.remove('opacity-0', 'pointer-events-none');
+  backdrop.classList.add('opacity-100');
+  drawer.classList.remove('-translate-x-full');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeSidebar() {
+  backdrop.classList.remove('opacity-100');
+  backdrop.classList.add('opacity-0', 'pointer-events-none');
+  drawer.classList.add('-translate-x-full');
+  document.body.style.overflow = '';
+}
+
+if (openBtn) openBtn.addEventListener('click', openSidebar);
+if (closeBtn) closeBtn.addEventListener('click', closeSidebar);
+if (backdrop) backdrop.addEventListener('click', closeSidebar);
+drawer.querySelectorAll('a').forEach(link => {
+  link.addEventListener('click', closeSidebar);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeSidebar();
+});</script><main class="w-full pt-28 bg-surface min-h-[716px]"><div class="flex flex-col w-full">
+<!-- HERO SECTION -->
+<section class="relative w-full overflow-hidden bg-surface-container-low min-h-[942px] flex items-center">
+<!-- Atmospheric Ambient Background Visual -->
+<div class="absolute inset-0 z-0">
+<div class="w-full h-full bg-cover bg-center filter brightness-[0.92] saturate-[0.88] transform scale-105 transition-transform duration-1000 ease-out hover:scale-100" data-alt="Editorial still life photography of amber glass dropper bottles, ceramic bowl of raw herbal paste ubtan, brass scoop, fresh holy tulsi leaves and dried damask rose petals arranged on a rustic sunlit stone windowsill with golden morning light casting dramatic botanical shadows." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuBisj11geeD-wcI9zqRV9jPg0zCDfPIqDX50Xo3fhDl1ohdVspS1zHf5ouDf0WDnyn6RqJMvUntn05peYX-wTEn4Eu7DxiioeO0IFdVZ3sV8xk7IBX7sV8rk4EoqlM48JkdEejcuYLmHq0nkyjO90ZOF_GBgD5UHDGNaub-Olz42A6JB9Wb-BLw-okFv3EjsZCapeZCMHeh9KSg39IgrFtpL_YCrbBiubinrAX6hY9T')"></div>
+<div class="absolute inset-0 bg-gradient-to-r from-surface/95 via-surface/75 to-transparent lg:w-3/4"></div>
+<div class="absolute inset-0 bg-gradient-to-t from-surface via-transparent to-transparent"></div>
+</div>
+<!-- Hero Content Container -->
+<div class="relative z-10 w-full px-margin-tablet lg:px-margin-desktop py-space-xl flex flex-col justify-center">
+<div class="max-w-2xl">
+<!-- Botanical Provenance Tag -->
+<div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-container/90 backdrop-blur-md mb-space-md shadow-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span class="font-label-sm text-label-sm uppercase tracking-widest text-primary">Apothecary Reserve • Harvest No. 04</span>
+<span class="text-outline-variant">•</span>
+<span class="font-label-sm text-label-sm uppercase tracking-widest text-secondary font-semibold">100% Homegrown</span>
+</div>
+<!-- Grand Serif Headline -->
+<h1 class="font-display-lg text-display-lg text-primary tracking-tight mb-space-md leading-[1.08]">
+          Nature’s Wisdom.<br/>
+<span class="italic font-normal font-headline-lg text-primary-container">Crafted with Love.</span>
+</h1>
+<!-- Editorial Tagline -->
+<p class="font-body-lg text-body-lg text-on-surface-variant mb-space-lg max-w-xl leading-relaxed">
+          Discover thoughtfully handcrafted herbal teas, traditional skincare, and botanical rituals inspired by generations of time-honored Ayurvedic reverence.
+        </p>
+<!-- CTAs -->
+<div class="flex flex-wrap items-center gap-space-md">
+<a class="inline-flex items-center justify-center px-8 py-3.5 bg-primary-container text-on-primary font-label-md text-label-md uppercase tracking-wider rounded-DEFAULT shadow-md hover:bg-primary transition-all duration-300 hover:shadow-lg active:scale-[0.99]" href="#featured-products">
+            Explore Our Collection
+          </a>
+<a class="inline-flex items-center gap-2 px-4 py-3 font-label-md text-label-md uppercase tracking-wider text-tertiary-container hover:text-primary transition-colors group" href="#brand-philosophy">
+<span>Our Living Heritage</span>
+<span class="material-symbols-outlined text-[16px] transition-transform duration-300 group-hover:translate-x-1">arrow_forward</span>
+</a>
+</div>
+<!-- Sensory Footnote -->
+<div class="mt-space-xl pt-space-md flex items-center gap-space-lg text-on-surface-variant font-label-sm text-label-sm uppercase tracking-widest">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-[18px]">verified</span>
+<span>Micro-Batches of 40</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-[18px]">eco</span>
+<span>Raw Whole Botanicals</span>
+</div>
+<div class="hidden sm:flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-[18px]">cloud_download</span>
+<span>21-Day Slow Maceration</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Floating Badge Accent -->
+<div class="absolute bottom-8 right-8 lg:right-margin-desktop hidden md:flex items-center gap-3.5 px-4 py-3 rounded-lg bg-surface-container-high/90 backdrop-blur-md shadow-lg max-w-xs">
+<div class="w-10 h-10 rounded-full bg-secondary-container flex items-center justify-center text-primary shrink-0">
+<span class="material-symbols-outlined text-[20px]">spa</span>
+</div>
+<div>
+<p class="font-label-sm text-label-sm uppercase tracking-wider text-primary font-semibold">Hand-Poured in Kerala</p>
+<p class="font-body-md text-body-md text-on-surface-variant text-xs">Fresh botanical oils infused in seasonal lunar cycles.</p>
+</div>
+</div>
+</section>
+<!-- BRAND PHILOSOPHY / INTENTION -->
+<section class="w-full bg-surface-container py-space-xl px-margin-tablet lg:px-margin-desktop" id="brand-philosophy">
+<div class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-gutter-desktop items-center">
+<!-- Left Column: Intention Monologue -->
+<div class="lg:col-span-7 flex flex-col gap-space-md">
+<span class="font-label-md text-label-md uppercase tracking-widest text-tertiary-container font-semibold">The Philosophy</span>
+<h2 class="font-headline-lg text-headline-lg text-primary tracking-tight leading-snug">
+          Rooted in Tradition.<br/>
+<span class="italic font-normal">Made with Intention.</span>
+</h2>
+<p class="font-body-lg text-body-lg text-on-surface-variant leading-relaxed">
+          We don’t believe in rushing nature. Industrial cosmetics demand sterile shelf lives and high-temperature flash pasteurization that depletes raw botanicals. At Earthhitta, remedies are prepared in deliberate, micro-batches of strictly forty bottles—honoring centuries of Vedic alchemy and unhurried natural rhythms.
+        </p>
+<div class="p-space-lg rounded-xl bg-surface-container-low shadow-sm flex flex-col gap-space-sm relative overflow-hidden mt-space-sm">
+<span class="font-headline-lg text-display-lg text-primary/10 absolute -top-4 right-4 pointer-events-none font-serif">“</span>
+<p class="font-headline-sm text-headline-sm text-primary italic leading-relaxed">
+            “When you touch a plant with patience, it gives back its life force entirely. That is the soul of true apothecary.”
+          </p>
+<div class="flex items-center gap-3 pt-2">
+<div class="w-8 h-8 rounded-full bg-primary-container text-on-primary font-headline-sm flex items-center justify-center text-xs">A</div>
+<div>
+<p class="font-label-md text-label-md text-primary font-semibold tracking-wide">Ananya Varma</p>
+<p class="font-label-sm text-label-sm text-on-surface-variant">Founder &amp; Master Herbalist</p>
+</div>
+</div>
+</div>
+</div>
+<!-- Right Column: Tactile Materiality Card -->
+<div class="lg:col-span-5 relative">
+<div class="w-full rounded-2xl overflow-hidden shadow-xl bg-surface-container-high p-3">
+<div class="w-full h-[420px] rounded-xl bg-cover bg-center" data-alt="Close-up overhead photography of artisan clay tea bowl filled with loose dried chamomile, cardamom pods, cinnamon bark sticks, and deep red hibiscus leaves resting on a sun-drenched distressed stone table next to a small cork-stopper apothecary glass jar labeled Wellness Blend." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuCZxxcAPPcT3I4igUd8uuVMlyAWS1i-i9RLdVA9CVvCWLPVPMcugRJPkzHgl6Q3_klJZRj-mlv7EQqI05SmM41g0dFwvW1WgvB30GT2eBT2iz51FTFNRSo6M7w2wrr1-YZVXwYOUW-w-UUx5Ze_LP_ZnuCB-U03r7PZI4lqtPV5PFhdSq2_vbCDZ_UU8vGL5YI7twWpBNaoLVXsfoJbwCkCvtNMmRS8BFBrWMP9P-Og')"></div>
+</div>
+<!-- Decorative Offset Stat Plaque -->
+<div class="-mt-8 ml-6 relative z-10 inline-block bg-primary text-on-primary px-6 py-4 rounded-lg shadow-lg">
+<p class="font-headline-md text-headline-md tracking-tight">100%</p>
+<p class="font-label-sm text-label-sm uppercase tracking-widest text-primary-fixed-dim">Cold-Infused Whole Plants</p>
+</div>
+</div>
+</div>
+</section>
+<!-- SHOP BY COLLECTION (EDITORIAL TILES) -->
+<section class="w-full bg-surface py-space-xl px-margin-tablet lg:px-margin-desktop">
+<div class="max-w-7xl mx-auto flex flex-col gap-space-lg">
+<div class="flex flex-col md:flex-row md:items-end justify-between gap-space-md">
+<div>
+<span class="font-label-md text-label-md uppercase tracking-widest text-secondary font-semibold">Formulation Portfolios</span>
+<h2 class="font-headline-lg text-headline-lg text-primary tracking-tight mt-1">Shop by Curated Ritual</h2>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-md">
+          Explore three pillars of daily restoration: cellular facial elixirs, internal grounding infusions, and nutritive body balms.
+        </p>
+</div>
+<!-- 3 Distinctive Asymmetric Tiles -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-desktop mt-4">
+<!-- Tile 1: Mind & Gut Herbal Teas -->
+<div class="group relative flex flex-col rounded-2xl overflow-hidden bg-surface-container-low shadow-sm hover:shadow-xl transition-all duration-500">
+<div class="relative w-full h-80 overflow-hidden bg-surface-container">
+<div class="w-full h-full bg-cover bg-center transition-transform duration-700 ease-out group-hover:scale-105" data-alt="Artisanal loose-leaf herbal tea ingredients including whole chamomile blossoms, dried hibiscus calyces, green cardamom pods and Ceylon cinnamon sticks in a rustic ceramic speckled bowl on textured linen." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuDEyH04s47TN2zy3Djpf-kqx_BWQHy9tJMLCKq2yVVLWPZqqi9jRpkn0tcg5Uv50-YOV1177jmzRYJQqlzTVIJnQ03PU7e-6-OJe90ZVCdrNYbWT-cGkG4YWHg7cob3N-6htw72j30sasOK0UXfAc17rCvmQtaBo5NGgKszQfjECMF0jXNUG7G1jNzLDmrOnZSRTH1-xS8ndAiuO__kkoI77L3UJC4qpDvgoyTAKNmU')"></div>
+<div class="absolute top-4 left-4 bg-surface/90 backdrop-blur-md px-3 py-1 rounded text-primary font-label-sm text-label-sm uppercase tracking-wider">
+              Internal Harmony
+            </div>
+</div>
+<div class="p-space-lg flex flex-col flex-grow justify-between gap-space-md">
+<div>
+<h3 class="font-headline-md text-headline-md text-primary group-hover:text-tertiary-container transition-colors">
+                Mind &amp; Gut Herbal Teas
+              </h3>
+<p class="font-body-md text-body-md text-on-surface-variant mt-2">
+                Thoughtfully blended adaptogenic infusions, loose-leaf flowers, and digestive roots crafted for sacred daily tea ceremonies.
+              </p>
+</div>
+<div class="pt-4 flex items-center justify-between text-primary font-label-md text-label-md uppercase tracking-wider group-hover:translate-x-1 transition-transform">
+<span>View 6 Blends</span>
+<span class="material-symbols-outlined text-[18px]">arrow_right_alt</span>
+</div>
+</div>
+</div>
+<!-- Tile 2: Traditional Face Oils & Ubtans -->
+<div class="group relative flex flex-col rounded-2xl overflow-hidden bg-surface-container-low shadow-sm hover:shadow-xl transition-all duration-500">
+<div class="relative w-full h-80 overflow-hidden bg-surface-container">
+<div class="w-full h-full bg-cover bg-center transition-transform duration-700 ease-out group-hover:scale-105" data-alt="Glowing amber glass bottle of Kumkumadi Tailam with dropper dripping golden herbal oil, surrounded by real red saffron strands, yellow marigold petals on a travertine stone surface in gentle ambient daylight." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuDBQDZX2JbQ1ULS9m2BZSJwIYqhrHAeeTCbOxl1crUkhqKeyO1f-TfkJ1Jyf7H90CDbZ5gG_MSittSlsPN3Ys4oUpMlxvGn-L4gQ7eFyLtq8vCPXhG3uU6F4rS4tpBa-zV1Strz1an5VjefZyt60pQb8njW811YOcTHfkZ0oBk-yxKFEDsKVK3A-mHruEIwv2ougQIfLqpFUI1sfki2LWxyFbQ0EO3370fOAVxxlKEA')"></div>
+<div class="absolute top-4 left-4 bg-surface/90 backdrop-blur-md px-3 py-1 rounded text-primary font-label-sm text-label-sm uppercase tracking-wider">
+              Skin Vitality
+            </div>
+</div>
+<div class="p-space-lg flex flex-col flex-grow justify-between gap-space-md">
+<div>
+<h3 class="font-headline-md text-headline-md text-primary group-hover:text-tertiary-container transition-colors">
+                Face Oils &amp; Ubtans
+              </h3>
+<p class="font-body-md text-body-md text-on-surface-variant mt-2">
+                Time-honored botanical skincare inspired by classical Ayurvedic recipes with wild Kashmiri saffron and pure sandalwood pastes.
+              </p>
+</div>
+<div class="pt-4 flex items-center justify-between text-primary font-label-md text-label-md uppercase tracking-wider group-hover:translate-x-1 transition-transform">
+<span>View 8 Formulations</span>
+<span class="material-symbols-outlined text-[18px]">arrow_right_alt</span>
+</div>
+</div>
+</div>
+<!-- Tile 3: Hair & Lip Care -->
+<div class="group relative flex flex-col rounded-2xl overflow-hidden bg-surface-container-low shadow-sm hover:shadow-xl transition-all duration-500">
+<div class="relative w-full h-80 overflow-hidden bg-surface-container">
+<div class="w-full h-full bg-cover bg-center transition-transform duration-700 ease-out group-hover:scale-105" data-alt="Artisanal glass bottles of botanical hair oils alongside fresh green leaves, Indian gooseberry amla, and botanical lip salve jar displayed on a raw travertine slab with warm golden light." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuAbezpqbR7G036oIsEWVm16w0qAcHKBCZDpGrlhdgOo9PaYqMC33Kzek5tWIWr0RFzoDgN7goVihjzROaFjisHUHW7hDB0pQYxaYT9AwE79Eat5RNzqcC5fYHFIeWZ_Ye8CtVGF1gT3XJ4kkJRrSVmzTdTmE_iPo1Pckk4yt2XgZmLNKYu63HyF10edxYOU-0xy8JgILrKkksjcSnPjFTiN_XWurFPzdt0gICdX4JXZ')"></div>
+<div class="absolute top-4 left-4 bg-surface/90 backdrop-blur-md px-3 py-1 rounded text-primary font-label-sm text-label-sm uppercase tracking-wider">
+              Follicular &amp; Barrier
+            </div>
+</div>
+<div class="p-space-lg flex flex-col flex-grow justify-between gap-space-md">
+<div>
+<h3 class="font-headline-md text-headline-md text-primary group-hover:text-tertiary-container transition-colors">
+                Hair &amp; Lip Care
+              </h3>
+<p class="font-body-md text-body-md text-on-surface-variant mt-2">
+                Handcrafted nourishing scalp elixirs steeped with Bhringraj, cold-pressed black sesame, and deeply soothing organic rosehip lip salves.
+              </p>
+</div>
+<div class="pt-4 flex items-center justify-between text-primary font-label-md text-label-md uppercase tracking-wider group-hover:translate-x-1 transition-transform">
+<span>View 5 Elixirs</span>
+<span class="material-symbols-outlined text-[18px]">arrow_right_alt</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- OUR CRAFTSMANSHIP (4-STEP VISUAL JOURNEY) -->
+<section class="w-full bg-surface-container-high py-space-xl px-margin-tablet lg:px-margin-desktop">
+<div class="max-w-7xl mx-auto flex flex-col gap-space-xl">
+<div class="text-center max-w-2xl mx-auto">
+<span class="font-label-md text-label-md uppercase tracking-widest text-secondary font-semibold">Artisanal Method</span>
+<h2 class="font-headline-lg text-headline-lg text-primary tracking-tight mt-2">
+          Small Batches. Thoughtful Hands.<br/>Natural Rituals.
+        </h2>
+<p class="font-body-md text-body-md text-on-surface-variant mt-3">
+          Every remedy passes through a four-stage process dictated by solar alignment, gentle human touch, and unhurried extraction.
+        </p>
+</div>
+<!-- 4 Stepped Narrative Cards -->
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-gutter">
+<!-- Step 01 -->
+<div class="bg-surface rounded-xl p-space-lg shadow-sm flex flex-col justify-between gap-space-md hover:-translate-y-1 transition-transform duration-300">
+<div>
+<span class="font-headline-lg text-headline-lg text-secondary-fixed-dim/60 font-serif">01</span>
+<h3 class="font-headline-sm text-headline-sm text-primary mt-2">Carefully Selected Ingredients</h3>
+<p class="font-body-md text-body-md text-on-surface-variant mt-2">
+              Single-origin Kashmiri saffron (Mongra grade), mountain-harvested holy tulsi, and hand-pulverized Kasturi turmeric sourced directly from regenerative biodynamic farms.
+            </p>
+</div>
+<div class="pt-space-sm flex items-center gap-2 text-secondary font-label-sm text-label-sm uppercase tracking-wider">
+<span class="material-symbols-outlined text-[18px]">potted_plant</span>
+<span>Ethical Foraging</span>
+</div>
+</div>
+<!-- Step 02 -->
+<div class="bg-surface rounded-xl p-space-lg shadow-sm flex flex-col justify-between gap-space-md hover:-translate-y-1 transition-transform duration-300">
+<div>
+<span class="font-headline-lg text-headline-lg text-secondary-fixed-dim/60 font-serif">02</span>
+<h3 class="font-headline-sm text-headline-sm text-primary mt-2">Traditional Preparation Methods</h3>
+<p class="font-body-md text-body-md text-on-surface-variant mt-2">
+              Slow herbal decoction over low embers, stone mortar-and-pestle grinding, and three-week cold maceration in heavy brass vessels preserve volatile flavonoids.
+            </p>
+</div>
+<div class="pt-space-sm flex items-center gap-2 text-secondary font-label-sm text-label-sm uppercase tracking-wider">
+<span class="material-symbols-outlined text-[18px]">science</span>
+<span>Zero Chemical Heat</span>
+</div>
+</div>
+<!-- Step 03 -->
+<div class="bg-surface rounded-xl p-space-lg shadow-sm flex flex-col justify-between gap-space-md hover:-translate-y-1 transition-transform duration-300">
+<div>
+<span class="font-headline-lg text-headline-lg text-secondary-fixed-dim/60 font-serif">03</span>
+<h3 class="font-headline-sm text-headline-sm text-primary mt-2">Small-Batch Crafting</h3>
+<p class="font-body-md text-body-md text-on-surface-variant mt-2">
+              Strictly limited to 40 individually hand-filled vessels per run. Hand-signed batch certificates guarantee the active bio-potency of each living preparation.
+            </p>
+</div>
+<div class="pt-space-sm flex items-center gap-2 text-secondary font-label-sm text-label-sm uppercase tracking-wider">
+<span class="material-symbols-outlined text-[18px]">counter_4</span>
+<span>Batch Cap 40 Units</span>
+</div>
+</div>
+<!-- Step 04 -->
+<div class="bg-surface rounded-xl p-space-lg shadow-sm flex flex-col justify-between gap-space-md hover:-translate-y-1 transition-transform duration-300">
+<div>
+<span class="font-headline-lg text-headline-lg text-secondary-fixed-dim/60 font-serif">04</span>
+<h3 class="font-headline-sm text-headline-sm text-primary mt-2">Thoughtfully Packaged</h3>
+<p class="font-body-md text-body-md text-on-surface-variant mt-2">
+              Encased in ultraviolet-filtering European amber apothecary glass, non-toxic soy-ink stone paper, and sealed with traditional bee-friendly botanical wax.
+            </p>
+</div>
+<div class="pt-space-sm flex items-center gap-2 text-secondary font-label-sm text-label-sm uppercase tracking-wider">
+<span class="material-symbols-outlined text-[18px]">recycling</span>
+<span>Zero Plastic Waste</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- FEATURED PRODUCTS GRID (E-COMMERCE CORE) -->
+<section class="w-full bg-surface py-space-xl px-margin-tablet lg:px-margin-desktop" id="featured-products">
+<div class="max-w-7xl mx-auto flex flex-col gap-space-lg">
+<div class="flex flex-col md:flex-row md:items-end justify-between gap-space-md">
+<div>
+<span class="font-label-md text-label-md uppercase tracking-widest text-secondary font-semibold">Apothecary Dispensary</span>
+<h2 class="font-headline-lg text-headline-lg text-primary tracking-tight mt-1">Formulations of the Season</h2>
+</div>
+<div class="flex items-center gap-2">
+<button class="px-4 py-2 rounded-full bg-primary text-on-primary font-label-sm text-label-sm uppercase tracking-wider shadow-sm">All Formulations</button>
+<button class="px-4 py-2 rounded-full bg-surface-container text-on-surface-variant hover:text-primary font-label-sm text-label-sm uppercase tracking-wider transition-colors">Skincare</button>
+<button class="px-4 py-2 rounded-full bg-surface-container text-on-surface-variant hover:text-primary font-label-sm text-label-sm uppercase tracking-wider transition-colors">Teas</button>
+</div>
+</div>
+<!-- Curated Luxury E-Commerce Grid (6 items) -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-desktop">
+<!-- Product 1: Kumkumadi Face Oil -->
+<div class="group flex flex-col rounded-xl overflow-hidden bg-surface-container-low shadow-sm hover:shadow-xl transition-all duration-300">
+<div class="relative w-full h-80 overflow-hidden bg-surface-container">
+<div class="w-full h-full bg-cover bg-center transition-transform duration-500 group-hover:scale-105" data-alt="Editorial product photography of Kumkumadi Tailam amber dropper bottle placed upon coarse natural travertine stone surrounded by whole dried saffron threads and scattered golden marigold petals." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuDZUwAfWRVn-AzItCuJWuRU3B1gMPXXPP6sT-vadK_YWBRS-bKX0mZYRDJJLctO93cdz5UQEkUM9wTMvbSfehdZgNjmIG4iuPpWuMCr4scEnPYYCVUTWJHtAy3sRmbkf606Ot5GKzgHqA2ZWj05rcs-YC8NnlMWjiMWH3ig9hzuig6LdqHcpLbe8KDlALmf9RGQE9hXjnVBKLuJ5UkOOOctimAiDRd4AuZMHSyNgIC1')"></div>
+<div class="absolute top-3 left-3 bg-primary text-on-primary font-label-sm text-label-sm px-2.5 py-1 rounded">
+              Batch No. 04 / 40
+            </div>
+<button class="absolute bottom-3 right-3 w-10 h-10 rounded-full bg-surface/90 text-primary hover:bg-primary hover:text-on-primary flex items-center justify-center transition-colors shadow-md" title="Add to Bag">
+<span class="material-symbols-outlined text-[20px]">add</span>
+</button>
+</div>
+<div class="p-space-md flex flex-col flex-grow justify-between gap-space-sm">
+<div>
+<div class="flex items-center justify-between text-secondary font-label-sm text-label-sm uppercase tracking-widest">
+<span>Crocus Sativus • 30ml</span>
+<span class="flex items-center gap-1 text-primary">
+<span class="material-symbols-outlined text-[14px]" style="font-variation-settings: 'FILL' 1;">star</span>
+                  4.9 (128)
+                </span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-primary mt-1">Kumkumadi Face Oil</h3>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1 text-xs line-clamp-2">
+                Classical golden nectar slow-infused with 16 sacred Himalayan herbs, red saffron, and lotus blossom for luminous cellular clarity.
+              </p>
+</div>
+<div class="flex items-center justify-between pt-2">
+<span class="font-title-md text-title-md text-primary font-bold">$68</span>
+<button class="px-4 py-2 bg-primary-container text-on-primary rounded-DEFAULT font-label-sm text-label-sm uppercase tracking-wider hover:bg-primary transition-colors shadow-sm">
+                Add to Bag
+              </button>
+</div>
+</div>
+</div>
+<!-- Product 2: Traditional Herbal Ubtan -->
+<div class="group flex flex-col rounded-xl overflow-hidden bg-surface-container-low shadow-sm hover:shadow-xl transition-all duration-300">
+<div class="relative w-full h-80 overflow-hidden bg-surface-container">
+<div class="w-full h-full bg-cover bg-center transition-transform duration-500 group-hover:scale-105" data-alt="Earthhitta herbal ubtan exfoliating powder packaged in a stone-colored jar with a rustic clay bowl containing prepared paste, fresh basil leaves, and raw turmeric roots in soft window lighting." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuBSZ2TMXCfjLi6Cd-MAuA8hweda33BAtSuJWZ0jYwdn8Ttk35Svb0kGYP6Ea_c0Fw0TL3imfxbJGA0FHpiitOzEi1n5MvV7fIM-VIH4nhqraYfi4MQ_SrxCsFwEMl8PZxK41e14-_gJWV7dH_OBKbhcArR_cz2c1yLT8Viu3RsBveDr-DYldUvW_Ghh9bITzrrqb7SZnn6BnT5Nu3eVUyRuWijz4AQCLFojlN8lmYnv')"></div>
+<div class="absolute top-3 left-3 bg-secondary text-on-secondary font-label-sm text-label-sm px-2.5 py-1 rounded">
+              Pure Powder • 100g
+            </div>
+<button class="absolute bottom-3 right-3 w-10 h-10 rounded-full bg-surface/90 text-primary hover:bg-primary hover:text-on-primary flex items-center justify-center transition-colors shadow-md" title="Add to Bag">
+<span class="material-symbols-outlined text-[20px]">add</span>
+</button>
+</div>
+<div class="p-space-md flex flex-col flex-grow justify-between gap-space-sm">
+<div>
+<div class="flex items-center justify-between text-secondary font-label-sm text-label-sm uppercase tracking-widest">
+<span>Chandan &amp; Turmeric</span>
+<span class="flex items-center gap-1 text-primary">
+<span class="material-symbols-outlined text-[14px]" style="font-variation-settings: 'FILL' 1;">star</span>
+                  5.0 (94)
+                </span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-primary mt-1">Traditional Herbal Ubtan</h3>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1 text-xs line-clamp-2">
+                Coarsely crushed therapeutic grains, red sandalwood, vetiver root, and sun-cured kasturi manjal for non-stripping dermal renewal.
+              </p>
+</div>
+<div class="flex items-center justify-between pt-2">
+<span class="font-title-md text-title-md text-primary font-bold">$44</span>
+<button class="px-4 py-2 bg-primary-container text-on-primary rounded-DEFAULT font-label-sm text-label-sm uppercase tracking-wider hover:bg-primary transition-colors shadow-sm">
+                Add to Bag
+              </button>
+</div>
+</div>
+</div>
+<!-- Product 3: Botanical Scalp Hair Oil -->
+<div class="group flex flex-col rounded-xl overflow-hidden bg-surface-container-low shadow-sm hover:shadow-xl transition-all duration-300">
+<div class="relative w-full h-80 overflow-hidden bg-surface-container">
+<div class="w-full h-full bg-cover bg-center transition-transform duration-500 group-hover:scale-105" data-alt="Dark amber glass herbal tincture bottle with dropper resting on a textured linen cloth beside fresh mint leaves and wooden combs under warm earthy lighting." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuDqMX5pN1QQSCNhr0LZxaHfUaLVx-H_jvsCLAwh68M_k-lE6f91lFISKWrzKMlW455VSwKvlvJaETl3GmwUOCrxASaMgY8x33X22oGogoMs3K3JDMM9C4bpFMQAW20Odrc636g04PUhjeUNw8Te0PBdAC_aNp-IdKtED_9c-IaSmQIDsCRZjegDIdhouAAZnmf4vzlGXkq7tB93JpTDiv9P5fMY7lMGaKOwCbKNepO5')"></div>
+<div class="absolute top-3 left-3 bg-primary text-on-primary font-label-sm text-label-sm px-2.5 py-1 rounded">
+              Cold-Pressed • 100ml
+            </div>
+<button class="absolute bottom-3 right-3 w-10 h-10 rounded-full bg-surface/90 text-primary hover:bg-primary hover:text-on-primary flex items-center justify-center transition-colors shadow-md" title="Add to Bag">
+<span class="material-symbols-outlined text-[20px]">add</span>
+</button>
+</div>
+<div class="p-space-md flex flex-col flex-grow justify-between gap-space-sm">
+<div>
+<div class="flex items-center justify-between text-secondary font-label-sm text-label-sm uppercase tracking-widest">
+<span>Eclipta Alba</span>
+<span class="flex items-center gap-1 text-primary">
+<span class="material-symbols-outlined text-[14px]" style="font-variation-settings: 'FILL' 1;">star</span>
+                  4.8 (81)
+                </span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-primary mt-1">Botanical Scalp Hair Oil</h3>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1 text-xs line-clamp-2">
+                A restorative head massage oil steeped with false daisy (Bhringraj), Indian gooseberry (Amla), and black sesame for dense follicular resilience.
+              </p>
+</div>
+<div class="flex items-center justify-between pt-2">
+<span class="font-title-md text-title-md text-primary font-bold">$52</span>
+<button class="px-4 py-2 bg-primary-container text-on-primary rounded-DEFAULT font-label-sm text-label-sm uppercase tracking-wider hover:bg-primary transition-colors shadow-sm">
+                Add to Bag
+              </button>
+</div>
+</div>
+</div>
+<!-- Product 4: Mindful Herbal Tea -->
+<div class="group flex flex-col rounded-xl overflow-hidden bg-surface-container-low shadow-sm hover:shadow-xl transition-all duration-300">
+<div class="relative w-full h-80 overflow-hidden bg-surface-container">
+<div class="w-full h-full bg-cover bg-center transition-transform duration-500 group-hover:scale-105" data-alt="Apothecary glass jar of organic loose herbal tea beside brass tea strainer and a steaming ceramic cup filled with aromatic golden herbal infusion on an old wooden table." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuCKBBBRqn5JcmW1A4-4jJLkQIxs77OcAvXLkZirXF22m6NZ_GXnS4_XiFBVAFvJxL0Hyy0jaQL8ImaGuKP_g9UZm6jXGepuNc0sDRN14pluzWAIrL1AYWbQIeva2t5XSRgtx7gd-U9C6VL7h-eTfuGHg2nINaX4CHLwtQAO1M4ASfRNGBxlhmbZP7KplpU9YSCn67ylUM1E7sf1-x_Rg1EK3kW1gSx_X4P4Uha1FtkR')"></div>
+<div class="absolute top-3 left-3 bg-tertiary-container text-on-tertiary-container font-label-sm text-label-sm px-2.5 py-1 rounded">
+              Whole Leaf • 75g
+            </div>
+<button class="absolute bottom-3 right-3 w-10 h-10 rounded-full bg-surface/90 text-primary hover:bg-primary hover:text-on-primary flex items-center justify-center transition-colors shadow-md" title="Add to Bag">
+<span class="material-symbols-outlined text-[20px]">add</span>
+</button>
+</div>
+<div class="p-space-md flex flex-col flex-grow justify-between gap-space-sm">
+<div>
+<div class="flex items-center justify-between text-secondary font-label-sm text-label-sm uppercase tracking-widest">
+<span>Ocimum Sanctum</span>
+<span class="flex items-center gap-1 text-primary">
+<span class="material-symbols-outlined text-[14px]" style="font-variation-settings: 'FILL' 1;">star</span>
+                  4.9 (165)
+                </span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-primary mt-1">Mindful Herbal Tea</h3>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1 text-xs line-clamp-2">
+                A grounding twilight elixir combining three varieties of mountain tulsi, German chamomile, and green cardamom pods for meditative decompression.
+              </p>
+</div>
+<div class="flex items-center justify-between pt-2">
+<span class="font-title-md text-title-md text-primary font-bold">$32</span>
+<button class="px-4 py-2 bg-primary-container text-on-primary rounded-DEFAULT font-label-sm text-label-sm uppercase tracking-wider hover:bg-primary transition-colors shadow-sm">
+                Add to Bag
+              </button>
+</div>
+</div>
+</div>
+<!-- Product 5: Digestive Herbal Tea -->
+<div class="group flex flex-col rounded-xl overflow-hidden bg-surface-container-low shadow-sm hover:shadow-xl transition-all duration-300">
+<div class="relative w-full h-80 overflow-hidden bg-surface-container">
+<div class="w-full h-full bg-cover bg-center transition-transform duration-500 group-hover:scale-105" data-alt="Ceramic bowl filled with toasted fennel seeds, ajwain, dried ginger pieces and wild mint on handcrafted paper surrounded by warm sunlight." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuA_85LerUBCnm5N8QLQqyniM0frTcWToGINfJC4FVTpAMvzw4cAFpCdjbhHM83G5VKlHCz5almPhAp_U-yNYIPaa2YngQfUCNS3xmDkBLju_S-is8DBnX40y5HhN2w1z0r57Ns3sboxJOAlm6IEdXdfVRlCw62m2j25NNA0_vOhsZ0zqBfTthuZKmX52qxnCKtiGGMQmiauPYSDgcouVEK4aUmBDBaYkYRsvKhwW_q8')"></div>
+<div class="absolute top-3 left-3 bg-secondary text-on-secondary font-label-sm text-label-sm px-2.5 py-1 rounded">
+              Whole Seed • 80g
+            </div>
+<button class="absolute bottom-3 right-3 w-10 h-10 rounded-full bg-surface/90 text-primary hover:bg-primary hover:text-on-primary flex items-center justify-center transition-colors shadow-md" title="Add to Bag">
+<span class="material-symbols-outlined text-[20px]">add</span>
+</button>
+</div>
+<div class="p-space-md flex flex-col flex-grow justify-between gap-space-sm">
+<div>
+<div class="flex items-center justify-between text-secondary font-label-sm text-label-sm uppercase tracking-widest">
+<span>Foeniculum Vulgare</span>
+<span class="flex items-center gap-1 text-primary">
+<span class="material-symbols-outlined text-[14px]" style="font-variation-settings: 'FILL' 1;">star</span>
+                  4.8 (72)
+                </span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-primary mt-1">Digestive Herbal Tea</h3>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1 text-xs line-clamp-2">
+                Post-prandial botanical soothing with sweet fennel, roasted carom seeds (ajwain), dried sun-cured ginger, and spearmint leaves.
+              </p>
+</div>
+<div class="flex items-center justify-between pt-2">
+<span class="font-title-md text-title-md text-primary font-bold">$30</span>
+<button class="px-4 py-2 bg-primary-container text-on-primary rounded-DEFAULT font-label-sm text-label-sm uppercase tracking-wider hover:bg-primary transition-colors shadow-sm">
+                Add to Bag
+              </button>
+</div>
+</div>
+</div>
+<!-- Product 6: Botanical Rosehip Lip Oil -->
+<div class="group flex flex-col rounded-xl overflow-hidden bg-surface-container-low shadow-sm hover:shadow-xl transition-all duration-300">
+<div class="relative w-full h-80 overflow-hidden bg-surface-container">
+<div class="w-full h-full bg-cover bg-center transition-transform duration-500 group-hover:scale-105" data-alt="Small glass lip elixir roller bottle with golden cap resting next to fragrant dried damask rose petals on warm sandstone tile in soft natural light." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuCHyECW91g00tuyIFvNS1j1dCh5SUhtnT1CxezALZhdEPmKJoMO-ut9ebSDs3GNhLFGU5oPAAzHZ0k6WdNxlrlU_3XuFxWIZHHCiOff-tS3GJxMm8MshWfUG06c_XVFHEoDSQYR5nR5KVi4dX5ccNWV-FjOg8_muH89SJHSQOytqkuICQMePvGP2BNl6jPPbIUK2nVilKah5bh_2wnmbDw7ELiQBcMzl5hKDtBHymNS')"></div>
+<div class="absolute top-3 left-3 bg-tertiary-container text-on-tertiary-container font-label-sm text-label-sm px-2.5 py-1 rounded">
+              Cold Infusion • 12ml
+            </div>
+<button class="absolute bottom-3 right-3 w-10 h-10 rounded-full bg-surface/90 text-primary hover:bg-primary hover:text-on-primary flex items-center justify-center transition-colors shadow-md" title="Add to Bag">
+<span class="material-symbols-outlined text-[20px]">add</span>
+</button>
+</div>
+<div class="p-space-md flex flex-col flex-grow justify-between gap-space-sm">
+<div>
+<div class="flex items-center justify-between text-secondary font-label-sm text-label-sm uppercase tracking-widest">
+<span>Rosa Damascena</span>
+<span class="flex items-center gap-1 text-primary">
+<span class="material-symbols-outlined text-[14px]" style="font-variation-settings: 'FILL' 1;">star</span>
+                  4.9 (110)
+                </span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-primary mt-1">Botanical Rosehip Lip Oil</h3>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1 text-xs line-clamp-2">
+                A silken glossing balm formulated with unrefined rosehip oil, grass-fed golden cultured ghee, and steam-distilled damask rose essence.
+              </p>
+</div>
+<div class="flex items-center justify-between pt-2">
+<span class="font-title-md text-title-md text-primary font-bold">$26</span>
+<button class="px-4 py-2 bg-primary-container text-on-primary rounded-DEFAULT font-label-sm text-label-sm uppercase tracking-wider hover:bg-primary transition-colors shadow-sm">
+                Add to Bag
+              </button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- INGREDIENT PHILOSOPHY SPOTLIGHT (INTERACTIVE BOTANICAL ATLAS) -->
+<section class="w-full bg-surface-container py-space-xl px-margin-tablet lg:px-margin-desktop">
+<div class="max-w-7xl mx-auto flex flex-col gap-space-xl">
+<div class="flex flex-col md:flex-row md:items-end justify-between gap-space-md">
+<div>
+<span class="font-label-md text-label-md uppercase tracking-widest text-secondary font-semibold">Single-Origin Terroir</span>
+<h2 class="font-headline-lg text-headline-lg text-primary tracking-tight mt-1">Nature, In Its Most Thoughtful Form</h2>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-md">
+          We source directly from micro-growers who practice ancient agrarian stewardship without synthetic chemicals, artificial accelerators, or monoculture harm.
+        </p>
+</div>
+<!-- Botanical Elements Grid -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+<!-- Botanical 1 -->
+<div class="bg-surface rounded-xl p-space-md shadow-sm hover:shadow-md transition-shadow flex flex-col gap-3">
+<div class="w-12 h-12 rounded-full bg-secondary-container flex items-center justify-center text-primary font-headline-sm">
+<span class="material-symbols-outlined text-[24px]">local_florist</span>
+</div>
+<div>
+<span class="font-label-sm text-label-sm text-tertiary-container uppercase tracking-widest">Kashmir Valley</span>
+<h4 class="font-headline-sm text-headline-sm text-primary mt-0.5">Saffron</h4>
+<p class="font-label-sm text-label-sm text-on-surface-variant italic">Crocus sativus</p>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant text-xs">
+            Hand-plucked at dawn. Concentrated in crocin and safranal for rapid hyperpigmentation alleviation and radiant cell regeneration.
+          </p>
+</div>
+<!-- Botanical 2 -->
+<div class="bg-surface rounded-xl p-space-md shadow-sm hover:shadow-md transition-shadow flex flex-col gap-3">
+<div class="w-12 h-12 rounded-full bg-secondary-container flex items-center justify-center text-primary font-headline-sm">
+<span class="material-symbols-outlined text-[24px]">forest</span>
+</div>
+<div>
+<span class="font-label-sm text-label-sm text-tertiary-container uppercase tracking-widest">Mysore Highlands</span>
+<h4 class="font-headline-sm text-headline-sm text-primary mt-0.5">Sandalwood</h4>
+<p class="font-label-sm text-label-sm text-on-surface-variant italic">Santalum album</p>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant text-xs">
+            Aged heartwood ground into cooling micro-powders. Renowned for Pitta pacification, sebum balance, and meditative skin composure.
+          </p>
+</div>
+<!-- Botanical 3 -->
+<div class="bg-surface rounded-xl p-space-md shadow-sm hover:shadow-md transition-shadow flex flex-col gap-3">
+<div class="w-12 h-12 rounded-full bg-secondary-container flex items-center justify-center text-primary font-headline-sm">
+<span class="material-symbols-outlined text-[24px]">energy_savings_leaf</span>
+</div>
+<div>
+<span class="font-label-sm text-label-sm text-tertiary-container uppercase tracking-widest">Uttarakhand Foothills</span>
+<h4 class="font-headline-sm text-headline-sm text-primary mt-0.5">Holy Tulsi</h4>
+<p class="font-label-sm text-label-sm text-on-surface-variant italic">Ocimum tenuiflorum</p>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant text-xs">
+            The revered "Queen of Herbs". An adaptogenic botanical shield neutralizing environmental oxidative stress and regulating cortisol response.
+          </p>
+</div>
+<!-- Botanical 4 -->
+<div class="bg-surface rounded-xl p-space-md shadow-sm hover:shadow-md transition-shadow flex flex-col gap-3">
+<div class="w-12 h-12 rounded-full bg-secondary-container flex items-center justify-center text-primary font-headline-sm">
+<span class="material-symbols-outlined text-[24px]">spa</span>
+</div>
+<div>
+<span class="font-label-sm text-label-sm text-tertiary-container uppercase tracking-widest">Pushkar Gardens</span>
+<h4 class="font-headline-sm text-headline-sm text-primary mt-0.5">Damask Rose</h4>
+<p class="font-label-sm text-label-sm text-on-surface-variant italic">Rosa damascena</p>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant text-xs">
+            Steam hydro-distilled in traditional deg-bhapka copper alembics to preserve all aromatic water-soluble micro-nutrients.
+          </p>
+</div>
+<!-- Botanical 5 -->
+<div class="bg-surface rounded-xl p-space-md shadow-sm hover:shadow-md transition-shadow flex flex-col gap-3">
+<div class="w-12 h-12 rounded-full bg-secondary-container flex items-center justify-center text-primary font-headline-sm">
+<span class="material-symbols-outlined text-[24px]">grain</span>
+</div>
+<div>
+<span class="font-label-sm text-label-sm text-tertiary-container uppercase tracking-widest">Wayanad Forest</span>
+<h4 class="font-headline-sm text-headline-sm text-primary mt-0.5">Wild Turmeric</h4>
+<p class="font-label-sm text-label-sm text-on-surface-variant italic">Curcuma aromatica</p>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant text-xs">
+            Non-staining wild jungle rhizome, sun-dried on coir mats and stone-ground to provide natural anti-inflammatory illumination.
+          </p>
+</div>
+</div>
+</div>
+</section>
+<!-- CUSTOMER REFLECTIONS (EDITORIAL TESTIMONIALS) -->
+<section class="w-full bg-surface-container-low py-space-xl px-margin-tablet lg:px-margin-desktop">
+<div class="max-w-6xl mx-auto flex flex-col gap-space-xl">
+<div class="text-center max-w-xl mx-auto">
+<span class="font-label-md text-label-md uppercase tracking-widest text-secondary font-semibold">Sensory Reflections</span>
+<h2 class="font-headline-lg text-headline-lg text-primary tracking-tight mt-1">Honest Words from Our Patrons</h2>
+</div>
+<!-- Testimonial Mosaic -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-gutter">
+<!-- Review 1 -->
+<div class="bg-surface rounded-2xl p-space-lg shadow-sm flex flex-col justify-between gap-space-md">
+<div class="flex flex-col gap-3">
+<div class="flex items-center text-primary gap-0.5">
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">star</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface italic leading-relaxed">
+              “The Kumkumadi Face Oil completely restructured my evening routine. My skin drinks it up without the suffocating silicone slip of department store serums. It smells earthy, rich, and truly alive.”
+            </p>
+</div>
+<div class="pt-4 border-t border-primary/5 flex items-center justify-between">
+<div>
+<p class="font-label-md text-label-md text-primary font-semibold">Devika Sharma</p>
+<p class="font-label-sm text-label-sm text-on-surface-variant">Verified Ritualist • Bangalore</p>
+</div>
+<span class="font-label-sm text-label-sm text-tertiary-container uppercase font-semibold">Kumkumadi</span>
+</div>
+</div>
+<!-- Review 2 -->
+<div class="bg-surface rounded-2xl p-space-lg shadow-sm flex flex-col justify-between gap-space-md">
+<div class="flex flex-col gap-3">
+<div class="flex items-center text-primary gap-0.5">
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">star</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface italic leading-relaxed">
+              “The Mindful Herbal Tea has substituted my late-night wine habit. The aroma of holy tulsi combined with whole cardamom pods settles my nervous system within minutes. You can taste the hand-harvesting.”
+            </p>
+</div>
+<div class="pt-4 border-t border-primary/5 flex items-center justify-between">
+<div>
+<p class="font-label-md text-label-md text-primary font-semibold">Marcus Vance</p>
+<p class="font-label-sm text-label-sm text-on-surface-variant">Verified Ritualist • London</p>
+</div>
+<span class="font-label-sm text-label-sm text-tertiary-container uppercase font-semibold">Tulsi Tea</span>
+</div>
+</div>
+<!-- Review 3 -->
+<div class="bg-surface rounded-2xl p-space-lg shadow-sm flex flex-col justify-between gap-space-md">
+<div class="flex flex-col gap-3">
+<div class="flex items-center text-primary gap-0.5">
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">star</span>
+<span class="material-symbols-outlined text-[16px]" style="font-variation-settings: 'FILL' 1;">star</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface italic leading-relaxed">
+              “Using the Traditional Herbal Ubtan feels like an ancient temple bathing ritual. It sloughs away dullness leaving a soft golden halo on the skin without stinging or stripping natural oils.”
+            </p>
+</div>
+<div class="pt-4 border-t border-primary/5 flex items-center justify-between">
+<div>
+<p class="font-label-md text-label-md text-primary font-semibold">Priya Nair</p>
+<p class="font-label-sm text-label-sm text-on-surface-variant">Verified Ritualist • San Francisco</p>
+</div>
+<span class="font-label-sm text-label-sm text-tertiary-container uppercase font-semibold">Ubtan Mask</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- JOURNAL & RITUAL INSIGHTS -->
+<section class="w-full bg-surface py-space-xl px-margin-tablet lg:px-margin-desktop">
+<div class="max-w-7xl mx-auto flex flex-col gap-space-lg">
+<div class="flex flex-col md:flex-row md:items-end justify-between gap-space-md">
+<div>
+<span class="font-label-md text-label-md uppercase tracking-widest text-secondary font-semibold">Botanical Journal</span>
+<h2 class="font-headline-lg text-headline-lg text-primary tracking-tight mt-1">Readings on Rhythmic Living</h2>
+</div>
+<a class="font-label-md text-label-md uppercase tracking-wider text-primary hover:text-tertiary-container flex items-center gap-1 transition-colors" href="#">
+<span>Read All Essays</span>
+<span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+</a>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-desktop">
+<!-- Article 1 -->
+<article class="flex flex-col gap-3 group cursor-pointer">
+<div class="w-full h-64 rounded-xl overflow-hidden bg-surface-container relative">
+<div class="w-full h-full bg-cover bg-center transition-transform duration-500 group-hover:scale-105" data-alt="Ceramic teacup filled with steaming amber tea next to open book, fresh sage sprigs, and dried chamomile flowers in cozy afternoon ambient window light." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuAH4Lf-W099msbQATOepjb2uQvbkA7UPxxbIxoh1pmlAsuUn62WBVFU5qEFoXSNwoG-m6JNFNLzqIAnEu3l8vIG69cj4iixf3PSirLUhtBwdL2MyM1jAVbyp0OotVkMyahcHHMvFbHKkwSoBn87NSvePuE7aDebZstyT9v3VcoHbLu9pa8CewEGS99nBZeBNJkyGyWcybUXtM9MyUJwG5PQ5LaLGa-ugJ4jmspTya79')"></div>
+<div class="absolute bottom-3 left-3 bg-surface/90 backdrop-blur-md px-2.5 py-1 rounded text-primary font-label-sm text-label-sm">
+              5 Min Read
+            </div>
+</div>
+<div>
+<span class="font-label-sm text-label-sm text-tertiary-container uppercase tracking-widest">Tea Rituals</span>
+<h3 class="font-headline-sm text-headline-sm text-primary group-hover:text-tertiary-container transition-colors mt-1">
+              The Art of Slow Evening Tea: Calming Vata at Dusk
+            </h3>
+<p class="font-body-md text-body-md text-on-surface-variant text-xs mt-1 line-clamp-2">
+              How the simple sensory deliberate act of steeping loose holy tulsi and crushed cardamom creates an energetic barrier against modern hyper-connectivity.
+            </p>
+</div>
+</article>
+<!-- Article 2 -->
+<article class="flex flex-col gap-3 group cursor-pointer">
+<div class="w-full h-64 rounded-xl overflow-hidden bg-surface-container relative">
+<div class="w-full h-full bg-cover bg-center transition-transform duration-500 group-hover:scale-105" data-alt="Artisanal glass bottles with hand-written labels arranged on a wooden apothecary shelf with dried flowers in ceramic vases." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuDFD7P3bW_sE1g38jnxKHJR8DcwF_oJXeaNVfgyqsZDeweDBiHxupgxpxk45qYyvMJx1u8XWOsDjvNYwFbFD7fNx_HNJqdF0evZl0XjjsQh9tZaOI1uJrmvevLE5RlphIBtlnrsn0YyeNi9kLeUX-ZQnZW4KJf2blNMwDTR8PZCcU3WMemUvEZV_oDAsCOm9c52c9VpmyO4phOY0PyDSKWYDjhc1RTqUvTGzJfikWq6')"></div>
+<div class="absolute bottom-3 left-3 bg-surface/90 backdrop-blur-md px-2.5 py-1 rounded text-primary font-label-sm text-label-sm">
+              7 Min Read
+            </div>
+</div>
+<div>
+<span class="font-label-sm text-label-sm text-tertiary-container uppercase tracking-widest">Formulation Science</span>
+<h3 class="font-headline-sm text-headline-sm text-primary group-hover:text-tertiary-container transition-colors mt-1">
+              Why Micro-Batches Matter for Active Botanicals
+            </h3>
+<p class="font-body-md text-body-md text-on-surface-variant text-xs mt-1 line-clamp-2">
+              Industrial cosmetics degrade bio-actives with ultra-high temperatures. Discover why slow cold infusions in amber glass hold the living force of herbs.
+            </p>
+</div>
+</article>
+<!-- Article 3 -->
+<article class="flex flex-col gap-3 group cursor-pointer">
+<div class="w-full h-64 rounded-xl overflow-hidden bg-surface-container relative">
+<div class="w-full h-full bg-cover bg-center transition-transform duration-500 group-hover:scale-105" data-alt="Warm golden massage oil in a handcrafted bronze kansa bowl surrounded by marigold flowers and raw sesame seeds on a spa massage mat." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuBkEZD50Bzt08rDGlE-NcESRfXBDzWfLhLykuaWXXRuolbqsTjuON8EvYZHPPNOM6SWG5LWrZnwLU6YplNFOUyVwpxnfvvO129yABbHWdfVv3ax9Y3VXswMaiBeqO3aI-qAB3NzMWdPmvbU1IK_Cn8I02g32oR7K_HA6aC7WuVYAOWe-NR0wz58Qr5v7TROERGfUixig5NFQdK1m8WWPL7uuvtTGkMe1PmDKDcsGohw')"></div>
+<div class="absolute bottom-3 left-3 bg-surface/90 backdrop-blur-md px-2.5 py-1 rounded text-primary font-label-sm text-label-sm">
+              6 Min Read
+            </div>
+</div>
+<div>
+<span class="font-label-sm text-label-sm text-tertiary-container uppercase tracking-widest">Daily Dinacharya</span>
+<h3 class="font-headline-sm text-headline-sm text-primary group-hover:text-tertiary-container transition-colors mt-1">
+              Abhyanga: The Ancient Practice of Warm Self-Oil Massage
+            </h3>
+<p class="font-body-md text-body-md text-on-surface-variant text-xs mt-1 line-clamp-2">
+              A somatic step-by-step guide to pacifying the nervous system, draining the lymphatic system, and feeding the skin with warm botanical sesame oil.
+            </p>
+</div>
+</article>
+</div>
+</div>
+</section>
+<!-- NEWSLETTER / COMMUNITY SANCTUARY -->
+<section class="w-full bg-primary text-on-primary py-space-xl px-margin-tablet lg:px-margin-desktop relative overflow-hidden">
+<!-- Subtle Botanical Vector Background Watermark -->
+<div class="absolute -right-20 -bottom-20 w-96 h-96 opacity-5 pointer-events-none">
+<svg class="w-full h-full text-on-primary" fill="currentColor" viewbox="0 0 200 200">
+<path d="M100 0 C120 50 150 80 200 100 C150 120 120 150 100 200 C80 150 50 120 0 100 C50 80 80 50 100 0 Z"></path>
+</svg>
+</div>
+<div class="max-w-4xl mx-auto flex flex-col items-center text-center gap-space-md relative z-10">
+<span class="font-label-md text-label-md uppercase tracking-widest text-primary-fixed-dim">Join the Botanical Sanctuary</span>
+<h2 class="font-headline-lg text-headline-lg tracking-tight">Stay Close to Nature</h2>
+<p class="font-body-lg text-body-lg text-primary-fixed-dim max-w-xl">
+        Discover thoughtful rituals, harvest drop schedules, private herbalist consultations, and a little quiet inspiration for everyday grounded living.
+      </p>
+<!-- Clean Form -->
+<form class="w-full max-w-md flex flex-col sm:flex-row gap-2 mt-space-sm" onsubmit="event.preventDefault(); alert('Welcome to Earthhitta. Check your inbox for our seasonal ritual guide.');">
+<input class="flex-grow px-5 py-3 rounded-DEFAULT bg-surface text-on-surface placeholder:text-outline font-body-md text-body-md focus:outline-none" placeholder="Enter your email address" required="" type="email"/>
+<button class="px-8 py-3 bg-tertiary-container text-on-tertiary-container hover:bg-tertiary transition-colors font-label-md text-label-md uppercase tracking-wider rounded-DEFAULT shrink-0 shadow-md" type="submit">
+          Subscribe
+        </button>
+</form>
+<p class="font-label-sm text-label-sm text-primary-fixed-dim/70 mt-2">
+        We respect your silence. Zero spam, only mindful dispatches timed to lunar harvest drops.
+      </p>
+</div>
+</section>
+</div></main><footer class="w-full bg-surface-container-low text-on-surface pt-space-xl pb-space-lg"><div class="w-full px-margin-tablet lg:px-margin-desktop"><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-gutter-desktop mb-space-xl pb-space-xl border-b border-primary/10"><div class="flex flex-col gap-space-md"><div class="flex items-center gap-2"><span class="font-headline-sm text-headline-sm text-primary tracking-tight font-medium">EARTHHITTA</span></div><p class="font-body-md text-body-md text-on-surface-variant max-w-sm">Handcrafted with timeless botanical wisdom. Small-batch ayurvedic preparations, uncompromised single-origin sourcing, and tactile luxury formulated for discerning modern rituals.</p><div class="mt-space-sm"><span class="font-label-sm text-label-sm text-tertiary uppercase tracking-widest block mb-1">Apothecary Origin</span><span class="font-body-md text-body-md text-on-surface-variant">Western Ghats &amp; Himalayas, India</span></div></div><div class="flex flex-col gap-space-md"><h4 class="font-label-md text-label-md uppercase tracking-wider text-primary">Shop Formulations</h4><ul class="flex flex-col gap-2"><li class="font-body-md text-body-md text-on-surface-variant hover:text-primary transition-colors cursor-pointer">Mind &amp; Gut Teas</li><li class="font-body-md text-body-md text-on-surface-variant hover:text-primary transition-colors cursor-pointer">Face Oils &amp; Ubtans</li><li class="font-body-md text-body-md text-on-surface-variant hover:text-primary transition-colors cursor-pointer">Hair &amp; Lip Care</li><li class="font-body-md text-body-md text-on-surface-variant hover:text-primary transition-colors cursor-pointer">Gift Ritual Sets</li></ul></div><div class="flex flex-col gap-space-md"><h4 class="font-label-md text-label-md uppercase tracking-wider text-primary">Botanical Wisdom</h4><ul class="flex flex-col gap-2"><li class="font-body-md text-body-md text-on-surface-variant hover:text-primary transition-colors cursor-pointer">Ingredients &amp; Provenance</li><li class="font-body-md text-body-md text-on-surface-variant hover:text-primary transition-colors cursor-pointer">Ayurvedic Rationale</li><li class="font-body-md text-body-md text-on-surface-variant hover:text-primary transition-colors cursor-pointer">Sustainable Apothecary</li><li class="font-body-md text-body-md text-on-surface-variant hover:text-primary transition-colors cursor-pointer">Seasonal Extractions</li></ul></div><div class="flex flex-col gap-space-md"><h4 class="font-label-md text-label-md uppercase tracking-wider text-primary">Stay Close to Nature</h4><p class="font-body-md text-body-md text-on-surface-variant">Receive notes on traditional herbal harvests, seasonal botanical drops, and conscious living.</p><div class="flex flex-col sm:flex-row gap-2 mt-1"><input class="bg-surface-container px-4 py-2 text-on-surface placeholder:text-outline font-body-md text-body-md rounded-DEFAULT focus:outline-none flex-grow" placeholder="Your email address" type="email"/><button class="bg-primary-container text-on-primary px-5 py-2 font-label-md text-label-md uppercase tracking-wider rounded-DEFAULT hover:opacity-90 transition-opacity shrink-0">Join</button></div><div class="mt-space-sm"><h5 class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-widest mb-2">Follow The Botanical Journal</h5><div class="flex items-center gap-space-md text-on-surface-variant"><span class="font-label-md text-label-md uppercase tracking-widest hover:text-primary cursor-pointer transition-colors">Instagram</span><span class="font-label-md text-label-md uppercase tracking-widest hover:text-primary cursor-pointer transition-colors">Pinterest</span></div></div></div></div><div class="flex flex-col sm:flex-row justify-between items-center gap-4 text-on-surface-variant font-label-sm text-label-sm"><p>© 2025 EARTHHITTA Botanical Apothecary. All rights reserved.</p><div class="flex items-center gap-space-md"><span class="hover:text-primary cursor-pointer transition-colors">Shipping &amp; Returns</span><span class="hover:text-primary cursor-pointer transition-colors">Concierge FAQs</span><span class="hover:text-primary cursor-pointer transition-colors">Privacy Policy</span><span class="hover:text-primary cursor-pointer transition-colors">Terms of Ritual</span></div></div></div></footer></body></html>
