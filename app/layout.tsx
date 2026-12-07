@@ -1,53 +1,40 @@
-import type { Metadata } from 'next';
-import { Manrope, Playfair_Display } from 'next/font/google';
-import './globals.css';
+import type { Metadata } from "next";
+import { Manrope, Playfair_Display } from "next/font/google";
+import "./globals.css";
 
 const manrope = Manrope({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-manrope',
-  display: 'swap',
+  variable: "--font-manrope",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
 });
 
 const playfair = Playfair_Display({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  style: ['normal', 'italic'],
-  variable: '--font-playfair',
-  display: 'swap',
+  variable: "--font-playfair",
+  subsets: ["latin"],
+  style: ["normal", "italic"],
+  weight: ["400", "500", "600"],
 });
 
 export const metadata: Metadata = {
-  title: 'EARTHHITTA — Botanical Apothecary & Ayurvedic Rituals',
+  title: "EARTHHITTA — Botanical Apothecary",
   description:
-    'Handcrafted Ayurvedic botanical apothecary offering small-batch herbal teas, traditional face oils, ubtans, and hair & lip rituals.',
-  openGraph: {
-    title: 'EARTHHITTA — Botanical Apothecary & Ayurvedic Rituals',
-    description:
-      'Handcrafted Ayurvedic botanical apothecary offering small-batch herbal teas, traditional face oils, ubtans, and hair & lip rituals.',
-    type: 'website',
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'EARTHHITTA — Botanical Apothecary & Ayurvedic Rituals',
-    description:
-      'Handcrafted Ayurvedic botanical apothecary offering small-batch herbal teas, traditional face oils, ubtans, and hair & lip rituals.',
-  },
+    "Handcrafted herbal teas, traditional skincare, and botanical rituals from the Western Ghats and Himalayas.",
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${manrope.variable} ${playfair.variable}`}>
-      <body
-        suppressHydrationWarning
-        className="bg-surface text-on-surface font-sans antialiased selection:bg-primary selection:text-on-primary"
-      >
-        {children}
-      </body>
+    <html lang="en" className={`${manrope.variable} ${playfair.variable} h-full antialiased`}>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        {/* Icon font is not available through next/font without dropping the symbol glyphs. */}
+        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0..1,0&display=swap"
+        />
+      </head>
+      <body className="min-h-full bg-surface font-body text-on-surface">{children}</body>
     </html>
   );
 }

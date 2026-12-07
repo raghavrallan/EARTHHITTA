@@ -1,0 +1,63 @@
+# Operations
+
+Inventory, payment, and delivery stay in this app. There is no second worker process. Postgres holds the queue. The Next.js server does the HTTP calls to Razorpay and Shiprocket.
+
+`20261207233000_operations.sql`, `20261208013000_place_order_phone.sql`, and `20261208040000_catalog_inr.sql` are applied on the hosted database. Checkout calls `place_order`, which stores the delivery phone and leaves `payment_status` at `unpaid`. `store_settings.currency` is `INR`. Prices, shipping, and order totals are the stored paise shown as rupees. Checkout opens Razorpay only when both `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are set. Until then the page says no card is charged. `book_shipment` refuses unless the currency is `INR`, `payment_status` is `paid`, the phone has at least 10 digits, and the Shiprocket settings below are set.
+
+## Delivery
+
+For a light prepaid parcel, a direct Delhivery contract is the expensive option at this volume. Published cards checked in 2026 put the free aggregator tiers close together:
+
+| Service | What they publish | Fit for this shop |
+| --- | --- | --- |
+| NimbusPost Essential | About ₹25.50 per 500 g, no monthly fee. COD remittance about T+3. | Slightly cheaper headline rate. |
+| Shiprocket Lite | About ₹26 per 500 g on one July 2026 card. Shiprocket's own plan page later described Lite as a low monthly cap with a higher average shipment cost. | The API this shop calls. |
+| Delhivery direct | Often quoted around ₹40–55 per 500 g at low volume. | Worth it around 30 shipments a day, not before. |
+
+Sources: a July 2026 rate card updated 27 August 2026, and aggregator pages read 16 November 2026. Couriers reprice. Confirm the live pincode quote before the first label. The ₹1 gap is smaller than a failed pickup or a return.
+
+Earthhitta books **Shiprocket**, prepaid only. One API user can hand the parcel to whichever partner is cheap and serviceable for that pin, including Delhivery. COD is not offered: the COD fee and the return trip cost more than the freight on a small tin.
+
+The API user is created in Shiprocket under Settings → API. It is not the normal login. The login call is `POST https://apiv2.shiprocket.in/v1/external/auth/login`. The token lasts 10 days and is requested again on each job. The ad hoc order call is `POST /v1/external/orders/create/adhoc`. Pickup location must already exist in the Shiprocket account. The name of that location is `SHIPROCKET_PICKUP_LOCATION`. The default box sent with the booking is 12 × 10 × 8 cm. Each formulation's grams are edited on `/admin/operations`. The same page opens a dialog to add a formulation, change it, archive it off the shop, or delete it. A formulation that is already on an order is archived instead of deleted. New rows start at 250 g.
+
+## Payments
+
+Razorpay orders are created on the server with the key id and key secret. The browser receives the key id only when Checkout.js opens. It never receives the secret.
+
+That path runs after `place_order` succeeds, and only when `store_settings.currency` is `INR` and both Razorpay keys are set. The amount is `orders.total_cents` as integer paise, the same number the shop stored. The server then writes `razorpay_order_id` with the service-role client, because authenticated users cannot update `orders`. Stock has already moved inside `place_order`.
+
+`POST /api/razorpay/webhook` trusts a body only when `X-Razorpay-Signature` matches HMAC-SHA256 of the raw body and `RAZORPAY_WEBHOOK_SECRET`. `payment.captured` is the only writer of `payment_status = paid`. It matches `orders.razorpay_order_id`, stores `razorpay_payment_id`, and queues `book_shipment`. A repeat of the same capture does not queue a second job. `payment.failed` sets `failed` on an unpaid match and does not queue a courier. If Checkout.js reports a failed attempt and the customer closes it, the browser asks the server to set `failed` on that person's own unpaid order. Closing the window without a failed attempt leaves the order `unpaid`. Neither path books a courier.
+
+While a Razorpay key is missing, checkout skips Razorpay, says no card is charged, and leaves the order unpaid. The two orders already on the desk were not sent to Razorpay. They stay unpaid, and their phone is null. Their totals display as ₹76 and ₹40, the same integers that were stored.
+
+## Jobs
+
+`ops_jobs` is the queue. Kinds are `book_shipment` and `sync_tracking`. A job is `queued`, then `running`, then `done` or `failed`. Five attempts, one minute apart, then it stays failed.
+
+`claim_ops_jobs` locks a batch with `for update skip locked`, so two runners cannot take the same row. Only the service role can claim or enqueue. The desk can read the rows.
+
+The runner is the Next.js route `POST /api/ops/jobs`, authorized with `Authorization: Bearer $JOBS_SECRET`. It claims up to 10 jobs and calls Shiprocket. Nothing in the browser can start it.
+
+Run one pass against the dev server:
+
+```powershell
+node scripts/run-jobs.mjs
+```
+
+In production, call that URL once a minute from the host's scheduler. Supabase does not run this Node process. `pg_cron` can insert rows, but the courier and Razorpay calls stay in the Next.js route because the API secrets live in the app environment.
+
+`book_shipment` reads the order and refuses unless the currency is INR, `payment_status` is `paid`, the phone has at least 10 digits, and `SHIPROCKET_EMAIL`, `SHIPROCKET_PASSWORD`, and `SHIPROCKET_PICKUP_LOCATION` are set. It then creates the Shiprocket order. A booked airway bill queues `sync_tracking` for 30 minutes later. Tracking keeps re-queueing until the status is delivered, returned, or cancelled.
+
+## Environment
+
+```
+RAZORPAY_KEY_ID=
+RAZORPAY_KEY_SECRET=
+RAZORPAY_WEBHOOK_SECRET=
+SHIPROCKET_EMAIL=
+SHIPROCKET_PASSWORD=
+SHIPROCKET_PICKUP_LOCATION=
+JOBS_SECRET=
+```
+
+`JOBS_URL` is optional. The script uses `http://localhost:3000` when it is empty.

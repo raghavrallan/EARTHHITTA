@@ -1,0 +1,128 @@
+import { createClient } from "@/lib/supabase/server";
+
+export interface Quote {
+  subtotalCents: number;
+  shippingCents: number;
+  taxCents: number;
+  totalCents: number;
+  itemCount: number;
+}
+
+export interface CartLine {
+  id: string;
+  quantity: number;
+  productId: string;
+  slug: string;
+  name: string;
+  priceCents: number;
+  stock: number;
+  image: string;
+  imageAlt: string;
+}
+
+const emptyQuote: Quote = {
+  subtotalCents: 0,
+  shippingCents: 0,
+  taxCents: 0,
+  totalCents: 0,
+  itemCount: 0,
+};
+
+export async function getCartCount(): Promise<number> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return 0;
+  }
+
+  const { data } = await supabase
+    .from("carts")
+    .select("cart_items(quantity)")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  const items = (data?.cart_items ?? []) as { quantity: number }[];
+  return items.reduce((sum, item) => sum + item.quantity, 0);
+}
+
+export async function getCart(): Promise<{ lines: CartLine[]; quote: Quote }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { lines: [], quote: emptyQuote };
+  }
+
+  const { data: cart } = await supabase
+    .from("carts")
+    .select("id, cart_items(id, quantity, products(id, slug, name, price_cents, stock, image_url, image_alt, published))")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  const rawItems = (cart?.cart_items ?? []) as {
+    id: string;
+    quantity: number;
+    products:
+      | {
+          id: string;
+          slug: string;
+          name: string;
+          price_cents: number;
+          stock: number;
+          image_url: string;
+          image_alt: string;
+          published: boolean;
+        }
+      | {
+          id: string;
+          slug: string;
+          name: string;
+          price_cents: number;
+          stock: number;
+          image_url: string;
+          image_alt: string;
+          published: boolean;
+        }[]
+      | null;
+  }[];
+
+  const lines: CartLine[] = rawItems.flatMap((item) => {
+    const product = Array.isArray(item.products) ? item.products[0] : item.products;
+    if (!product?.published) {
+      return [];
+    }
+    return [
+      {
+        id: item.id,
+        quantity: item.quantity,
+        productId: product.id,
+        slug: product.slug,
+        name: product.name,
+        priceCents: product.price_cents,
+        stock: product.stock,
+        image: product.image_url,
+        imageAlt: product.image_alt,
+      },
+    ];
+  });
+
+  const { data: quoteRows, error } = await supabase.rpc("cart_quote");
+  if (error || !quoteRows?.[0]) {
+    return { lines, quote: emptyQuote };
+  }
+
+  const quote = quoteRows[0];
+  return {
+    lines,
+    quote: {
+      subtotalCents: quote.subtotal_cents,
+      shippingCents: quote.shipping_cents,
+      taxCents: quote.tax_cents,
+      totalCents: quote.total_cents,
+      itemCount: quote.item_count,
+    },
+  };
+}

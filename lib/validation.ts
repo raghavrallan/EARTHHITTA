@@ -1,0 +1,104 @@
+import { z } from "zod";
+
+export const emailSchema = z.email().trim().toLowerCase();
+
+export const passwordSchema = z.string().min(8, "Use at least 8 characters.").max(72);
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Enter your current password."),
+    password: passwordSchema,
+    confirmPassword: z.string(),
+  })
+  .refine((value) => value.password === value.confirmPassword, {
+    message: "The new passwords do not match.",
+  })
+  .refine((value) => value.password !== value.currentPassword, {
+    message: "Choose a password that is different from the current one.",
+  });
+
+export const loginSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1, "Enter your password."),
+});
+
+export const registerSchema = z.object({
+  fullName: z.string().trim().min(2, "Enter your name.").max(80),
+  email: emailSchema,
+  password: passwordSchema,
+});
+
+export const addressSchema = z.object({
+  fullName: z.string().trim().min(2, "Enter the name for delivery."),
+  line1: z.string().trim().min(3, "Enter the street address."),
+  city: z.string().trim().min(2, "Enter the city."),
+  region: z.string().trim().min(2, "Enter the region."),
+  postalCode: z.string().trim().min(3, "Enter the postal code.").max(16),
+  country: z.string().trim().min(2, "Enter the country."),
+  phone: z
+    .string()
+    .trim()
+    .max(40, "That phone number is too long.")
+    .refine((value) => value.replace(/\D/g, "").length >= 10, "Enter a phone number with at least 10 digits."),
+});
+
+export const reviewSchema = z.object({
+  productId: z.uuid(),
+  rating: z.coerce.number().int().min(1).max(5),
+  body: z.string().trim().min(20, "Write at least 20 characters.").max(1200),
+  location: z.string().trim().max(80).optional().default(""),
+});
+
+export const quantitySchema = z.object({
+  productId: z.uuid(),
+  quantity: z.coerce.number().int().min(1).max(10),
+});
+
+const slugSchema = z.string().trim().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use a lowercase slug.");
+
+export const productFormSchema = z.object({
+  id: z.uuid().optional(),
+  collectionId: z.uuid(),
+  slug: slugSchema,
+  name: z.string().trim().min(2).max(120),
+  ritual: z.enum(["skincare", "teas"]),
+  latin: z.string().trim().min(2).max(80),
+  badge: z.string().trim().min(2).max(40),
+  badgeTone: z.enum(["primary", "secondary", "tertiary"]),
+  price: z.string().trim(),
+  stock: z.coerce.number().int().min(0).max(10000),
+  summary: z.string().trim().min(10).max(400),
+  description: z.string().trim().min(10).max(2000),
+  imageUrl: z.url(),
+  imageAlt: z.string().trim().min(3).max(200),
+  published: z.boolean(),
+  sortOrder: z.coerce.number().int().min(0).max(999),
+  weightGrams: z.coerce.number().int().min(1).max(20000),
+});
+
+export const journalFormSchema = z.object({
+  id: z.uuid().optional(),
+  slug: slugSchema,
+  category: z.string().trim().min(2).max(40),
+  title: z.string().trim().min(2).max(160),
+  excerpt: z.string().trim().min(10).max(300),
+  body: z.string().trim().min(20).max(8000),
+  readMinutes: z.coerce.number().int().min(1).max(60),
+  imageUrl: z.url(),
+  imageAlt: z.string().trim().min(3).max(200),
+  published: z.boolean(),
+});
+
+export const seoFormSchema = z.object({
+  path: z.string().trim().startsWith("/").max(120),
+  title: z.string().trim().min(2).max(80),
+  description: z.string().trim().min(2).max(200),
+});
+
+export const settingsFormSchema = z.object({
+  announcement: z.string().trim().min(1).max(2000),
+  freeShipping: z.string().trim(),
+  shipping: z.string().trim(),
+  taxRateBps: z.coerce.number().int().min(0).max(10000),
+  lowStockThreshold: z.coerce.number().int().min(0).max(100000),
+});
