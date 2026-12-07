@@ -1,0 +1,24 @@
+# Earthhitta documentation
+
+Earthhitta is a botanical apothecary storefront. The public pages follow the Google Stitch project **Earthhitta Botanical Wellness Storefront**. Supabase Auth and Postgres are the backend.
+
+Start here, then read the document that matches the question.
+
+| Question | Document |
+| --- | --- |
+| What is this product? | [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md) |
+| How is the code arranged? | [APPLICATION_ARCHITECTURE.md](APPLICATION_ARCHITECTURE.md) |
+| What is broken, and what was fixed? | [BUGS.md](BUGS.md) |
+| Which Stitch screens exist? | [STITCH_DESIGN_INVENTORY.md](STITCH_DESIGN_INVENTORY.md) |
+| Which routes exist? | [PAGE_INVENTORY.md](PAGE_INVENTORY.md) |
+| What happens when someone shops? | [APPLICATION_WORKFLOWS.md](APPLICATION_WORKFLOWS.md) |
+| What is in the database? | [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) |
+| How do I run Supabase? | [SUPABASE_CONFIGURATION.md](SUPABASE_CONFIGURATION.md) |
+| Who can do what? | [AUTHENTICATION_AND_AUTHORIZATION.md](AUTHENTICATION_AND_AUTHORIZATION.md) |
+| Which server actions exist? | [API_AND_SERVICE_DOCUMENTATION.md](API_AND_SERVICE_DOCUMENTATION.md) |
+| How do I import the HTTP routes into Apidog? | [apidog/earthhitta.openapi.json](apidog/earthhitta.openapi.json) |
+| What are the store rules? | [BUSINESS_LOGIC.md](BUSINESS_LOGIC.md) |
+| How do inventory, delivery, payment, and jobs work? | [OPERATIONS.md](OPERATIONS.md) |
+| How is it tested? | [TESTING_STRATEGY.md](TESTING_STRATEGY.md) |
+| How is it deployed? | [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) |
+| What is done? | [audit/IMPLEMENTATION_MASTER_AUDIT.md](audit/IMPLEMENTATION_MASTER_AUDIT.md) |

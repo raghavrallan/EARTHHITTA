@@ -1,0 +1,34 @@
+# Business logic
+
+Rules live in `store_settings` and in the SQL functions, not in page components.
+
+## Money
+
+Prices are integer paise and every screen prints them as rupees. The seed prices match the formulations on the flagship screen: Kumkumadi ₹68, ubtan ₹44, hair oil ₹52, mindful tea ₹32, digestive tea ₹30, lip oil ₹26. Those are the stored amounts, not a conversion from dollars.
+
+## Delivery and tax
+
+`quote_amounts` reads the single settings row.
+
+- Subtotal is the sum of price times quantity for published lines.
+- Shipping is `shipping_cents` when the subtotal is above zero and below `free_shipping_threshold_cents`. Otherwise shipping is zero.
+- Tax is `subtotal * tax_rate_bps / 10000`.
+- The seeded shop charges ₹8 delivery under ₹75 and no tax. Both numbers are rows, so a later change does not require a code edit. `/admin/settings` edits the announcement, the free-shipping threshold, the shipping amount, the tax basis points, and the low-stock threshold. That save does not write `currency`. `store_settings.currency` is `INR`.
+
+## Bag
+
+A line quantity is 1 to 10. The stock trigger rejects a quantity the batch cannot fill. `place_order` locks the product rows, checks stock again, writes the order, copies the name and unit price onto `order_items`, decrements stock, and empties the bag. A failure before the commit leaves stock and the bag as they were.
+
+## Orders
+
+New orders are `placed` with `payment_status` `unpaid`. Checkout stores a phone with at least 10 digits on the order. The catalog currency is INR. While the Razorpay key id or secret is missing, checkout does not open Razorpay and the page says no card is charged. When both keys are set, checkout creates a Razorpay order for `total_cents` paise and opens Checkout.js. The webhook is the only writer of `payment_status = paid`, and that is what queues the courier. A failed payment is `failed` and does not book a courier. The booking rules are in `docs/OPERATIONS.md`.
+
+The buyer or an admin can cancel a `placed` order. Stock goes back. An admin can mark a `placed` order `fulfilled`. Fulfilled and cancelled orders stay that way.
+
+## Reviews
+
+`submit_review` requires a signed-in buyer with a non-cancelled order that contains the formulation, a rating from 1 to 5, and at least 20 characters. One review per person per formulation. The home reflections list reads `list_reviews`. An empty list stays empty.
+
+## Stock
+
+Each seeded formulation starts at 40, the batch cap named on the flagship screen. That number is inventory, not a sold-unit count. Dashboard revenue is the sum of non-cancelled order totals in the selected dates.

@@ -1,0 +1,29 @@
+# Authentication and authorization
+
+Supabase Auth stores the account. The password is hashed in `auth.users` and is never written to `profiles` or to React state. Sign-in is a server action. `@supabase/ssr` writes the access token and refresh token into cookies on that response (`path=/`, `sameSite=lax`, not `httpOnly`, about 400 days). The browser keeps those cookies and sends them back. The app does not copy the session into `localStorage` or into a client Supabase instance. `proxy.ts` refreshes the cookies and blocks anonymous requests to `/account`, `/cart`, `/checkout`, and `/admin`. `createClient()` waits for the request with `connection()` before reading them, because the session expiry check uses the current time.
+
+## Accounts
+
+Registration collects a name, email, and a password of at least 8 characters. A trigger on `auth.users` inserts `profiles` with role `customer` and an empty cart. The name comes from user metadata. The role does not. A customer cannot change `profiles.role`. The database trigger rejects that update unless the caller is an admin or the service role.
+
+Sign-out clears the session and returns home.
+
+Changing the password on the profile requires the current password and a matching confirmation. The server signs in with the current password before it saves the new one. Other sessions for that account are signed out. The email reset link can still set a password, because that link proves access to the inbox.
+
+Forgot-password sends a recovery link to `/auth/callback?next=/reset-password`. The callback exchanges the code for a session. The reset page sets a new password. On the hosted project that mail goes to the person's inbox. Hosted signup also requires the confirmation mail before sign-in.
+
+`connection()` has to run inside the page's own `<Suspense>`. The account and desk layouts wrap their shells, and each page still wraps the call to `requireProfile()` or `requireAdmin()`.
+
+## Roles
+
+| Role | Can |
+| --- | --- |
+| Visitor | Read the published catalog, journal, story, and policies. Join the newsletter. |
+| Customer | Everything a visitor can do, plus a bag, checkout, own orders, and a review after a purchase. |
+| Admin | The customer actions, plus the desk: orders, formulations, customers, journal, and search entries. |
+
+`/admin` redirects anyone who is not an admin to `/account`. Server actions call `requireAdmin()` again. Row Level Security is the third check.
+
+## What is not signed in
+
+A visitor who adds to the bag is sent to `/login?next=` and comes back to the same path. The bag is not stored until they have an account.

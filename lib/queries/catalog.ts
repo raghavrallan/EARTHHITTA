@@ -1,0 +1,195 @@
+import { createPublicClient } from "@/lib/supabase/public";
+import type { BadgeTone, Product, Ritual } from "@/lib/types";
+
+export interface CatalogQuery {
+  collectionSlug?: string;
+  ritual?: Ritual | "";
+  q?: string;
+  sort?: "featured" | "price-asc" | "price-desc" | "name";
+  page?: number;
+}
+
+export interface CatalogPage {
+  products: Product[];
+  total: number;
+  page: number;
+  pageSize: number;
+  collection: { slug: string; name: string; description: string } | null;
+}
+
+const pageSize = 12;
+
+interface ProductRow {
+  id: string;
+  slug: string;
+  name: string;
+  ritual: Ritual;
+  latin: string;
+  badge: string;
+  badge_tone: BadgeTone;
+  price_cents: number;
+  stock: number;
+  summary: string;
+  description: string;
+  image_url: string;
+  image_alt: string;
+}
+
+export function mapProduct(row: ProductRow, ratings: { rating: number }[] = []): Product & { description: string } {
+  const reviewCount = ratings.length;
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    priceCents: row.price_cents,
+    ritual: row.ritual,
+    latin: row.latin,
+    badge: row.badge,
+    badgeTone: row.badge_tone,
+    rating: reviewCount === 0 ? null : ratings.reduce((sum, review) => sum + review.rating, 0) / reviewCount,
+    reviewCount,
+    summary: row.summary,
+    description: row.description,
+    image: row.image_url,
+    imageAlt: row.image_alt,
+    stock: row.stock,
+  };
+}
+
+export async function listCatalog(query: CatalogQuery): Promise<CatalogPage> {
+  const supabase = createPublicClient();
+  const page = Math.max(1, query.page ?? 1);
+  let collection: CatalogPage["collection"] = null;
+  let collectionId: string | null = null;
+
+  if (query.collectionSlug) {
+    const { data, error } = await supabase
+      .from("collections")
+      .select("id, slug, name, description")
+      .eq("slug", query.collectionSlug)
+      .maybeSingle();
+    if (error) {
+      throw new Error(error.message);
+    }
+    if (!data) {
+      return { products: [], total: 0, page, pageSize, collection: null };
+    }
+    collection = { slug: data.slug, name: data.name, description: data.description };
+    collectionId = data.id;
+  }
+
+  let request = supabase
+    .from("products")
+    .select(
+      "id, slug, name, ritual, latin, badge, badge_tone, price_cents, stock, summary, description, image_url, image_alt",
+      { count: "exact" },
+    )
+    .eq("published", true);
+
+  if (collectionId) {
+    request = request.eq("collection_id", collectionId);
+  }
+  if (query.ritual === "skincare" || query.ritual === "teas") {
+    request = request.eq("ritual", query.ritual);
+  }
+  if (query.q) {
+    const term = query.q.replace(/[%_,]/g, "").trim();
+    if (term) {
+      request = request.or(`name.ilike.%${term}%,summary.ilike.%${term}%,latin.ilike.%${term}%`);
+    }
+  }
+
+  if (query.sort === "price-asc") {
+    request = request.order("price_cents", { ascending: true });
+  } else if (query.sort === "price-desc") {
+    request = request.order("price_cents", { ascending: false });
+  } else if (query.sort === "name") {
+    request = request.order("name", { ascending: true });
+  } else {
+    request = request.order("sort_order", { ascending: true });
+  }
+
+  const from = (page - 1) * pageSize;
+  const { data, error, count } = await request.range(from, from + pageSize - 1);
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const rows = (data ?? []) as ProductRow[];
+  const ratings = await ratingsFor(rows.map((row) => row.id));
+  return {
+    products: rows.map((row) => mapProduct(row, ratings.get(row.id) ?? [])),
+    total: count ?? 0,
+    page,
+    pageSize,
+    collection,
+  };
+}
+
+export async function getProductBySlug(slug: string) {
+  const supabase = createPublicClient();
+  const { data, error } = await supabase
+    .from("products")
+    .select(
+      "id, slug, name, ritual, latin, badge, badge_tone, price_cents, stock, summary, description, image_url, image_alt, collection_id",
+    )
+    .eq("slug", slug)
+    .eq("published", true)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+  if (!data) {
+    return null;
+  }
+
+  const { data: collection } = await supabase
+    .from("collections")
+    .select("slug, name")
+    .eq("id", data.collection_id)
+    .maybeSingle();
+
+  const ratings = await ratingsFor([data.id]);
+  return {
+    ...mapProduct(data as ProductRow, ratings.get(data.id) ?? []),
+    collectionSlug: collection?.slug ?? "shop",
+    collectionName: collection?.name ?? "Shop",
+  };
+}
+
+async function ratingsFor(ids: string[]) {
+  const grouped = new Map<string, { rating: number }[]>();
+  if (ids.length === 0) {
+    return grouped;
+  }
+  const supabase = createPublicClient();
+  const { data, error } = await supabase.rpc("review_rating_rows");
+  if (error) {
+    throw new Error(error.message);
+  }
+  for (const row of data ?? []) {
+    const list = grouped.get(row.product_id) ?? [];
+    list.push({ rating: row.rating });
+    grouped.set(row.product_id, list);
+  }
+  return grouped;
+}
+
+export async function searchJournal(term: string) {
+  const supabase = createPublicClient();
+  const clean = term.replace(/[%_,]/g, "").trim();
+  if (!clean) {
+    return [];
+  }
+  const { data, error } = await supabase
+    .from("journal_posts")
+    .select("slug, title, excerpt, category")
+    .eq("published", true)
+    .or(`title.ilike.%${clean}%,excerpt.ilike.%${clean}%`)
+    .limit(12);
+  if (error) {
+    throw new Error(error.message);
+  }
+  return data ?? [];
+}

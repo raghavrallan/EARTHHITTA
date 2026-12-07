@@ -1,0 +1,30 @@
+# Bugs
+
+Living log. Open items stay until the code changes. Fixed items stay, with the date and the change. Secrets do not belong here.
+
+## Open
+
+| Found | Where | What is wrong |
+| --- | --- | --- |
+| 2026-12-06 | Supabase keys | `NEXT_PUBLIC_SUPABASE_ANON_KEY` is empty. `lib/env.ts` and `proxy.ts` fall back to the secret key on the server. A request with no user session then bypasses row level security. Catalog reads have to keep `.eq("published", true)`. The publishable key is the right value for the public env var. |
+| 2026-12-06 | Hosted Auth URLs | The hosted dashboard still needs Site URL `http://localhost:3000` and the callback URLs in `docs/SUPABASE_CONFIGURATION.md`. Those values are not in the repo. `supabase/config.jsonc` is the local Docker stack only. |
+| 2026-12-07 | Checkout, delivery | The Razorpay key id and secret are not set. Checkout records an unpaid order and says no card is charged until both keys exist. `book_shipment` still refuses unless the order is paid, the phone has 10 digits, and the Shiprocket settings in `docs/OPERATIONS.md` are set. |
+| 2026-12-06 | Signup | Hosted email confirmation is on. A new account cannot sign in until that email is confirmed. The message goes to the real inbox, not the local mail catcher. |
+
+## Fixed
+
+| Fixed | Where | What broke | Change |
+| --- | --- | --- | --- |
+| 2026-12-08 | Prices | The shop printed dollars: product prices, bag, checkout, orders, the desk, the settings labels, and the banner’s “over $75”. | `formatMoney` uses rupees. Admin price and shipping fields say rupees. `store_settings.currency` is `INR`. The stored amounts are unchanged. Migration `20261208040000_catalog_inr.sql`. |
+| 2026-12-08 | Number fields | Native up and down arrows drew outside the box on Windows, on weights, stock, quantity, and settings. | `input[type=number]` no longer shows those arrows. The value is typed. |
+| 2026-12-08 | Inventory | Delivery inventory could only save grams. A formulation on an order could not be removed, and the message said to unpublish it without doing that. | New, edit, archive, and delete open in a dialog on Delivery and Formulations. Delete of an ordered formulation archives it. |
+| 2026-12-08 | Desk | There was no screen to edit `store_settings` (shipping, tax, announcement). | `/admin/settings` edits the announcement, free-shipping threshold, shipping amount, tax basis points, and low-stock threshold. The save does not write `currency`. |
+| 2026-12-08 | Checkout | `place_order` did not store a phone, so a courier could not be booked from the address collected at checkout. | Checkout requires a phone with at least 10 digits and writes `orders.phone` in the same insert. Migration `20261208013000_place_order_phone.sql`. Admin orders and customers show that phone. Older rows stay null. |
+| 2026-12-07 | `/account/profile` | The password form accepted a new password with no current password. A stolen session could replace it. | The action checks the current password with `signInWithPassword`, requires the confirmation to match, then signs out other sessions. |
+| 2026-12-07 | `/admin`, `/admin/orders`, `/admin/products`, `/admin/customers`, `/admin/journal`, `/admin/seo` | Next.js Instant error: `connection()` inside `createClient` ran during prerender. The page called `requireAdmin()` itself. A Suspense boundary in the layout does not cover the page segment. | Each desk page is a sync export. The async read sits inside `<Suspense>`. |
+| 2026-12-07 | `/account`, `/account/profile`, `/account/orders`, `/account/orders/[id]` | Same Instant error. The page called `requireProfile()` outside Suspense. | Same page-level Suspense pattern. |
+| 2026-12-06 | `createClient` | GoTrue checked session expiry with `Date.now()` during a Cache Components prerender. | `lib/supabase/server.ts` awaits `connection()` before `cookies()`. |
+| 2026-12-06 | Home | Empty `NEXT_PUBLIC_SUPABASE_ANON_KEY` threw and the home page crashed. | Server-only fallback to `SUPABASE_SERVICE_ROLE_KEY` when the publishable key is absent. The secret is not stored in a `NEXT_PUBLIC_` variable. |
+| 2026-12-06 | `supabase start` | `is_admin()` was created before `profiles`. | The function is created after the table. |
+| 2026-12-06 | Commerce test | Two teas were expected to total $64. Delivery made the total $72. | The test asserts free shipping at three tins and $8 delivery on one tin. |
+| 2026-12-07 | `scripts/create-superadmin.mjs` | The secret-key client counted another person's orders, so the desk order was skipped. | The order check filters `.eq("user_id", user.id)`. |

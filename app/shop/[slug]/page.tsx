@@ -1,0 +1,66 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { AddButton } from "@/components/storefront/add-button";
+import { Photo } from "@/components/storefront/photo";
+import { RouteLoading } from "@/components/storefront/route-loading";
+import { StoreFrame } from "@/components/storefront/store-frame";
+import { PageIntro } from "@/components/ui/forms";
+import { formatMoney } from "@/lib/money";
+import { listCatalog } from "@/lib/queries/catalog";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const catalog = await listCatalog({ collectionSlug: slug });
+  return {
+    title: catalog.collection ? `${catalog.collection.name} — EARTHHITTA` : "Collection",
+    description: catalog.collection?.description,
+  };
+}
+
+export default function CollectionPage({ params }: { params: Promise<{ slug: string }> }) {
+  return (
+    <Suspense fallback={<RouteLoading />}>
+      <Collection params={params} />
+    </Suspense>
+  );
+}
+
+async function Collection({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const catalog = await listCatalog({ collectionSlug: slug });
+  if (!catalog.collection) {
+    notFound();
+  }
+
+  return (
+    <StoreFrame>
+      <PageIntro eyebrow="Collection" title={catalog.collection.name} lede={catalog.collection.description} />
+      <section className="mx-auto grid max-w-7xl gap-8 px-5 pb-16 sm:grid-cols-2 lg:grid-cols-3 md:px-10 lg:px-16">
+        {catalog.products.length === 0 ? (
+          <p className="font-body text-body text-on-surface-variant">This collection has no published formulations.</p>
+        ) : null}
+        {catalog.products.map((product) => (
+          <article key={product.id} className="flex flex-col overflow-hidden rounded-xl bg-surface-low shadow-sm">
+            <Link href={`/products/${product.slug}`} className="relative block h-72 bg-surface-container">
+              <Photo src={product.image} alt={product.imageAlt} sizes="33vw" />
+            </Link>
+            <div className="flex flex-1 flex-col gap-3 p-4">
+              <h2 className="font-display text-headline-sm text-primary">
+                <Link href={`/products/${product.slug}`}>{product.name}</Link>
+              </h2>
+              <p className="font-body text-body text-primary">{formatMoney(product.priceCents)}</p>
+              <p className="font-body text-xs text-on-surface-variant">{product.stock} in this batch</p>
+              <AddButton productId={product.id} stock={product.stock} />
+            </div>
+          </article>
+        ))}
+      </section>
+    </StoreFrame>
+  );
+}

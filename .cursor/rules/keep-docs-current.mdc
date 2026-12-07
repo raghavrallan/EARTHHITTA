@@ -1,0 +1,24 @@
+---
+description: Update Earthhitta docs in the same change as the code
+alwaysApply: true
+---
+
+# Keep the docs current
+
+A behavior, route, auth, data, or bug change updates the matching doc in the same change. Do not leave that for a later pass. Do not write passwords, API keys, or database URLs into any doc.
+
+Update only the rows this change touches.
+
+| What changed | Update |
+| --- | --- |
+| How a request, page, or module works | `docs/APPLICATION_ARCHITECTURE.md` |
+| A shopper, account, or desk flow | `docs/APPLICATION_WORKFLOWS.md` |
+| A route or what a page shows | `docs/PAGE_INVENTORY.md` |
+| Auth, roles, or the session | `docs/AUTHENTICATION_AND_AUTHORIZATION.md` |
+| Supabase, env, or mail | `docs/SUPABASE_CONFIGURATION.md` |
+| A bug found or fixed | `docs/BUGS.md` |
+| A completed behavior change | `docs/audit/CHANGELOG.md` |
+
+When a bug is fixed, mark it fixed in `docs/BUGS.md` and add a row to `docs/audit/ISSUES_AND_RESOLUTIONS.md`.
+
+Write what the code does now. If a doc and the code disagree, trust the code and correct the doc. The index is `docs/README.md`.

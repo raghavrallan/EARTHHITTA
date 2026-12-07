@@ -1,0 +1,206 @@
+import { Suspense } from "react";
+import { queueShipment, saveWeight } from "@/app/admin/operations/actions";
+import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote, LowMark } from "@/app/admin/desk-ui";
+import { FormulationDialog, type FormulationDraft } from "@/components/admin/formulation-dialog";
+import { RouteLoading } from "@/components/storefront/route-loading";
+import { quietButton } from "@/components/ui/forms";
+import { requireAdmin } from "@/lib/auth";
+import { formatMoney } from "@/lib/money";
+import { createClient } from "@/lib/supabase/server";
+
+interface CollectionOption {
+  id: string;
+  name: string;
+}
+
+interface DeliveryOrder {
+  id: string;
+  full_name: string;
+  city: string;
+  postal_code: string;
+  total_cents: number;
+  payment_status: string;
+  phone: string | null;
+  status: string;
+}
+
+interface JobRow {
+  id: string;
+  kind: string;
+  status: string;
+  attempts: number;
+  last_error: string | null;
+}
+
+export default function OperationsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ notice?: string }>;
+}) {
+  return (
+    <Suspense fallback={<RouteLoading label="Operations" />}>
+      <Operations searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function Operations({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
+  await requireAdmin();
+  const { notice } = await searchParams;
+  const supabase = await createClient();
+  const [products, collectionsResult, orders, jobs, settings] = await Promise.all([
+    supabase.from("products").select("*").order("name"),
+    supabase.from("collections").select("id, name").order("sort_order"),
+    supabase
+      .from("orders")
+      .select("id, full_name, city, postal_code, total_cents, payment_status, phone, status, created_at")
+      .order("created_at", { ascending: false })
+      .limit(12),
+    supabase.from("ops_jobs").select("id, kind, status, attempts, last_error, created_at").order("created_at", { ascending: false }).limit(12),
+    supabase.from("store_settings").select("currency, low_stock_threshold").eq("id", 1).single(),
+  ]);
+  const error = products.error ?? collectionsResult.error ?? orders.error ?? jobs.error ?? settings.error;
+  if (error) {
+    throw new Error(error.message);
+  }
+  const threshold = settings.data?.low_stock_threshold ?? 8;
+  const inventory = (products.data ?? []) as FormulationDraft[];
+  const collections = (collectionsResult.data ?? []) as CollectionOption[];
+  const queue = (orders.data ?? []) as DeliveryOrder[];
+  const jobRows = (jobs.data ?? []) as JobRow[];
+
+  return (
+    <div className="flex flex-col gap-10">
+      <header>
+        <p className="max-w-2xl font-body text-body text-on-surface-variant">
+          Inventory weights, unpaid orders, and the job queue. Prices are rupees. Checkout records an order
+          without a charge until the Razorpay keys are set. Currency now: {settings.data?.currency ?? "unknown"}.
+        </p>
+        <DeskNotice notice={notice} className="mt-3" />
+      </header>
+
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-headline-sm text-primary">Inventory</h2>
+          <FormulationDialog collections={collections} returnTo="/admin/operations" trigger="New formulation" />
+        </div>
+        <DeskTable className="min-w-[48rem]">
+          <thead>
+            <tr>
+              <th scope="col" className={deskHead}>Formulation</th>
+              <th scope="col" className={deskHead}>Stock</th>
+              <th scope="col" className={deskHead}>Weight</th>
+              <th scope="col" className={deskHead}>Manage</th>
+            </tr>
+          </thead>
+          <tbody>
+            {inventory.map((product) => (
+              <tr key={product.id}>
+                <td className={deskCell}>
+                  {product.name}
+                  {product.published ? "" : <span className="text-on-surface-variant"> · hidden</span>}
+                </td>
+                <td className={deskCell}>
+                  {product.stock}
+                  {product.stock <= threshold ? <LowMark /> : null}
+                </td>
+                <td className={deskCell}>
+                  <form action={saveWeight} className="flex flex-wrap items-center gap-2">
+                    <input type="hidden" name="productId" value={product.id} />
+                    <input
+                      name="weightGrams"
+                      type="number"
+                      min={1}
+                      max={20000}
+                      defaultValue={product.weight_grams}
+                      aria-label={`${product.name} weight in grams`}
+                      className="w-24 border border-outline-variant bg-surface px-2 py-2 font-body text-body text-on-surface"
+                    />
+                    <button className={quietButton}>Save grams</button>
+                  </form>
+                </td>
+                <td className={deskCell}>
+                  <FormulationDialog product={product} collections={collections} returnTo="/admin/operations" trigger="Edit" />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </DeskTable>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="font-display text-headline-sm text-primary">Delivery queue</h2>
+        {queue.length === 0 ? (
+          <EmptyNote>No orders.</EmptyNote>
+        ) : (
+          <DeskTable className="min-w-[48rem]">
+            <thead>
+              <tr>
+                <th scope="col" className={deskHead}>Name</th>
+                <th scope="col" className={deskHead}>Place</th>
+                <th scope="col" className={deskHead}>Status</th>
+                <th scope="col" className={deskHead}>Payment</th>
+                <th scope="col" className={deskHead}>Total</th>
+                <th scope="col" className={deskHead}>Queue</th>
+              </tr>
+            </thead>
+            <tbody>
+              {queue.map((order) => (
+                <tr key={order.id}>
+                  <td className={deskCell}>{order.full_name}</td>
+                  <td className={deskCell}>
+                    {order.city} {order.postal_code}
+                  </td>
+                  <td className={deskCell}>{order.status}</td>
+                  <td className={deskCell}>{order.payment_status}</td>
+                  <td className={`${deskCell} tabular-nums`}>{formatMoney(order.total_cents)}</td>
+                  <td className={deskCell}>
+                    <form action={queueShipment} className="flex flex-wrap items-center gap-2">
+                      <input type="hidden" name="orderId" value={order.id} />
+                      <input
+                        name="phone"
+                        defaultValue={order.phone ?? ""}
+                        placeholder="Phone"
+                        aria-label="Phone for this delivery"
+                        className="w-40 border border-outline-variant bg-surface px-2 py-2 font-body text-body text-on-surface"
+                      />
+                      <button className={quietButton}>Queue shipment</button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </DeskTable>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="font-display text-headline-sm text-primary">Jobs</h2>
+        {jobRows.length === 0 ? (
+          <EmptyNote>No jobs yet.</EmptyNote>
+        ) : (
+          <DeskTable className="min-w-[36rem]">
+            <thead>
+              <tr>
+                <th scope="col" className={deskHead}>Kind</th>
+                <th scope="col" className={deskHead}>Status</th>
+                <th scope="col" className={deskHead}>Attempts</th>
+                <th scope="col" className={deskHead}>Last error</th>
+              </tr>
+            </thead>
+            <tbody>
+              {jobRows.map((job) => (
+                <tr key={job.id}>
+                  <td className={deskCell}>{job.kind}</td>
+                  <td className={deskCell}>{job.status}</td>
+                  <td className={deskCell}>{job.attempts}</td>
+                  <td className={deskCell}>{job.last_error ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </DeskTable>
+        )}
+      </section>
+    </div>
+  );
+}

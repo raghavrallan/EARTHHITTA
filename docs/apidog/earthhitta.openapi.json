@@ -1,0 +1,448 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Earthhitta HTTP API",
+    "version": "2026-12-08",
+    "description": "JSON routes on the Next.js app. Money fields are integer paise. Sign in through the browser, then copy the Supabase auth cookie into the sessionCookie value. Do not put the service-role key or JOBS_SECRET into a shared project. Server Actions (checkout, admin desk, profile) are not in this file: Next.js sends them as a flight payload with an action id that changes on each build, so a saved curl does not stay valid."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3000",
+      "description": "Local dev server"
+    }
+  ],
+  "tags": [
+    { "name": "Shop", "description": "Public catalog and the signed-in bag." },
+    { "name": "Payments", "description": "Razorpay calls this. The browser does not." },
+    { "name": "Jobs", "description": "Host scheduler only." },
+    { "name": "Auth", "description": "Browser redirect after the email link." }
+  ],
+  "paths": {
+    "/api/home": {
+      "get": {
+        "tags": ["Shop"],
+        "operationId": "getHome",
+        "summary": "Published home content",
+        "description": "Reads the published home payload from Postgres. No session.",
+        "responses": {
+          "200": {
+            "description": "Home content.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HomeContent" },
+                "example": {
+                  "announcement": "Handcrafted in Small Batches | Rooted in Nature — Complimentary ritual sample with all orders over ₹75",
+                  "dispensary": {
+                    "title": "Formulations of the Season",
+                    "products": [
+                      {
+                        "id": "b0000000-0000-4000-8000-000000000001",
+                        "slug": "kumkumadi-face-oil",
+                        "name": "Kumkumadi Face Oil",
+                        "priceCents": 6800
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cart": {
+      "get": {
+        "tags": ["Shop"],
+        "operationId": "getCart",
+        "summary": "Read the bag",
+        "description": "Returns the signed-in bag and quote. A missing session returns an empty bag, not 401. Amounts are paise.",
+        "security": [{ "sessionCookie": [] }, {}],
+        "responses": {
+          "200": {
+            "description": "Bag and quote. Empty lines when signed out.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Cart" },
+                "examples": {
+                  "signedOut": {
+                    "summary": "No session",
+                    "value": {
+                      "lines": [],
+                      "quote": {
+                        "subtotalCents": 0,
+                        "shippingCents": 0,
+                        "taxCents": 0,
+                        "totalCents": 0,
+                        "itemCount": 0
+                      }
+                    }
+                  },
+                  "oneTin": {
+                    "summary": "Mindful Herbal Tea, one tin",
+                    "value": {
+                      "lines": [
+                        {
+                          "id": "00000000-0000-4000-8000-000000000099",
+                          "quantity": 1,
+                          "productId": "b0000000-0000-4000-8000-000000000004",
+                          "slug": "mindful-herbal-tea",
+                          "name": "Mindful Herbal Tea",
+                          "priceCents": 3200,
+                          "stock": 39,
+                          "image": "https://lh3.googleusercontent.com/example",
+                          "imageAlt": "Apothecary jar of loose herbal tea"
+                        }
+                      ],
+                      "quote": {
+                        "subtotalCents": 3200,
+                        "shippingCents": 800,
+                        "taxCents": 0,
+                        "totalCents": 4000,
+                        "itemCount": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Shop"],
+        "operationId": "addToCart",
+        "summary": "Add a formulation to the bag",
+        "description": "Requires the session cookie from a signed-in browser. quantity defaults to 1 and must be 1 to 10. Kumkumadi Face Oil is the sample id.",
+        "security": [{ "sessionCookie": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AddToCart" },
+              "example": {
+                "productId": "b0000000-0000-4000-8000-000000000001",
+                "quantity": 1
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated bag.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Cart" }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad body, unpublished formulation, or not enough stock.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "Choose a formulation." }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "Sign in to keep a bag." }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/newsletter": {
+      "post": {
+        "tags": ["Shop"],
+        "operationId": "subscribe",
+        "summary": "Join the harvest list",
+        "description": "Inserts a lowercased email. A duplicate address returns created false and does not error.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/Newsletter" },
+              "example": { "email": "patron@example.com" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved, or already on the list.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/NewsletterResult" },
+                "examples": {
+                  "created": { "value": { "created": true } },
+                  "duplicate": { "value": { "created": false } }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The address failed the email check.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "Enter a valid email address." }
+              }
+            }
+          },
+          "500": {
+            "description": "The insert failed for a reason other than a duplicate.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "The harvest list could not be saved." }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/razorpay/webhook": {
+      "post": {
+        "tags": ["Payments"],
+        "operationId": "razorpayWebhook",
+        "summary": "Razorpay payment event",
+        "description": "Razorpay posts the raw body and X-Razorpay-Signature (HMAC-SHA256 of that body with RAZORPAY_WEBHOOK_SECRET). payment.captured sets payment_status to paid and queues book_shipment when razorpay_order_id matches. payment.failed sets failed on an unpaid match and does not queue a courier. A curl without the real signature returns 400. Do not invent a signature.",
+        "parameters": [
+          {
+            "name": "X-Razorpay-Signature",
+            "in": "header",
+            "required": true,
+            "schema": { "type": "string" },
+            "example": "paste-the-hex-hmac-razorpay-sends"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RazorpayEvent" },
+              "example": {
+                "event": "payment.captured",
+                "payload": {
+                  "payment": {
+                    "entity": {
+                      "id": "pay_example",
+                      "order_id": "order_example"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signature matched. The handler always returns ok after that, including when no order matched.",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "properties": { "ok": { "type": "boolean" } } },
+                "example": { "ok": true }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or wrong signature.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "Invalid signature" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ops/jobs": {
+      "post": {
+        "tags": ["Jobs"],
+        "operationId": "runJobs",
+        "summary": "Claim and run queued jobs",
+        "description": "Authorization: Bearer JOBS_SECRET. Claims up to 10 ops_jobs rows and calls Shiprocket. The browser never calls this. An empty body is correct. book_shipment still refuses an unpaid order.",
+        "security": [{ "jobsBearer": [] }],
+        "responses": {
+          "200": {
+            "description": "Counts from this run.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/JobRun" },
+                "example": { "claimed": 0, "done": 0, "retried": 0 }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "Unauthorized" }
+              }
+            }
+          },
+          "500": {
+            "description": "The runner threw.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/callback": {
+      "get": {
+        "tags": ["Auth"],
+        "operationId": "authCallback",
+        "summary": "Exchange the email code for a session",
+        "description": "The email link hits this in a browser. It redirects to next, or to /login?error=link when the code fails. next must be a same-site path. Do not replay a used code.",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "next",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "default": "/reset-password" },
+            "example": "/account"
+          }
+        ],
+        "responses": {
+          "302": { "description": "Redirect to next, or to /login?error=link." }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "sb-yagjnglohlhdazcabxvv-auth-token",
+        "description": "Copy this cookie from a browser session after signing in at http://localhost:3000/login. Do not paste a service-role key here."
+      },
+      "jobsBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The JOBS_SECRET value from the server environment. Leave it blank in a shared Apidog project."
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": { "error": { "type": "string" } }
+      },
+      "AddToCart": {
+        "type": "object",
+        "required": ["productId"],
+        "properties": {
+          "productId": { "type": "string", "format": "uuid" },
+          "quantity": { "type": "integer", "minimum": 1, "maximum": 10 }
+        }
+      },
+      "CartLine": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "quantity": { "type": "integer" },
+          "productId": { "type": "string", "format": "uuid" },
+          "slug": { "type": "string" },
+          "name": { "type": "string" },
+          "priceCents": { "type": "integer", "description": "Paise." },
+          "stock": { "type": "integer" },
+          "image": { "type": "string" },
+          "imageAlt": { "type": "string" }
+        }
+      },
+      "Quote": {
+        "type": "object",
+        "properties": {
+          "subtotalCents": { "type": "integer" },
+          "shippingCents": { "type": "integer" },
+          "taxCents": { "type": "integer" },
+          "totalCents": { "type": "integer" },
+          "itemCount": { "type": "integer" }
+        }
+      },
+      "Cart": {
+        "type": "object",
+        "properties": {
+          "lines": { "type": "array", "items": { "$ref": "#/components/schemas/CartLine" } },
+          "quote": { "$ref": "#/components/schemas/Quote" }
+        }
+      },
+      "Newsletter": {
+        "type": "object",
+        "required": ["email"],
+        "properties": { "email": { "type": "string", "format": "email" } }
+      },
+      "NewsletterResult": {
+        "type": "object",
+        "required": ["created"],
+        "properties": { "created": { "type": "boolean" } }
+      },
+      "RazorpayEvent": {
+        "type": "object",
+        "properties": {
+          "event": { "type": "string", "enum": ["payment.captured", "payment.failed"] },
+          "payload": {
+            "type": "object",
+            "properties": {
+              "payment": {
+                "type": "object",
+                "properties": {
+                  "entity": {
+                    "type": "object",
+                    "properties": {
+                      "id": { "type": "string" },
+                      "order_id": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "JobRun": {
+        "type": "object",
+        "properties": {
+          "claimed": { "type": "integer" },
+          "done": { "type": "integer" },
+          "retried": { "type": "integer" }
+        }
+      },
+      "HomeContent": {
+        "type": "object",
+        "description": "The published home payload. Nested sections follow lib/types.ts HomeContent.",
+        "properties": {
+          "announcement": { "type": "string" },
+          "navigation": { "type": "array", "items": { "type": "object" } },
+          "hero": { "type": "object" },
+          "philosophy": { "type": "object" },
+          "collections": { "type": "object" },
+          "craft": { "type": "object" },
+          "dispensary": { "type": "object" },
+          "botanicals": { "type": "object" },
+          "reflections": { "type": "object" },
+          "journal": { "type": "object" },
+          "sanctuary": { "type": "object" },
+          "footer": { "type": "object" }
+        }
+      }
+    }
+  }
+}
