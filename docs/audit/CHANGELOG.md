@@ -1,6 +1,46 @@
 # Changelog
 
-## 2026-12-09
+## 2026-12-09 (Part 2 - Idempotency, Expiry, Rate Limiting)
+
+**Order expiry and stock management:**
+- Unpaid orders now automatically expire after 30 minutes with stock restoration
+- Added `expire_stale_orders()` function (idempotent, service_role only)
+- Opportunistic cleanup runs before every `place_order` call
+- Optional pg_cron schedule (every 5 minutes) if extension enabled
+- Webhook rejects expired orders and logs for manual refund
+
+**Idempotency:**
+- Client-generated idempotency keys prevent duplicate orders
+- Added `orders.idempotency_key` column with unique (user_id, key) constraint
+- Retries with same key return existing order ID without consuming cart
+- Key generation in checkout form component, passed to server action
+
+**Rate limiting:**
+- 5 orders per user per 10 minutes enforced in SQL
+- Added `order_attempts` table and `check_order_rate_limit()` function
+- Called before order placement, clear error message on limit exceeded
+
+**Hardening:**
+- Changed `orders.user_id` foreign key to `ON DELETE SET NULL` (preserve financial records)
+- Order email now captured from `auth.users` directly (not profiles)
+- Webhook explicitly checks for and rejects `expired` order status
+- Updated `orders.status` check constraint to include 'expired'
+
+**Documentation:**
+- Added order expiry section to `docs/OPERATIONS.md`
+- Documented leaked-password protection requirement
+- Added note about `rls_auto_enable()` function capture
+- Updated BUGS.md with 3 new fixes (expiry, idempotency, rate limiting)
+
+**Testing:**
+- Added comprehensive tests for idempotency (same key returns same order)
+- Added expiry tests (manual backdating + expire function call)
+- Added rate limiting tests (5 successful + 1 blocked)
+
+**Applied migration:**
+- `20261209200000_idempotency_expiry_rate_limit.sql` - All above changes
+
+## 2026-12-09 (Part 1 - Concurrency & Validation)
 
 **Concurrency and race condition fixes:**
 - Fixed `place_order` to lock cart row `FOR UPDATE`, preventing concurrent order creation from creating empty orders.

@@ -36,6 +36,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Cannot capture payment for cancelled order" }, { status: 400 });
     }
     
+    if (order.status === "expired") {
+      console.error(`[Webhook] Attempted to capture payment for expired order ${order.id}. Payment ID: ${payment.id}. REFUND REQUIRED.`);
+      return NextResponse.json({ error: "Cannot capture payment for expired order - refund required", orderId: order.id, paymentId: payment.id }, { status: 400 });
+    }
+    
     if (payment.currency !== "INR") {
       return NextResponse.json({ error: "Invalid currency" }, { status: 400 });
     }

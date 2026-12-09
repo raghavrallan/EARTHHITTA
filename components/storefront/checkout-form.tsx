@@ -124,6 +124,7 @@ async function openRazorpay(
 
 export function CheckoutForm({ defaultName, chargesCard, totalCents }: CheckoutFormProps) {
   const router = useRouter();
+  const [idempotencyKey] = useState(() => `${Date.now()}-${Math.random().toString(36).slice(2)}`);
   const [state, action, pending] = useActionState(placeOrder, idle);
   const [followUp, setFollowUp] = useState<{ message: string; orderId: string } | null>(null);
   const payment = state.status === "pay" ? state.payment : undefined;
@@ -176,6 +177,7 @@ export function CheckoutForm({ defaultName, chargesCard, totalCents }: CheckoutF
         setFollowUp(null);
       }}
     >
+      <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
       <section className="flex flex-col gap-3" aria-labelledby="checkout-name">
         <div className="flex items-center gap-2">
           <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary font-body text-xs text-on-primary">

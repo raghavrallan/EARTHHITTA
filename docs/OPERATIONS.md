@@ -61,3 +61,44 @@ JOBS_SECRET=
 ```
 
 `JOBS_URL` is optional. The script uses `http://localhost:3000` when it is empty.
+
+## Order Expiry
+
+Orders that remain unpaid for 30+ minutes automatically expire and their stock is restored. This is handled by the `expire_stale_orders()` function, which:
+
+- Runs opportunistically during each checkout (before `place_order` completes)
+- Can be scheduled via pg_cron if enabled (see migration `20261209200000_idempotency_expiry_rate_limit.sql`)
+- Is idempotent and safe to run frequently
+
+**To enable automated expiry via pg_cron:**
+
+1. Enable pg_cron extension in Supabase Dashboard → Database → Extensions
+2. Re-run the cron scheduling block from the migration (or manually schedule with `cron.schedule`)
+3. The function will run every 5 minutes automatically
+
+If a customer attempts to pay for an expired order, the Razorpay webhook will reject the payment and log it for manual refund.
+
+## Security Configuration
+
+### Leaked Password Protection (Required)
+
+**Action required**: Enable leaked password protection in Supabase Auth to prevent compromised credentials from being used.
+
+**Steps:**
+1. Go to Supabase Dashboard → Authentication → Policies
+2. Enable "Leaked Password Protection" (uses HaveIBeenPwned database)
+3. Configure action: Recommended to **block** (not just warn) leaked passwords
+
+This prevents users from setting passwords that have appeared in known data breaches.
+
+### RLS Auto-Enable Function
+
+If `rls_auto_enable()` function exists in the hosted database (created outside migrations), it should be captured into version control. Run this in a SQL console:
+
+```sql
+SELECT pg_get_functiondef(oid) 
+FROM pg_proc 
+WHERE proname = 'rls_auto_enable';
+```
+
+If found, save the output to a new migration file. If not found, this step can be skipped.

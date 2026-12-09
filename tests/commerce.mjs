@@ -141,6 +141,94 @@ try {
   const { data: anonOrders, error: anonError } = await createClient(url, anon).from("orders").select("id");
   assert(anonError || (anonOrders ?? []).length === 0, "Anonymous visitors can read orders.");
 
+  // Test: Idempotency - same key returns same order
+  await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 2 });
+  const idempotencyKey = `test-${Date.now()}-${Math.random()}`;
+  const { data: firstOrder, error: firstError } = await buyer.rpc("place_order", {
+    ...address,
+    p_phone: "9000000003",
+    p_idempotency_key: idempotencyKey,
+  });
+  assert(!firstError && firstOrder, firstError?.message ?? "First idempotent order failed.");
+  
+  // Add same items again and retry with same key
+  await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 2 });
+  const { data: retryOrder, error: retryError } = await buyer.rpc("place_order", {
+    ...address,
+    p_phone: "9000000004",
+    p_idempotency_key: idempotencyKey,
+  });
+  assert(!retryError && retryOrder, retryError?.message ?? "Retry with same key failed.");
+  assert(retryOrder === firstOrder, `Idempotency key should return same order, got ${retryOrder} vs ${firstOrder}.`);
+  
+  // Cart should still have items (not consumed by idempotent retry)
+  const { data: cartAfterRetry } = await buyer.from("cart_items").select("quantity").eq("cart_id", cart.id);
+  assert(cartAfterRetry.length > 0, "Cart should not be emptied by idempotent retry.");
+  
+  // Clean up for next test
+  await buyer.rpc("cancel_order", { p_order: firstOrder });
+  await buyer.from("cart_items").delete().eq("cart_id", cart.id);
+
+  // Test: Order expiry (create expired order and verify stock restoration)
+  await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 1 });
+  const { data: expiryOrderId } = await buyer.rpc("place_order", {
+    ...address,
+    p_phone: "9000000005",
+    p_idempotency_key: `expiry-${Date.now()}`,
+  });
+  assert(expiryOrderId, "Expiry test order was not placed.");
+  
+  // Manually expire the order (simulate 30+ minutes passing)
+  await admin.from("orders")
+    .update({ created_at: new Date(Date.now() - 31 * 60 * 1000).toISOString() })
+    .eq("id", expiryOrderId);
+  
+  const { data: stockBeforeExpiry } = await admin.from("products").select("stock").eq("id", productId).single();
+  
+  // Run expire_stale_orders
+  const { data: expiredCount, error: expireError } = await admin.rpc("expire_stale_orders");
+  assert(!expireError, expireError?.message ?? "expire_stale_orders failed.");
+  assert(expiredCount?.[0]?.expired_count >= 1, `Expected at least 1 expired order, got ${expiredCount?.[0]?.expired_count}.`);
+  
+  const { data: expiredOrder } = await buyer.from("orders").select("status").eq("id", expiryOrderId).single();
+  assert(expiredOrder?.status === "expired", `Order should be expired, got ${expiredOrder?.status}.`);
+  
+  const { data: stockAfterExpiry } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(stockAfterExpiry.stock === stockBeforeExpiry.stock + 1, `Stock should increase by 1 after expiry, was ${stockBeforeExpiry.stock}, now ${stockAfterExpiry.stock}.`);
+
+  // Test: Rate limiting (5 orders per 10 minutes)
+  await buyer.from("cart_items").delete().eq("cart_id", cart.id);
+  const rateLimitKeys = [];
+  for (let i = 0; i < 5; i++) {
+    await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 1 });
+    const key = `rate-${Date.now()}-${i}`;
+    rateLimitKeys.push(key);
+    const { error } = await buyer.rpc("place_order", {
+      ...address,
+      p_phone: `900000000${i}`,
+      p_idempotency_key: key,
+    });
+    assert(!error, `Rate limit order ${i + 1}/5 failed: ${error?.message}`);
+  }
+  
+  // 6th attempt should be blocked
+  await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 1 });
+  const { error: rateLimitError } = await buyer.rpc("place_order", {
+    ...address,
+    p_phone: "9000000099",
+    p_idempotency_key: `rate-${Date.now()}-blocked`,
+  });
+  assert(rateLimitError, "6th order attempt should be rate-limited.");
+  assert(String(rateLimitError.message).includes("Too many"), `Rate limit message should mention "Too many", got: ${rateLimitError.message}`);
+  
+  // Clean up rate limit test orders
+  for (const key of rateLimitKeys) {
+    const { data: orderId } = await buyer.from("orders").select("id").eq("idempotency_key", key).maybeSingle();
+    if (orderId) {
+      await admin.from("orders").update({ status: "cancelled" }).eq("id", orderId.id);
+    }
+  }
+
   console.log("commerce checks passed");
 } finally {
   if (created.length > 0) {
