@@ -36,7 +36,7 @@ While a Razorpay key is missing, checkout skips Razorpay, says no card is charge
 
 `claim_ops_jobs` locks a batch with `for update skip locked`, so two runners cannot take the same row. Only the service role can claim or enqueue. The desk can read the rows.
 
-The runner is the Next.js route `POST /api/ops/jobs`, authorized with `Authorization: Bearer $JOBS_SECRET`. It claims up to 10 jobs and calls Shiprocket. Nothing in the browser can start it.
+The runner is the Next.js route `GET/POST /api/ops/jobs`, authorized with `Authorization: Bearer $CRON_SECRET` (or `Bearer $JOBS_SECRET` for backward compatibility). It claims up to 10 jobs and calls Shiprocket. Nothing in the browser can start it.
 
 Run one pass against the dev server:
 
@@ -44,7 +44,7 @@ Run one pass against the dev server:
 node scripts/run-jobs.mjs
 ```
 
-In production on Vercel, a Vercel Cron hits that URL once a minute (configured in `vercel.json`). Supabase does not run this Node process. `pg_cron` can insert rows, but the courier and Razorpay calls stay in the Next.js route because the API secrets live in the app environment.
+In production on Vercel, a Vercel Cron (Pro plan or higher) or pg_cron hits that URL once a minute (see `docs/DEPLOYMENT_GUIDE.md` for setup). Supabase does not run this Node process. `pg_cron` can insert rows, but the courier and Razorpay calls stay in the Next.js route because the API secrets live in the app environment.
 
 `book_shipment` reads the order and refuses unless the currency is INR, `payment_status` is `paid`, the phone has at least 10 digits, and `SHIPROCKET_EMAIL`, `SHIPROCKET_PASSWORD`, and `SHIPROCKET_PICKUP_LOCATION` are set. It then creates the Shiprocket order. A booked airway bill queues `sync_tracking` for 30 minutes later. Tracking keeps re-queueing until the status is delivered, returned, or cancelled.
 
@@ -68,17 +68,17 @@ CRON_SECRET=
 Orders that remain unpaid for 30+ minutes automatically expire and their stock is restored. This is handled by the `expire_stale_orders()` function, which:
 
 - Runs opportunistically during each checkout (before `place_order` completes)
-- Runs via Vercel Cron every 15 minutes in production (configured in `vercel.json`)
+- Runs via scheduled job every 15 minutes in production (Vercel Cron on Pro+ or pg_cron)
 - Is idempotent and safe to run frequently
 
-**Production expiry (Vercel Cron):**
+**Production expiry:**
 
-The route `POST /api/ops/expire-orders` is called every 15 minutes by Vercel Cron. It:
+The route `GET/POST /api/ops/expire-orders` is called every 15 minutes by the scheduler. It:
 - Validates `Authorization: Bearer $CRON_SECRET`
 - Calls `expire_stale_orders()` RPC with service role
 - Returns the count of expired orders
 
-This approach keeps cron secrets in Vercel environment (not Postgres) and matches the pattern of the existing jobs endpoint.
+See `docs/DEPLOYMENT_GUIDE.md` for Vercel Cron (Pro plan) or pg_cron setup instructions.
 
 **Local development:**
 

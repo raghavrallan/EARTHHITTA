@@ -10,10 +10,7 @@ function authorized(header: string | null): boolean {
   return expected.length === received.length && timingSafeEqual(expected, received);
 }
 
-export async function POST(request: Request) {
-  if (!authorized(request.headers.get("authorization"))) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+async function expireOrders() {
   try {
     const supabase = createServiceClient();
     const { data, error } = await supabase.rpc("expire_stale_orders");
@@ -26,4 +23,18 @@ export async function POST(request: Request) {
     const message = error instanceof Error ? error.message : "Expiry did not run.";
     return NextResponse.json({ error: message }, { status: 500 });
   }
+}
+
+export async function GET(request: Request) {
+  if (!authorized(request.headers.get("authorization"))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  return expireOrders();
+}
+
+export async function POST(request: Request) {
+  if (!authorized(request.headers.get("authorization"))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  return expireOrders();
 }

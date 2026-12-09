@@ -55,10 +55,14 @@ Configure these environment variables in Vercel for each environment (Production
 | `SHIPROCKET_EMAIL` | Shiprocket API user email | Yes | Shipping integration |
 | `SHIPROCKET_PASSWORD` | Shiprocket API user password | Yes | Shipping integration |
 | `SHIPROCKET_PICKUP_LOCATION` | Pickup location name in Shiprocket account | Yes | Must match account |
-| `JOBS_SECRET` | Authorization for ops jobs cron endpoint | Yes | Random secure string |
-| `CRON_SECRET` | Authorization for order expiry cron endpoint | Yes | Random secure string |
+| `JOBS_SECRET` | Authorization for ops jobs endpoint (backward compat) | Optional | For POST callers |
+| `CRON_SECRET` | Authorization for all cron endpoints (jobs + expiry) | Yes | Random secure string |
+| `SUPERADMIN_EMAIL` | First admin account email (scripts only, not runtime) | No | Used by create-superadmin.mjs |
+| `SUPERADMIN_PASSWORD` | First admin account password (scripts only, not runtime) | No | Used by create-superadmin.mjs |
 
 **Security Note:** Never commit secret values to git. Never put service role keys in public client code.
+
+**Important:** `NEXT_PUBLIC_SUPABASE_ANON_KEY` must always be set on Vercel. While `lib/env.ts` and `proxy.ts` fall back to `SUPABASE_SERVICE_ROLE_KEY` when the anon key is missing (for local dev convenience), this fallback should never be relied upon in production. Always set the anon/publishable key explicitly.
 
 ### Supabase Configuration
 
@@ -83,16 +87,22 @@ The app is configured to serve images from:
 
 Additional hosts can be added in `next.config.ts` → `images.remotePatterns`.
 
-## Order Expiry Strategy
+## Order Expiry & Jobs Strategy
 
-Unpaid orders expire after 30 minutes and their stock is restored. This deployment uses **Vercel Cron** (not pg_cron):
+### Vercel Cron (Requires Pro Plan or Higher)
 
-### Implementation
+**⚠️ Vercel Hobby Plan Limitation:** Vercel Hobby crons run at most once per day. The jobs runner needs every-minute execution, and order expiry needs every 15 minutes. **Vercel Pro plan or higher is required** for this configuration.
 
-A Vercel Cron job hits `POST /api/ops/expire-orders` every 15 minutes. The route:
-- Validates `Authorization: Bearer $CRON_SECRET`
-- Calls the `expire_stale_orders()` RPC with service role
-- Returns count of expired orders
+Unpaid orders expire after 30 minutes and their stock is restored. Shipping/tracking jobs process every minute.
+
+#### Cron Endpoints
+
+Both routes accept `GET` or `POST` with `Authorization: Bearer $CRON_SECRET`:
+
+- `GET/POST /api/ops/expire-orders` — Calls `expire_stale_orders()` RPC
+- `GET/POST /api/ops/jobs` — Processes shipping and tracking jobs
+
+The jobs route also accepts `Bearer $JOBS_SECRET` for backward compatibility with the existing `scripts/run-jobs.mjs`.
 
 Configuration in `vercel.json`:
 ```json
@@ -101,18 +111,61 @@ Configuration in `vercel.json`:
     {
       "path": "/api/ops/expire-orders",
       "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/ops/jobs",
+      "schedule": "* * * * *"
     }
   ]
 }
 ```
 
 **Why Vercel Cron over pg_cron:**
-- Consistent with existing ops jobs pattern (`/api/ops/jobs`)
-- No manual pg_cron schedule management needed
-- Cron secrets managed in Vercel environment (not Postgres)
+- Consistent pattern for both operations
+- Cron secrets managed in Vercel environment (not exposed in Postgres)
 - Automatic retries and monitoring via Vercel dashboard
+- API secrets (Razorpay, Shiprocket) already live in Next.js runtime
 
-The function also runs opportunistically during each checkout, so manual expiry is rare.
+### pg_cron Alternative (Hobby Plan Compatible)
+
+If Vercel Pro is not available, use **pg_cron + pg_net** to call the endpoints from Postgres:
+
+1. **Enable extensions** in Supabase Dashboard → Database → Extensions:
+   - `pg_cron`
+   - `pg_net`
+
+2. **Schedule jobs** (run once in SQL Editor):
+   ```sql
+   -- Order expiry every 15 minutes
+   select cron.schedule(
+     'expire-stale-orders',
+     '*/15 * * * *',
+     $$select net.http_post(
+       url := 'https://your-domain.vercel.app/api/ops/expire-orders',
+       headers := jsonb_build_object('Authorization', 'Bearer YOUR_CRON_SECRET')
+     );$$
+   );
+
+   -- Ops jobs every minute
+   select cron.schedule(
+     'ops-jobs',
+     '* * * * *',
+     $$select net.http_post(
+       url := 'https://your-domain.vercel.app/api/ops/jobs',
+       headers := jsonb_build_object('Authorization', 'Bearer YOUR_CRON_SECRET')
+     );$$
+   );
+   ```
+
+3. **Store secret securely:** Replace `YOUR_CRON_SECRET` with the actual value, or store it in a Postgres table with restricted access.
+
+**Trade-offs:**
+- ✅ Works on Vercel Hobby
+- ⚠️ Manual pg_cron schedule management
+- ⚠️ Cron secret lives in Postgres (use Vault if sensitive)
+- ⚠️ No built-in monitoring (check `cron.job_run_details` manually)
+
+The `expire_stale_orders()` function also runs opportunistically during each checkout, so automated expiry is a safety net.
 
 ## Operations Jobs
 
@@ -128,9 +181,17 @@ Shipping and tracking jobs run via Vercel Cron hitting `POST /api/ops/jobs` ever
 
 2. **Verify catalog:** Check that the 6 formulations from `seed.sql` are visible
 
-3. **Test checkout flow** (without real payment if Razorpay not configured)
+3. **Smoke test key routes:**
+   - `/` — Home page
+   - `/shop` — Product catalog
+   - `/cart` — Shopping cart
+   - `/login` — Authentication
 
-4. **Monitor Cron Jobs:** Vercel Dashboard → Cron Jobs tab
+4. **Test checkout flow** (without real payment if Razorpay not configured)
+
+5. **Monitor Cron Jobs:** 
+   - Vercel Pro: Dashboard → Cron Jobs tab
+   - pg_cron: `select * from cron.job_run_details order by start_time desc limit 10;`
 
 ## Development vs Production
 
