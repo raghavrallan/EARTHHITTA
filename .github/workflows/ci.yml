@@ -6,6 +6,9 @@ on:
   push:
     branches: [shop-on-supabase]
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -49,6 +52,9 @@ jobs:
       
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      
+      - name: Generate Next.js types
+        run: npx next typegen
       
       - name: Run typecheck
         run: npx tsc --noEmit
@@ -101,71 +107,101 @@ jobs:
   migrations:
     name: Migration Tests
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_PASSWORD: postgres
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
     steps:
       - uses: actions/checkout@v4
       
-      - name: Install PostgreSQL client
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 1.242.2
       
-      - name: Setup test database and apply migrations
-        env:
-          PGHOST: localhost
-          PGPORT: 5432
-          PGUSER: postgres
-          PGPASSWORD: postgres
+      - name: Start Supabase and apply migrations
         run: |
-          # Create test database
-          psql -c "CREATE DATABASE earthhitta_test;"
+          set -euo pipefail
           
-          # Create Supabase roles and schemas
-          psql -d earthhitta_test <<'EOF'
-          CREATE ROLE anon NOLOGIN NOINHERIT;
-          CREATE ROLE authenticated NOLOGIN NOINHERIT;
-          CREATE ROLE service_role NOLOGIN NOINHERIT BYPASSRLS;
-          CREATE ROLE supabase_auth_admin NOLOGIN NOINHERIT;
-          CREATE SCHEMA IF NOT EXISTS auth;
-          GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
-          GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
-          CREATE TABLE IF NOT EXISTS auth.users (
-            id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-            email text UNIQUE NOT NULL,
-            created_at timestamptz DEFAULT now()
-          );
-          CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid AS $$
-            SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
-          $$ LANGUAGE sql STABLE;
-          EOF
+          # Start Supabase local stack (applies migrations automatically)
+          supabase start
           
-          # Apply all migrations
-          echo "=== Applying migrations ==="
-          for migration in supabase/migrations/*.sql; do
-            echo "Applying $(basename $migration)..."
-            psql -d earthhitta_test -f "$migration" 2>&1 | grep -v "^ERROR: role" | head -20 || true
-          done
+          echo "=== Verifying migrations applied successfully ==="
           
-          # Verify place_order function exists
-          psql -d earthhitta_test -c "SELECT proname, pronargs FROM pg_proc WHERE proname = 'place_order' AND pronamespace = 'public'::regnamespace;" | grep place_order
+          # Get DB connection string
+          DB_URL=$(supabase status -o env | grep 'DB_URL=' | cut -d '=' -f2 | tr -d '"')
           
-          echo "=== All migrations applied successfully ==="
+          # Verify exactly one place_order function exists (8 args)
+          PLACE_ORDER_COUNT=$(psql "$DB_URL" -tAc "
+            SELECT COUNT(*) 
+            FROM pg_proc 
+            WHERE proname = 'place_order' 
+              AND pronamespace = 'public'::regnamespace;
+          ")
+          
+          if [ "$PLACE_ORDER_COUNT" != "1" ]; then
+            echo "ERROR: Expected exactly 1 place_order function, found $PLACE_ORDER_COUNT"
+            psql "$DB_URL" -c "
+              SELECT proname, pronargs, pg_get_function_arguments(oid) as args
+              FROM pg_proc 
+              WHERE proname = 'place_order' 
+                AND pronamespace = 'public'::regnamespace;
+            "
+            exit 1
+          fi
+          
+          # Verify place_order has 8 arguments
+          PLACE_ORDER_ARGS=$(psql "$DB_URL" -tAc "
+            SELECT pronargs 
+            FROM pg_proc 
+            WHERE proname = 'place_order' 
+              AND pronamespace = 'public'::regnamespace;
+          ")
+          
+          if [ "$PLACE_ORDER_ARGS" != "8" ]; then
+            echo "ERROR: place_order should have 8 args, found $PLACE_ORDER_ARGS"
+            exit 1
+          fi
+          
+          echo "✓ Exactly one place_order(8 args) exists"
+          
+          # Verify cron jobs exist (if pg_cron available)
+          CRON_JOBS=$(psql "$DB_URL" -tAc "
+            SELECT COUNT(*) 
+            FROM cron.job 
+            WHERE jobname IN ('expire-stale-orders', 'cleanup-idempotency-keys');
+          " 2>/dev/null || echo "0")
+          
+          if [ "$CRON_JOBS" = "2" ]; then
+            echo "✓ Both cron jobs exist (expire-stale-orders, cleanup-idempotency-keys)"
+          else
+            echo "WARNING: Expected 2 cron jobs, found $CRON_JOBS (pg_cron may not be available)"
+          fi
+          
+          echo "=== Testing clean re-apply with db reset ==="
+          
+          # Reset database (drops and recreates from migrations)
+          supabase db reset --linked=false
+          
+          # Verify again after reset
+          PLACE_ORDER_COUNT_AFTER=$(psql "$DB_URL" -tAc "
+            SELECT COUNT(*) 
+            FROM pg_proc 
+            WHERE proname = 'place_order' 
+              AND pronamespace = 'public'::regnamespace;
+          ")
+          
+          if [ "$PLACE_ORDER_COUNT_AFTER" != "1" ]; then
+            echo "ERROR: After db reset, expected 1 place_order, found $PLACE_ORDER_COUNT_AFTER"
+            exit 1
+          fi
+          
+          echo "✓ Clean re-apply successful"
+          echo "=== All migration tests passed ==="
+      
+      - name: Stop Supabase
+        if: always()
+        run: supabase stop
 
   test-db:
     name: Database Tests (Supabase Local)
     runs-on: ubuntu-latest
-    continue-on-error: true  # Non-blocking for now
     steps:
       - uses: actions/checkout@v4
       
@@ -184,7 +220,7 @@ jobs:
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 1.242.2
       
       - name: Start Supabase local stack
         run: |
@@ -214,7 +250,7 @@ jobs:
   status-check:
     name: CI Status
     runs-on: ubuntu-latest
-    needs: [lint, typecheck, build, test-features, migrations]
+    needs: [lint, typecheck, build, test-features, migrations, test-db]
     if: always()
     steps:
       - name: Check required jobs
@@ -223,7 +259,8 @@ jobs:
              [ "${{ needs.typecheck.result }}" != "success" ] || \
              [ "${{ needs.build.result }}" != "success" ] || \
              [ "${{ needs.test-features.result }}" != "success" ] || \
-             [ "${{ needs.migrations.result }}" != "success" ]; then
+             [ "${{ needs.migrations.result }}" != "success" ] || \
+             [ "${{ needs.test-db.result }}" != "success" ]; then
             echo "Required jobs failed"
             exit 1
           fi

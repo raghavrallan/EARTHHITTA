@@ -21,7 +21,7 @@ export const metadata: Metadata = {
     "Handcrafted herbal teas, traditional skincare, and botanical rituals from the Western Ghats and Himalayas.",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${manrope.variable} ${playfair.variable} h-full antialiased`}>
       <head>

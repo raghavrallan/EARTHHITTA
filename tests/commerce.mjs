@@ -83,7 +83,7 @@ try {
     p_country: "India",
     p_phone: "9000000001",
   };
-  const short = await buyer.rpc("place_order", { ...address, p_phone: "12345" });
+  const short = await buyer.rpc("place_order", { ...address, p_phone: "12345", p_idempotency_key: `short-${Date.now()}` });
   assert(short.error, "A short phone was accepted.");
   assert(!short.data, "A short phone returned an order.");
   assert(String(short.error.message).includes("10 digits"), short.error.message);
