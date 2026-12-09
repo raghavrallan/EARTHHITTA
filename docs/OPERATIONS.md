@@ -36,7 +36,7 @@ While a Razorpay key is missing, checkout skips Razorpay, says no card is charge
 
 `claim_ops_jobs` locks a batch with `for update skip locked`, so two runners cannot take the same row. Only the service role can claim or enqueue. The desk can read the rows.
 
-The runner is the Next.js route `POST /api/ops/jobs`, authorized with `Authorization: Bearer $JOBS_SECRET`. It claims up to 10 jobs and calls Shiprocket. Nothing in the browser can start it.
+The runner is the Next.js route `GET/POST /api/ops/jobs`, authorized with `Authorization: Bearer $CRON_SECRET` (or `Bearer $JOBS_SECRET` for backward compatibility). It claims up to 10 jobs and calls Shiprocket. Nothing in the browser can start it.
 
 Run one pass against the dev server:
 
@@ -44,7 +44,7 @@ Run one pass against the dev server:
 node scripts/run-jobs.mjs
 ```
 
-In production, call that URL once a minute from the host's scheduler. Supabase does not run this Node process. `pg_cron` can insert rows, but the courier and Razorpay calls stay in the Next.js route because the API secrets live in the app environment.
+In production, pg_cron hits that URL once a minute via `pg_net` (see `docs/DEPLOYMENT_GUIDE.md` for setup). The pg_cron job reads the site URL and bearer token from Supabase Vault at runtime. The courier and Razorpay calls stay in the Next.js route because the API secrets live in the app environment.
 
 `book_shipment` reads the order and refuses unless the currency is INR, `payment_status` is `paid`, the phone has at least 10 digits, and `SHIPROCKET_EMAIL`, `SHIPROCKET_PASSWORD`, and `SHIPROCKET_PICKUP_LOCATION` are set. It then creates the Shiprocket order. A booked airway bill queues `sync_tracking` for 30 minutes later. Tracking keeps re-queueing until the status is delivered, returned, or cancelled.
 
@@ -58,6 +58,7 @@ SHIPROCKET_EMAIL=
 SHIPROCKET_PASSWORD=
 SHIPROCKET_PICKUP_LOCATION=
 JOBS_SECRET=
+CRON_SECRET=
 ```
 
 `JOBS_URL` is optional. The script uses `http://localhost:3000` when it is empty.
@@ -67,14 +68,16 @@ JOBS_SECRET=
 Orders that remain unpaid for 30+ minutes automatically expire and their stock is restored. This is handled by the `expire_stale_orders()` function, which:
 
 - Runs opportunistically during each checkout (before `place_order` completes)
-- Can be scheduled via pg_cron if enabled (see migration `20261209200000_idempotency_expiry_rate_limit.sql`)
+- Runs via pg_cron every 15 minutes in production (scheduled by migration `20261210050000_schedule_ops_crons.sql`)
 - Is idempotent and safe to run frequently
 
-**To enable automated expiry via pg_cron:**
+**Production expiry:**
 
-1. Enable pg_cron extension in Supabase Dashboard → Database → Extensions
-2. Re-run the cron scheduling block from the migration (or manually schedule with `cron.schedule`)
-3. The function will run every 5 minutes automatically
+The pg_cron job `earthhitta-expire-stale-orders` calls `expire_stale_orders()` directly in SQL every 15 minutes. No HTTP call is needed for expiry. See `docs/DEPLOYMENT_GUIDE.md` for monitoring queries.
+
+**Local development:**
+
+The function runs opportunistically during checkout. Manual invocation via RPC is not needed in local dev.
 
 If a customer attempts to pay for an expired order, the Razorpay webhook will reject the payment and log it for manual refund.
 

@@ -3,17 +3,30 @@ import { NextResponse } from "next/server";
 import { runOpsJobs } from "@/lib/ops/jobs";
 
 function authorized(header: string | null): boolean {
-  const secret = process.env.JOBS_SECRET;
-  if (!secret || !header) return false;
-  const expected = Buffer.from(`Bearer ${secret}`);
+  const jobsSecret = process.env.JOBS_SECRET;
+  const cronSecret = process.env.CRON_SECRET;
+  if (!header) return false;
+  
   const received = Buffer.from(header);
-  return expected.length === received.length && timingSafeEqual(expected, received);
+  
+  if (jobsSecret) {
+    const expected = Buffer.from(`Bearer ${jobsSecret}`);
+    if (expected.length === received.length && timingSafeEqual(expected, received)) {
+      return true;
+    }
+  }
+  
+  if (cronSecret) {
+    const expected = Buffer.from(`Bearer ${cronSecret}`);
+    if (expected.length === received.length && timingSafeEqual(expected, received)) {
+      return true;
+    }
+  }
+  
+  return false;
 }
 
-export async function POST(request: Request) {
-  if (!authorized(request.headers.get("authorization"))) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+async function runJobs() {
   try {
     const result = await runOpsJobs();
     return NextResponse.json(result);
@@ -21,4 +34,18 @@ export async function POST(request: Request) {
     const message = error instanceof Error ? error.message : "Jobs did not run.";
     return NextResponse.json({ error: message }, { status: 500 });
   }
+}
+
+export async function GET(request: Request) {
+  if (!authorized(request.headers.get("authorization"))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  return runJobs();
+}
+
+export async function POST(request: Request) {
+  if (!authorized(request.headers.get("authorization"))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  return runJobs();
 }
