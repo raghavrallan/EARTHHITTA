@@ -1,5 +1,4 @@
 -- Admin audit: Complete all owner decisions
--- DO NOT APPLY TO HOSTED - for review only
 
 -- =============================================================================
 -- FUNCTION GRANTS: Revoke trigger/event functions from anon and authenticated

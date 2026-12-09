@@ -1,5 +1,4 @@
 -- Fix overlapping RLS policies by splitting FOR ALL into INSERT, UPDATE, DELETE
--- DO NOT APPLY TO HOSTED - for review only
 
 -- =============================================================================
 -- COLLECTIONS: Split collections_write (FOR ALL) into INSERT, UPDATE, DELETE

@@ -1,5 +1,4 @@
 -- Admin security fixes from audit
--- DO NOT APPLY TO HOSTED - for review only
 
 -- =============================================================================
 -- BUG-004: fulfill_order must check payment status
