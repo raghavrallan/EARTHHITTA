@@ -1,4 +1,4 @@
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 
 function loadEnv() {
@@ -233,7 +233,7 @@ try {
     rateLimitKeys.push(key);
     const { error } = await buyer.rpc("place_order", {
       ...address,
-      p_phone: `9${10000000 + i}`,
+      p_phone: `91${100000000 + i}`,  // 10 digits: 91 + 9 more
       p_idempotency_key: key,
     });
     assert(!error, `Rate limit order ${i + 1}/5 failed: ${error?.message}`);
