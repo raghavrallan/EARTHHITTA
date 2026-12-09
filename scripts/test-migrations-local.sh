@@ -59,34 +59,31 @@ CREATE OR REPLACE FUNCTION auth.jwt() RETURNS jsonb AS $$
   SELECT nullif(current_setting('request.jwt.claims', true), '')::jsonb;
 $$ LANGUAGE sql STABLE;
 
--- Vault stub (decrypted_secrets - matches Supabase Vault schema)
+-- Vault stub (matches Supabase Vault schema)
+-- On hosted Supabase, vault.decrypted_secrets is a VIEW (not a function)
 CREATE TABLE IF NOT EXISTS vault.secrets (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name text UNIQUE NOT NULL,
+  description text NOT NULL DEFAULT '',
   secret text NOT NULL,
   created_at timestamptz DEFAULT now()
 );
 
 -- View matching Supabase Vault's vault.decrypted_secrets interface
+-- Columns: id, name, description, decrypted_secret (and others)
 CREATE OR REPLACE VIEW vault.decrypted_secrets AS
-SELECT id, name, secret as decrypted_secret, created_at
+SELECT id, name, description, secret as decrypted_secret, created_at
 FROM vault.secrets;
 
--- Function for GRANT EXECUTE compatibility
-CREATE OR REPLACE FUNCTION vault.decrypted_secrets()
-RETURNS TABLE(id uuid, name text, decrypted_secret text, created_at timestamptz) AS $$
-  SELECT id, name, secret as decrypted_secret, created_at FROM vault.secrets;
-$$ LANGUAGE sql STABLE SECURITY DEFINER;
-
--- Function to create secrets
-CREATE OR REPLACE FUNCTION vault.create_secret(p_secret text, p_name text)
+-- Function to create secrets (matches Supabase signature: secret, name, description)
+CREATE OR REPLACE FUNCTION vault.create_secret(p_secret text, p_name text, p_description text DEFAULT '')
 RETURNS uuid AS $$
 DECLARE
   v_id uuid;
 BEGIN
-  INSERT INTO vault.secrets (name, secret)
-  VALUES (p_name, p_secret)
-  ON CONFLICT (name) DO UPDATE SET secret = EXCLUDED.secret
+  INSERT INTO vault.secrets (name, description, secret)
+  VALUES (p_name, p_description, p_secret)
+  ON CONFLICT (name) DO UPDATE SET secret = EXCLUDED.secret, description = EXCLUDED.description
   RETURNING id INTO v_id;
   RETURN v_id;
 END;
@@ -137,5 +134,5 @@ echo "==> Database: $DB_NAME"
 echo "==> Run migrations: psql -U postgres -d $DB_NAME -f supabase/migrations/<file>.sql"
 echo ""
 echo "==> To create Vault secrets for testing:"
-echo "    sudo -u postgres psql -d $DB_NAME -c \"SELECT vault.create_secret('https://earthhitta.vercel.app', 'earthhitta_site_url');\""
-echo "    sudo -u postgres psql -d $DB_NAME -c \"SELECT vault.create_secret('test-cron-secret', 'earthhitta_cron_secret');\""
+echo "    sudo -u postgres psql -d $DB_NAME -c \"SELECT vault.create_secret('https://earthhitta.vercel.app', 'earthhitta_site_url', 'Production site URL');\""
+echo "    sudo -u postgres psql -d $DB_NAME -c \"SELECT vault.create_secret('test-cron-secret', 'earthhitta_cron_secret', 'Bearer token for cron jobs');\""

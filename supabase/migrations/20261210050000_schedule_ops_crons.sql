@@ -23,8 +23,8 @@ create extension if not exists pg_cron;
 create extension if not exists pg_net with schema extensions;
 
 -- Grant necessary permissions for pg_cron to access vault
+-- Note: vault.decrypted_secrets is a VIEW on hosted Supabase, not a function
 grant usage on schema vault to postgres;
-grant execute on function vault.decrypted_secrets to postgres;
 
 -- =============================================================================
 -- Job 1: Expire stale orders (every 15 minutes)
