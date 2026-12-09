@@ -1,5 +1,4 @@
 -- Order expiry, idempotency keys, rate limiting, and hardening
--- DO NOT APPLY TO HOSTED - for review only
 
 -- =============================================================================
 -- SCHEMA CHANGES: Idempotency and expiry tracking
@@ -146,6 +145,9 @@ comment on function public.check_order_rate_limit is
 -- =============================================================================
 -- UPDATED: place_order with idempotency, rate limiting, and expiry
 -- =============================================================================
+
+-- Drop old 7-arg signature to avoid overload ambiguity
+drop function if exists public.place_order(text, text, text, text, text, text, text);
 
 create or replace function public.place_order(
   p_full_name text,
@@ -298,7 +300,7 @@ revoke all on function public.place_order(text, text, text, text, text, text, te
 revoke all on function public.place_order(text, text, text, text, text, text, text, text) from anon;
 grant execute on function public.place_order(text, text, text, text, text, text, text, text) to authenticated;
 
-comment on function public.place_order is 
+comment on function public.place_order(text, text, text, text, text, text, text, text) is 
   'Place an order with idempotency key support, rate limiting, and opportunistic expiry cleanup.';
 
 -- =============================================================================

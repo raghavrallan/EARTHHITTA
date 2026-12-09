@@ -183,6 +183,6 @@ revoke all on function public.place_order(text, text, text, text, text, text, te
 revoke all on function public.place_order(text, text, text, text, text, text, text, text) from anon;
 grant execute on function public.place_order(text, text, text, text, text, text, text, text) to authenticated;
 
-comment on function public.place_order is 
+comment on function public.place_order(text, text, text, text, text, text, text, text) is 
   'Place an order with minimum value check, idempotency key support, rate limiting, and opportunistic expiry cleanup.';
 

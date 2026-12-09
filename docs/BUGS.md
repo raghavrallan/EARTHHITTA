@@ -4,6 +4,21 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Function Overload Ambiguity (2026-12-10)
+
+**Fixed**: Migration `20261209200000_idempotency_expiry_rate_limit.sql` failed on hosted with error `42725: function name "public.place_order" is not unique`.
+
+**Issue**: `CREATE OR REPLACE FUNCTION` with changed signature leaves old overload in place. The 8-arg `place_order(..., p_idempotency_key)` was created alongside existing 7-arg version, making `comment on function public.place_order` ambiguous. Also left old 7-arg overload accessible to `authenticated`, bypassing minimum order, rate limit, and idempotency checks - a **security hole**.
+
+**Fix**: 
+1. Added `drop function if exists public.place_order(text,text,text,text,text,text,text);` before creating 8-arg version in `20261209200000`
+2. Made all `comment on function`, `grant`, `revoke` statements use explicit arg lists: `public.place_order(text,text,text,text,text,text,text,text)`  
+3. Applied same fixes to `20261210000000_minimum_order_value.sql`
+
+**Verified**: Applied all 11 migrations to test Postgres - exactly one `place_order` exists (8-arg) with no overload ambiguity. pnpm lint clean, pnpm build successful.
+
+---
+
 ## Migration Delimiter Syntax Error (2026-12-10)
 
 **Fixed**: Migration `20261209200000_idempotency_expiry_rate_limit.sql` failed on hosted Supabase with syntax error at LINE 336.
