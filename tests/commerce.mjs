@@ -1,12 +1,19 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 
 function loadEnv() {
-  const text = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
-  for (const line of text.split(/\r?\n/)) {
-    const match = line.match(/^([^#=]+)=(.*)$/);
-    if (!match) continue;
-    process.env[match[1].trim()] = match[2].trim().replace(/^"|"$/g, "");
+  // Skip if .env.local doesn't exist (CI environments set env vars directly)
+  const envUrl = new URL("../.env.local", import.meta.url);
+  try {
+    const text = readFileSync(envUrl, "utf8");
+    for (const line of text.split(/\r?\n/)) {
+      const match = line.match(/^([^#=]+)=(.*)$/);
+      if (!match) continue;
+      process.env[match[1].trim()] = match[2].trim().replace(/^"|"$/g, "");
+    }
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+    // .env.local missing, assume env vars are already set (e.g., in CI)
   }
 }
 
