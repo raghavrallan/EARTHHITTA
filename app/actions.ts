@@ -44,21 +44,27 @@ export async function addToCart(productId: string, quantity = 1): Promise<CartRe
     .eq("product_id", parsed.data.productId)
     .maybeSingle();
 
-  const nextQuantity = (existing?.quantity ?? 0) + parsed.data.quantity;
-  if (nextQuantity > 10) {
-    return { ok: false, error: "A bag holds at most 10 of one formulation." };
-  }
-
-  const write = existing
-    ? await supabase.from("cart_items").update({ quantity: nextQuantity }).eq("id", existing.id)
-    : await supabase.from("cart_items").insert({
-        cart_id: cartId,
-        product_id: parsed.data.productId,
-        quantity: parsed.data.quantity,
-      });
-
-  if (write.error) {
-    return { ok: false, error: dbMessage(write.error) };
+  if (existing) {
+    const nextQuantity = existing.quantity + parsed.data.quantity;
+    if (nextQuantity > 10) {
+      return { ok: false, error: "A bag holds at most 10 of one formulation." };
+    }
+    const { error } = await supabase.rpc("increment_cart_quantity", {
+      p_item_id: existing.id,
+      p_add_quantity: parsed.data.quantity,
+    });
+    if (error) {
+      return { ok: false, error: dbMessage(error) };
+    }
+  } else {
+    const { error } = await supabase.from("cart_items").insert({
+      cart_id: cartId,
+      product_id: parsed.data.productId,
+      quantity: parsed.data.quantity,
+    });
+    if (error) {
+      return { ok: false, error: dbMessage(error) };
+    }
   }
 
   refreshBag();

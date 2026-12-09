@@ -12,8 +12,24 @@ export function CartEditor({ lines }: { lines: CartLine[] }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  function update(itemId: string, quantity: number) {
+  function update(itemId: string, quantity: number, maxQuantity: number) {
     setError(null);
+    
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      setError("Quantity must be at least 1.");
+      return;
+    }
+    
+    if (quantity > 10) {
+      setError("A bag holds at most 10 of one formulation.");
+      return;
+    }
+    
+    if (quantity > maxQuantity) {
+      setError(`Only ${maxQuantity} left in this batch.`);
+      return;
+    }
+    
     startTransition(async () => {
       const result = await setCartQuantity(itemId, quantity);
       if (!result.ok) {
@@ -63,7 +79,13 @@ export function CartEditor({ lines }: { lines: CartLine[] }) {
                 max={Math.min(10, line.stock)}
                 defaultValue={line.quantity}
                 disabled={pending}
-                onChange={(event) => update(line.id, Number(event.target.value))}
+                onChange={(event) => update(line.id, Number(event.target.value), Math.min(10, line.stock))}
+                onBlur={(event) => {
+                  const value = Number(event.target.value);
+                  if (!Number.isInteger(value) || value < 1 || value > Math.min(10, line.stock)) {
+                    event.target.value = String(line.quantity);
+                  }
+                }}
                 className="ml-2 w-20 rounded-[0.125rem] border border-outline-variant bg-surface px-2 py-1"
               />
             </label>
