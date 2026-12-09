@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-09
+
+- Fixed cart addition race condition with atomic `increment_cart_quantity` SQL function. Applied `20261209120000_atomic_cart_increment.sql`.
+- Added idempotency protection to order placement: checks for recent orders within 30-second window to prevent double-submission.
+- Payment webhook now verifies payment amount matches order total and currency is INR before marking order as paid (defense-in-depth).
+- Order placement revalidates cart quote to ensure displayed total matches actual order when cart modified in another tab.
+- Added defensive lower-bound check to `nextLineQuantity` helper function.
+
 ## 2026-12-08
 
 - The product page follows the Kumkumadi detail layout: breadcrumb, gallery, buy box, craft, named botanicals, other formulations, and reviews. Prices stay in rupees. Invented volumes, subscriptions, dosha notes, and the herbalist credit stay off the page.

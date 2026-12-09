@@ -29,6 +29,8 @@ Server Actions are not in that file. Next.js posts them as a flight body with an
 
 ## SQL functions
 
-`cart_quote`, `place_order`, `cancel_order`, `fulfill_order`, `submit_review`, `delete_review`, `list_reviews`, `review_rating_rows`, `set_customer_role`.
+`cart_quote`, `increment_cart_quantity`, `place_order`, `cancel_order`, `fulfill_order`, `submit_review`, `delete_review`, `list_reviews`, `review_rating_rows`, `set_customer_role`.
+
+`increment_cart_quantity(uuid, integer)` atomically increments a cart item quantity. Checks stock availability and enforces max quantity of 10. Authenticated only.
 
 Customers cannot insert or update `orders`, and they cannot insert into `product_reviews` directly. Those writes go through the functions, which run as the owner and check `auth.uid()` themselves. `razorpay_order_id` and `payment_status` are written with the service-role client. `paid` comes from the webhook only.

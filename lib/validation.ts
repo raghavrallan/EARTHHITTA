@@ -60,7 +60,7 @@ export const quantitySchema = z.object({
 
 export function nextLineQuantity(current: number, add: number): number | null {
   const next = current + add;
-  if (next > 10) {
+  if (next < 1 || next > 10) {
     return null;
   }
   return next;
