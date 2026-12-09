@@ -8,6 +8,7 @@ const fields = {
   announcement: "Free delivery over the threshold.",
   freeShipping: "75",
   shipping: "8",
+  minimumOrder: "199",
   taxRateBps: 0,
   lowStockThreshold: 8,
 };
@@ -33,6 +34,7 @@ test("settings accepts the announcement, shipping, tax, and low-stock fields, an
     announcement: fields.announcement,
     freeShippingCents: 7500,
     shippingCents: 800,
+    minimumOrderCents: 19900,
     taxRateBps: 0,
     lowStockThreshold: 8,
   });
@@ -41,6 +43,7 @@ test("settings accepts the announcement, shipping, tax, and low-stock fields, an
     "announcement",
     "free_shipping_threshold_cents",
     "low_stock_threshold",
+    "minimum_order_cents",
     "shipping_cents",
     "tax_rate_bps",
   ]);

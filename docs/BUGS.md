@@ -2,6 +2,42 @@
 
 Living log. Open items stay until the code changes. Fixed items stay, with the date and the change. Secrets do not belong here.
 
+---
+
+## Admin Security Audit (2026-12-10)
+
+### Fixed
+
+**BUG-004**: fulfill_order didn't check payment_status before fulfillment. Fixed in `20261210020000_admin_security_fixes.sql` - now requires `payment_status = 'paid'`.
+
+**BUG-003**: set_customer_role allowed self-role-change bypass via second admin. Fixed in `20261210030000_admin_audit_complete.sql` - now blocks ALL self-role-changes.
+
+**BUG-002**: minimum_order_cents missing from admin settings UI. Fixed in `lib/validation.ts`, `app/admin/actions.ts`, `app/admin/settings/page.tsx` - admin can now edit minimum order value.
+
+**BUG-008**: Image URLs accepted without validation. Fixed in `lib/validation.ts` - now enforces HTTPS and allowed hosts (lh3.googleusercontent.com).
+
+**GRANT HARDENING**: Trigger functions had unnecessary grants. Fixed in `20261210030000_admin_audit_complete.sql` - revoked from anon and authenticated.
+
+### Verified Safe (Not Bugs)
+
+**BUG-001 (CSRF)**: Next.js Server Actions provide Origin validation. No custom tokens needed.
+
+**BUG-006 (XSS)**: All content rendered via React JSX auto-escaping. No dangerouslySetInnerHTML, no markdown parsers.
+
+**BUG-007 (Revalidation)**: Present and correct in all admin mutations.
+
+**BUG-009 (State machine)**: Order status transitions properly guarded.
+
+**BUG-010 (Stock restore)**: Logic correct for multi-item orders.
+
+**BUG-014 (enqueue_ops_job)**: Grants restricted to service_role only (owner verified).
+
+### Won't Fix (Deferred)
+
+**BUG-012**: Admin action rate limiting - deferred for future consideration.
+
+**BUG-005**: Slug uniqueness error message - adequate for admin users.
+
 ## Open
 
 | Found | Where | What is wrong |
