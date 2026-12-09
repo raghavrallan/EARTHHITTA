@@ -20,14 +20,7 @@
 -- Enable required extensions
 -- Note: pg_cron must be in pg_catalog schema per extension requirements
 create extension if not exists pg_cron;
-
--- pg_net may not be available on all systems; stub is created in bootstrap
-do $$
-begin
-  create extension if not exists pg_net;
-exception when others then
-  raise notice 'pg_net extension not available - using stub (net.http_post should be pre-created)';
-end $$;
+create extension if not exists pg_net with schema extensions;
 
 -- Grant necessary permissions for pg_cron to access vault
 grant usage on schema vault to postgres;

@@ -68,7 +68,7 @@ CRON_SECRET=
 Orders that remain unpaid for 30+ minutes automatically expire and their stock is restored. This is handled by the `expire_stale_orders()` function, which:
 
 - Runs opportunistically during each checkout (before `place_order` completes)
-- Runs via pg_cron every 15 minutes in production (scheduled by migration `20261210040000_schedule_ops_crons.sql`)
+- Runs via pg_cron every 15 minutes in production (scheduled by migration `20261210050000_schedule_ops_crons.sql`)
 - Is idempotent and safe to run frequently
 
 **Production expiry:**

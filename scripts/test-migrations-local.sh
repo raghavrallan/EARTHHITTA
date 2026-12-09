@@ -59,7 +59,7 @@ CREATE OR REPLACE FUNCTION auth.jwt() RETURNS jsonb AS $$
   SELECT nullif(current_setting('request.jwt.claims', true), '')::jsonb;
 $$ LANGUAGE sql STABLE;
 
--- Vault stub (decrypted_secrets)
+-- Vault stub (decrypted_secrets - matches Supabase Vault schema)
 CREATE TABLE IF NOT EXISTS vault.secrets (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name text UNIQUE NOT NULL,
@@ -67,16 +67,16 @@ CREATE TABLE IF NOT EXISTS vault.secrets (
   created_at timestamptz DEFAULT now()
 );
 
--- Function for compatibility (pg_cron uses GRANT EXECUTE ON FUNCTION)
+-- View matching Supabase Vault's vault.decrypted_secrets interface
+CREATE OR REPLACE VIEW vault.decrypted_secrets AS
+SELECT id, name, secret as decrypted_secret, created_at
+FROM vault.secrets;
+
+-- Function for GRANT EXECUTE compatibility
 CREATE OR REPLACE FUNCTION vault.decrypted_secrets()
 RETURNS TABLE(id uuid, name text, decrypted_secret text, created_at timestamptz) AS $$
   SELECT id, name, secret as decrypted_secret, created_at FROM vault.secrets;
 $$ LANGUAGE sql STABLE SECURITY DEFINER;
-
--- View for direct queries
-CREATE OR REPLACE VIEW vault.decrypted_secrets_view AS
-SELECT id, name, secret as decrypted_secret, created_at
-FROM vault.secrets;
 
 -- Function to create secrets
 CREATE OR REPLACE FUNCTION vault.create_secret(p_secret text, p_name text)
@@ -92,7 +92,9 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- pg_net stub (since pg_net may not be available)
+-- pg_net stub (since pg_net extension may not be available locally)
+-- Create schema and function so migration's "create extension if not exists pg_net" is the only difference
+CREATE SCHEMA IF NOT EXISTS extensions;
 CREATE SCHEMA IF NOT EXISTS net;
 GRANT USAGE ON SCHEMA net TO postgres;
 
@@ -112,14 +114,14 @@ CREATE OR REPLACE FUNCTION net.http_post(
 DECLARE
   v_id bigint;
 BEGIN
-  -- Stub: just log the attempt
+  -- Stub: just log the attempt (pg_net not available on bare PostgreSQL)
   INSERT INTO net._http_response (status_code, content)
   VALUES (200, jsonb_build_object(
     'url', url,
     'headers', headers,
     'body', body,
     'timeout_ms', timeout_milliseconds,
-    'note', 'STUB: pg_net not installed, would have called this URL'
+    'note', 'STUB: pg_net extension not installed, would have called this URL'
   ))
   RETURNING id INTO v_id;
   RETURN v_id;

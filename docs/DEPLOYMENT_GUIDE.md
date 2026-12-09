@@ -95,7 +95,7 @@ Unpaid orders expire after 30 minutes and their stock is restored. Shipping/trac
 
 ### Implementation
 
-The migration `20261210040000_schedule_ops_crons.sql` creates two scheduled jobs:
+The migration `20261210050000_schedule_ops_crons.sql` creates two scheduled jobs:
 
 1. **Order Expiry** (every 15 minutes): Calls `expire_stale_orders()` SQL function directly
 2. **Ops Jobs** (every minute): Hits `POST /api/ops/jobs` via `pg_net` with secrets from Vault
