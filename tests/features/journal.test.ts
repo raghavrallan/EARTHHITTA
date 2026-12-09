@@ -10,7 +10,7 @@ const essay = {
   excerpt: "A short note on steeping.",
   body: "Leaves for a short steep after supper.",
   readMinutes: 4,
-  imageUrl: "https://example.com/tea.jpg",
+  imageUrl: "https://lh3.googleusercontent.com/tea.jpg",
   imageAlt: "Tin of tea",
   published: false,
 };

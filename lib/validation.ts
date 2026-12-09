@@ -72,6 +72,18 @@ export function validWeightGrams(value: number): boolean {
 
 const slugSchema = z.string().trim().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use a lowercase slug.");
 
+const allowedImageHosts = ["lh3.googleusercontent.com"];
+
+function validateImageUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:") return false;
+    return allowedImageHosts.includes(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export const productFormSchema = z.object({
   id: z.uuid().optional(),
   collectionId: z.uuid(),
@@ -85,7 +97,9 @@ export const productFormSchema = z.object({
   stock: z.coerce.number().int().min(0).max(10000),
   summary: z.string().trim().min(10).max(400),
   description: z.string().trim().min(10).max(2000),
-  imageUrl: z.url(),
+  imageUrl: z.string().trim().url().refine(validateImageUrl, {
+    message: "Image must be https and from an allowed host (lh3.googleusercontent.com)",
+  }),
   imageAlt: z.string().trim().min(3).max(200),
   published: z.boolean(),
   sortOrder: z.coerce.number().int().min(0).max(999),
@@ -100,7 +114,9 @@ export const journalFormSchema = z.object({
   excerpt: z.string().trim().min(10).max(300),
   body: z.string().trim().min(20).max(8000),
   readMinutes: z.coerce.number().int().min(1).max(60),
-  imageUrl: z.url(),
+  imageUrl: z.string().trim().url().refine(validateImageUrl, {
+    message: "Image must be https and from an allowed host (lh3.googleusercontent.com)",
+  }),
   imageAlt: z.string().trim().min(3).max(200),
   published: z.boolean(),
 });
@@ -115,6 +131,7 @@ export const settingsFormSchema = z.object({
   announcement: z.string().trim().min(1).max(2000),
   freeShipping: z.string().trim(),
   shipping: z.string().trim(),
+  minimumOrder: z.string().trim(),
   taxRateBps: z.coerce.number().int().min(0).max(10000),
   lowStockThreshold: z.coerce.number().int().min(0).max(100000),
 });
@@ -123,6 +140,7 @@ export function settingsWrite(input: {
   announcement: string;
   freeShippingCents: number;
   shippingCents: number;
+  minimumOrderCents: number;
   taxRateBps: number;
   lowStockThreshold: number;
 }) {
@@ -130,6 +148,7 @@ export function settingsWrite(input: {
     announcement: input.announcement,
     free_shipping_threshold_cents: input.freeShippingCents,
     shipping_cents: input.shippingCents,
+    minimum_order_cents: input.minimumOrderCents,
     tax_rate_bps: input.taxRateBps,
     low_stock_threshold: input.lowStockThreshold,
   };

@@ -191,16 +191,21 @@ export async function saveSettings(formData: FormData): Promise<void> {
     announcement: formData.get("announcement"),
     freeShipping: formData.get("freeShipping"),
     shipping: formData.get("shipping"),
+    minimumOrder: formData.get("minimumOrder"),
     taxRateBps: formData.get("taxRateBps"),
     lowStockThreshold: formData.get("lowStockThreshold"),
   });
   if (!parsed.success) {
-    notice("/admin/settings", "Check the announcement, shipping, tax, and low-stock fields.");
+    notice("/admin/settings", "Check the announcement, shipping, minimum order, tax, and low-stock fields.");
   }
   const freeShipping = parseMoneyCents(parsed.data.freeShipping);
   const shipping = parseMoneyCents(parsed.data.shipping);
-  if (freeShipping === null || shipping === null) {
-    notice("/admin/settings", "Enter shipping amounts in rupees.");
+  const minimumOrder = parseMoneyCents(parsed.data.minimumOrder);
+  if (freeShipping === null || shipping === null || minimumOrder === null) {
+    notice("/admin/settings", "Enter amounts in rupees.");
+  }
+  if (minimumOrder < 0) {
+    notice("/admin/settings", "Minimum order must be at least zero.");
   }
 
   const supabase = await createClient();
@@ -212,6 +217,7 @@ export async function saveSettings(formData: FormData): Promise<void> {
         announcement: parsed.data.announcement,
         freeShippingCents: freeShipping,
         shippingCents: shipping,
+        minimumOrderCents: minimumOrder,
         taxRateBps: parsed.data.taxRateBps,
         lowStockThreshold: parsed.data.lowStockThreshold,
       }),

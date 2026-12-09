@@ -10,6 +10,7 @@ interface SettingsRow {
   announcement: string;
   free_shipping_threshold_cents: number;
   shipping_cents: number;
+  minimum_order_cents: number;
   tax_rate_bps: number;
   low_stock_threshold: number;
   currency: string;
@@ -33,7 +34,7 @@ async function Settings({ searchParams }: { searchParams: Promise<{ notice?: str
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("store_settings")
-    .select("announcement, free_shipping_threshold_cents, shipping_cents, tax_rate_bps, low_stock_threshold, currency")
+    .select("announcement, free_shipping_threshold_cents, shipping_cents, minimum_order_cents, tax_rate_bps, low_stock_threshold, currency")
     .eq("id", 1)
     .single();
   if (error) {
@@ -74,6 +75,19 @@ async function Settings({ searchParams }: { searchParams: Promise<{ notice?: str
               defaultValue={(settings.shipping_cents / 100).toFixed(2)}
               className={fieldClass}
             />
+          </label>
+          <label className="flex flex-col gap-1.5 font-body text-label-sm uppercase tracking-wider text-primary">
+            Minimum order (rupees)
+            <input
+              name="minimumOrder"
+              required
+              inputMode="decimal"
+              defaultValue={(settings.minimum_order_cents / 100).toFixed(2)}
+              className={fieldClass}
+            />
+            <span className="font-body text-body normal-case tracking-normal text-on-surface-variant">
+              Orders below this amount cannot be placed. Set to 0 for no minimum.
+            </span>
           </label>
           <label className="flex flex-col gap-1.5 font-body text-label-sm uppercase tracking-wider text-primary">
             Tax basis points

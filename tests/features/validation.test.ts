@@ -25,7 +25,7 @@ const product = {
   stock: 40,
   summary: "A calm evening cup.",
   description: "Leaves for a short steep after supper.",
-  imageUrl: "https://example.com/tea.jpg",
+  imageUrl: "https://lh3.googleusercontent.com/tea.jpg",
   imageAlt: "Tin of tea",
   published: true,
   sortOrder: 1,
