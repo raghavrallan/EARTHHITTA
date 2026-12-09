@@ -113,7 +113,7 @@ jobs:
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
         with:
-          version: 1.242.2
+          version: v4.0.0-next.100
       
       - name: Start Supabase and apply migrations
         run: |
@@ -220,7 +220,7 @@ jobs:
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
         with:
-          version: 1.242.2
+          version: v4.0.0-next.100
       
       - name: Start Supabase local stack
         run: |
