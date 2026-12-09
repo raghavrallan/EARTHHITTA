@@ -188,7 +188,7 @@ jobs:
       
       - name: Start Supabase local stack
         run: |
-          supabase init
+          # Config already exists in repo, skip init
           supabase start
       
       - name: Get Supabase local credentials
