@@ -4,6 +4,33 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Orders user_id NOT NULL Constraint (2026-12-10)
+
+**Fixed**: User deletion failed when orders exist, despite FK being `ON DELETE SET NULL`.
+
+**Issue**: Migration `20261209200000` changed `orders.user_id` FK to `ON DELETE SET NULL` but never dropped the NOT NULL constraint. Result: `DELETE FROM profiles` fails with FK constraint violation when orders exist.
+
+**Risk**: Cannot delete user accounts that have placed orders. Data retention intent (keep orders for records) blocked by schema constraint.
+
+**Fix**: Added migration `20261210040000_orders_user_id_nullable.sql`:
+```sql
+alter table public.orders alter column user_id drop not null;
+```
+
+**RLS Safety Verified**: 
+- Orders with NULL user_id visible to admins only (`is_admin()` check in RLS policy)
+- Other authenticated users cannot see NULL user_id orders (SQL `NULL = value` returns NULL, not true)
+- Original order data (email, name, phone) retained for records
+
+**Code Safety**:
+- `app/admin/desk.ts`: Skip NULL user_id orders in customer stats aggregation
+- `app/checkout/actions.ts`: NULL user_id orders fail ownership check (intentional - deleted user can't access)
+- RLS policy: `using (user_id = auth.uid() OR is_admin())` - NULL != any UID, only admin passes
+
+**Tested**: User deletion with order succeeds, order survives with NULL user_id, RLS verified.
+
+---
+
 ## Function Overload Ambiguity (2026-12-10)
 
 **Fixed**: Migration `20261209200000_idempotency_expiry_rate_limit.sql` failed on hosted with error `42725: function name "public.place_order" is not unique`.
