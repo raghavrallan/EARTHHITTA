@@ -44,7 +44,7 @@ Run one pass against the dev server:
 node scripts/run-jobs.mjs
 ```
 
-In production, call that URL once a minute from the host's scheduler. Supabase does not run this Node process. `pg_cron` can insert rows, but the courier and Razorpay calls stay in the Next.js route because the API secrets live in the app environment.
+In production on Vercel, a Vercel Cron hits that URL once a minute (configured in `vercel.json`). Supabase does not run this Node process. `pg_cron` can insert rows, but the courier and Razorpay calls stay in the Next.js route because the API secrets live in the app environment.
 
 `book_shipment` reads the order and refuses unless the currency is INR, `payment_status` is `paid`, the phone has at least 10 digits, and `SHIPROCKET_EMAIL`, `SHIPROCKET_PASSWORD`, and `SHIPROCKET_PICKUP_LOCATION` are set. It then creates the Shiprocket order. A booked airway bill queues `sync_tracking` for 30 minutes later. Tracking keeps re-queueing until the status is delivered, returned, or cancelled.
 
@@ -58,6 +58,7 @@ SHIPROCKET_EMAIL=
 SHIPROCKET_PASSWORD=
 SHIPROCKET_PICKUP_LOCATION=
 JOBS_SECRET=
+CRON_SECRET=
 ```
 
 `JOBS_URL` is optional. The script uses `http://localhost:3000` when it is empty.
@@ -67,14 +68,21 @@ JOBS_SECRET=
 Orders that remain unpaid for 30+ minutes automatically expire and their stock is restored. This is handled by the `expire_stale_orders()` function, which:
 
 - Runs opportunistically during each checkout (before `place_order` completes)
-- Can be scheduled via pg_cron if enabled (see migration `20261209200000_idempotency_expiry_rate_limit.sql`)
+- Runs via Vercel Cron every 15 minutes in production (configured in `vercel.json`)
 - Is idempotent and safe to run frequently
 
-**To enable automated expiry via pg_cron:**
+**Production expiry (Vercel Cron):**
 
-1. Enable pg_cron extension in Supabase Dashboard → Database → Extensions
-2. Re-run the cron scheduling block from the migration (or manually schedule with `cron.schedule`)
-3. The function will run every 5 minutes automatically
+The route `POST /api/ops/expire-orders` is called every 15 minutes by Vercel Cron. It:
+- Validates `Authorization: Bearer $CRON_SECRET`
+- Calls `expire_stale_orders()` RPC with service role
+- Returns the count of expired orders
+
+This approach keeps cron secrets in Vercel environment (not Postgres) and matches the pattern of the existing jobs endpoint.
+
+**Local development:**
+
+The function runs opportunistically during checkout. Manual invocation via RPC is not needed in local dev.
 
 If a customer attempts to pay for an expired order, the Razorpay webhook will reject the payment and log it for manual refund.
 

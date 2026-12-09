@@ -6,6 +6,11 @@ function getImageRemotePatterns() {
       protocol: "https" as const,
       hostname: "lh3.googleusercontent.com",
     },
+    {
+      protocol: "https" as const,
+      hostname: "yagjnglohlhdazcabxvv.supabase.co",
+      pathname: "/storage/v1/object/public/**",
+    },
   ];
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
