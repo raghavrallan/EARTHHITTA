@@ -28,11 +28,11 @@ This document tracks business and architectural decisions that need owner input.
 
 ### 2. Pricing Currency Verification
 
-**Issue**: Product prices (26-68) look like USD cents relabelled as INR. Unclear if this is intentional pricing or a data migration gap.
+**Issue**: Product prices display as ₹26-68 (2600-6800 paise) but appear to be USD dollar amounts ($26-68) converted to paise without exchange rate adjustment. Unclear if this is intentional pricing or a data migration gap.
 
 **Options**:
-1. **Prices are correct**: Products intentionally priced at ₹0.26-₹0.68 (26-68 paise)
-2. **Data needs migration**: Multiply all prices by 100, update orders/quotes
+1. **Prices are correct**: Products intentionally priced at ₹26-₹68 (~$0.31-$0.82 USD)
+2. **Data needs migration**: Multiply all stored paise values by ~83 (exchange rate) for proper INR pricing
 3. **Multi-currency planned**: Add proper currency field, conversion logic
 
 **Current State**: Flagged in `PRICING_FINDINGS.md`. See that file for full analysis.

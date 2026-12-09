@@ -2,24 +2,26 @@
 
 ## ⚠️ USD vs INR Currency Mismatch (Flagged, Requires Owner Decision)
 
-**Finding**: Product prices in the database (26-68) appear to be USD cent values that have been relabelled as INR, resulting in prices that are approximately 1/100 of what they should be.
+**Finding**: Product prices in the database (2600-6800 paise) display as **₹26-68** but appear to be USD dollar amounts ($26-68) that were converted to paise without exchange rate adjustment.
 
 **Evidence**:
-- Products are priced at **₹26 to ₹68** (26-68 paise, or $0.26-$0.68 USD)
-- These values match typical USD cent pricing for cosmetics/skincare ($26-$68 USD)
-- If these were intended as INR prices, they would need to be ~100x higher
-- The database uses `price_cents` column name, suggesting cent-based storage
+- Products are priced at **₹26 to ₹68** (2600-6800 paise stored in `price_cents`)
+- These rupee amounts match typical USD dollar pricing for cosmetics/skincare ($26-$68 USD)
+- If these were intended as INR prices, they would need to be ~83x higher (at ₹83 ≈ $1 USD)
+- The database uses `price_cents` column name (storing paise), correctly divided by 100 for display
 - Currency is hardcoded as "INR" in webhook validation and Razorpay integration
+- Free shipping threshold: 7500 paise = ₹75 (looks like $75 USD)
+- Shipping amount: 800 paise = ₹8 (looks like $8 USD)
 
 **Impact**:
-- If prices are correct: Products sell for 26-68 paise (less than $1 USD), likely unprofitable
-- If prices are wrong: Need to multiply all prices by 100 and update historical orders/quotes
+- If prices are correct: Products sell for ₹26-68 (~$0.31-$0.82 USD), likely unprofitable
+- If prices are wrong: Need to multiply all stored paise values by ~83 for proper INR pricing
 - Payment integration accepts any amount that matches order total, so technical validation passes
 - Customers are charged the displayed amount via Razorpay (in actual INR)
 
 **Recommendation**: Owner must clarify:
-1. Are products intentionally priced at ₹0.26-₹0.68 (26-68 paise)?
-2. Or should prices be ₹26-₹68 (2600-6800 paise), requiring a data migration?
+1. Are products intentionally priced at ₹26-₹68 (~$0.31-$0.82 USD)?
+2. Or should prices be ₹2,158-₹5,644 (USD $26-68 × ₹83 exchange rate), requiring a data migration?
 3. If migration needed: How to handle existing unpaid orders, historical data, and in-flight carts?
 
 **Code References**:
