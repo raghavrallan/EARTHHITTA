@@ -194,9 +194,12 @@ jobs:
       - name: Get Supabase local credentials
         id: supabase-creds
         run: |
-          echo "SUPABASE_URL=$(supabase status -o env | grep API_URL | cut -d '=' -f2)" >> $GITHUB_ENV
-          echo "SUPABASE_ANON_KEY=$(supabase status -o env | grep ANON_KEY | cut -d '=' -f2)" >> $GITHUB_ENV
-          echo "SUPABASE_SERVICE_ROLE_KEY=$(supabase status -o env | grep SERVICE_ROLE_KEY | cut -d '=' -f2)" >> $GITHUB_ENV
+          # Extract env vars without quotes
+          echo "SUPABASE_URL=$(supabase status -o env | grep 'API_URL=' | cut -d '=' -f2 | tr -d '"')" >> $GITHUB_ENV
+          echo "SUPABASE_ANON_KEY=$(supabase status -o env | grep 'ANON_KEY=' | cut -d '=' -f2 | tr -d '"')" >> $GITHUB_ENV
+          echo "SUPABASE_SERVICE_ROLE_KEY=$(supabase status -o env | grep 'SERVICE_ROLE_KEY=' | cut -d '=' -f2 | tr -d '"')" >> $GITHUB_ENV
+          echo "NEXT_PUBLIC_SUPABASE_URL=$(supabase status -o env | grep 'API_URL=' | cut -d '=' -f2 | tr -d '"')" >> $GITHUB_ENV
+          echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$(supabase status -o env | grep 'ANON_KEY=' | cut -d '=' -f2 | tr -d '"')" >> $GITHUB_ENV
       
       - name: Run database tests
         env:
