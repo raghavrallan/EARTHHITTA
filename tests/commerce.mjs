@@ -256,3 +256,39 @@ try {
     await admin.from("products").update({ stock: startingStock }).eq("id", productId);
   }
 }
+
+  // Test: RLS policies - customer cannot write to products
+  const customerWrite = await buyer.from("products").insert({
+    name: "Hacked Product",
+    slug: "hacked-product",
+    price_cents: 1,
+    stock: 100,
+    weight_grams: 100,
+    published: true,
+  });
+  assert(customerWrite.error, "Customer should not be able to insert products.");
+  
+  const customerUpdate = await buyer.from("products").update({ stock: 999 }).eq("id", productId);
+  assert(customerUpdate.error, "Customer should not be able to update products.");
+  
+  const customerDelete = await buyer.from("products").delete().eq("id", productId);
+  assert(customerDelete.error, "Customer should not be able to delete products.");
+
+  // Test: RLS policies - admin can write to products
+  const adminWrite = await admin.from("products").insert({
+    id: "b9999999-9999-4999-8999-999999999999",
+    name: "Admin Test Product",
+    slug: "admin-test-product",
+    price_cents: 100,
+    stock: 10,
+    weight_grams: 50,
+    published: false,
+  });
+  assert(!adminWrite.error, `Admin should be able to insert products: ${adminWrite.error?.message}`);
+  
+  const adminUpdate = await admin.from("products").update({ stock: 15 }).eq("id", "b9999999-9999-4999-8999-999999999999");
+  assert(!adminUpdate.error, `Admin should be able to update products: ${adminUpdate.error?.message}`);
+  
+  const adminDelete = await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999999");
+  assert(!adminDelete.error, `Admin should be able to delete products: ${adminDelete.error?.message}`);
+
