@@ -1,5 +1,7 @@
 # Earthhitta
 
+[![CI](https://github.com/raghavrallan/EARTHHITTA/actions/workflows/ci.yml/badge.svg)](https://github.com/raghavrallan/EARTHHITTA/actions/workflows/ci.yml)
+
 Botanical apothecary. Next.js App Router, TypeScript, and Supabase.
 
 The shop design comes from the Stitch project Earthhitta Botanical Wellness Storefront. Catalog, orders, and accounts are Postgres rows. Setup, schema, and the audit live in [docs/README.md](docs/README.md).

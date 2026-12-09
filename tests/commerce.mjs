@@ -2,18 +2,30 @@ import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 
 function loadEnv() {
-  const text = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
-  for (const line of text.split(/\r?\n/)) {
-    const match = line.match(/^([^#=]+)=(.*)$/);
-    if (!match) continue;
-    process.env[match[1].trim()] = match[2].trim().replace(/^"|"$/g, "");
+  // CI sets local-stack keys before this runs. A value already in the environment wins
+  // so a hosted .env.local cannot replace those keys.
+  const envUrl = new URL("../.env.local", import.meta.url);
+  try {
+    const text = readFileSync(envUrl, "utf8");
+    for (const line of text.split(/\r?\n/)) {
+      const match = line.match(/^([^#=]+)=(.*)$/);
+      if (!match) continue;
+      const key = match[1].trim();
+      if (process.env[key]) continue;
+      process.env[key] = match[2].trim().replace(/^"|"$/g, "");
+    }
+  } catch (err) {
+    if (err.code !== "ENOENT") throw err;
   }
 }
+
+let assertions = 0;
 
 function assert(condition, message) {
   if (!condition) {
     throw new Error(message);
   }
+  assertions += 1;
 }
 
 const productId = "b0000000-0000-4000-8000-000000000004";
@@ -76,7 +88,7 @@ try {
     p_country: "India",
     p_phone: "9000000001",
   };
-  const short = await buyer.rpc("place_order", { ...address, p_phone: "12345" });
+  const short = await buyer.rpc("place_order", { ...address, p_phone: "12345", p_idempotency_key: `short-${Date.now()}` });
   assert(short.error, "A short phone was accepted.");
   assert(!short.data, "A short phone returned an order.");
   assert(String(short.error.message).includes("10 digits"), short.error.message);
@@ -212,6 +224,13 @@ try {
 
   // Test: Rate limiting (5 orders per 10 minutes)
   await buyer.from("cart_items").delete().eq("cart_id", cart.id);
+  
+  // Clear any existing rate limit entries for this test user
+  const { data: { user: buyerUser } } = await buyer.auth.getUser();
+  if (buyerUser) {
+    await admin.from("order_attempts").delete().eq("user_id", buyerUser.id);
+  }
+  
   const rateLimitKeys = [];
   for (let i = 0; i < 5; i++) {
     await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 7 });
@@ -219,7 +238,7 @@ try {
     rateLimitKeys.push(key);
     const { error } = await buyer.rpc("place_order", {
       ...address,
-      p_phone: `9${10000000 + i}`,
+      p_phone: `91${100000000 + i}`,  // 10 digits: 91 + 9 more
       p_idempotency_key: key,
     });
     assert(!error, `Rate limit order ${i + 1}/5 failed: ${error?.message}`);
@@ -243,8 +262,75 @@ try {
     }
   }
 
-  console.log("commerce checks passed");
+  const probeId = "b9999999-9999-4999-8999-999999999999";
+  const collectionId = "a0000000-0000-4000-8000-000000000001";
+  const productRow = {
+    collection_id: collectionId,
+    ritual: "teas",
+    latin: "Camellia sinensis",
+    badge: "RLS probe",
+    badge_tone: "primary",
+    summary: "Row used only by the commerce RLS checks.",
+    description: "Row used only by the commerce RLS checks.",
+    image_url: "https://example.com/rls-probe.png",
+    image_alt: "RLS probe",
+    published: false,
+    weight_grams: 50,
+  };
+
+  const { data: stockBeforeWrite } = await admin.from("products").select("stock").eq("id", productId).single();
+  const customerWrite = await buyer.from("products").insert({
+    ...productRow,
+    id: "b9999999-9999-4999-8999-999999999998",
+    name: "Hacked Product",
+    slug: "hacked-product",
+    price_cents: 100,
+    stock: 10,
+  });
+  assert(customerWrite.error, "Customer should not be able to insert products.");
+  const { data: hacked } = await admin.from("products").select("id").eq("slug", "hacked-product");
+  assert((hacked ?? []).length === 0, "Customer insert created a product.");
+
+  const customerUpdate = await buyer.from("products").update({ stock: 999 }).eq("id", productId).select("id");
+  assert((customerUpdate.data ?? []).length === 0, "Customer update returned a product row.");
+  const { data: stockAfterUpdate } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(stockAfterUpdate.stock === stockBeforeWrite.stock, "Customer update changed stock.");
+
+  const customerDelete = await buyer.from("products").delete().eq("id", productId).select("id");
+  assert((customerDelete.data ?? []).length === 0, "Customer delete returned a product row.");
+  const { data: stillThere } = await admin.from("products").select("id").eq("id", productId).maybeSingle();
+  assert(stillThere?.id === productId, "Customer delete removed a product.");
+
+  const { error: promoteError } = await admin.from("profiles").update({ role: "admin" }).eq("id", created[1]);
+  assert(!promoteError, promoteError?.message ?? "Could not grant the desk role.");
+  const { data: roleRow, error: roleReadError } = await admin.from("profiles").select("role").eq("id", created[1]).single();
+  assert(!roleReadError && roleRow?.role === "admin", roleReadError?.message ?? "Desk role was not stored.");
+
+  const adminWrite = await other.from("products").insert({
+    ...productRow,
+    id: probeId,
+    name: "Admin Test Product",
+    slug: "admin-test-product",
+    price_cents: 100,
+    stock: 10,
+  });
+  assert(!adminWrite.error, `Admin should be able to insert products: ${adminWrite.error?.message}`);
+
+  const adminUpdate = await other.from("products").update({ stock: 15 }).eq("id", probeId);
+  assert(!adminUpdate.error, `Admin should be able to update products: ${adminUpdate.error?.message}`);
+  const { data: updatedProbe } = await admin.from("products").select("stock").eq("id", probeId).single();
+  assert(updatedProbe?.stock === 15, `Admin update did not change stock, saw ${updatedProbe?.stock}.`);
+
+  const adminDelete = await other.from("products").delete().eq("id", probeId);
+  assert(!adminDelete.error, `Admin should be able to delete products: ${adminDelete.error?.message}`);
+  const { data: deletedProbe } = await admin.from("products").select("id").eq("id", probeId).maybeSingle();
+  assert(!deletedProbe, "Admin delete left the probe in place.");
+
+  console.log(`commerce checks passed (${assertions} assertions)`);
 } finally {
+  await admin.from("products").delete().eq("slug", "hacked-product");
+  await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999999");
+  await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999998");
   if (created.length > 0) {
     await admin.from("orders").delete().in("user_id", created);
   }
@@ -256,39 +342,4 @@ try {
     await admin.from("products").update({ stock: startingStock }).eq("id", productId);
   }
 }
-
-  // Test: RLS policies - customer cannot write to products
-  const customerWrite = await buyer.from("products").insert({
-    name: "Hacked Product",
-    slug: "hacked-product",
-    price_cents: 1,
-    stock: 100,
-    weight_grams: 100,
-    published: true,
-  });
-  assert(customerWrite.error, "Customer should not be able to insert products.");
-  
-  const customerUpdate = await buyer.from("products").update({ stock: 999 }).eq("id", productId);
-  assert(customerUpdate.error, "Customer should not be able to update products.");
-  
-  const customerDelete = await buyer.from("products").delete().eq("id", productId);
-  assert(customerDelete.error, "Customer should not be able to delete products.");
-
-  // Test: RLS policies - admin can write to products
-  const adminWrite = await admin.from("products").insert({
-    id: "b9999999-9999-4999-8999-999999999999",
-    name: "Admin Test Product",
-    slug: "admin-test-product",
-    price_cents: 100,
-    stock: 10,
-    weight_grams: 50,
-    published: false,
-  });
-  assert(!adminWrite.error, `Admin should be able to insert products: ${adminWrite.error?.message}`);
-  
-  const adminUpdate = await admin.from("products").update({ stock: 15 }).eq("id", "b9999999-9999-4999-8999-999999999999");
-  assert(!adminUpdate.error, `Admin should be able to update products: ${adminUpdate.error?.message}`);
-  
-  const adminDelete = await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999999");
-  assert(!adminDelete.error, `Admin should be able to delete products: ${adminDelete.error?.message}`);
 

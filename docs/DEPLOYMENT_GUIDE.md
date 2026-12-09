@@ -2,6 +2,21 @@
 
 Earthhitta is deployed on Vercel and uses hosted Supabase (project `yagjnglohlhdazcabxvv`).
 
+## CI/CD Pipeline
+
+**Continuous Integration**: All changes go through automated testing before merge.
+
+**Workflow**: `.github/workflows/ci.yml`  
+**Tests**: Lint, typecheck, build, feature tests, migration tests, and database tests against the local Supabase stack  
+**Status**: [![CI](https://github.com/raghavrallan/EARTHHITTA/actions/workflows/ci.yml/badge.svg)](https://github.com/raghavrallan/EARTHHITTA/actions/workflows/ci.yml)  
+**Details**: See [TESTING_STRATEGY.md](TESTING_STRATEGY.md)
+
+**Branch protection** (recommended):
+- Require CI passing before merge
+- Required checks: `lint`, `typecheck`, `build`, `test-features`, `migrations`, `test-db`, `status-check`
+
+---
+
 ## Prerequisites
 
 Before deployment, ensure the hosted Supabase project has these migrations applied in order:

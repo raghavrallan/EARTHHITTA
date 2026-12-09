@@ -1,0 +1,268 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main, shop-on-supabase]
+  push:
+    branches: [shop-on-supabase]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      
+      - name: Run lint
+        run: pnpm lint
+
+  typecheck:
+    name: Type Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      
+      - name: Generate Next.js types
+        run: npx next typegen
+      
+      - name: Run typecheck
+        run: npx tsc --noEmit
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: http://localhost:54321
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      
+      - name: Build application
+        run: pnpm build
+
+  test-features:
+    name: Feature Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      
+      - name: Run feature tests
+        run: pnpm test:features
+
+  migrations:
+    name: Migration Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: v4.0.0-next.100
+      
+      - name: Start Supabase and apply migrations
+        run: |
+          set -euo pipefail
+
+          # Fresh local stack. `supabase start` applies migrations; `db reset` applies them again from an empty database.
+          supabase start
+
+          status_env="$(supabase status -o env)"
+          DB_URL="$(printf '%s\n' "$status_env" | sed -n 's/^DB_URL=//p' | tr -d '"' | tr -d "'")"
+          if [ -z "$DB_URL" ]; then
+            echo "ERROR: supabase status did not return DB_URL"
+            exit 1
+          fi
+
+          verify_database() {
+            phase="$1"
+            place_count="$(psql "$DB_URL" -v ON_ERROR_STOP=1 -tAc "
+              SELECT COUNT(*)
+              FROM pg_proc
+              WHERE proname = 'place_order'
+                AND pronamespace = 'public'::regnamespace;
+            ")"
+            place_count="${place_count//[[:space:]]/}"
+            if [ "$place_count" != "1" ]; then
+              echo "ERROR ($phase): expected exactly 1 public.place_order, found '${place_count:-none}'"
+              psql "$DB_URL" -v ON_ERROR_STOP=1 -c "
+                SELECT proname, pronargs, pg_get_function_identity_arguments(oid) AS args
+                FROM pg_proc
+                WHERE proname = 'place_order'
+                  AND pronamespace = 'public'::regnamespace;
+              "
+              exit 1
+            fi
+
+            place_args="$(psql "$DB_URL" -v ON_ERROR_STOP=1 -tAc "
+              SELECT pronargs
+              FROM pg_proc
+              WHERE proname = 'place_order'
+                AND pronamespace = 'public'::regnamespace;
+            ")"
+            place_args="${place_args//[[:space:]]/}"
+            if [ "$place_args" != "8" ]; then
+              echo "ERROR ($phase): public.place_order should have 8 arguments, found '${place_args:-none}'"
+              exit 1
+            fi
+
+            cron_names="$(psql "$DB_URL" -v ON_ERROR_STOP=1 -tAc "
+              SELECT coalesce(string_agg(jobname, ',' ORDER BY jobname), '')
+              FROM cron.job
+              WHERE jobname IN ('earthhitta-expire-stale-orders', 'earthhitta-ops-jobs');
+            ")"
+            cron_names="${cron_names//[[:space:]]/}"
+            if [ "$cron_names" != "earthhitta-expire-stale-orders,earthhitta-ops-jobs" ]; then
+              echo "ERROR ($phase): expected cron jobs earthhitta-expire-stale-orders and earthhitta-ops-jobs, found '${cron_names:-none}'"
+              psql "$DB_URL" -v ON_ERROR_STOP=1 -c "SELECT jobid, jobname, schedule FROM cron.job ORDER BY jobname;"
+              exit 1
+            fi
+
+            echo "OK $phase: one public.place_order(8) and both cron jobs"
+          }
+
+          verify_database "after supabase start"
+
+          supabase db reset --linked=false
+
+          verify_database "after supabase db reset"
+          echo "Migrations applied cleanly from scratch"
+      
+      - name: Stop Supabase
+        if: always()
+        run: supabase stop
+
+  test-db:
+    name: Database Tests (Supabase Local)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+      
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: v4.0.0-next.100
+      
+      - name: Start Supabase local stack
+        run: |
+          # Config already exists in repo, skip init
+          supabase start
+      
+      - name: Get Supabase local credentials
+        id: supabase-creds
+        run: |
+          set -euo pipefail
+          status_env="$(supabase status -o env)"
+          read_status() {
+            printf '%s\n' "$status_env" | sed -n "s/^$1=//p" | tr -d '"' | tr -d "'"
+          }
+          api_url="$(read_status API_URL)"
+          anon_key="$(read_status ANON_KEY)"
+          service_key="$(read_status SERVICE_ROLE_KEY)"
+          if [ -z "$api_url" ] || [ -z "$anon_key" ] || [ -z "$service_key" ]; then
+            echo "ERROR: supabase status did not return API_URL, ANON_KEY, and SERVICE_ROLE_KEY"
+            exit 1
+          fi
+          {
+            echo "SUPABASE_URL=$api_url"
+            echo "SUPABASE_ANON_KEY=$anon_key"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$service_key"
+            echo "NEXT_PUBLIC_SUPABASE_URL=$api_url"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$anon_key"
+          } >> "$GITHUB_ENV"
+      
+      - name: Run database tests
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ env.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ env.SUPABASE_ANON_KEY }}
+        run: pnpm test:db
+      
+      - name: Stop Supabase
+        if: always()
+        run: supabase stop
+
+  status-check:
+    name: CI Status
+    runs-on: ubuntu-latest
+    needs: [lint, typecheck, build, test-features, migrations, test-db]
+    if: always()
+    steps:
+      - name: Check required jobs
+        run: |
+          if [ "${{ needs.lint.result }}" != "success" ] || \
+             [ "${{ needs.typecheck.result }}" != "success" ] || \
+             [ "${{ needs.build.result }}" != "success" ] || \
+             [ "${{ needs.test-features.result }}" != "success" ] || \
+             [ "${{ needs.migrations.result }}" != "success" ] || \
+             [ "${{ needs.test-db.result }}" != "success" ]; then
+            echo "Required jobs failed"
+            exit 1
+          fi
+          echo "All required jobs passed"
