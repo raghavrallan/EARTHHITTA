@@ -10,6 +10,8 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 | 2026-12-06 | Hosted Auth URLs | The hosted dashboard still needs Site URL `http://localhost:3000` and the callback URLs in `docs/SUPABASE_CONFIGURATION.md`. Those values are not in the repo. `supabase/config.jsonc` is the local Docker stack only. |
 | 2026-12-07 | Checkout, delivery | The Razorpay key id and secret are not set. Checkout records an unpaid order and says no card is charged until both keys exist. `book_shipment` still refuses unless the order is paid, the phone has 10 digits, and the Shiprocket settings in `docs/OPERATIONS.md` are set. |
 | 2026-12-06 | Signup | Hosted email confirmation is on. A new account cannot sign in until that email is confirmed. The message goes to the real inbox, not the local mail catcher. |
+| 2026-12-09 | Unpaid orders and stock | Unpaid orders hold stock indefinitely. No expiry or cleanup mechanism. | **Owner decision required** - See `docs/OWNER_DECISIONS.md`. Technical approaches exist (TTL + background job, payment deadline, manual cleanup) but requires business policy decision. |
+| 2026-12-09 | Pricing | Product prices (26-68) look like USD cents relabelled as INR. See `docs/PRICING_FINDINGS.md`. | **Owner decision required** - Needs verification if prices are intentionally ₹0.26-₹0.68 or if data migration to ₹26-68 is needed. |
 
 ## Fixed
 

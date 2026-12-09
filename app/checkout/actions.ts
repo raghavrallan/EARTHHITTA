@@ -64,26 +64,6 @@ export async function placeOrder(_state: CheckoutState, formData: FormData): Pro
   if (!currentQuote?.[0] || currentQuote[0].item_count === 0) {
     return { status: "error", message: "Your bag is empty." };
   }
-  
-  const { data: recentOrder, error: checkError } = await supabase
-    .from("orders")
-    .select("id, created_at, status")
-    .eq("user_id", profile.id)
-    .gte("created_at", new Date(Date.now() - 60000).toISOString())
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (!checkError && recentOrder && recentOrder.status === "placed") {
-    const ageSeconds = Math.floor((Date.now() - new Date(recentOrder.created_at).getTime()) / 1000);
-    if (ageSeconds < 30) {
-      return {
-        status: "error",
-        message: "An order was just placed. Wait a moment before placing another.",
-        orderId: recentOrder.id,
-      };
-    }
-  }
 
   const { data, error } = await supabase.rpc("place_order", {
     p_full_name: parsed.data.fullName,

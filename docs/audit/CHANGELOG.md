@@ -2,11 +2,40 @@
 
 ## 2026-12-09
 
-- Fixed cart addition race condition with atomic `increment_cart_quantity` SQL function. Applied `20261209120000_atomic_cart_increment.sql`.
-- Added idempotency protection to order placement: checks for recent orders within 30-second window to prevent double-submission.
-- Payment webhook now verifies payment amount matches order total and currency is INR before marking order as paid (defense-in-depth).
-- Order placement revalidates cart quote to ensure displayed total matches actual order when cart modified in another tab.
-- Added defensive lower-bound check to `nextLineQuantity` helper function.
+**Concurrency and race condition fixes:**
+- Fixed `place_order` to lock cart row `FOR UPDATE`, preventing concurrent order creation from creating empty orders.
+- Eliminated `place_order` re-read of cart_items; cart lock ensures data consistency during transaction.
+- Fixed `addToCart` unique violation on concurrent first-add with atomic `upsert_cart_item` RPC using `INSERT ... ON CONFLICT DO UPDATE`.
+- Added check to ensure order_items were inserted, catching edge-case failures.
+
+**Validation and error handling:**
+- Fixed `cancel_order` to prevent cancelling paid orders (now requires refund workflow) or orders with shipments.
+- Added order status check in Razorpay webhook: only capture payment for `placed` orders, reject `cancelled` orders.
+- Improved webhook error handling: returns 400/500 on failure so Razorpay retries instead of always returning 200.
+- Added explicit shipment queue failure handling in webhook.
+- Added order status validation in `bookShipment` job.
+
+**User experience:**
+- Fixed unpublished products blocking checkout: now shown in cart with "Unavailable" badge and stock=0.
+- Updated `cart-editor.tsx` to prompt user to remove unavailable items before checkout.
+- Modified `getCart` to show unpublished products instead of filtering them out silently.
+
+**Security hardening:**
+- Revoked unnecessary `EXECUTE` grants from `anon` role on authenticated-only functions.
+- Revoked internal function grants (`quote_amounts`, `handle_new_user`) from all roles.
+- Revoked DML grants from `anon` on tables already protected by RLS (defense-in-depth).
+- Restricted `profiles` UPDATE to only `full_name` column for authenticated users.
+- Added bigint casting in `quote_amounts` to prevent integer overflow on extreme subtotals.
+
+**Documentation:**
+- Added `docs/PRICING_FINDINGS.md` flagging potential USD/INR currency mismatch (requires owner decision).
+- Added `docs/OWNER_DECISIONS.md` for tracking business policy decisions (unpaid stock holding, pricing).
+- Updated `docs/BUGS.md` with 8 additional bugs found and fixed from live DB audit.
+- Updated `docs/API_AND_SERVICE_DOCUMENTATION.md` with `upsert_cart_item` function documentation.
+
+**Applied migrations:**
+- `20261209120000_atomic_cart_increment.sql` - Atomic cart increment (superseded by upsert approach)
+- `20261209180000_checkout_hardening.sql` - All above fixes plus security hardening
 
 ## 2026-12-08
 

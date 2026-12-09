@@ -59,24 +59,40 @@ export function CartEditor({ lines }: CartEditorProps) {
       {lines.map((line) => {
         const cap = quantityCap(line);
         const lineCents = line.priceCents * line.quantity;
+        const isUnavailable = cap === 0;
         return (
-          <article key={line.id} className="flex flex-col gap-4 rounded-lg bg-surface p-4 shadow-sm sm:flex-row sm:gap-5">
+          <article key={line.id} className={`flex flex-col gap-4 rounded-lg bg-surface p-4 shadow-sm sm:flex-row sm:gap-5 ${isUnavailable ? "opacity-60" : ""}`}>
             <div className="relative h-32 w-full shrink-0 overflow-hidden rounded bg-surface-high sm:w-28">
               {line.image ? (
                 <Photo src={line.image} alt={line.imageAlt} sizes="112px" className="object-cover" />
+              ) : null}
+              {isUnavailable ? (
+                <div className="absolute inset-0 flex items-center justify-center bg-surface/80">
+                  <span className="font-body text-label-sm uppercase text-tertiary">Unavailable</span>
+                </div>
               ) : null}
             </div>
             <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="font-display text-headline-sm text-primary">
-                    <Link href={`/products/${line.slug}`} className="hover:text-tertiary-container">
-                      {line.name}
-                    </Link>
+                    {line.slug ? (
+                      <Link href={`/products/${line.slug}`} className="hover:text-tertiary-container">
+                        {line.name}
+                      </Link>
+                    ) : (
+                      <span>{line.name}</span>
+                    )}
                   </h2>
                   <p className="mt-1 font-body text-xs text-on-surface-variant">
-                    {line.stock} left in this batch
-                    {line.quantity > 1 ? ` · ${formatMoney(line.priceCents)} each` : ""}
+                    {isUnavailable ? (
+                      "This formulation is no longer available"
+                    ) : (
+                      <>
+                        {line.stock} left in this batch
+                        {line.quantity > 1 ? ` · ${formatMoney(line.priceCents)} each` : ""}
+                      </>
+                    )}
                   </p>
                 </div>
                 <p className="shrink-0 font-body text-title font-semibold tabular-nums text-primary">
@@ -84,27 +100,33 @@ export function CartEditor({ lines }: CartEditorProps) {
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-primary/10 pt-3">
-                <div className="flex items-center gap-3 rounded bg-surface-container px-2 py-1">
-                  <button
-                    type="button"
-                    aria-label={`Decrease quantity of ${line.name}`}
-                    disabled={pending || line.quantity <= 1}
-                    onClick={() => update(line.id, line.quantity - 1)}
-                    className="px-1 font-body text-sm text-on-surface hover:text-primary disabled:opacity-40"
-                  >
-                    −
-                  </button>
-                  <span className="min-w-4 text-center font-body text-label tabular-nums text-primary">{line.quantity}</span>
-                  <button
-                    type="button"
-                    aria-label={`Increase quantity of ${line.name}`}
-                    disabled={pending || line.quantity >= cap}
-                    onClick={() => update(line.id, line.quantity + 1)}
-                    className="px-1 font-body text-sm text-on-surface hover:text-primary disabled:opacity-40"
-                  >
-                    +
-                  </button>
-                </div>
+                {isUnavailable ? (
+                  <div className="flex-1">
+                    <p className="font-body text-xs text-tertiary">Remove this item to continue checkout</p>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-3 rounded bg-surface-container px-2 py-1">
+                    <button
+                      type="button"
+                      aria-label={`Decrease quantity of ${line.name}`}
+                      disabled={pending || line.quantity <= 1}
+                      onClick={() => update(line.id, line.quantity - 1)}
+                      className="px-1 font-body text-sm text-on-surface hover:text-primary disabled:opacity-40"
+                    >
+                      −
+                    </button>
+                    <span className="min-w-4 text-center font-body text-label tabular-nums text-primary">{line.quantity}</span>
+                    <button
+                      type="button"
+                      aria-label={`Increase quantity of ${line.name}`}
+                      disabled={pending || line.quantity >= cap}
+                      onClick={() => update(line.id, line.quantity + 1)}
+                      className="px-1 font-body text-sm text-on-surface hover:text-primary disabled:opacity-40"
+                    >
+                      +
+                    </button>
+                  </div>
+                )}
                 <button
                   type="button"
                   disabled={pending}

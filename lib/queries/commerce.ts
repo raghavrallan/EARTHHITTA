@@ -95,24 +95,32 @@ export async function getCart(): Promise<{ lines: CartLine[]; quote: Quote }> {
       | null;
   }[];
 
-  const lines: CartLine[] = rawItems.flatMap((item) => {
+  const lines: CartLine[] = rawItems.map((item) => {
     const product = Array.isArray(item.products) ? item.products[0] : item.products;
-    if (!product?.published) {
-      return [];
-    }
-    return [
-      {
+    if (!product) {
+      return {
         id: item.id,
         quantity: item.quantity,
-        productId: product.id,
-        slug: product.slug,
-        name: product.name,
-        priceCents: product.price_cents,
-        stock: product.stock,
-        image: product.image_url,
-        imageAlt: product.image_alt,
-      },
-    ];
+        productId: "",
+        slug: "",
+        name: "Unknown product",
+        priceCents: 0,
+        stock: 0,
+        image: "",
+        imageAlt: "",
+      };
+    }
+    return {
+      id: item.id,
+      quantity: item.quantity,
+      productId: product.id,
+      slug: product.slug,
+      name: product.name,
+      priceCents: product.price_cents,
+      stock: product.published ? product.stock : 0,
+      image: product.image_url,
+      imageAlt: product.image_alt,
+    };
   });
 
   const { data: quoteRows, error } = await supabase.rpc("cart_quote");

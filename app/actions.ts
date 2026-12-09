@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { dbMessage } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/server";
 import { newsletterResult } from "@/lib/errors";
-import { emailSchema, nextLineQuantity, quantitySchema } from "@/lib/validation";
+import { emailSchema, quantitySchema } from "@/lib/validation";
 import type { SubscribeState } from "@/lib/types";
 
 export type CartResult =
@@ -38,34 +38,14 @@ export async function addToCart(productId: string, quantity = 1): Promise<CartRe
     return { ok: false, error: "Sign in to keep a bag.", code: "auth" };
   }
 
-  const { data: existing } = await supabase
-    .from("cart_items")
-    .select("id, quantity")
-    .eq("cart_id", cartId)
-    .eq("product_id", parsed.data.productId)
-    .maybeSingle();
-
-  if (existing) {
-    const nextQuantity = nextLineQuantity(existing.quantity, parsed.data.quantity);
-    if (nextQuantity === null) {
-      return { ok: false, error: "A bag holds at most 10 of one formulation." };
-    }
-    const { error } = await supabase.rpc("increment_cart_quantity", {
-      p_item_id: existing.id,
-      p_add_quantity: parsed.data.quantity,
-    });
-    if (error) {
-      return { ok: false, error: dbMessage(error) };
-    }
-  } else {
-    const { error } = await supabase.from("cart_items").insert({
-      cart_id: cartId,
-      product_id: parsed.data.productId,
-      quantity: parsed.data.quantity,
-    });
-    if (error) {
-      return { ok: false, error: dbMessage(error) };
-    }
+  const { error } = await supabase.rpc("upsert_cart_item", {
+    p_cart_id: cartId,
+    p_product_id: parsed.data.productId,
+    p_add_quantity: parsed.data.quantity,
+  });
+  
+  if (error) {
+    return { ok: false, error: dbMessage(error) };
   }
 
   refreshBag();
