@@ -221,7 +221,10 @@ try {
   await buyer.from("cart_items").delete().eq("cart_id", cart.id);
   
   // Clear any existing rate limit entries for this test user
-  await admin.from("order_attempts").delete().eq("user_id", buyer.auth.getUser().then(r => r.data.user?.id));
+  const { data: { user: buyerUser } } = await buyer.auth.getUser();
+  if (buyerUser) {
+    await admin.from("order_attempts").delete().eq("user_id", buyerUser.id);
+  }
   
   const rateLimitKeys = [];
   for (let i = 0; i < 5; i++) {
