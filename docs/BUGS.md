@@ -4,6 +4,22 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Migration Delimiter Syntax Error (2026-12-10)
+
+**Fixed**: Migration `20261209200000_idempotency_expiry_rate_limit.sql` failed on hosted Supabase with syntax error at LINE 336.
+
+**Issue**: Nested `$$` delimiters - outer `do $$ ... $$` block contained inner `cron.schedule(..., $$select ...$$)`, causing inner `$$` to terminate outer block prematurely.
+
+**Error**: `42601: syntax error at or near "select"` at `$$select public.expire_stale_orders();$$`
+
+**Fix**: Changed outer delimiter to tagged format `do $cron$ ... $cron$;` to avoid conflict with inner `$$`. Block also no-ops cleanly when pg_cron extension is absent.
+
+**Also fixed**: Removed "DO NOT APPLY TO HOSTED" header comments from migrations 20261210000000, 20261210010000, 20261210020000, 20261210030000.
+
+**Verified**: Delimiter syntax validated, pnpm lint clean, pnpm build successful.
+
+---
+
 ## Admin Security Audit (2026-12-10)
 
 ### Fixed

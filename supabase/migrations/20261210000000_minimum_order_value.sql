@@ -1,5 +1,4 @@
 -- Minimum order value and idempotency key improvements
--- DO NOT APPLY TO HOSTED - for review only
 
 -- =============================================================================
 -- Add minimum order value setting

@@ -323,7 +323,8 @@ comment on function public.place_order is
 
 -- Only create the cron job if pg_cron extension is available
 -- Owner must enable pg_cron in Supabase dashboard first
-do $$
+-- Note: Uses tagged delimiter ($cron$) to avoid conflict with inner $$
+do $cron$
 begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
     -- Run every 5 minutes
@@ -340,7 +341,7 @@ exception
   when others then
     raise notice 'Could not schedule cron job: %', sqlerrm;
 end;
-$$;
+$cron$;
 
 -- =============================================================================
 -- RLS: Grant access to new tables
