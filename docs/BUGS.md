@@ -14,6 +14,11 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 ## Fixed
 
 | Fixed | Where | What broke | Change |
+| 2026-12-09 | Cart additions | Concurrent additions of the same product could overwrite each other (read-modify-write race condition). Two simultaneous +1 operations would result in +1 instead of +2. | Added `increment_cart_quantity` SQL function that atomically increments quantity. Migration `20261209120000_atomic_cart_increment.sql`. |
+| 2026-12-09 | Order placement | Users could create duplicate orders by double-clicking "Place order", retrying on timeout, or using multiple tabs. No idempotency protection. | Added check for recent orders within 30-second window in `placeOrder` action. Returns existing order ID if too recent. |
+| 2026-12-09 | Payment webhook | Razorpay webhook marked orders as paid without verifying payment amount matched order total. Defense-in-depth issue. | Webhook now reads order total_cents and verifies it matches payment amount and currency is INR before marking paid. |
+| 2026-12-09 | Cart editor input | Quantity input allowed invalid values (negative, zero, > max) with no client-side validation. Poor UX with server round-trip for every keystroke error. | Added client-side validation in cart editor before server call. Invalid input reset on blur. Immediate error feedback. |
+| 2026-12-09 | Quote mismatch | Displayed checkout quote could differ from actual order if cart was modified in another tab between viewing /checkout and clicking "Place order". | Added cart_quote revalidation at order placement. Ensures cart is not empty and quote is fresh. |
 | --- | --- | --- | --- |
 | 2026-12-08 | Prices | The shop printed dollars: product prices, bag, checkout, orders, the desk, the settings labels, and the banner’s “over $75”. | `formatMoney` uses rupees. Admin price and shipping fields say rupees. `store_settings.currency` is `INR`. The stored amounts are unchanged. Migration `20261208040000_catalog_inr.sql`. |
 | 2026-12-08 | Number fields | Native up and down arrows drew outside the box on Windows, on weights, stock, quantity, and settings. | `input[type=number]` no longer shows those arrows. The value is typed. |

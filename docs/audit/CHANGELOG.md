@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-09
+
+- Fixed cart addition race condition with atomic `increment_cart_quantity` SQL function. Applied `20261209120000_atomic_cart_increment.sql`.
+- Added idempotency protection to order placement: checks for recent orders within 30-second window to prevent double-submission.
+- Payment webhook now verifies payment amount matches order total and currency is INR before marking order as paid (defense-in-depth).
+- Cart editor quantity input validates client-side before server call, with immediate error feedback and input reset on blur.
+- Order placement revalidates cart quote to ensure displayed total matches actual order when cart modified in another tab.
+- Added regression tests for checkout bugs in `tests/checkout-bugs.mjs`.
+
 ## 2026-12-08
 
 - The shop shows rupees on every price, total, and shipping amount. Admin fields say rupees. `store_settings.currency` is `INR`, and the banner says over ₹75. The stored paise are the same numbers as before. Applied `20261208040000_catalog_inr.sql`.
