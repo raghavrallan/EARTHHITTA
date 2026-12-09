@@ -6,6 +6,14 @@ interface DeliveryMeterProps {
   rule: ShippingRule;
 }
 
+export function minimumOrderNote(subtotalCents: number, minimumCents: number): string | null {
+  if (subtotalCents >= minimumCents) {
+    return null;
+  }
+  const remaining = minimumCents - subtotalCents;
+  return `Minimum order is ${formatMoney(minimumCents)}. Add ${formatMoney(remaining)} to continue.`;
+}
+
 export function deliveryNote(quote: Quote, rule: ShippingRule): string {
   if (quote.subtotalCents <= 0) {
     if (rule.thresholdCents <= 0) {
@@ -57,8 +65,11 @@ export function DeliveryMeter({ quote, rule }: DeliveryMeterProps) {
   );
 }
 
-export function BagTotals({ quote }: { quote: Quote }) {
+export function BagTotals({ quote, minimumCents }: { quote: Quote; minimumCents?: number }) {
   const count = quote.itemCount === 1 ? "1 item" : `${quote.itemCount} items`;
+  const minimum = minimumCents ?? 19900;
+  const belowMinimum = quote.subtotalCents < minimum;
+  const minNote = belowMinimum ? minimumOrderNote(quote.subtotalCents, minimum) : null;
   const rows = [
     ["Subtotal", quote.subtotalCents],
     ["Delivery", quote.shippingCents],
@@ -66,23 +77,30 @@ export function BagTotals({ quote }: { quote: Quote }) {
   ] as const;
 
   return (
-    <div className="rounded-lg bg-surface p-5 shadow-sm">
-      <div className="flex items-center justify-between border-b border-primary/10 pb-3">
-        <h2 className="font-body text-label uppercase text-primary">Quote</h2>
-        <span className="font-body text-label-sm text-secondary">{count}</span>
-      </div>
-      <dl className="mt-3 flex flex-col gap-2 font-body text-body">
-        {rows.map(([label, cents]) => (
-          <div key={label} className="flex items-baseline justify-between gap-4">
-            <dt className="text-on-surface-variant">{label}</dt>
-            <dd className="tabular-nums text-primary">{formatMoney(cents)}</dd>
-          </div>
-        ))}
-        <div className="mt-1 flex items-baseline justify-between gap-4 border-t border-primary/10 pt-3">
-          <dt className="font-display text-headline-sm text-primary">Total</dt>
-          <dd className="font-display text-headline-md tabular-nums text-primary">{formatMoney(quote.totalCents)}</dd>
+    <div className="flex flex-col gap-3">
+      {minNote ? (
+        <div className="rounded-lg bg-tertiary-container p-3">
+          <p className="font-body text-xs text-on-tertiary-container">{minNote}</p>
         </div>
-      </dl>
+      ) : null}
+      <div className="rounded-lg bg-surface p-5 shadow-sm">
+        <div className="flex items-center justify-between border-b border-primary/10 pb-3">
+          <h2 className="font-body text-label uppercase text-primary">Quote</h2>
+          <span className="font-body text-label-sm text-secondary">{count}</span>
+        </div>
+        <dl className="mt-3 flex flex-col gap-2 font-body text-body">
+          {rows.map(([label, cents]) => (
+            <div key={label} className="flex items-baseline justify-between gap-4">
+              <dt className="text-on-surface-variant">{label}</dt>
+              <dd className="tabular-nums text-primary">{formatMoney(cents)}</dd>
+            </div>
+          ))}
+          <div className="mt-1 flex items-baseline justify-between gap-4 border-t border-primary/10 pt-3">
+            <dt className="font-display text-headline-sm text-primary">Total</dt>
+            <dd className="font-display text-headline-md tabular-nums text-primary">{formatMoney(quote.totalCents)}</dd>
+          </div>
+        </dl>
+      </div>
     </div>
   );
 }

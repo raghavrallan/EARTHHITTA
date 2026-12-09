@@ -63,7 +63,7 @@ try {
   const inserted = await buyer.from("cart_items").insert({
     cart_id: cart.id,
     product_id: productId,
-    quantity: 3,
+    quantity: 7,
   });
   assert(!inserted.error, inserted.error?.message ?? "Could not add to the bag.");
 
@@ -83,11 +83,12 @@ try {
   const { data: stockAfterShort } = await admin.from("products").select("stock").eq("id", productId).single();
   assert(stockAfterShort.stock === startingStock, `A short phone changed stock, saw ${stockAfterShort.stock}.`);
 
-  const { data: orderId, error: orderError } = await buyer.rpc("place_order", address);
+  const idempotencyKey1 = `test-${Date.now()}-${Math.random()}`;
+  const { data: orderId, error: orderError } = await buyer.rpc("place_order", { ...address, p_idempotency_key: idempotencyKey1 });
   assert(!orderError && orderId, orderError?.message ?? "Order was not placed.");
 
   const { data: after } = await admin.from("products").select("stock").eq("id", productId).single();
-  assert(after.stock === startingStock - 3, `Stock should fall by 3, saw ${after.stock}.`);
+  assert(after.stock === startingStock - 7, `Stock should fall by 7, saw ${after.stock}.`);
 
   const { data: ownOrder } = await buyer
     .from("orders")
@@ -95,10 +96,10 @@ try {
     .eq("id", orderId)
     .single();
   assert(ownOrder?.status === "placed", "The buyer cannot read the placed order.");
-  assert(ownOrder.subtotal_cents === 9600, `Three teas should subtotal 9600 cents, saw ${ownOrder.subtotal_cents}.`);
+  assert(ownOrder.subtotal_cents === 22400, `Seven teas should subtotal 22400 cents, saw ${ownOrder.subtotal_cents}.`);
   assert(ownOrder.shipping_cents === 0, `Orders at or above ₹75 ship free, saw ${ownOrder.shipping_cents}.`);
   assert(ownOrder.tax_cents === 0, `Tax should follow the shop setting, saw ${ownOrder.tax_cents}.`);
-  assert(ownOrder.total_cents === 9600, `Total should be 9600 cents, saw ${ownOrder.total_cents}.`);
+  assert(ownOrder.total_cents === 22400, `Total should be 22400 cents, saw ${ownOrder.total_cents}.`);
   assert(ownOrder.phone === "9000000001", `Phone should be stored on the order, saw ${ownOrder.phone}.`);
   assert(ownOrder.payment_status === "unpaid", `A new order should stay unpaid, saw ${ownOrder.payment_status}.`);
 
@@ -114,48 +115,61 @@ try {
   const { data: restored } = await admin.from("products").select("stock").eq("id", productId).single();
   assert(restored.stock === startingStock, `Stock was not restored, saw ${restored.stock}.`);
 
-  const small = await buyer.from("cart_items").insert({
+  // Test minimum order value rejection
+  const tooSmall = await buyer.from("cart_items").insert({
     cart_id: cart.id,
     product_id: productId,
     quantity: 1,
   });
-  assert(!small.error, small.error?.message ?? "Could not add a single tin.");
-  const { data: smallId, error: smallError } = await buyer.rpc("place_order", {
+  assert(!tooSmall.error, tooSmall.error?.message ?? "Could not add a single tin.");
+  const { data: tooSmallId, error: tooSmallError } = await buyer.rpc("place_order", {
     ...address,
     p_phone: "+91 90000 00002",
+    p_idempotency_key: `test-${Date.now()}-too-small`,
   });
-  assert(!smallError && smallId, smallError?.message ?? "Small order was not placed.");
-  const { data: smallOrder } = await buyer
+  assert(tooSmallError, "Order below minimum should be rejected.");
+  assert(String(tooSmallError.message).includes("Minimum order"), `Error should mention minimum, got: ${tooSmallError.message}`);
+  assert(!tooSmallId, "Order below minimum should not return an ID.");
+  
+  // Test order at minimum (7 teas = 22400 paise > 19900 minimum)
+  await buyer.from("cart_items").update({ quantity: 7 }).eq("cart_id", cart.id).eq("product_id", productId);
+  const { data: minId, error: minError } = await buyer.rpc("place_order", {
+    ...address,
+    p_phone: "+91 90000 00003",
+    p_idempotency_key: `test-${Date.now()}-at-min`,
+  });
+  assert(!minError && minId, minError?.message ?? "Order at minimum was not placed.");
+  const { data: minOrder } = await buyer
     .from("orders")
     .select("subtotal_cents, shipping_cents, total_cents, phone, payment_status")
-    .eq("id", smallId)
+    .eq("id", minId)
     .single();
-  assert(smallOrder.subtotal_cents === 3200, `One tea should subtotal 3200, saw ${smallOrder.subtotal_cents}.`);
-  assert(smallOrder.shipping_cents === 800, `Delivery under ₹75 should be 800 paise, saw ${smallOrder.shipping_cents}.`);
-  assert(smallOrder.total_cents === 4000, `Small order total should be 4000, saw ${smallOrder.total_cents}.`);
-  assert(smallOrder.phone === "+91 90000 00002", `Formatted phone should be stored as entered, saw ${smallOrder.phone}.`);
-  assert(smallOrder.payment_status === "unpaid", `Small order should stay unpaid, saw ${smallOrder.payment_status}.`);
-  const { error: smallCancel } = await buyer.rpc("cancel_order", { p_order: smallId });
-  assert(!smallCancel, smallCancel?.message ?? "Small order cancel failed.");
+  assert(minOrder.subtotal_cents === 22400, `Seven teas should subtotal 22400, saw ${minOrder.subtotal_cents}.`);
+  assert(minOrder.shipping_cents === 0, `Orders above ₹75 ship free, saw ${minOrder.shipping_cents}.`);
+  assert(minOrder.total_cents === 22400, `Order total should be 22400, saw ${minOrder.total_cents}.`);
+  assert(minOrder.phone === "+91 90000 00003", `Phone should be stored, saw ${minOrder.phone}.`);
+  assert(minOrder.payment_status === "unpaid", `Order should stay unpaid, saw ${minOrder.payment_status}.`);
+  const { error: minCancel } = await buyer.rpc("cancel_order", { p_order: minId });
+  assert(!minCancel, minCancel?.message ?? "Order cancel failed.");
 
   const { data: anonOrders, error: anonError } = await createClient(url, anon).from("orders").select("id");
   assert(anonError || (anonOrders ?? []).length === 0, "Anonymous visitors can read orders.");
 
   // Test: Idempotency - same key returns same order
-  await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 2 });
+  await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 7 });
   const idempotencyKey = `test-${Date.now()}-${Math.random()}`;
   const { data: firstOrder, error: firstError } = await buyer.rpc("place_order", {
     ...address,
-    p_phone: "9000000003",
+    p_phone: "9000000004",
     p_idempotency_key: idempotencyKey,
   });
   assert(!firstError && firstOrder, firstError?.message ?? "First idempotent order failed.");
   
   // Add same items again and retry with same key
-  await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 2 });
+  await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 7 });
   const { data: retryOrder, error: retryError } = await buyer.rpc("place_order", {
     ...address,
-    p_phone: "9000000004",
+    p_phone: "9000000005",
     p_idempotency_key: idempotencyKey,
   });
   assert(!retryError && retryOrder, retryError?.message ?? "Retry with same key failed.");
@@ -170,10 +184,10 @@ try {
   await buyer.from("cart_items").delete().eq("cart_id", cart.id);
 
   // Test: Order expiry (create expired order and verify stock restoration)
-  await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 1 });
+  await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 7 });
   const { data: expiryOrderId } = await buyer.rpc("place_order", {
     ...address,
-    p_phone: "9000000005",
+    p_phone: "9000000006",
     p_idempotency_key: `expiry-${Date.now()}`,
   });
   assert(expiryOrderId, "Expiry test order was not placed.");
@@ -194,28 +208,28 @@ try {
   assert(expiredOrder?.status === "expired", `Order should be expired, got ${expiredOrder?.status}.`);
   
   const { data: stockAfterExpiry } = await admin.from("products").select("stock").eq("id", productId).single();
-  assert(stockAfterExpiry.stock === stockBeforeExpiry.stock + 1, `Stock should increase by 1 after expiry, was ${stockBeforeExpiry.stock}, now ${stockAfterExpiry.stock}.`);
+  assert(stockAfterExpiry.stock === stockBeforeExpiry.stock + 7, `Stock should increase by 7 after expiry, was ${stockBeforeExpiry.stock}, now ${stockAfterExpiry.stock}.`);
 
   // Test: Rate limiting (5 orders per 10 minutes)
   await buyer.from("cart_items").delete().eq("cart_id", cart.id);
   const rateLimitKeys = [];
   for (let i = 0; i < 5; i++) {
-    await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 1 });
+    await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 7 });
     const key = `rate-${Date.now()}-${i}`;
     rateLimitKeys.push(key);
     const { error } = await buyer.rpc("place_order", {
       ...address,
-      p_phone: `900000000${i}`,
+      p_phone: `9${10000000 + i}`,
       p_idempotency_key: key,
     });
     assert(!error, `Rate limit order ${i + 1}/5 failed: ${error?.message}`);
   }
   
   // 6th attempt should be blocked
-  await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 1 });
+  await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 7 });
   const { error: rateLimitError } = await buyer.rpc("place_order", {
     ...address,
-    p_phone: "9000000099",
+    p_phone: "9100000099",
     p_idempotency_key: `rate-${Date.now()}-blocked`,
   });
   assert(rateLimitError, "6th order attempt should be rate-limited.");

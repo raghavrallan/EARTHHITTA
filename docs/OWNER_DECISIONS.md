@@ -26,18 +26,20 @@ This document tracks business and architectural decisions that need owner input.
 
 ---
 
-### 2. Pricing Currency Verification
+### 2. Pricing Currency (Resolved)
 
-**Issue**: Product prices display as ₹26-68 (2600-6800 paise) but appear to be USD dollar amounts ($26-68) converted to paise without exchange rate adjustment. Unclear if this is intentional pricing or a data migration gap.
+**Issue**: Product prices displayed as ₹26-68 appeared unusually low.
 
-**Options**:
-1. **Prices are correct**: Products intentionally priced at ₹26-₹68 (~$0.31-$0.82 USD)
-2. **Data needs migration**: Multiply all stored paise values by ~83 (exchange rate) for proper INR pricing
-3. **Multi-currency planned**: Add proper currency field, conversion logic
+**Resolution**: Confirmed dummy data. All current prices are placeholders. Real products will be added via admin dashboard when ready.
 
-**Current State**: Flagged in `PRICING_FINDINGS.md`. See that file for full analysis.
+**Pricing logic verified**:
+- ✅ Paise math correct (stored as integer, divided by 100 for display)
+- ✅ Free-shipping threshold works correctly
+- ✅ Tax calculation uses bigint to prevent overflow
+- ✅ Minimum order value enforced in SQL
 
-**Filed**: 2026-12-09
+**Filed**: 2026-12-09  
+**Resolved**: 2026-12-10
 
 ---
 

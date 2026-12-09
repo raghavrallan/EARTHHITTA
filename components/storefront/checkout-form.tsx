@@ -124,7 +124,7 @@ async function openRazorpay(
 
 export function CheckoutForm({ defaultName, chargesCard, totalCents }: CheckoutFormProps) {
   const router = useRouter();
-  const [idempotencyKey] = useState(() => `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
   const [state, action, pending] = useActionState(placeOrder, idle);
   const [followUp, setFollowUp] = useState<{ message: string; orderId: string } | null>(null);
   const payment = state.status === "pay" ? state.payment : undefined;

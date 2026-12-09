@@ -26,12 +26,11 @@ export default function CartPage() {
 }
 
 async function Cart() {
-  const [profile, { lines, quote }, rule, chargesCard] = await Promise.all([
-    getProfile(),
-    getCart(),
-    getShippingRule(),
-    checkoutChargesCard(),
-  ]);
+  const profile = await getProfile();
+  const { lines, quote } = await getCart();
+  const rule = await getShippingRule();
+  const chargesCard = await checkoutChargesCard();
+  const minimumCents = 19900;
 
   return (
     <StoreFrame>
@@ -68,7 +67,7 @@ async function Cart() {
             ) : (
               <CartEditor lines={lines} />
             )}
-            <BagTotals quote={quote} />
+            <BagTotals quote={quote} minimumCents={minimumCents} />
           </section>
           <aside className="rounded-xl bg-surface-low p-5 shadow-sm lg:col-span-5 lg:p-7">
             <header className="border-b border-primary/10 pb-4">
