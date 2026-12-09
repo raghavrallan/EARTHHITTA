@@ -3,16 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
+import { formulationRemoval, formulationReturn, publishedFlag } from "@/lib/errors";
 import { parseMoneyCents, rupeesToPaise } from "@/lib/money";
+import { assignedRole } from "@/lib/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { journalFormSchema, productFormSchema, seoFormSchema, settingsFormSchema } from "@/lib/validation";
+import { journalFormSchema, productFormSchema, seoFormSchema, settingsFormSchema, settingsWrite } from "@/lib/validation";
 
 function notice(path: string, message: string): never {
   redirect(`${path}?notice=${encodeURIComponent(message)}`);
 }
 
 function deskReturn(formData: FormData): "/admin/products" | "/admin/operations" {
-  return formData.get("returnTo") === "/admin/operations" ? "/admin/operations" : "/admin/products";
+  return formulationReturn(formData.get("returnTo"));
 }
 
 export async function saveProduct(formData: FormData): Promise<void> {
@@ -83,7 +85,8 @@ export async function deleteProduct(formData: FormData): Promise<void> {
   const back = deskReturn(formData);
   const supabase = await createClient();
   const { error } = await supabase.from("products").delete().eq("id", id);
-  if (error?.code === "23503") {
+  const removal = formulationRemoval(error?.code);
+  if (removal === "archive") {
     const archived = await supabase.from("products").update({ published: false }).eq("id", id);
     if (archived.error) {
       notice(back, "This formulation is on an order and could not be archived.");
@@ -91,7 +94,7 @@ export async function deleteProduct(formData: FormData): Promise<void> {
     revalidatePath("/", "layout");
     notice(back, "This formulation is on an order, so it was archived instead of deleted.");
   }
-  if (error) {
+  if (removal === "failed") {
     notice(back, "The formulation could not be deleted.");
   }
   revalidatePath("/", "layout");
@@ -101,7 +104,7 @@ export async function deleteProduct(formData: FormData): Promise<void> {
 export async function setProductListed(formData: FormData): Promise<void> {
   await requireAdmin();
   const id = String(formData.get("id") ?? "");
-  const published = formData.get("published") === "true";
+  const published = publishedFlag(formData.get("published"));
   const back = deskReturn(formData);
   if (!id) {
     notice(back, "Choose a formulation.");
@@ -204,13 +207,15 @@ export async function saveSettings(formData: FormData): Promise<void> {
   // Currency is omitted on purpose. This save must not change store_settings.currency.
   const { data, error } = await supabase
     .from("store_settings")
-    .update({
-      announcement: parsed.data.announcement,
-      free_shipping_threshold_cents: freeShipping,
-      shipping_cents: shipping,
-      tax_rate_bps: parsed.data.taxRateBps,
-      low_stock_threshold: parsed.data.lowStockThreshold,
-    })
+    .update(
+      settingsWrite({
+        announcement: parsed.data.announcement,
+        freeShippingCents: freeShipping,
+        shippingCents: shipping,
+        taxRateBps: parsed.data.taxRateBps,
+        lowStockThreshold: parsed.data.lowStockThreshold,
+      }),
+    )
     .eq("id", 1)
     .select("id");
   if (error || !data?.length) {
@@ -223,7 +228,7 @@ export async function saveSettings(formData: FormData): Promise<void> {
 export async function setRole(formData: FormData): Promise<void> {
   await requireAdmin();
   const userId = String(formData.get("userId") ?? "");
-  const role = formData.get("role") === "admin" ? "admin" : "customer";
+  const role = assignedRole(formData.get("role"));
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_customer_role", { p_user: userId, p_role: role });
   if (error) {

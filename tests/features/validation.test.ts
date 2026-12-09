@@ -1,0 +1,104 @@
+// feature: validation
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { addressSchema, nextLineQuantity, productFormSchema, quantitySchema, validWeightGrams } from "../../lib/validation.ts";
+
+const address = {
+  fullName: "Buyer Test",
+  line1: "12 Spice Lane",
+  city: "Kochi",
+  region: "Kerala",
+  postalCode: "682001",
+  country: "India",
+  phone: "9000000001",
+};
+
+const product = {
+  collectionId: "11111111-1111-4111-8111-111111111111",
+  slug: "mindful-herbal-tea",
+  name: "Mindful Herbal Tea",
+  ritual: "teas",
+  latin: "Camellia sinensis",
+  badge: "Daily",
+  badgeTone: "primary",
+  price: "32.00",
+  stock: 40,
+  summary: "A calm evening cup.",
+  description: "Leaves for a short steep after supper.",
+  imageUrl: "https://example.com/tea.jpg",
+  imageAlt: "Tin of tea",
+  published: true,
+  sortOrder: 1,
+  weightGrams: 250,
+};
+
+test("a phone needs 10 digits and at most 40 characters", () => {
+  assert.equal(addressSchema.safeParse(address).success, true);
+  assert.equal(addressSchema.safeParse({ ...address, phone: "+91 90000 00002" }).success, true);
+  assert.equal(addressSchema.safeParse({ ...address, phone: "  9000000001  " }).success, true);
+
+  const short = addressSchema.safeParse({ ...address, phone: "12345" });
+  assert.equal(short.success, false);
+  if (!short.success) {
+    assert.match(short.error.issues.map((issue) => issue.message).join(" "), /10 digits/);
+  }
+
+  assert.equal(addressSchema.safeParse({ ...address, phone: "123456789" }).success, false);
+
+  const long = addressSchema.safeParse({ ...address, phone: "1".repeat(41) });
+  assert.equal(long.success, false);
+  if (!long.success) {
+    assert.match(long.error.issues.map((issue) => issue.message).join(" "), /too long/);
+  }
+});
+
+test("the product price is a trimmed string", () => {
+  const trimmed = productFormSchema.safeParse({ ...product, price: " 32.50 " });
+  assert.equal(trimmed.success, true);
+  if (trimmed.success) {
+    assert.equal(trimmed.data.price, "32.50");
+  }
+
+  assert.equal(productFormSchema.safeParse({ ...product, price: undefined }).success, false);
+});
+
+test("the product form rejects names, stock, and weights outside their bounds", () => {
+  assert.equal(productFormSchema.safeParse(product).success, true);
+  assert.equal(productFormSchema.safeParse({ ...product, name: "Ab" }).success, true);
+  assert.equal(productFormSchema.safeParse({ ...product, name: "A" }).success, false);
+  assert.equal(productFormSchema.safeParse({ ...product, name: "A".repeat(121) }).success, false);
+  assert.equal(productFormSchema.safeParse({ ...product, stock: 0 }).success, true);
+  assert.equal(productFormSchema.safeParse({ ...product, stock: 10000 }).success, true);
+  assert.equal(productFormSchema.safeParse({ ...product, stock: -1 }).success, false);
+  assert.equal(productFormSchema.safeParse({ ...product, stock: 10001 }).success, false);
+  assert.equal(productFormSchema.safeParse({ ...product, weightGrams: 1 }).success, true);
+  assert.equal(productFormSchema.safeParse({ ...product, weightGrams: 20000 }).success, true);
+  assert.equal(productFormSchema.safeParse({ ...product, weightGrams: 0 }).success, false);
+  assert.equal(productFormSchema.safeParse({ ...product, weightGrams: 20001 }).success, false);
+  assert.equal(productFormSchema.safeParse({ ...product, slug: "Not A Slug" }).success, false);
+  assert.equal(productFormSchema.safeParse({ ...product, slug: "a" }).success, true);
+  assert.equal(productFormSchema.safeParse({ ...product, slug: "a-b" }).success, true);
+  assert.equal(productFormSchema.safeParse({ ...product, slug: "a-" }).success, false);
+  assert.equal(productFormSchema.safeParse({ ...product, slug: "-a" }).success, false);
+  assert.equal(productFormSchema.safeParse({ ...product, slug: "a--b" }).success, false);
+});
+
+test("a bag line stays between 1 and 10, including what is already in the bag", () => {
+  const id = product.collectionId;
+  assert.equal(quantitySchema.safeParse({ productId: id, quantity: 1 }).success, true);
+  assert.equal(quantitySchema.safeParse({ productId: id, quantity: 10 }).success, true);
+  assert.equal(quantitySchema.safeParse({ productId: id, quantity: 0 }).success, false);
+  assert.equal(quantitySchema.safeParse({ productId: id, quantity: 11 }).success, false);
+  assert.equal(nextLineQuantity(0, 1), 1);
+  assert.equal(nextLineQuantity(8, 2), 10);
+  assert.equal(nextLineQuantity(8, 3), null);
+  assert.equal(nextLineQuantity(10, 1), null);
+});
+
+test("weight grams are a whole number from 1 to 20000", () => {
+  assert.equal(validWeightGrams(1), true);
+  assert.equal(validWeightGrams(20000), true);
+  assert.equal(validWeightGrams(0), false);
+  assert.equal(validWeightGrams(1.5), false);
+  assert.equal(validWeightGrams(20001), false);
+});

@@ -45,6 +45,87 @@ export function previousWindow(from: string, to: string): { from: string; to: st
   return { from: prevFrom, to: prevTo };
 }
 
+export function dashboardFigures(orders: { status: string; total_cents: number }[]) {
+  const active = orders.filter((order) => order.status !== "cancelled");
+  const revenue = active.reduce((sum, order) => sum + order.total_cents, 0);
+  const average = active.length === 0 ? 0 : Math.round(revenue / active.length);
+  const placed = orders.filter((order) => order.status === "placed").length;
+  return { activeCount: active.length, revenue, average, placed };
+}
+
+export function atOrUnderStock<T extends { stock: number }>(products: T[], threshold: number): T[] {
+  return products.filter((product) => product.stock <= threshold);
+}
+
+export function orderStatusParam(status: string | undefined): "" | "placed" | "fulfilled" | "cancelled" {
+  if (status === "placed" || status === "fulfilled" || status === "cancelled") {
+    return status;
+  }
+  return "";
+}
+
+export interface CustomerOrderStats {
+  hasOrder: boolean;
+  phone: string | null;
+  lastOrder: string | null;
+  orderCount: number;
+  spentCents: number;
+}
+
+export function customerOrderStats(
+  orders: { user_id: string; phone: string | null; created_at: string; status: string; total_cents: number }[],
+): Map<string, CustomerOrderStats> {
+  const map = new Map<string, CustomerOrderStats>();
+  const sorted = [...orders].sort((left, right) => right.created_at.localeCompare(left.created_at));
+  for (const order of sorted) {
+    const current = map.get(order.user_id) ?? {
+      hasOrder: false,
+      phone: null,
+      lastOrder: null,
+      orderCount: 0,
+      spentCents: 0,
+    };
+    if (!current.hasOrder) {
+      current.hasOrder = true;
+      current.phone = order.phone;
+      current.lastOrder = order.created_at.slice(0, 10);
+    }
+    if (order.status !== "cancelled") {
+      current.orderCount += 1;
+      current.spentCents += order.total_cents;
+    }
+    map.set(order.user_id, current);
+  }
+  return map;
+}
+
+export function customerPhoneLabel(row: CustomerOrderStats | undefined): string {
+  if (!row?.hasOrder) {
+    return "No order";
+  }
+  const phone = row.phone?.trim();
+  return phone ? phone : "No phone";
+}
+
+export function unitsSold(
+  orders: { id: string; status: string }[],
+  items: { product_id: string | null; quantity: number; order_id: string }[],
+): Map<string, number> {
+  const activeOrders = new Set(orders.filter((order) => order.status !== "cancelled").map((order) => order.id));
+  const sold = new Map<string, number>();
+  for (const item of items) {
+    if (!item.product_id || !activeOrders.has(item.order_id)) {
+      continue;
+    }
+    sold.set(item.product_id, (sold.get(item.product_id) ?? 0) + item.quantity);
+  }
+  return sold;
+}
+
+export function roleChangeAllowed(actorId: string, targetId: string): boolean {
+  return actorId !== targetId;
+}
+
 function shiftDay(day: string, days: number): string {
   const date = new Date(`${day}T00:00:00.000Z`);
   date.setUTCDate(date.getUTCDate() + days);

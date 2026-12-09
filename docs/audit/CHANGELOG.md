@@ -2,6 +2,11 @@
 
 ## 2026-12-08
 
+- The product page follows the Kumkumadi detail layout: breadcrumb, gallery, buy box, craft, named botanicals, other formulations, and reviews. Prices stay in rupees. Invented volumes, subscriptions, dosha notes, and the herbalist credit stay off the page.
+- The bag and checkout are full pages in the cart screen's two-column layout: formulation photos and the quote beside the delivery form. The bag changes quantity with steppers. Checkout shows the quantity and links back to the bag to change it. Amounts stay the quoted rupees. No card fields, gifts, or hold timers were added. The header bag icon still opens `/cart`.
+- Feature tests now cover home ratings, shop query strings, sign-in redirects, reviews, the harvest list, desk totals, formulation archive, settings without currency, essay fields, and the policy slugs. Bag and checkout stay on `tests/commerce.mjs`. Razorpay and Shiprocket stay external. Story and ingredients stay built because those pages only read the database.
+- Feature changes now update `docs/features/FEATURE_MAP.md` in the same pass. `pnpm test:features` runs the money and validation tests and checks that map. `docs/audit/FEATURE_AUDIT.md` stays the December browser record.
+- Admin email and password are command arguments to `scripts/create-admin.mjs`. `.env.local` no longer holds `LOCAL_ADMIN_EMAIL`, `LOCAL_ADMIN_PASSWORD`, `SUPERADMIN_EMAIL`, or `SUPERADMIN_PASSWORD`. The script does not place an order.
 - The shop shows rupees on every price, total, and shipping amount. Admin fields say rupees. `store_settings.currency` is `INR`, and the banner says over ₹75. The stored paise are the same numbers as before. Applied `20261208040000_catalog_inr.sql`.
 - Number fields no longer show the browser's up and down arrows, which were drawing outside the box.
 - Delivery and Formulations open a dialog to add a formulation, edit it, archive it off the shop, or delete it. An ordered formulation is archived instead of deleted.

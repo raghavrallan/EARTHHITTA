@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { dashboardRange, previousWindow, windowBounds, withQuery } from "@/app/admin/desk";
+import { atOrUnderStock, dashboardFigures, dashboardRange, previousWindow, windowBounds, withQuery } from "@/app/admin/desk";
 import { DeskTable, deskCell, deskHead, EmptyNote, LowMark, MetricCard } from "@/app/admin/desk-ui";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { requireAdmin } from "@/lib/auth";
@@ -112,18 +112,19 @@ async function AdminHome({
 
   const orders = (ordersResult.data ?? []) as RangeOrder[];
   const active = orders.filter((order) => order.status !== "cancelled");
-  const revenue = active.reduce((sum, order) => sum + order.total_cents, 0);
-  const average = active.length === 0 ? 0 : Math.round(revenue / active.length);
-  const placed = orders.filter((order) => order.status === "placed").length;
+  const figures = dashboardFigures(orders);
+  const revenue = figures.revenue;
+  const average = figures.average;
+  const placed = figures.placed;
   const threshold = settingsResult.data?.low_stock_threshold ?? 0;
   const products = (productsResult.data ?? []) as StockRow[];
-  const low = products.filter((product) => product.stock <= threshold);
+  const low = atOrUnderStock(products, threshold);
   const earlierRows = (earlierResult.data ?? []) as EarlierOrder[];
   const showComparison = earlierRows.length > 0;
-  const earlierActive = earlierRows.filter((order) => order.status !== "cancelled");
-  const earlierRevenue = earlierActive.reduce((sum, order) => sum + order.total_cents, 0);
-  const earlierCount = earlierActive.length;
-  const earlierAverage = earlierCount === 0 ? 0 : Math.round(earlierRevenue / earlierCount);
+  const earlierFigures = dashboardFigures(earlierRows);
+  const earlierRevenue = earlierFigures.revenue;
+  const earlierCount = earlierFigures.activeCount;
+  const earlierAverage = earlierFigures.average;
 
   const byDay = new Map<string, number>();
   for (const order of active) {

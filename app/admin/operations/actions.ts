@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
+import { validWeightGrams } from "@/lib/validation";
 import { enqueueShipment } from "@/lib/ops/jobs";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
@@ -15,7 +16,7 @@ export async function saveWeight(formData: FormData): Promise<void> {
   await requireAdmin();
   const productId = String(formData.get("productId") ?? "");
   const grams = Number(formData.get("weightGrams"));
-  if (!productId || !Number.isInteger(grams) || grams < 1 || grams > 20000) {
+  if (!productId || !validWeightGrams(grams)) {
     back("Enter a weight from 1 to 20000 grams.");
   }
   const supabase = await createClient();

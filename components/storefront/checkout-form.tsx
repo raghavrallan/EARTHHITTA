@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useEffect, useState } from "react";
 import { markPaymentFailed, placeOrder, refreshAfterCheckout } from "@/app/checkout/actions";
+import { Icon } from "@/components/storefront/icon";
 import { Field, Notice, primaryButton } from "@/components/ui/forms";
+import { formatMoney } from "@/lib/money";
 import type { CheckoutPayment, CheckoutState } from "@/lib/types";
 
 const idle: CheckoutState = { status: "idle", message: "" };
@@ -14,6 +16,7 @@ const openedCheckouts = new Set<string>();
 interface CheckoutFormProps {
   defaultName: string;
   chargesCard: boolean;
+  totalCents: number;
 }
 
 interface RazorpayFailedResponse {
@@ -119,7 +122,7 @@ async function openRazorpay(
   checkout.open();
 }
 
-export function CheckoutForm({ defaultName, chargesCard }: CheckoutFormProps) {
+export function CheckoutForm({ defaultName, chargesCard, totalCents }: CheckoutFormProps) {
   const router = useRouter();
   const [state, action, pending] = useActionState(placeOrder, idle);
   const [followUp, setFollowUp] = useState<{ message: string; orderId: string } | null>(null);
@@ -168,18 +171,63 @@ export function CheckoutForm({ defaultName, chargesCard }: CheckoutFormProps) {
   return (
     <form
       action={action}
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-6"
       onSubmit={() => {
         setFollowUp(null);
       }}
     >
-      <Field label="Full name" name="fullName" autoComplete="name" defaultValue={defaultName} />
-      <Field label="Street" name="line1" autoComplete="address-line1" />
-      <Field label="City" name="city" autoComplete="address-level2" />
-      <Field label="Region" name="region" autoComplete="address-level1" />
-      <Field label="Postal code" name="postalCode" autoComplete="postal-code" />
-      <Field label="Country" name="country" autoComplete="country-name" />
-      <Field label="Phone" name="phone" type="tel" autoComplete="tel" />
+      <section className="flex flex-col gap-3" aria-labelledby="checkout-name">
+        <div className="flex items-center gap-2">
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary font-body text-xs text-on-primary">
+            1
+          </span>
+          <h3 id="checkout-name" className="font-body text-label uppercase text-primary">
+            Name
+          </h3>
+        </div>
+        <Field label="Full name" name="fullName" autoComplete="name" defaultValue={defaultName} />
+      </section>
+      <section className="flex flex-col gap-3 border-t border-primary/10 pt-6" aria-labelledby="checkout-address">
+        <div className="flex items-center gap-2">
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary font-body text-xs text-on-primary">
+            2
+          </span>
+          <h3 id="checkout-address" className="font-body text-label uppercase text-primary">
+            Address
+          </h3>
+        </div>
+        <Field label="Street" name="line1" autoComplete="address-line1" />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <Field label="City" name="city" autoComplete="address-level2" />
+          <Field label="Region" name="region" autoComplete="address-level1" />
+          <Field label="Postal code" name="postalCode" autoComplete="postal-code" />
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Country" name="country" autoComplete="country-name" />
+          <Field label="Phone" name="phone" type="tel" autoComplete="tel" />
+        </div>
+      </section>
+      <section className="flex flex-col gap-3 border-t border-primary/10 pt-6" aria-labelledby="checkout-payment">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary font-body text-xs text-on-primary">
+              3
+            </span>
+            <h3 id="checkout-payment" className="font-body text-label uppercase text-primary">
+              Payment
+            </h3>
+          </div>
+          <span className="inline-flex items-center gap-1 font-body text-xs text-secondary">
+            <Icon name="lock" className="text-[16px]" />
+            {chargesCard ? "Razorpay" : "No card is charged"}
+          </span>
+        </div>
+        <p className="font-body text-xs text-on-surface-variant">
+          {chargesCard
+            ? "The order is recorded and stock is reserved, then Razorpay opens for this total. A courier is booked only after Razorpay confirms the payment."
+            : "This records the order and reserves stock. No card is charged."}
+        </p>
+      </section>
       {state.status === "pay" && !followUp ? <Notice tone="ok">Opening Razorpay for this order.</Notice> : null}
       {message ? <Notice tone="error">{message}</Notice> : null}
       {linkedOrder ? (
@@ -198,14 +246,9 @@ export function CheckoutForm({ defaultName, chargesCard }: CheckoutFormProps) {
           View the order
         </Link>
       ) : null}
-      <button className={primaryButton} disabled={pending || state.status === "pay" || Boolean(state.orderId)}>
-        {pending ? "Placing order" : "Place order"}
+      <button className={`${primaryButton} w-full`} disabled={pending || state.status === "pay" || Boolean(state.orderId)}>
+        {pending ? "Placing order" : `Place order · ${formatMoney(totalCents)}`}
       </button>
-      <p className="font-body text-xs text-on-surface-variant">
-        {chargesCard
-          ? "The order is recorded and stock is reserved, then Razorpay opens for this total. A courier is booked only after Razorpay confirms the payment."
-          : "This records the order and reserves stock. No card is charged."}
-      </p>
     </form>
   );
 }

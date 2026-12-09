@@ -18,6 +18,7 @@ Update only the rows this change touches.
 | Supabase, env, or mail | `docs/SUPABASE_CONFIGURATION.md` |
 | A bug found or fixed | `docs/BUGS.md` |
 | A completed behavior change | `docs/audit/CHANGELOG.md` |
+| A feature or its test | `docs/features/FEATURE_MAP.md` |
 
 When a bug is fixed, mark it fixed in `docs/BUGS.md` and add a row to `docs/audit/ISSUES_AND_RESOLUTIONS.md`.
 

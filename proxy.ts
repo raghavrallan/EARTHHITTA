@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { adminPath, requiresSession, roleMayEnterDesk } from "@/lib/navigation";
 
 export async function proxy(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -28,26 +29,21 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
   const path = request.nextUrl.pathname;
-  const needsSession =
-    path.startsWith("/account") ||
-    path.startsWith("/checkout") ||
-    path.startsWith("/cart") ||
-    path.startsWith("/admin");
 
-  if (!user && needsSession) {
+  if (!user && requiresSession(path)) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/login";
     redirectUrl.searchParams.set("next", path);
     return NextResponse.redirect(redirectUrl);
   }
 
-  if (user && path.startsWith("/admin")) {
+  if (user && adminPath(path)) {
     const { data: profile } = await supabase
       .from("profiles")
       .select("role")
       .eq("id", user.id)
       .maybeSingle();
-    if (profile?.role !== "admin") {
+    if (!roleMayEnterDesk(profile?.role)) {
       const redirectUrl = request.nextUrl.clone();
       redirectUrl.pathname = "/account";
       redirectUrl.search = "";

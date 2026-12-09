@@ -1,4 +1,7 @@
+import { awaitingPayment, orderFigures } from "@/lib/account";
 import { createClient } from "@/lib/supabase/server";
+
+export { awaitingPayment, orderFigures };
 
 export interface AccountOrderItem {
   name: string;
@@ -91,7 +94,7 @@ function mapOrder(row: RawOrder): AccountOrder {
     country: row.country,
     phone: row.phone,
     paymentStatus: row.payment_status,
-    awaitingRazorpay: row.payment_status === "unpaid" && Boolean(row.razorpay_order_id),
+    awaitingRazorpay: awaitingPayment(row.payment_status, row.razorpay_order_id),
     items: (row.order_items ?? []).map((item) => {
       const product = firstProduct(item.products);
       return {
@@ -166,11 +169,3 @@ export async function listAccountReviews(userId: string): Promise<AccountReview[
   });
 }
 
-export function orderFigures(orders: AccountOrder[]) {
-  const active = orders.filter((order) => order.status !== "cancelled");
-  return {
-    count: orders.length,
-    open: orders.filter((order) => order.status === "placed").length,
-    spentCents: active.reduce((sum, order) => sum + order.totalCents, 0),
-  };
-}

@@ -49,10 +49,26 @@ export const reviewSchema = z.object({
   location: z.string().trim().max(80).optional().default(""),
 });
 
+export function reviewAllowed(bought: boolean, alreadyReviewed: boolean): boolean {
+  return bought && !alreadyReviewed;
+}
+
 export const quantitySchema = z.object({
   productId: z.uuid(),
   quantity: z.coerce.number().int().min(1).max(10),
 });
+
+export function nextLineQuantity(current: number, add: number): number | null {
+  const next = current + add;
+  if (next > 10) {
+    return null;
+  }
+  return next;
+}
+
+export function validWeightGrams(value: number): boolean {
+  return Number.isInteger(value) && value >= 1 && value <= 20000;
+}
 
 const slugSchema = z.string().trim().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use a lowercase slug.");
 
@@ -102,3 +118,19 @@ export const settingsFormSchema = z.object({
   taxRateBps: z.coerce.number().int().min(0).max(10000),
   lowStockThreshold: z.coerce.number().int().min(0).max(100000),
 });
+
+export function settingsWrite(input: {
+  announcement: string;
+  freeShippingCents: number;
+  shippingCents: number;
+  taxRateBps: number;
+  lowStockThreshold: number;
+}) {
+  return {
+    announcement: input.announcement,
+    free_shipping_threshold_cents: input.freeShippingCents,
+    shipping_cents: input.shippingCents,
+    tax_rate_bps: input.taxRateBps,
+    low_stock_threshold: input.lowStockThreshold,
+  };
+}

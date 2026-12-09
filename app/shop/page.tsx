@@ -6,10 +6,10 @@ import { Photo } from "@/components/storefront/photo";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { PageIntro, fieldClass, primaryButton } from "@/components/ui/forms";
+import { catalogPageCount, shopPageHref, shopQuery } from "@/lib/catalog";
 import { formatMoney } from "@/lib/money";
 import { listCatalog } from "@/lib/queries/catalog";
 import { getSeo } from "@/lib/queries/home";
-import type { Ritual } from "@/lib/types";
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getSeo("/shop");
@@ -34,18 +34,14 @@ async function Shop({
   searchParams: Promise<{ q?: string; ritual?: string; sort?: string; page?: string }>;
 }) {
   const params = await searchParams;
-  const ritual: Ritual | "" = params.ritual === "skincare" || params.ritual === "teas" ? params.ritual : "";
-  const sort =
-    params.sort === "price-asc" || params.sort === "price-desc" || params.sort === "name"
-      ? params.sort
-      : "featured";
+  const query = shopQuery(params);
   const catalog = await listCatalog({
-    q: params.q ?? "",
-    ritual,
-    sort,
-    page: Number(params.page) || 1,
+    q: query.q,
+    ritual: query.ritual,
+    sort: query.sort,
+    page: query.page,
   });
-  const pages = Math.max(1, Math.ceil(catalog.total / catalog.pageSize));
+  const pages = catalogPageCount(catalog.total, catalog.pageSize);
 
   return (
     <StoreFrame>
@@ -57,11 +53,11 @@ async function Shop({
       <form className="mx-auto flex max-w-7xl flex-wrap items-end gap-3 px-5 pb-8 md:px-10 lg:px-16" method="get">
         <label className="flex min-w-48 flex-1 flex-col gap-1 font-body text-label-sm uppercase text-primary">
           Search
-          <input name="q" defaultValue={params.q ?? ""} className={fieldClass} />
+          <input name="q" defaultValue={query.q} className={fieldClass} />
         </label>
         <label className="flex flex-col gap-1 font-body text-label-sm uppercase text-primary">
           Ritual
-          <select name="ritual" defaultValue={ritual} className={fieldClass}>
+          <select name="ritual" defaultValue={query.ritual} className={fieldClass}>
             <option value="">All</option>
             <option value="skincare">Skincare</option>
             <option value="teas">Teas</option>
@@ -69,7 +65,7 @@ async function Shop({
         </label>
         <label className="flex flex-col gap-1 font-body text-label-sm uppercase text-primary">
           Sort
-          <select name="sort" defaultValue={sort} className={fieldClass}>
+          <select name="sort" defaultValue={query.sort} className={fieldClass}>
             <option value="featured">Featured</option>
             <option value="price-asc">Price, low to high</option>
             <option value="price-desc">Price, high to low</option>
@@ -103,13 +99,12 @@ async function Shop({
         <nav className="mx-auto flex max-w-7xl gap-4 px-5 pb-16 font-body text-label uppercase md:px-10" aria-label="Pages">
           {Array.from({ length: pages }, (_, index) => {
             const page = index + 1;
-            const search = new URLSearchParams();
-            if (params.q) search.set("q", params.q);
-            if (ritual) search.set("ritual", ritual);
-            if (sort !== "featured") search.set("sort", sort);
-            search.set("page", String(page));
             return (
-              <Link key={page} href={`/shop?${search}`} className={page === catalog.page ? "text-primary" : "text-on-surface-variant"}>
+              <Link
+                key={page}
+                href={shopPageHref({ q: params.q, ritual: query.ritual, sort: query.sort, page })}
+                className={page === catalog.page ? "text-primary" : "text-on-surface-variant"}
+              >
                 {page}
               </Link>
             );

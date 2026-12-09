@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addToCart } from "@/app/actions";
+import { Icon } from "@/components/storefront/icon";
 import { primaryButton } from "@/components/ui/forms";
 
 interface AddButtonProps {
@@ -44,25 +45,44 @@ export function AddButton({
     });
   }
 
+  const buyButton =
+    "inline-flex h-14 w-full flex-1 items-center justify-center gap-2 rounded-xl bg-primary-container px-6 font-body text-label-sm uppercase tracking-wider text-on-primary transition-colors hover:bg-primary disabled:opacity-60 sm:w-auto";
+
   return (
     <div className="flex flex-col gap-3">
       {showQuantity ? (
-        <label className="flex items-center gap-3 font-body text-label-sm uppercase tracking-wider text-primary">
-          Quantity
-          <input
-            type="number"
-            min={1}
-            max={max}
-            value={count}
-            disabled={soldOut}
-            onChange={(event) => setCount(Math.min(max, Math.max(1, Number(event.target.value) || 1)))}
-            className="w-20 rounded-[0.125rem] border border-outline-variant bg-surface px-3 py-2 font-body text-body"
-          />
-        </label>
-      ) : null}
-      <button type="button" className={primaryButton} disabled={pending || soldOut} onClick={add}>
-        {soldOut ? "Sold through" : pending ? "Adding" : label}
-      </button>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="flex h-14 w-full items-center justify-between rounded-xl bg-surface-high p-1 sm:w-36">
+            <button
+              type="button"
+              aria-label="Decrease quantity"
+              disabled={soldOut || count <= 1}
+              onClick={() => setCount((value) => Math.max(1, value - 1))}
+              className="flex h-10 w-10 items-center justify-center rounded-lg text-primary transition-colors hover:bg-surface disabled:opacity-40"
+            >
+              <Icon name="remove" className="text-[18px]" />
+            </button>
+            <span className="w-8 text-center font-body text-label tabular-nums text-primary">{count}</span>
+            <button
+              type="button"
+              aria-label="Increase quantity"
+              disabled={soldOut || count >= max}
+              onClick={() => setCount((value) => Math.min(max, value + 1))}
+              className="flex h-10 w-10 items-center justify-center rounded-lg text-primary transition-colors hover:bg-surface disabled:opacity-40"
+            >
+              <Icon name="add" className="text-[18px]" />
+            </button>
+          </div>
+          <button type="button" className={buyButton} disabled={pending || soldOut} onClick={add}>
+            <Icon name="shopping_bag" className="text-[18px]" />
+            {soldOut ? "Sold through" : pending ? "Adding" : label}
+          </button>
+        </div>
+      ) : (
+        <button type="button" className={primaryButton} disabled={pending || soldOut} onClick={add}>
+          {soldOut ? "Sold through" : pending ? "Adding" : label}
+        </button>
+      )}
       {message ? (
         <p role="status" className="font-body text-body text-on-surface-variant">
           {message}

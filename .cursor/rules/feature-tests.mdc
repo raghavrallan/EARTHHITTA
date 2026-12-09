@@ -1,0 +1,8 @@
+---
+description: Keep a feature's map block and test in the same change
+alwaysApply: true
+---
+
+# Feature tests
+
+When a change adds or edits a feature, follow `.cursor/skills/feature-tests/SKILL.md`. Update only the matching block in `docs/features/FEATURE_MAP.md`. A feature is `tested` only when its test file exists. Run `pnpm test:features`.

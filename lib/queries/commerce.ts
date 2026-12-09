@@ -1,3 +1,4 @@
+import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
 
 export interface Quote {
@@ -18,6 +19,11 @@ export interface CartLine {
   stock: number;
   image: string;
   imageAlt: string;
+}
+
+export interface ShippingRule {
+  thresholdCents: number;
+  flatCents: number;
 }
 
 const emptyQuote: Quote = {
@@ -124,5 +130,22 @@ export async function getCart(): Promise<{ lines: CartLine[]; quote: Quote }> {
       totalCents: quote.total_cents,
       itemCount: quote.item_count,
     },
+  };
+}
+
+export async function getShippingRule(): Promise<ShippingRule> {
+  const supabase = createPublicClient();
+  const { data, error } = await supabase
+    .from("store_settings")
+    .select("free_shipping_threshold_cents, shipping_cents")
+    .eq("id", 1)
+    .single();
+  if (error || !data) {
+    throw new Error(error?.message ?? "Shop settings are missing.");
+  }
+  const row = data as { free_shipping_threshold_cents: number; shipping_cents: number };
+  return {
+    thresholdCents: row.free_shipping_threshold_cents,
+    flatCents: row.shipping_cents,
   };
 }

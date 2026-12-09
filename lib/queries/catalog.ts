@@ -1,3 +1,4 @@
+import { averageRating, catalogPage, catalogSearchTerm } from "@/lib/catalog";
 import { createPublicClient } from "@/lib/supabase/public";
 import type { BadgeTone, Product, Ritual } from "@/lib/types";
 
@@ -36,7 +37,6 @@ interface ProductRow {
 }
 
 export function mapProduct(row: ProductRow, ratings: { rating: number }[] = []): Product & { description: string } {
-  const reviewCount = ratings.length;
   return {
     id: row.id,
     slug: row.slug,
@@ -46,8 +46,8 @@ export function mapProduct(row: ProductRow, ratings: { rating: number }[] = []):
     latin: row.latin,
     badge: row.badge,
     badgeTone: row.badge_tone,
-    rating: reviewCount === 0 ? null : ratings.reduce((sum, review) => sum + review.rating, 0) / reviewCount,
-    reviewCount,
+    rating: averageRating(ratings),
+    reviewCount: ratings.length,
     summary: row.summary,
     description: row.description,
     image: row.image_url,
@@ -58,7 +58,7 @@ export function mapProduct(row: ProductRow, ratings: { rating: number }[] = []):
 
 export async function listCatalog(query: CatalogQuery): Promise<CatalogPage> {
   const supabase = createPublicClient();
-  const page = Math.max(1, query.page ?? 1);
+  const page = catalogPage(query.page);
   let collection: CatalogPage["collection"] = null;
   let collectionId: string | null = null;
 
@@ -93,7 +93,7 @@ export async function listCatalog(query: CatalogQuery): Promise<CatalogPage> {
     request = request.eq("ritual", query.ritual);
   }
   if (query.q) {
-    const term = query.q.replace(/[%_,]/g, "").trim();
+    const term = catalogSearchTerm(query.q);
     if (term) {
       request = request.or(`name.ilike.%${term}%,summary.ilike.%${term}%,latin.ilike.%${term}%`);
     }
@@ -153,9 +153,37 @@ export async function getProductBySlug(slug: string) {
   const ratings = await ratingsFor([data.id]);
   return {
     ...mapProduct(data as ProductRow, ratings.get(data.id) ?? []),
+    collectionId: String(data.collection_id),
     collectionSlug: collection?.slug ?? "shop",
     collectionName: collection?.name ?? "Shop",
   };
+}
+
+export async function listCompanionProducts(currentId: string, collectionId: string): Promise<Product[]> {
+  const supabase = createPublicClient();
+  const { data, error } = await supabase
+    .from("products")
+    .select(
+      "id, slug, name, ritual, latin, badge, badge_tone, price_cents, stock, summary, description, image_url, image_alt, collection_id",
+    )
+    .eq("published", true)
+    .neq("id", currentId)
+    .order("sort_order");
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const rows = [...((data ?? []) as (ProductRow & { collection_id: string })[])].sort((a, b) => {
+    const aSame = a.collection_id === collectionId ? 0 : 1;
+    const bSame = b.collection_id === collectionId ? 0 : 1;
+    return aSame - bSame;
+  });
+  const picked = rows.slice(0, 3);
+  const ratings = await ratingsFor(picked.map((row) => row.id));
+  return picked.map((row) => ({
+    ...mapProduct(row, ratings.get(row.id) ?? []),
+    collectionId: row.collection_id,
+  }));
 }
 
 async function ratingsFor(ids: string[]) {
@@ -178,7 +206,7 @@ async function ratingsFor(ids: string[]) {
 
 export async function searchJournal(term: string) {
   const supabase = createPublicClient();
-  const clean = term.replace(/[%_,]/g, "").trim();
+  const clean = catalogSearchTerm(term);
   if (!clean) {
     return [];
   }

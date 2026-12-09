@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { setRole } from "@/app/admin/actions";
-import { matchesQuery } from "@/app/admin/desk";
+import { customerOrderStats, customerPhoneLabel, matchesQuery, roleChangeAllowed } from "@/app/admin/desk";
 import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote } from "@/app/admin/desk-ui";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { quietButton } from "@/components/ui/forms";
@@ -23,14 +23,6 @@ interface CustomerOrder {
   created_at: string;
   status: string;
   total_cents: number;
-}
-
-interface PersonStats {
-  hasOrder: boolean;
-  phone: string | null;
-  lastOrder: string | null;
-  orderCount: number;
-  spentCents: number;
 }
 
 export default function CustomersPage({
@@ -64,7 +56,7 @@ async function Customers({
     throw new Error(ordersResult.error.message);
   }
 
-  const stats = statsFor((ordersResult.data ?? []) as CustomerOrder[]);
+  const stats = customerOrderStats((ordersResult.data ?? []) as CustomerOrder[]);
   const people = ((peopleResult.data ?? []) as Person[]).filter((person) =>
     matchesQuery(q, [person.full_name, person.email]),
   );
@@ -103,14 +95,14 @@ async function Customers({
                 <tr key={person.id}>
                   <td className={deskCell}>{person.full_name || "Unnamed"}</td>
                   <td className={deskCell}>{person.email}</td>
-                  <td className={deskCell}>{phoneLabel(row)}</td>
+                  <td className={deskCell}>{customerPhoneLabel(row)}</td>
                   <td className={`${deskCell} tabular-nums`}>{row?.orderCount ?? 0}</td>
                   <td className={`${deskCell} tabular-nums`}>{formatMoney(row?.spentCents ?? 0)}</td>
                   <td className={deskCell}>{row?.lastOrder ?? "—"}</td>
                   <td className={deskCell}>
                     <div className="flex flex-wrap items-center gap-3">
                       <span>{person.role}</span>
-                      {person.id !== admin.id ? (
+                      {roleChangeAllowed(admin.id, person.id) ? (
                         <form action={setRole}>
                           <input type="hidden" name="userId" value={person.id} />
                           <input type="hidden" name="role" value={person.role === "admin" ? "customer" : "admin"} />
@@ -129,35 +121,3 @@ async function Customers({
   );
 }
 
-function statsFor(orders: CustomerOrder[]): Map<string, PersonStats> {
-  const map = new Map<string, PersonStats>();
-  const sorted = [...orders].sort((left, right) => right.created_at.localeCompare(left.created_at));
-  for (const order of sorted) {
-    const current = map.get(order.user_id) ?? {
-      hasOrder: false,
-      phone: null,
-      lastOrder: null,
-      orderCount: 0,
-      spentCents: 0,
-    };
-    if (!current.hasOrder) {
-      current.hasOrder = true;
-      current.phone = order.phone;
-      current.lastOrder = order.created_at.slice(0, 10);
-    }
-    if (order.status !== "cancelled") {
-      current.orderCount += 1;
-      current.spentCents += order.total_cents;
-    }
-    map.set(order.user_id, current);
-  }
-  return map;
-}
-
-function phoneLabel(row: PersonStats | undefined): string {
-  if (!row?.hasOrder) {
-    return "No order";
-  }
-  const phone = row.phone?.trim();
-  return phone ? phone : "No phone";
-}

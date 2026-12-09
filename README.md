@@ -6,10 +6,10 @@ The shop design comes from the Stitch project Earthhitta Botanical Wellness Stor
 
 ```powershell
 npx supabase start
-node scripts/create-admin.mjs
+node scripts/create-admin.mjs you@example.com "a long password" "Your Name"
 pnpm dev
 ```
 
-`.env.local` points at the hosted project. Put the publishable key in `NEXT_PUBLIC_SUPABASE_ANON_KEY`. The secret key stays out of the browser. The desk account email and password are `LOCAL_ADMIN_EMAIL` and `LOCAL_ADMIN_PASSWORD` in that file.
+`.env.local` points at the hosted project. Put the publishable key in `NEXT_PUBLIC_SUPABASE_ANON_KEY`. The secret key stays out of the browser. Account email and password are arguments to the admin script, not entries in that file.
 
 `pnpm test:db` checks stock, shipping, and row access against the local database.

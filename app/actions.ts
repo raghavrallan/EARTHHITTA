@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { dbMessage } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/server";
-import { emailSchema, quantitySchema } from "@/lib/validation";
+import { newsletterResult } from "@/lib/errors";
+import { emailSchema, nextLineQuantity, quantitySchema } from "@/lib/validation";
 import type { SubscribeState } from "@/lib/types";
 
 export type CartResult =
@@ -44,8 +45,8 @@ export async function addToCart(productId: string, quantity = 1): Promise<CartRe
     .eq("product_id", parsed.data.productId)
     .maybeSingle();
 
-  const nextQuantity = (existing?.quantity ?? 0) + parsed.data.quantity;
-  if (nextQuantity > 10) {
+  const nextQuantity = nextLineQuantity(existing?.quantity ?? 0, parsed.data.quantity);
+  if (nextQuantity === null) {
     return { ok: false, error: "A bag holds at most 10 of one formulation." };
   }
 
@@ -123,10 +124,11 @@ export async function subscribeToSanctuary(
 
   const supabase = await createClient();
   const { error } = await supabase.from("newsletter_subscribers").insert({ email: parsed.data });
-  if (error?.code === "23505") {
+  const outcome = newsletterResult(error?.code);
+  if (outcome === "already") {
     return { status: "success", message: "You are already on the harvest list." };
   }
-  if (error) {
+  if (outcome === "failed") {
     return { status: "error", message: "The harvest list could not be saved." };
   }
 
