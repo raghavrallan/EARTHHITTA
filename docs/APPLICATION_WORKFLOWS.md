@@ -3,7 +3,7 @@
 ## Visit and shop
 
 1. Home, shop, collection, ingredients, story, and journal load published rows through `createPublicClient()`. The query keeps `published = true`.
-2. A formulation card links to `/products/[slug]`.
+2. A formulation card links to `/products/[slug]`. That page shows the photograph, the stored rupee price, the batch badge, stock, the use notes, the craft steps, botanicals named in the copy, other formulations, and reviews.
 3. Add to bag requires a session. A visitor is sent to `/login?next=` and returns to the same path.
 4. The bag is one row in `carts` per profile, created when the account is created.
 5. Quantity is checked against current stock before it is saved.
@@ -11,7 +11,7 @@
 
 ## Checkout
 
-1. Checkout lists the bag and a quote from `cart_quote`.
+1. The bag page and `/checkout` list the lines, with photos, beside the delivery form. The quote comes from `cart_quote`. Placing the order from either page calls `place_order`.
 2. The quote uses `store_settings`: shipping is `shipping_cents` until the subtotal reaches `free_shipping_threshold_cents`, then shipping is zero. Tax is `subtotal * tax_rate_bps / 10000`. Every amount on the page is rupees.
 3. The form collects the delivery address and a phone number. The action checks both with Zod. The phone needs at least 10 digits after non-digits are stripped.
 4. `place_order` checks the address and the same phone rule, locks the product rows, rejects a line that is unpublished or short on stock, writes the order, the phone, and a price snapshot, decrements stock, and clears the bag. `payment_status` stays `unpaid`.
@@ -57,7 +57,7 @@
 10. `/admin/journal` is a table of title and published state. `/admin/seo` is a table of path and title. The save actions are unchanged. Search matches title or slug on the journal, and path or title on search entries.
 11. `/admin/settings` edits the announcement, free-shipping threshold, shipping amount, tax basis points, and low-stock threshold on `store_settings`. The update does not write `currency`.
 12. `/admin/operations` lists formulation weights, the latest orders, and `ops_jobs`. The same formulation dialog can add, edit, archive, or delete a row. The weight form and the queue-shipment form stay. Queueing a shipment writes the phone with the service-role client, then inserts a job. `node scripts/run-jobs.mjs` asks `POST /api/ops/jobs` to claim and run that job. `book_shipment` refuses until the currency is INR, the order is paid, the phone has 10 digits, and the Shiprocket settings are set. See `docs/OPERATIONS.md`.
-13. `scripts/create-superadmin.mjs` creates a second admin from `SUPERADMIN_EMAIL`. It places a starter order only when that user has none.
+13. `node scripts/create-admin.mjs <email> <password> [full name]` creates that account if needed and sets `profiles.role` to `admin`. The email and password are command arguments. They are not read from `.env.local`. The script does not place an order.
 
 ## Newsletter
 

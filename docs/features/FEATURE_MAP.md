@@ -1,0 +1,151 @@
+# Feature map
+
+This is the living list of Earthhitta features. `docs/audit/FEATURE_AUDIT.md` is the December 2026 browser record. Do not copy that file into this one.
+
+Each feature is one `feature` block. The fields and the checker are documented in `.cursor/skills/feature-tests/SKILL.md`.
+
+`tested` means the test file on that block exists. `built` means the behavior is in the app and no feature test covers it. `partial` means part of the behavior is still missing. `external` means the feature calls Razorpay or Shiprocket and those keys are unset, so the block is not marked tested.
+
+```feature
+id: catalog-home
+status: tested
+code: app/page.tsx, components/storefront/home-screen.tsx, components/storefront/product-grid.tsx, lib/queries/home.ts, lib/catalog.ts, app/api/home/route.ts
+test: tests/features/catalog-home.test.ts
+assertion: A formulation with no ratings has a null average, the average is the mean of the ratings, the home filter keeps one ritual, and one formulation is labeled in the singular.
+```
+
+```feature
+id: shop-search
+status: tested
+code: app/shop/page.tsx, app/shop/[slug]/page.tsx, app/search/page.tsx, app/products/[slug]/page.tsx, components/storefront/product-detail.tsx, lib/queries/catalog.ts, lib/queries/product-page.ts, lib/catalog.ts
+test: tests/features/shop-search.test.ts
+assertion: Shop keeps a known ritual and sort, falls back when they are unknown, keeps those fields on later pages, and strips wildcard characters from a search term.
+```
+
+```feature
+id: bag
+status: tested
+code: app/cart/page.tsx, app/actions.ts, app/api/cart/route.ts, components/storefront/cart-editor.tsx, components/storefront/bag-quote.tsx, components/storefront/add-button.tsx, lib/queries/commerce.ts, lib/validation.ts
+test: tests/commerce.mjs
+assertion: A new account receives a bag, Mindful Herbal Tea can be added to it, and that line is what the order sells.
+```
+
+```feature
+id: checkout
+status: tested
+code: app/checkout/page.tsx, app/checkout/actions.ts, components/storefront/checkout-form.tsx, components/storefront/bag-quote.tsx, lib/queries/commerce.ts, supabase/migrations/20261208013000_place_order_phone.sql
+test: tests/commerce.mjs
+assertion: place_order rejects a phone with fewer than 10 digits, stores a valid phone, reduces stock, hides the order from another customer, ships free at ₹75, and charges ₹8 below that.
+```
+
+```feature
+id: auth-account
+status: tested
+code: app/login/page.tsx, app/register/page.tsx, app/forgot-password/page.tsx, app/reset-password/page.tsx, app/auth/actions.ts, app/auth/callback/route.ts, app/account/page.tsx, app/account/profile/page.tsx, app/account/orders/page.tsx, app/account/orders/[id]/page.tsx, app/account/actions.ts, lib/auth.ts, lib/queries/account.ts, lib/account.ts, lib/navigation.ts, lib/validation.ts, proxy.ts
+test: tests/features/auth-account.test.ts
+assertion: Sign-in stays on an in-app next path, account checkout cart and the desk require a session, only an admin enters the desk, and cancelled orders are left out of the amount spent.
+```
+
+```feature
+id: reviews
+status: tested
+code: components/storefront/review-form.tsx, app/products/[slug]/page.tsx, app/checkout/actions.ts, lib/validation.ts
+test: tests/features/reviews.test.ts
+assertion: A review needs a rating from 1 to 5 and at least 20 characters, and it opens only after that formulation was ordered and only once.
+```
+
+```feature
+id: newsletter
+status: tested
+code: components/storefront/newsletter-form.tsx, app/actions.ts, app/api/newsletter/route.ts, lib/errors.ts, lib/validation.ts
+test: tests/features/newsletter.test.ts
+assertion: The harvest form stores a lowercased email and treats a duplicate as already joined.
+```
+
+```feature
+id: journal
+status: tested
+code: app/journal/page.tsx, app/journal/[slug]/page.tsx, app/admin/journal/page.tsx, app/admin/actions.ts, lib/validation.ts
+test: tests/features/journal.test.ts
+assertion: An essay needs a lowercase slug, a body of at least 20 characters, and a read time from 1 to 60 minutes.
+```
+
+```feature
+id: policy-pages
+status: tested
+code: app/pages/[slug]/page.tsx, lib/navigation.ts
+test: tests/features/policy-pages.test.ts
+assertion: The policy routes are shipping, privacy, terms, and faq.
+```
+
+```feature
+id: story
+status: built
+code: app/story/page.tsx, lib/queries/content.ts
+test:
+assertion: The story page only reads the story editorial from the database, so this pass leaves it built.
+```
+
+```feature
+id: ingredients
+status: built
+code: app/ingredients/page.tsx, lib/queries/content.ts
+test:
+assertion: The ingredients page only reads the editorial and the botanical rows from the database, so this pass leaves it built.
+```
+
+```feature
+id: admin-desk
+status: tested
+code: app/admin/layout.tsx, app/admin/page.tsx, app/admin/desk-chrome.tsx, app/admin/desk.ts, app/admin/desk-ui.tsx, app/admin/customers/page.tsx, app/admin/orders/page.tsx, app/admin/products/page.tsx, app/admin/journal/page.tsx, app/admin/seo/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, lib/validation.ts
+test: tests/features/admin-desk.test.ts
+assertion: Desk search is case-insensitive, revenue and units sold skip cancelled orders, the date window defaults to thirty days ending today, stock at the threshold is low, and a search path must start with a slash.
+```
+
+```feature
+id: formulations-dialog
+status: tested
+code: components/admin/formulation-dialog.tsx, app/admin/actions.ts, app/admin/products/page.tsx, app/admin/operations/page.tsx, lib/errors.ts
+test: tests/features/formulations-dialog.test.ts
+assertion: The dialog archives a formulation when the delete hits a foreign key, deletes it otherwise, and the slug stays lowercase.
+```
+
+```feature
+id: settings
+status: tested
+code: app/admin/settings/page.tsx, app/admin/actions.ts, lib/validation.ts
+test: tests/features/settings.test.ts
+assertion: Settings saves the announcement, free-shipping threshold, shipping amount, tax basis points, and low-stock threshold, and the write does not include currency.
+```
+
+```feature
+id: razorpay
+status: external
+code: lib/payments/razorpay.ts, lib/payments/checkout.ts, app/api/razorpay/webhook/route.ts, app/checkout/actions.ts, components/storefront/checkout-form.tsx
+test:
+assertion: Checkout opens Razorpay only when the currency is INR and both keys are set, and only the webhook marks an order paid, which stays external because the keys are unset and the currency check reads the database.
+```
+
+```feature
+id: shiprocket-jobs
+status: external
+code: lib/delivery/shiprocket.ts, lib/ops/jobs.ts, app/api/ops/jobs/route.ts, app/admin/operations/actions.ts, scripts/run-jobs.mjs
+test:
+assertion: book_shipment refuses unless the order is paid in INR, the phone has at least 10 digits, and the Shiprocket settings are set, which stays external because that check reads the database and the keys are unset.
+```
+
+```feature
+id: money-inr
+status: tested
+code: lib/money.ts
+test: tests/features/money-inr.test.ts
+assertion: formatMoney prints rupees, rupeesToPaise accepts a positive amount with at most two decimals, and parseMoneyCents accepts zero through the signed 32-bit paise limit.
+```
+
+```feature
+id: validation
+status: tested
+code: lib/validation.ts
+test: tests/features/validation.test.ts
+assertion: A phone needs at least 10 digits and at most 40 characters, a bag line stays between 1 and 10, the product price is a trimmed string, and the product form rejects a bad slug, name, stock, or weight.
+```

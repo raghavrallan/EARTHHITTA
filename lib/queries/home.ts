@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { averageRating, collectionCountLabel } from "@/lib/catalog";
 import { storeNavigation, wisdomLinks } from "@/lib/navigation";
 import { createPublicClient } from "@/lib/supabase/public";
 import type {
@@ -86,12 +87,6 @@ function editorial(rows: EditorialRow[], slug: string): EditorialRow {
 }
 
 function toProduct(row: ProductRow, ratings: { rating: number }[]): Product {
-  const reviewCount = ratings.length;
-  const rating =
-    reviewCount === 0
-      ? null
-      : ratings.reduce((sum, review) => sum + review.rating, 0) / reviewCount;
-
   return {
     id: row.id,
     slug: row.slug,
@@ -101,8 +96,8 @@ function toProduct(row: ProductRow, ratings: { rating: number }[]): Product {
     latin: row.latin,
     badge: row.badge,
     badgeTone: row.badge_tone,
-    rating,
-    reviewCount,
+    rating: averageRating(ratings),
+    reviewCount: ratings.length,
     summary: row.summary,
     image: row.image_url,
     imageAlt: row.image_alt,
@@ -253,7 +248,7 @@ export async function getHomeContent(): Promise<HomeContent> {
           eyebrow: item.eyebrow,
           title: item.name,
           description: item.description,
-          cta: count === 1 ? "View 1 formulation" : `View ${count} formulations`,
+          cta: collectionCountLabel(count),
           href: `/shop/${item.slug}`,
           image: item.image_url,
           imageAlt: item.image_alt,

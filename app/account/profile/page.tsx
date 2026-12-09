@@ -6,6 +6,7 @@ import { OrderCard } from "@/components/account/order-card";
 import { Photo } from "@/components/storefront/photo";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { Field, primaryButton, quietButton } from "@/components/ui/forms";
+import { keptFormulations, latestDeliveryOrder, shownPhone } from "@/lib/account";
 import { requireProfile } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
 import { listAccountOrders, listAccountReviews, orderFigures } from "@/lib/queries/account";
@@ -28,16 +29,8 @@ async function Profile({ searchParams }: { searchParams: Promise<{ notice?: stri
     getCart(),
   ]);
   const figures = orderFigures(orders);
-  const latest = orders.find((order) => order.status !== "cancelled") ?? orders[0];
-  const kept = new Map<string, (typeof orders)[number]["items"][number]>();
-  for (const order of orders) {
-    if (order.status === "cancelled") continue;
-    for (const item of order.items) {
-      const key = item.slug ?? item.name;
-      if (!kept.has(key)) kept.set(key, item);
-    }
-  }
-  const formulations = [...kept.values()];
+  const latest = latestDeliveryOrder(orders);
+  const formulations = keptFormulations(orders);
 
   return (
     <div className="flex flex-col gap-8">
@@ -98,7 +91,7 @@ async function Profile({ searchParams }: { searchParams: Promise<{ notice?: stri
                 <br />
                 {latest.country}
                 <br />
-                {latest.phone?.trim() ? latest.phone : "No phone"}
+                {shownPhone(latest.phone)}
               </p>
             ) : (
               <p className="mt-3 font-body text-body text-on-surface-variant">

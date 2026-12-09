@@ -5,6 +5,7 @@ import { formatOrderDate, OrderCard } from "@/components/account/order-card";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { CancelOrderButton } from "@/components/storefront/cancel-order";
 import { Photo } from "@/components/storefront/photo";
+import { orderIsPlaced, paymentLabel, shownPhone } from "@/lib/account";
 import { requireProfile } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
 import { getAccountOrder, listAccountOrders } from "@/lib/queries/account";
@@ -14,13 +15,6 @@ const statusLabel = {
   fulfilled: "Fulfilled",
   cancelled: "Cancelled",
 } as const;
-
-function paymentLabel(order: { paymentStatus: "unpaid" | "paid" | "failed"; awaitingRazorpay: boolean }): string {
-  if (order.paymentStatus === "paid") return "Paid";
-  if (order.paymentStatus === "failed") return "Failed";
-  if (order.awaitingRazorpay) return "Unpaid, waiting for Razorpay";
-  return "Unpaid";
-}
 
 export default function OrderPage({ params }: { params: Promise<{ id: string }> }) {
   return (
@@ -93,7 +87,7 @@ async function Order({ params }: { params: Promise<{ id: string }> }) {
               <br />
               {order.country}
               <br />
-              {order.phone?.trim() ? order.phone : "No phone"}
+              {shownPhone(order.phone)}
             </p>
           </section>
           <section className="border border-outline-variant/80 bg-surface-low p-5">
@@ -108,7 +102,7 @@ async function Order({ params }: { params: Promise<{ id: string }> }) {
               <dt className="text-primary">Total</dt>
               <dd className="text-right font-body text-title text-primary">{formatMoney(order.totalCents)}</dd>
             </dl>
-            {order.status === "placed" ? (
+            {orderIsPlaced(order.status) ? (
               <div className="mt-5">
                 <CancelOrderButton orderId={order.id} />
               </div>

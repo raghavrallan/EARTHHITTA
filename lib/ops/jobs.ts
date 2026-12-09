@@ -39,10 +39,13 @@ async function bookShipment(orderId: string): Promise<void> {
 
   const { data: order, error } = await supabase
     .from("orders")
-    .select("id, email, full_name, line1, city, region, postal_code, country, phone, payment_status, subtotal_cents, created_at, order_items(name, quantity, unit_price_cents, product_id, products(weight_grams))")
+    .select("id, email, full_name, line1, city, region, postal_code, country, phone, payment_status, status, subtotal_cents, created_at, order_items(name, quantity, unit_price_cents, product_id, products(weight_grams))")
     .eq("id", orderId)
     .single();
   if (error || !order) throw new Error(error?.message ?? "Order not found.");
+  if (order.status !== "placed") {
+    throw new Error("The order is not in placed status. Only placed orders can be shipped.");
+  }
   if (order.payment_status !== "paid") {
     throw new Error("The order is not paid. Razorpay has to capture it before a courier is booked.");
   }

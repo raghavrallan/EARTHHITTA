@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { adminEntry, loginPath, profileEntry } from "@/lib/navigation";
 import { createClient } from "@/lib/supabase/server";
 
 export interface Profile {
@@ -33,7 +34,7 @@ export async function getProfile(): Promise<Profile | null> {
 export async function requireProfile(nextPath: string): Promise<Profile> {
   const profile = await getProfile();
   if (!profile) {
-    redirect(`/login?next=${encodeURIComponent(nextPath)}`);
+    redirect(profileEntry(profile, nextPath) ?? loginPath(nextPath));
   }
   return profile;
 }
@@ -41,10 +42,10 @@ export async function requireProfile(nextPath: string): Promise<Profile> {
 export async function requireAdmin(): Promise<Profile> {
   const profile = await getProfile();
   if (!profile) {
-    redirect("/login?next=/admin");
+    redirect(adminEntry(profile) ?? "/login?next=/admin");
   }
   if (profile.role !== "admin") {
-    redirect("/account");
+    redirect(adminEntry(profile) ?? "/account");
   }
   return profile;
 }

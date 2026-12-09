@@ -19,6 +19,7 @@ Start here, then read the document that matches the question.
 | How do I import the HTTP routes into Apidog? | [apidog/earthhitta.openapi.json](apidog/earthhitta.openapi.json) |
 | What are the store rules? | [BUSINESS_LOGIC.md](BUSINESS_LOGIC.md) |
 | How do inventory, delivery, payment, and jobs work? | [OPERATIONS.md](OPERATIONS.md) |
+| Which features have tests? | [features/FEATURE_MAP.md](features/FEATURE_MAP.md) |
 | How is it tested? | [TESTING_STRATEGY.md](TESTING_STRATEGY.md) |
 | How is it deployed? | [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) |
 | What is done? | [audit/IMPLEMENTATION_MASTER_AUDIT.md](audit/IMPLEMENTATION_MASTER_AUDIT.md) |

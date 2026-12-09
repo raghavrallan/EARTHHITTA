@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { matchesQuery } from "@/app/admin/desk";
+import { matchesQuery, unitsSold } from "@/app/admin/desk";
 import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote, LowMark } from "@/app/admin/desk-ui";
 import { FormulationDialog, type FormulationDraft } from "@/components/admin/formulation-dialog";
 import { RouteLoading } from "@/components/storefront/route-loading";
@@ -63,16 +63,7 @@ async function AdminProducts({
   const collections = (collectionsResult.data ?? []) as CollectionOption[];
   const collectionName = new Map(collections.map((collection) => [collection.id, collection.name]));
   const products = (productsResult.data ?? []) as ProductRow[];
-  const activeOrders = new Set(
-    ((ordersResult.data ?? []) as SoldOrder[]).filter((order) => order.status !== "cancelled").map((order) => order.id),
-  );
-  const sold = new Map<string, number>();
-  for (const item of (itemsResult.data ?? []) as SoldItem[]) {
-    if (!item.product_id || !activeOrders.has(item.order_id)) {
-      continue;
-    }
-    sold.set(item.product_id, (sold.get(item.product_id) ?? 0) + item.quantity);
-  }
+  const sold = unitsSold((ordersResult.data ?? []) as SoldOrder[], (itemsResult.data ?? []) as SoldItem[]);
   const threshold = settingsResult.data?.low_stock_threshold ?? 0;
   const visible = products.filter((product) => matchesQuery(query, [product.name, product.slug, collectionName.get(product.collection_id)]));
 

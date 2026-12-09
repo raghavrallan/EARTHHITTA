@@ -1,7 +1,89 @@
 # Changelog
 
+## 2026-12-09 (Part 2 - Idempotency, Expiry, Rate Limiting)
+
+**Order expiry and stock management:**
+- Unpaid orders now automatically expire after 30 minutes with stock restoration
+- Added `expire_stale_orders()` function (idempotent, service_role only)
+- Opportunistic cleanup runs before every `place_order` call
+- Optional pg_cron schedule (every 5 minutes) if extension enabled
+- Webhook rejects expired orders and logs for manual refund
+
+**Idempotency:**
+- Client-generated idempotency keys prevent duplicate orders
+- Added `orders.idempotency_key` column with unique (user_id, key) constraint
+- Retries with same key return existing order ID without consuming cart
+- Key generation in checkout form component, passed to server action
+
+**Rate limiting:**
+- 5 orders per user per 10 minutes enforced in SQL
+- Added `order_attempts` table and `check_order_rate_limit()` function
+- Called before order placement, clear error message on limit exceeded
+
+**Hardening:**
+- Changed `orders.user_id` foreign key to `ON DELETE SET NULL` (preserve financial records)
+- Order email now captured from `auth.users` directly (not profiles)
+- Webhook explicitly checks for and rejects `expired` order status
+- Updated `orders.status` check constraint to include 'expired'
+
+**Documentation:**
+- Added order expiry section to `docs/OPERATIONS.md`
+- Documented leaked-password protection requirement
+- Added note about `rls_auto_enable()` function capture
+- Updated BUGS.md with 3 new fixes (expiry, idempotency, rate limiting)
+
+**Testing:**
+- Added comprehensive tests for idempotency (same key returns same order)
+- Added expiry tests (manual backdating + expire function call)
+- Added rate limiting tests (5 successful + 1 blocked)
+
+**Applied migration:**
+- `20261209200000_idempotency_expiry_rate_limit.sql` - All above changes
+
+## 2026-12-09 (Part 1 - Concurrency & Validation)
+
+**Concurrency and race condition fixes:**
+- Fixed `place_order` to lock cart row `FOR UPDATE`, preventing concurrent order creation from creating empty orders.
+- Eliminated `place_order` re-read of cart_items; cart lock ensures data consistency during transaction.
+- Fixed `addToCart` unique violation on concurrent first-add with atomic `upsert_cart_item` RPC using `INSERT ... ON CONFLICT DO UPDATE`.
+- Added check to ensure order_items were inserted, catching edge-case failures.
+
+**Validation and error handling:**
+- Fixed `cancel_order` to prevent cancelling paid orders (now requires refund workflow) or orders with shipments.
+- Added order status check in Razorpay webhook: only capture payment for `placed` orders, reject `cancelled` orders.
+- Improved webhook error handling: returns 400/500 on failure so Razorpay retries instead of always returning 200.
+- Added explicit shipment queue failure handling in webhook.
+- Added order status validation in `bookShipment` job.
+
+**User experience:**
+- Fixed unpublished products blocking checkout: now shown in cart with "Unavailable" badge and stock=0.
+- Updated `cart-editor.tsx` to prompt user to remove unavailable items before checkout.
+- Modified `getCart` to show unpublished products instead of filtering them out silently.
+
+**Security hardening:**
+- Revoked unnecessary `EXECUTE` grants from `anon` role on authenticated-only functions.
+- Revoked internal function grants (`quote_amounts`, `handle_new_user`) from all roles.
+- Revoked DML grants from `anon` on tables already protected by RLS (defense-in-depth).
+- Restricted `profiles` UPDATE to only `full_name` column for authenticated users.
+- Added bigint casting in `quote_amounts` to prevent integer overflow on extreme subtotals.
+
+**Documentation:**
+- Added `docs/PRICING_FINDINGS.md` flagging potential USD/INR currency mismatch (requires owner decision).
+- Added `docs/OWNER_DECISIONS.md` for tracking business policy decisions (unpaid stock holding, pricing).
+- Updated `docs/BUGS.md` with 8 additional bugs found and fixed from live DB audit.
+- Updated `docs/API_AND_SERVICE_DOCUMENTATION.md` with `upsert_cart_item` function documentation.
+
+**Applied migrations:**
+- `20261209120000_atomic_cart_increment.sql` - Atomic cart increment (superseded by upsert approach)
+- `20261209180000_checkout_hardening.sql` - All above fixes plus security hardening
+
 ## 2026-12-08
 
+- The product page follows the Kumkumadi detail layout: breadcrumb, gallery, buy box, craft, named botanicals, other formulations, and reviews. Prices stay in rupees. Invented volumes, subscriptions, dosha notes, and the herbalist credit stay off the page.
+- The bag and checkout are full pages in the cart screen's two-column layout: formulation photos and the quote beside the delivery form. The bag changes quantity with steppers. Checkout shows the quantity and links back to the bag to change it. Amounts stay the quoted rupees. No card fields, gifts, or hold timers were added. The header bag icon still opens `/cart`.
+- Feature tests now cover home ratings, shop query strings, sign-in redirects, reviews, the harvest list, desk totals, formulation archive, settings without currency, essay fields, and the policy slugs. Bag and checkout stay on `tests/commerce.mjs`. Razorpay and Shiprocket stay external. Story and ingredients stay built because those pages only read the database.
+- Feature changes now update `docs/features/FEATURE_MAP.md` in the same pass. `pnpm test:features` runs the money and validation tests and checks that map. `docs/audit/FEATURE_AUDIT.md` stays the December browser record.
+- Admin email and password are command arguments to `scripts/create-admin.mjs`. `.env.local` no longer holds `LOCAL_ADMIN_EMAIL`, `LOCAL_ADMIN_PASSWORD`, `SUPERADMIN_EMAIL`, or `SUPERADMIN_PASSWORD`. The script does not place an order.
 - The shop shows rupees on every price, total, and shipping amount. Admin fields say rupees. `store_settings.currency` is `INR`, and the banner says over ₹75. The stored paise are the same numbers as before. Applied `20261208040000_catalog_inr.sql`.
 - Number fields no longer show the browser's up and down arrows, which were drawing outside the box.
 - Delivery and Formulations open a dialog to add a formulation, edit it, archive it off the shop, or delete it. An ordered formulation is archived instead of deleted.

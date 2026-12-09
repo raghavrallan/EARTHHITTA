@@ -1,0 +1,131 @@
+// feature: admin-desk
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  atOrUnderStock,
+  customerOrderStats,
+  customerPhoneLabel,
+  dashboardFigures,
+  dashboardRange,
+  matchesQuery,
+  orderStatusParam,
+  previousWindow,
+  roleChangeAllowed,
+  unitsSold,
+  windowBounds,
+  withQuery,
+} from "../../app/admin/desk.ts";
+import { seoFormSchema } from "../../lib/validation.ts";
+
+const today = new Date("2026-12-08T15:00:00.000Z");
+
+test("desk search is case-insensitive, and blank search matches every row", () => {
+  assert.equal(matchesQuery(undefined, ["Mindful Herbal Tea"]), true);
+  assert.equal(matchesQuery("   ", ["Mindful Herbal Tea"]), true);
+  assert.equal(matchesQuery("TEA", ["Mindful Herbal Tea", null]), true);
+  assert.equal(matchesQuery("oil", [null, undefined, ""]), false);
+  assert.equal(withQuery("/admin/orders", { status: "placed", q: "" }), "/admin/orders?status=placed");
+  assert.equal(withQuery("/admin", {}), "/admin");
+  assert.equal(orderStatusParam("placed"), "placed");
+  assert.equal(orderStatusParam("fulfilled"), "fulfilled");
+  assert.equal(orderStatusParam("cancelled"), "cancelled");
+  assert.equal(orderStatusParam("shipped"), "");
+  assert.equal(orderStatusParam(undefined), "");
+  assert.equal(roleChangeAllowed("admin-id", "customer-id"), true);
+  assert.equal(roleChangeAllowed("admin-id", "admin-id"), false);
+});
+
+test("the dashboard counts non-cancelled orders inside the selected dates", () => {
+  assert.deepEqual(dashboardRange({}, today), { from: "2026-11-09", to: "2026-12-08" });
+  assert.deepEqual(dashboardRange({ from: "nope", to: "2026-12-01" }, today), {
+    from: "2026-11-09",
+    to: "2026-12-01",
+  });
+  assert.deepEqual(dashboardRange({ from: "2026-12-01", to: "2026-12-03" }, today), {
+    from: "2026-12-01",
+    to: "2026-12-03",
+  });
+  assert.deepEqual(windowBounds("2026-12-08", "2026-12-08"), {
+    start: "2026-12-08T00:00:00.000Z",
+    end: "2026-12-08T23:59:59.999Z",
+  });
+  assert.deepEqual(previousWindow("2026-12-01", "2026-12-03"), { from: "2026-11-28", to: "2026-11-30" });
+  assert.deepEqual(previousWindow("2026-12-01", "2026-12-01"), { from: "2026-11-30", to: "2026-11-30" });
+  assert.equal(previousWindow("2026-12-08", "2026-12-01"), null);
+
+  assert.deepEqual(
+    dashboardFigures([
+      { status: "placed", total_cents: 4000 },
+      { status: "cancelled", total_cents: 9000 },
+      { status: "fulfilled", total_cents: 1000 },
+    ]),
+    { activeCount: 2, revenue: 5000, average: 2500, placed: 1 },
+  );
+  assert.deepEqual(dashboardFigures([]), { activeCount: 0, revenue: 0, average: 0, placed: 0 });
+});
+
+test("low stock includes the threshold, cancelled orders do not count as sold, and a search path starts with /", () => {
+  assert.deepEqual(
+    atOrUnderStock(
+      [
+        { name: "Tea", stock: 8 },
+        { name: "Oil", stock: 9 },
+      ],
+      8,
+    ).map((product) => product.name),
+    ["Tea"],
+  );
+
+  const sold = unitsSold(
+    [
+      { id: "open", status: "placed" },
+      { id: "void", status: "cancelled" },
+    ],
+    [
+      { product_id: "tea", quantity: 2, order_id: "open" },
+      { product_id: "tea", quantity: 5, order_id: "void" },
+      { product_id: null, quantity: 1, order_id: "open" },
+    ],
+  );
+  assert.equal(sold.get("tea"), 2);
+  assert.equal(sold.has("oil"), false);
+
+  const stats = customerOrderStats([
+    {
+      user_id: "a",
+      phone: "1111111111",
+      created_at: "2026-12-02T00:00:00.000Z",
+      status: "placed",
+      total_cents: 4000,
+    },
+    {
+      user_id: "a",
+      phone: "2222222222",
+      created_at: "2026-12-08T00:00:00.000Z",
+      status: "cancelled",
+      total_cents: 8000,
+    },
+    {
+      user_id: "b",
+      phone: "   ",
+      created_at: "2026-12-01T00:00:00.000Z",
+      status: "fulfilled",
+      total_cents: 3200,
+    },
+  ]);
+  const first = stats.get("a");
+  assert.equal(first?.phone, "2222222222");
+  assert.equal(first?.lastOrder, "2026-12-08");
+  assert.equal(first?.orderCount, 1);
+  assert.equal(first?.spentCents, 4000);
+  assert.equal(customerPhoneLabel(first), "2222222222");
+  assert.equal(customerPhoneLabel(stats.get("b")), "No phone");
+  assert.equal(customerPhoneLabel(undefined), "No order");
+
+  assert.equal(seoFormSchema.safeParse({ path: "/shop", title: "Shop", description: "Published formulations." }).success, true);
+  assert.equal(seoFormSchema.safeParse({ path: "shop", title: "Shop", description: "Published formulations." }).success, false);
+  assert.equal(
+    seoFormSchema.safeParse({ path: `/${"a".repeat(120)}`, title: "Shop", description: "Published formulations." }).success,
+    false,
+  );
+});

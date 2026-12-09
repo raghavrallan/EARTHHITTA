@@ -32,8 +32,6 @@ NEXT_PUBLIC_SUPABASE_URL=https://yagjnglohlhdazcabxvv.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
 SUPABASE_DB_URL=
-LOCAL_ADMIN_EMAIL=desk@earthhitta.test
-LOCAL_ADMIN_PASSWORD=
 RAZORPAY_KEY_ID=
 RAZORPAY_KEY_SECRET=
 RAZORPAY_WEBHOOK_SECRET=
@@ -47,15 +45,15 @@ The Razorpay, Shiprocket, and jobs values are explained in [OPERATIONS.md](OPERA
 
 `NEXT_PUBLIC_SUPABASE_ANON_KEY` is the publishable key. `SUPABASE_SERVICE_ROLE_KEY` is the secret key. The browser bundle must not contain the secret. `lib/env.ts` and `proxy.ts` read the publishable key when it is set, and the secret key on the server when it is not. `scripts/create-admin.mjs`, `scripts/create-superadmin.mjs`, and `tests/commerce.mjs` read the secret key on purpose. `SUPABASE_DB_URL` is only for applying migrations.
 
-`scripts/create-superadmin.mjs` has been run. `SUPERADMIN_EMAIL` is a second `admin` user. The phone migration does not rewrite the two placed orders from 2026-12-07: Mindful Herbal Tea for that account (₹40) and Kumkumadi Face Oil for the desk account (₹76). Their phones stay null and both stay unpaid. Re-running the script does not add another order when that user already has one. The script now passes a phone because `place_order` requires one. `20261208040000_catalog_inr.sql` sets `store_settings.currency` to `INR` and replaces the banner’s `$75` with `₹75`. The price integers are unchanged.
+The two placed orders from 2026-12-07 stay as they are: Mindful Herbal Tea (₹40) and Kumkumadi Face Oil (₹76). Their phones stay null and both stay unpaid. `20261208040000_catalog_inr.sql` sets `store_settings.currency` to `INR` and replaces the banner’s `$75` with `₹75`. The price integers are unchanged. Admin email and password are not stored in `.env.local`.
 
 ## First admin
 
 ```powershell
-node scripts/create-admin.mjs
+node scripts/create-admin.mjs you@example.com "a long password" "Your Name"
 ```
 
-The script creates `LOCAL_ADMIN_EMAIL` if needed and sets `profiles.role` to `admin`. A person who registers through the site is always a customer. That script has already been run against the hosted project.
+The script creates that account if needed and sets `profiles.role` to `admin`. `scripts/create-superadmin.mjs` does the same thing. There is no separate superadmin role, and the script does not place an order. A person who registers through the site is always a customer. Pass the email and password on the command. Do not put them in `.env.local`.
 
 ## Mail
 

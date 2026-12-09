@@ -29,6 +29,48 @@ Server Actions are not in that file. Next.js posts them as a flight body with an
 
 ## SQL functions
 
-`cart_quote`, `place_order`, `cancel_order`, `fulfill_order`, `submit_review`, `delete_review`, `list_reviews`, `review_rating_rows`, `set_customer_role`.
+`cart_quote`, `increment_cart_quantity`, `upsert_cart_item`, `place_order`, `cancel_order`, `fulfill_order`, `submit_review`, `delete_review`, `list_reviews`, `review_rating_rows`, `set_customer_role`.
+
+### upsert_cart_item
+
+**Type**: Security definer function  
+**Returns**: void  
+**Grants**: authenticated only  
+**Added**: 2026-12-09 (migration 20261209180000)
+
+Atomically adds a product to cart or increments existing quantity, using `INSERT...ON CONFLICT` to prevent unique constraint violations on concurrent first-add.
+
+**Parameters**:
+- `p_cart_id` (uuid): User's cart ID
+- `p_product_id` (uuid): Product to add
+- `p_add_quantity` (integer): Amount to add (1-10)
+
+**Behavior**:
+1. Validates cart ownership (must belong to auth.uid())
+2. Performs atomic upsert:
+   - If cart_item doesn't exist: INSERT with p_add_quantity
+   - If cart_item exists: UPDATE quantity = least(10, quantity + p_add_quantity)
+3. Validates that new quantity ≤ 10
+4. Validates against product stock and published status
+5. Rolls back (deletes cart_item) if validation fails
+
+**Use case**: Prevents race conditions when two concurrent requests try to add the same product for the first time (both would see no existing row and try INSERT, causing unique constraint violation).
+
+**Example**:
+```typescript
+const { error } = await supabase.rpc("upsert_cart_item", {
+  p_cart_id: "cart-uuid",
+  p_product_id: "product-uuid",
+  p_add_quantity: 1,
+});
+```
+
+**Replaces**: The read-then-write pattern in `app/actions.ts:addToCart`
+
+### increment_cart_quantity
+
+`increment_cart_quantity(uuid, integer)` atomically increments a cart item quantity. Checks stock availability and enforces max quantity of 10. Authenticated only. **Note**: Superseded by `upsert_cart_item` for complete solution including first-add case.
+
+### Order and review functions
 
 Customers cannot insert or update `orders`, and they cannot insert into `product_reviews` directly. Those writes go through the functions, which run as the owner and check `auth.uid()` themselves. `razorpay_order_id` and `payment_status` are written with the service-role client. `paid` comes from the webhook only.

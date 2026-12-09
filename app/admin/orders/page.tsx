@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { cancelOrderAction, fulfillOrderAction } from "@/app/admin/actions";
-import { matchesQuery, withQuery } from "@/app/admin/desk";
+import { matchesQuery, orderStatusParam, withQuery } from "@/app/admin/desk";
+import { orderIsPlaced, shownPhone } from "@/lib/account";
 import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote } from "@/app/admin/desk-ui";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { quietButton } from "@/components/ui/forms";
@@ -52,7 +53,7 @@ async function AdminOrders({
 }) {
   await requireAdmin();
   const params = await searchParams;
-  const status = params.status === "placed" || params.status === "fulfilled" || params.status === "cancelled" ? params.status : "";
+  const status = orderStatusParam(params.status);
   const query = params.q?.trim() ?? "";
   const supabase = await createClient();
   let request = supabase
@@ -140,14 +141,14 @@ async function AdminOrders({
                   <td className={`${deskCell} whitespace-nowrap`}>{order.created_at.slice(0, 10)}</td>
                   <td className={deskCell}>{order.full_name}</td>
                   <td className={deskCell}>{order.city}</td>
-                  <td className={deskCell}>{order.phone?.trim() ? order.phone : "No phone"}</td>
+                  <td className={deskCell}>{shownPhone(order.phone)}</td>
                   <td className={`${deskCell} max-w-64`}>{itemLabel(items)}</td>
                   <td className={`${deskCell} whitespace-nowrap tabular-nums`}>{formatMoney(order.total_cents)}</td>
                   <td className={deskCell}>{labelStatus(order.payment_status)}</td>
                   <td className={deskCell}>{labelStatus(order.status)}</td>
                   <td className={deskCell}>{awb ? awb : "None"}</td>
                   <td className={deskCell}>
-                    {order.status === "placed" ? (
+                    {orderIsPlaced(order.status) ? (
                       <div className="flex flex-wrap gap-2">
                         <form action={fulfillOrderAction}>
                           <input type="hidden" name="orderId" value={order.id} />

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { addToCart } from "@/app/actions";
 import { Icon } from "@/components/storefront/icon";
 import { Photo } from "@/components/storefront/photo";
+import { formulationsForRitual } from "@/lib/catalog";
 import { formatMoney } from "@/lib/money";
 import type { HomeContent, Product, Ritual } from "@/lib/types";
 
@@ -35,10 +36,7 @@ export function ProductGrid({ dispensary }: ProductGridProps) {
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
-  const visible =
-    filter === "all"
-      ? dispensary.products
-      : dispensary.products.filter((product) => product.ritual === filter);
+  const visible = formulationsForRitual(dispensary.products, filter);
 
   function add(productId: string) {
     setError(null);
