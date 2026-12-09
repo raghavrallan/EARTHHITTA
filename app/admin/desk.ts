@@ -73,11 +73,14 @@ export interface CustomerOrderStats {
 }
 
 export function customerOrderStats(
-  orders: { user_id: string; phone: string | null; created_at: string; status: string; total_cents: number }[],
+  orders: { user_id: string | null; phone: string | null; created_at: string; status: string; total_cents: number }[],
 ): Map<string, CustomerOrderStats> {
   const map = new Map<string, CustomerOrderStats>();
   const sorted = [...orders].sort((left, right) => right.created_at.localeCompare(left.created_at));
   for (const order of sorted) {
+    // Skip orders with NULL user_id (deleted users) - admin-only, not aggregated
+    if (!order.user_id) continue;
+    
     const current = map.get(order.user_id) ?? {
       hasOrder: false,
       phone: null,
