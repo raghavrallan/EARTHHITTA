@@ -44,7 +44,7 @@ Run one pass against the dev server:
 node scripts/run-jobs.mjs
 ```
 
-In production on Vercel, a Vercel Cron (Pro plan or higher) or pg_cron hits that URL once a minute (see `docs/DEPLOYMENT_GUIDE.md` for setup). Supabase does not run this Node process. `pg_cron` can insert rows, but the courier and Razorpay calls stay in the Next.js route because the API secrets live in the app environment.
+In production, pg_cron hits that URL once a minute via `pg_net` (see `docs/DEPLOYMENT_GUIDE.md` for setup). The pg_cron job reads the site URL and bearer token from Supabase Vault at runtime. The courier and Razorpay calls stay in the Next.js route because the API secrets live in the app environment.
 
 `book_shipment` reads the order and refuses unless the currency is INR, `payment_status` is `paid`, the phone has at least 10 digits, and `SHIPROCKET_EMAIL`, `SHIPROCKET_PASSWORD`, and `SHIPROCKET_PICKUP_LOCATION` are set. It then creates the Shiprocket order. A booked airway bill queues `sync_tracking` for 30 minutes later. Tracking keeps re-queueing until the status is delivered, returned, or cancelled.
 
@@ -68,17 +68,12 @@ CRON_SECRET=
 Orders that remain unpaid for 30+ minutes automatically expire and their stock is restored. This is handled by the `expire_stale_orders()` function, which:
 
 - Runs opportunistically during each checkout (before `place_order` completes)
-- Runs via scheduled job every 15 minutes in production (Vercel Cron on Pro+ or pg_cron)
+- Runs via pg_cron every 15 minutes in production (scheduled by migration `20261210040000_schedule_ops_crons.sql`)
 - Is idempotent and safe to run frequently
 
 **Production expiry:**
 
-The route `GET/POST /api/ops/expire-orders` is called every 15 minutes by the scheduler. It:
-- Validates `Authorization: Bearer $CRON_SECRET`
-- Calls `expire_stale_orders()` RPC with service role
-- Returns the count of expired orders
-
-See `docs/DEPLOYMENT_GUIDE.md` for Vercel Cron (Pro plan) or pg_cron setup instructions.
+The pg_cron job `earthhitta-expire-stale-orders` calls `expire_stale_orders()` directly in SQL every 15 minutes. No HTTP call is needed for expiry. See `docs/DEPLOYMENT_GUIDE.md` for monitoring queries.
 
 **Local development:**
 

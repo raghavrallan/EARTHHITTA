@@ -56,13 +56,15 @@ Configure these environment variables in Vercel for each environment (Production
 | `SHIPROCKET_PASSWORD` | Shiprocket API user password | Yes | Shipping integration |
 | `SHIPROCKET_PICKUP_LOCATION` | Pickup location name in Shiprocket account | Yes | Must match account |
 | `JOBS_SECRET` | Authorization for ops jobs endpoint (backward compat) | Optional | For POST callers |
-| `CRON_SECRET` | Authorization for all cron endpoints (jobs + expiry) | Yes | Random secure string |
+| `CRON_SECRET` | Authorization for ops jobs HTTP endpoint | Yes | Must match Vault secret `earthhitta_cron_secret` |
 | `SUPERADMIN_EMAIL` | First admin account email (scripts only, not runtime) | No | Used by create-superadmin.mjs |
 | `SUPERADMIN_PASSWORD` | First admin account password (scripts only, not runtime) | No | Used by create-superadmin.mjs |
 
 **Security Note:** Never commit secret values to git. Never put service role keys in public client code.
 
-**Important:** `NEXT_PUBLIC_SUPABASE_ANON_KEY` must always be set on Vercel. While `lib/env.ts` and `proxy.ts` fall back to `SUPABASE_SERVICE_ROLE_KEY` when the anon key is missing (for local dev convenience), this fallback should never be relied upon in production. Always set the anon/publishable key explicitly.
+**Important:** 
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` must always be set on Vercel. While `lib/env.ts` and `proxy.ts` fall back to `SUPABASE_SERVICE_ROLE_KEY` when the anon key is missing (for local dev convenience), this fallback should never be relied upon in production. Always set the anon/publishable key explicitly.
+- `CRON_SECRET` in Vercel must exactly match the Vault secret `earthhitta_cron_secret` in Supabase. The pg_cron job reads from Vault and passes it to `/api/ops/jobs` as `Authorization: Bearer <value>`.
 
 ### Supabase Configuration
 
@@ -87,89 +89,120 @@ The app is configured to serve images from:
 
 Additional hosts can be added in `next.config.ts` → `images.remotePatterns`.
 
-## Order Expiry & Jobs Strategy
+## Order Expiry & Jobs Strategy (pg_cron)
 
-### Vercel Cron (Requires Pro Plan or Higher)
+Unpaid orders expire after 30 minutes and their stock is restored. Shipping/tracking jobs process every minute. Both are scheduled using **pg_cron** and work on Vercel Hobby plan.
 
-**⚠️ Vercel Hobby Plan Limitation:** Vercel Hobby crons run at most once per day. The jobs runner needs every-minute execution, and order expiry needs every 15 minutes. **Vercel Pro plan or higher is required** for this configuration.
+### Implementation
 
-Unpaid orders expire after 30 minutes and their stock is restored. Shipping/tracking jobs process every minute.
+The migration `20261210040000_schedule_ops_crons.sql` creates two scheduled jobs:
 
-#### Cron Endpoints
+1. **Order Expiry** (every 15 minutes): Calls `expire_stale_orders()` SQL function directly
+2. **Ops Jobs** (every minute): Hits `POST /api/ops/jobs` via `pg_net` with secrets from Vault
 
-Both routes accept `GET` or `POST` with `Authorization: Bearer $CRON_SECRET`:
+### Setup: Vault Secrets
 
-- `GET/POST /api/ops/expire-orders` — Calls `expire_stale_orders()` RPC
-- `GET/POST /api/ops/jobs` — Processes shipping and tracking jobs
+Before applying the migration, create two secrets in Supabase Vault (run once in SQL Editor with service role):
 
-The jobs route also accepts `Bearer $JOBS_SECRET` for backward compatibility with the existing `scripts/run-jobs.mjs`.
+```sql
+-- Production site URL (no trailing slash)
+select vault.create_secret('https://your-production-url.vercel.app', 'earthhitta_site_url');
 
-Configuration in `vercel.json`:
-```json
-{
-  "crons": [
-    {
-      "path": "/api/ops/expire-orders",
-      "schedule": "*/15 * * * *"
-    },
-    {
-      "path": "/api/ops/jobs",
-      "schedule": "* * * * *"
-    }
-  ]
-}
+-- Random secure string matching CRON_SECRET env var in Vercel
+select vault.create_secret('your-random-secure-cron-secret', 'earthhitta_cron_secret');
 ```
 
-**Why Vercel Cron over pg_cron:**
-- Consistent pattern for both operations
-- Cron secrets managed in Vercel environment (not exposed in Postgres)
-- Automatic retries and monitoring via Vercel dashboard
-- API secrets (Razorpay, Shiprocket) already live in Next.js runtime
+**Important:** The `earthhitta_cron_secret` value must match the `CRON_SECRET` environment variable set in Vercel. The `/api/ops/jobs` route validates `Authorization: Bearer $CRON_SECRET`.
 
-### pg_cron Alternative (Hobby Plan Compatible)
+### Applying the Migration
 
-If Vercel Pro is not available, use **pg_cron + pg_net** to call the endpoints from Postgres:
+After creating the Vault secrets, apply the migration:
 
-1. **Enable extensions** in Supabase Dashboard → Database → Extensions:
-   - `pg_cron`
-   - `pg_net`
+```bash
+npx supabase db push
+```
 
-2. **Schedule jobs** (run once in SQL Editor):
-   ```sql
-   -- Order expiry every 15 minutes
-   select cron.schedule(
-     'expire-stale-orders',
-     '*/15 * * * *',
-     $$select net.http_post(
-       url := 'https://your-domain.vercel.app/api/ops/expire-orders',
-       headers := jsonb_build_object('Authorization', 'Bearer YOUR_CRON_SECRET')
-     );$$
-   );
+The migration:
+- Enables `pg_cron` and `pg_net` extensions
+- Grants vault access to postgres role
+- Schedules both jobs (idempotent - safe to re-run)
 
-   -- Ops jobs every minute
-   select cron.schedule(
-     'ops-jobs',
-     '* * * * *',
-     $$select net.http_post(
-       url := 'https://your-domain.vercel.app/api/ops/jobs',
-       headers := jsonb_build_object('Authorization', 'Bearer YOUR_CRON_SECRET')
-     );$$
-   );
-   ```
+### Monitoring
 
-3. **Store secret securely:** Replace `YOUR_CRON_SECRET` with the actual value, or store it in a Postgres table with restricted access.
+**View scheduled jobs:**
+```sql
+select jobid, jobname, schedule, command 
+from cron.job 
+where jobname like 'earthhitta-%';
+```
 
-**Trade-offs:**
-- ✅ Works on Vercel Hobby
-- ⚠️ Manual pg_cron schedule management
-- ⚠️ Cron secret lives in Postgres (use Vault if sensitive)
-- ⚠️ No built-in monitoring (check `cron.job_run_details` manually)
+**View recent job runs:**
+```sql
+select jobid, runid, job_pid, status, return_message, start_time, end_time
+from cron.job_run_details
+where jobid in (select jobid from cron.job where jobname like 'earthhitta-%')
+order by start_time desc limit 20;
+```
+
+**View HTTP responses (ops_jobs only):**
+```sql
+select id, status_code, content, created
+from net._http_response
+order by created desc limit 20;
+```
+
+### Manual Testing
+
+**Test expiry function:**
+```sql
+select public.expire_stale_orders();
+```
+
+**Manually trigger ops jobs HTTP call:**
+```sql
+select net.http_post(
+  url := (select decrypted_secret from vault.decrypted_secrets where name = 'earthhitta_site_url') || '/api/ops/jobs',
+  headers := jsonb_build_object(
+    'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'earthhitta_cron_secret'),
+    'Content-Type', 'application/json'
+  ),
+  body := '{}'::jsonb,
+  timeout_milliseconds := 30000
+);
+```
+
+### Unscheduling (if needed)
+
+```sql
+-- Unschedule order expiry
+select cron.unschedule(jobid) from cron.job where jobname = 'earthhitta-expire-stale-orders';
+
+-- Unschedule ops jobs
+select cron.unschedule(jobid) from cron.job where jobname = 'earthhitta-ops-jobs';
+```
 
 The `expire_stale_orders()` function also runs opportunistically during each checkout, so automated expiry is a safety net.
 
-## Operations Jobs
+## Supabase Vault Secrets
 
-Shipping and tracking jobs run via Vercel Cron hitting `POST /api/ops/jobs` every minute. See `docs/OPERATIONS.md` for job details.
+The pg_cron jobs read secrets from Supabase Vault at runtime. Create these in the SQL Editor (service role) before the first deployment:
+
+| Vault Secret Name | Purpose | Example Value |
+| --- | --- | --- |
+| `earthhitta_site_url` | Production site URL (no trailing slash) | `https://earthhitta.vercel.app` |
+| `earthhitta_cron_secret` | Bearer token for /api/ops/jobs (matches CRON_SECRET in Vercel) | Random secure string |
+
+**Create with:**
+```sql
+select vault.create_secret('https://your-production-url.vercel.app', 'earthhitta_site_url');
+select vault.create_secret('your-random-secure-cron-secret', 'earthhitta_cron_secret');
+```
+
+**Update if needed:**
+```sql
+select vault.update_secret(id, 'new-value', 'earthhitta_site_url') 
+from vault.secrets where name = 'earthhitta_site_url';
+```
 
 ## Post-Deployment
 
