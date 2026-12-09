@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-09 (CI)
+
+- CI uses the local Supabase stack (`supabase/setup-cli` `v4.0.0-next.100`, `supabase start`, then `supabase db reset`) for migration checks. The job fails unless `public.place_order` exists once, with 8 arguments, and `cron.job` has `earthhitta-expire-stale-orders` and `earthhitta-ops-jobs`.
+- `pnpm test:db` is a required job. It calls the 8-argument `place_order` and checks product writes as a customer and as an admin. Keys come from `supabase status`, not the hosted project.
+- Typecheck runs `next typegen` before `tsc --noEmit` so `LayoutProps<"/">` in `app/layout.tsx` resolves. Workflow permission is `contents: read`.
+
 ## 2026-12-09 (Part 2 - Idempotency, Expiry, Rate Limiting)
 
 **Order expiry and stock management:**

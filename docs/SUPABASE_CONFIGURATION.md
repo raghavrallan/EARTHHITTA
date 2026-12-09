@@ -23,7 +23,7 @@ Hosted email confirmation is on. The desk account was confirmed by the admin scr
 
 ## Local stack
 
-`npx supabase start` still runs a separate database on this machine. Its keys are not the hosted keys.
+`npx supabase start` still runs a separate database on this machine. Its keys are not the hosted keys. `pnpm test:db` and the CI `test-db` job use that stack. CI reads the URL and keys from `supabase status` and does not use the hosted project. A variable already set in the environment wins over `.env.local`.
 
 ## Environment
 
