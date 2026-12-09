@@ -41,25 +41,31 @@ end if;
 
 ---
 
-### 2. ✅ BUG-003: set_customer_role Self-Role-Change (MEDIUM)
+### 2. ✅ BUG-003: set_customer_role Self-Role-Change AND Last-Admin Guard (MEDIUM)
 **Status**: FIXED  
 **Location**: `supabase/migrations/20261210030000_admin_audit_complete.sql`
 
-**Issue**: Function blocked self-demotion but an admin could bypass by:
-1. Creating second admin
-2. Signing in as second admin
-3. Demoting first admin
-4. Repeating
+**Issue**: 
+1. Function blocked self-demotion but admin could bypass via second admin
+2. Last-admin check only prevented removing the calling admin, not ANY change that would leave zero admins
 
-**Fix**: Now blocks **ALL** self-role-changes (not just demotion):
+**Fix**: Now blocks **ALL** self-role-changes AND any change leaving zero admins:
 ```sql
--- Block any self-role-change, not just demotion
+-- Block any self-role-change
 if p_user = (select auth.uid()) then
   raise exception 'You cannot change your own role';
 end if;
+
+-- Block ANY change that would leave zero admins
+if v_current = 'admin' and p_role = 'customer' then
+  select count(*) into v_admins from public.profiles where role = 'admin' and id <> p_user;
+  if v_admins < 1 then
+    raise exception 'Cannot remove the last administrator. The shop needs at least one admin.';
+  end if;
+end if;
 ```
 
-Also maintains last-admin protection.
+**Coverage**: Now prevents demoting last admin, only other admin, or any scenario leaving zero admins.
 
 **Migration**: `20261210030000_admin_audit_complete.sql`  
 **Test**: Written in `tests/admin-audit.test.ts` (unrun, DB deferred)

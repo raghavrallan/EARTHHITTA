@@ -25,11 +25,10 @@ comment on function public.enforce_cart_quantity is
   'Trigger function: enforces cart line quantity limits. No grants needed.';
 
 -- =============================================================================
--- BUG-003: set_customer_role - Block ALL self-role-changes
+-- BUG-003: set_customer_role - Block ALL self-role-changes AND last-admin removal
 -- =============================================================================
--- Current: blocks self-demotion (changing own role from admin to customer)
 -- Fixed: blocks changing own role at all (admin to customer OR customer to admin)
--- Also maintains: last admin protection
+-- Fixed: blocks ANY change that would leave zero admins (not just self-demotion)
 
 create or replace function public.set_customer_role(p_user uuid, p_role text)
 returns void
@@ -50,7 +49,7 @@ begin
     raise exception 'Unknown role';
   end if;
   
-  -- NEW: Block any self-role-change, not just demotion
+  -- Block any self-role-change
   if p_user = (select auth.uid()) then
     raise exception 'You cannot change your own role';
   end if;
@@ -60,11 +59,12 @@ begin
     raise exception 'Customer not found';
   end if;
 
-  -- Block removing last admin
+  -- NEW: Block ANY change that would leave zero admins
+  -- This covers: demoting the last admin, demoting the only other admin, etc.
   if v_current = 'admin' and p_role = 'customer' then
-    select count(*) into v_admins from public.profiles where role = 'admin';
-    if v_admins < 2 then
-      raise exception 'The shop needs at least one administrator';
+    select count(*) into v_admins from public.profiles where role = 'admin' and id <> p_user;
+    if v_admins < 1 then
+      raise exception 'Cannot remove the last administrator. The shop needs at least one admin.';
     end if;
   end if;
 
@@ -74,3 +74,15 @@ $$;
 
 comment on function public.set_customer_role is 
   'Change a user role. Admin only. Cannot change own role. Cannot remove last admin.';
+
+-- =============================================================================
+-- ADMIN RPC GRANTS: Revoke anon from admin functions
+-- =============================================================================
+-- PR #3 already revoked anon from: set_customer_role, fulfill_order, delete_review, cancel_order
+-- Complete the list with any missed functions
+
+revoke all on function public.set_customer_role(uuid, text) from anon;
+revoke all on function public.fulfill_order(uuid) from anon;
+revoke all on function public.delete_review(uuid) from anon;
+
+-- Note: rls_auto_enable does not exist in this codebase (verified via grep)

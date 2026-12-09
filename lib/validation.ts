@@ -72,13 +72,25 @@ export function validWeightGrams(value: number): boolean {
 
 const slugSchema = z.string().trim().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use a lowercase slug.");
 
-const allowedImageHosts = ["lh3.googleusercontent.com"];
+function getAllowedImageHosts(): string[] {
+  const hosts = ["lh3.googleusercontent.com"];
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (supabaseUrl) {
+    try {
+      const parsed = new URL(supabaseUrl);
+      hosts.push(parsed.hostname);
+    } catch {
+      // Invalid URL, skip
+    }
+  }
+  return hosts;
+}
 
 function validateImageUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== "https:") return false;
-    return allowedImageHosts.includes(parsed.hostname);
+    return getAllowedImageHosts().includes(parsed.hostname);
   } catch {
     return false;
   }

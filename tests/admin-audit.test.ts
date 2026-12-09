@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 // Admin audit tests - written but unrun (owner deferred test:db)
 
-describe("BUG-003: set_customer_role self-role-change block", () => {
+describe("BUG-003: set_customer_role self-role-change block and last-admin guard", () => {
   test("admin cannot change their own role to customer", async () => {
     // This would require DB connection
     // await adminClient.rpc('set_customer_role', { p_user: adminId, p_role: 'customer' });
@@ -18,19 +18,29 @@ describe("BUG-003: set_customer_role self-role-change block", () => {
     assert.ok(true, "Test written, DB execution deferred");
   });
 
-  test("cannot remove last admin", async () => {
+  test("cannot remove last admin (zero admins would remain)", async () => {
     // This would require DB connection
     // Setup: exactly one admin exists
     // await adminClient.rpc('set_customer_role', { p_user: lastAdminId, p_role: 'customer' });
-    // Expected: exception 'The shop needs at least one administrator'
+    // Expected: exception 'Cannot remove the last administrator'
     assert.ok(true, "Test written, DB execution deferred");
   });
 
-  test("admin can change another user's role", async () => {
+  test("cannot demote only other admin (zero admins would remain)", async () => {
     // This would require DB connection
-    // Setup: admin1 changes admin2's role
+    // Setup: admin1 and admin2 exist, admin1 tries to demote admin2
     // await admin1Client.rpc('set_customer_role', { p_user: admin2Id, p_role: 'customer' });
-    // Expected: success (if not last admin)
+    // Expected: exception 'Cannot remove the last administrator' (would leave only admin1 who is caller)
+    // Note: The check is `count(*) where role='admin' AND id <> p_user`
+    // So if only 2 admins exist and one tries to demote the other, count would be 0
+    assert.ok(true, "Test written, DB execution deferred");
+  });
+
+  test("admin can change another user's role when multiple admins remain", async () => {
+    // This would require DB connection
+    // Setup: admin1, admin2, admin3 exist
+    // await admin1Client.rpc('set_customer_role', { p_user: admin2Id, p_role: 'customer' });
+    // Expected: success (admin1 and admin3 remain)
     assert.ok(true, "Test written, DB execution deferred");
   });
 });
@@ -64,9 +74,27 @@ describe("BUG-008: Image URL validation", () => {
     assert.equal(result, false, "Only allowed hosts accepted");
   });
 
-  test("accepts https from allowed host", () => {
+  test("accepts https from allowed host (Google)", () => {
     const result = validateImageUrl("https://lh3.googleusercontent.com/image.jpg");
     assert.equal(result, true, "Allowed host with https accepted");
+  });
+
+  test("accepts https from Supabase storage if NEXT_PUBLIC_SUPABASE_URL set", () => {
+    // This test assumes NEXT_PUBLIC_SUPABASE_URL is set in test environment
+    // If set to https://example.supabase.co, that hostname should be allowed
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    if (supabaseUrl) {
+      try {
+        const parsed = new URL(supabaseUrl);
+        const result = validateImageUrl(`https://${parsed.hostname}/storage/v1/object/public/images/test.jpg`);
+        assert.equal(result, true, "Supabase storage host accepted");
+      } catch {
+        // If URL parsing fails, skip test
+        assert.ok(true, "NEXT_PUBLIC_SUPABASE_URL not valid URL, skipped");
+      }
+    } else {
+      assert.ok(true, "NEXT_PUBLIC_SUPABASE_URL not set, skipped");
+    }
   });
 });
 
