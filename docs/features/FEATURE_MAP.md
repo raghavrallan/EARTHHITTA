@@ -99,15 +99,15 @@ id: admin-desk
 status: tested
 code: app/admin/layout.tsx, app/admin/page.tsx, app/admin/desk-chrome.tsx, app/admin/desk.ts, app/admin/desk-ui.tsx, app/admin/customers/page.tsx, app/admin/orders/page.tsx, app/admin/products/page.tsx, app/admin/journal/page.tsx, app/admin/seo/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, lib/validation.ts
 test: tests/features/admin-desk.test.ts
-assertion: Desk search is case-insensitive, revenue and units sold skip cancelled orders, the date window defaults to thirty days ending today, stock at the threshold is low, and a search path must start with a slash.
+assertion: Desk search is case-insensitive and order fields include order id, revenue and units sold skip cancelled orders, the date window defaults to thirty days ending today, stock at the threshold is low, a search path must start with a slash, and roleChangeAllowed is false for self.
 ```
 
 ```feature
 id: formulations-dialog
 status: tested
-code: components/admin/formulation-dialog.tsx, app/admin/actions.ts, app/admin/products/page.tsx, app/admin/operations/page.tsx, lib/errors.ts
+code: components/admin/formulation-dialog.tsx, app/admin/actions.ts, app/admin/products/page.tsx, app/admin/operations/page.tsx, lib/errors.ts, lib/desk-helpers.ts
 test: tests/features/formulations-dialog.test.ts
-assertion: The dialog archives a formulation when the delete hits a foreign key, deletes it otherwise, and the slug stays lowercase.
+assertion: The dialog archives a formulation when the delete hits a foreign key, deletes it otherwise, the slug stays lowercase, and the first Zod image-host message is surfaced for a bad image URL.
 ```
 
 ```feature

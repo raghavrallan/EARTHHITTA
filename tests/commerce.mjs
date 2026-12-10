@@ -326,8 +326,50 @@ try {
   const { data: deletedProbe } = await admin.from("products").select("id").eq("id", probeId).maybeSingle();
   assert(!deletedProbe, "Admin delete left the probe in place.");
 
+  const seoPath = `/commerce-seo-${stamp}`;
+  const seoRenamed = `${seoPath}-renamed`;
+  const seoInsert = await other.from("seo_entries").upsert({
+    path: seoPath,
+    title: "Commerce SEO",
+    description: "Used by the commerce desk checks.",
+  });
+  assert(!seoInsert.error, `Admin should upsert seo_entries: ${seoInsert.error?.message}`);
+  const seoRename = await other
+    .from("seo_entries")
+    .update({
+      path: seoRenamed,
+      title: "Commerce SEO renamed",
+      description: "Used by the commerce desk checks.",
+      updated_at: new Date().toISOString(),
+    })
+    .eq("path", seoPath)
+    .select("path");
+  assert(!seoRename.error && (seoRename.data ?? []).length === 1, seoRename.error?.message ?? "SEO rename failed.");
+  const { data: oldSeo } = await admin.from("seo_entries").select("path").eq("path", seoPath).maybeSingle();
+  assert(!oldSeo, "SEO rename left the original path.");
+  const customerSeo = await buyer.from("seo_entries").insert({
+    path: `/customer-seo-${stamp}`,
+    title: "Nope",
+    description: "Customers must not write SEO rows.",
+  });
+  assert(customerSeo.error, "Customer should not insert seo_entries.");
+  const seoDelete = await other.from("seo_entries").delete().eq("path", seoRenamed);
+  assert(!seoDelete.error, `Admin should delete seo_entries: ${seoDelete.error?.message}`);
+
+  const { error: selfRoleError } = await other.rpc("set_customer_role", { p_user: created[1], p_role: "customer" });
+  assert(selfRoleError, "Admin must not change their own role.");
+  assert(String(selfRoleError.message).includes("own role"), `Self-role message unexpected: ${selfRoleError.message}`);
+
+  const { data: unitsRows, error: unitsError } = await other.rpc("product_units_sold");
+  assert(!unitsError, `product_units_sold should run for admin: ${unitsError?.message}`);
+  assert(Array.isArray(unitsRows), "product_units_sold should return rows.");
+  const { error: customerUnitsError } = await buyer.rpc("product_units_sold");
+  assert(customerUnitsError, "Customer must not call product_units_sold.");
+
   console.log(`commerce checks passed (${assertions} assertions)`);
 } finally {
+  await admin.from("seo_entries").delete().like("path", `/commerce-seo-${stamp}%`);
+  await admin.from("seo_entries").delete().eq("path", `/customer-seo-${stamp}`);
   await admin.from("products").delete().eq("slug", "hacked-product");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999999");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999998");

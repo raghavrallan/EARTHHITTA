@@ -110,7 +110,7 @@ alter table public.orders alter column user_id drop not null;
 
 | Found | Where | What is wrong |
 | --- | --- | --- |
-| 2026-12-09 | Admin desk | Product and UX bugs from a full local walk of the desk. Open. The ranked list, effort, and risk are in [audit/ADMIN_ROADMAP.md](audit/ADMIN_ROADMAP.md). The five that block daily packing and reporting: the orders list has no street address; Fulfill and Cancel are offered on every placed order; Queue shipment writes a shipment row that then blocks cancel; dashboard revenue counts unpaid and expired orders; saving a published essay overwrites `published_at`. |
+| 2026-12-09 | Admin desk | Product and UX bugs from a full local walk of the desk. Open P0 items (B1–B5) remain: orders list address fields; Fulfill/Cancel visibility; Queue shipment vs cancel; paid-only revenue; journal `published_at`. Ranked list in [audit/ADMIN_ROADMAP.md](audit/ADMIN_ROADMAP.md). **B6–B10 fixed** in Phase 1 PR2 (SEO rename/delete, formulation/essay error + draft restore, role confirm, list paging + order id search + `product_units_sold`, desk Sign out). |
 | 2026-12-06 | Supabase keys | `NEXT_PUBLIC_SUPABASE_ANON_KEY` is empty. `lib/env.ts` and `proxy.ts` fall back to the secret key on the server. A request with no user session then bypasses row level security. Catalog reads have to keep `.eq("published", true)`. The publishable key is the right value for the public env var. |
 | 2026-12-06 | Hosted Auth URLs | The hosted dashboard still needs Site URL `http://localhost:3000` and the callback URLs in `docs/SUPABASE_CONFIGURATION.md`. Those values are not in the repo. `supabase/config.jsonc` is the local Docker stack only. |
 | 2026-12-07 | Checkout, delivery | The Razorpay key id and secret are not set. Checkout records an unpaid order and says no card is charged until both keys exist. `book_shipment` still refuses unless the order is paid, the phone has 10 digits, and the Shiprocket settings in `docs/OPERATIONS.md` are set. |
@@ -123,6 +123,12 @@ alter table public.orders alter column user_id drop not null;
 ## Fixed
 
 | Fixed | Where | What broke | Change |
+| --- | --- | --- | --- |
+| 2026-12-10 | `/admin/seo` (B6) | Renaming a path upserted the new path and left the old row; there was no delete. | Save updates by `originalPath`. Delete confirms and removes the row. |
+| 2026-12-10 | `/admin/products`, journal (B7) | Zod and DB failures used generic copy; the dialog closed and the draft was lost; Archive had no confirm. | First Zod message is shown; unique slug keeps the slug sentence; other DB errors are generic; failed saves reopen with a draft cookie; Archive confirms. |
+| 2026-12-10 | `/admin/customers` (B8) | Make admin / Make customer submitted with no confirm. | Confirm names the person and the target role. RPC guards unchanged. |
+| 2026-12-10 | Desk lists (B9) | Lists could silently stop at PostgREST `max_rows`; order search omitted order id; products loaded every `order_items` row for units sold. | Pages use ranged selects with an incomplete warning; order search includes id; `product_units_sold` RPC aggregates units. |
+| 2026-12-10 | Desk chrome (B10) | No Sign out on the desk header. | Header form calls existing `signOut`. |
 | 2026-12-09 | Cart additions | Concurrent additions of the same product could overwrite each other (read-modify-write race condition). Two simultaneous +1 operations would result in +1 instead of +2. | Added `increment_cart_quantity` SQL function that atomically increments quantity. Migration `20261209120000_atomic_cart_increment.sql`. |
 | 2026-12-09 | Order placement | Users could create duplicate orders by double-clicking "Place order", retrying on timeout, or using multiple tabs. No idempotency protection. | Added check for recent orders within 30-second window in `placeOrder` action. Returns existing order ID if too recent. |
 | 2026-12-09 | Payment webhook | Razorpay webhook marked orders as paid without verifying payment amount matched order total. Defense-in-depth issue. | Webhook now reads order `total_cents` and verifies it matches Razorpay payment entity amount and currency is INR before marking paid. Returns 400 on mismatch. |

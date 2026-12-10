@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-10 (Phase 1 PR2 — P1 bugs B6–B10)
+
+- Admin SEO: rename updates by `originalPath`; delete with confirm (`deleteSeo`).
+- Formulations / journal: surface first Zod message; slug unique vs generic DB failure; draft cookie restores the editor; Archive confirms.
+- Customers: role change confirms with the person and target role.
+- Desk lists: ranged pages + incomplete warning; order search includes order id; `product_units_sold` SECURITY DEFINER RPC (admin check, fixed `search_path`, PUBLIC execute revoked).
+- Desk chrome: Sign out via existing `signOut`.
+- Migration added (apply on hosted separately): `20261210120000_product_units_sold.sql`.
+
 ## 2026-12-10 (Design source of truth)
 
 - Added `docs/design.md`: Stitch project as storefront UI source of truth, business-logic-over-design rule, verified design tokens with code citations, screen-to-route map, and first parity audit (0 of 14 screens → 13 in scope after `/journal` pick). Owner exceptions later recorded; open decisions cleared.
