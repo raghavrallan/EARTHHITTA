@@ -52,7 +52,9 @@ export function SiteChrome({
     <>
       <header className="fixed inset-x-0 top-0 z-40 bg-surface-low/90 shadow-[0_1px_8px_rgba(0,0,0,0.03)] backdrop-blur-xl">
         <div className="bg-primary-container px-5 py-2 text-center text-on-primary">
-          <p className="font-body text-label-sm uppercase text-on-primary">{announcement}</p>
+          <p className="font-body text-[12px] font-medium tracking-[0.1em] uppercase text-on-primary">
+            {announcement}
+          </p>
         </div>
         <div className="grid h-20 grid-cols-[1fr_auto_1fr] items-center gap-4 px-5 md:px-10 lg:px-16">
           <div>
