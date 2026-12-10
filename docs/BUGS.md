@@ -100,6 +100,7 @@ alter table public.orders alter column user_id drop not null;
 
 | Found | Where | What is wrong |
 | --- | --- | --- |
+| 2026-12-09 | Admin desk | Product and UX bugs from a full local walk of the desk. Open. The ranked list, effort, and risk are in [audit/ADMIN_ROADMAP.md](audit/ADMIN_ROADMAP.md). The five that block daily packing and reporting: the orders list has no street address; Fulfill and Cancel are offered on every placed order; Queue shipment writes a shipment row that then blocks cancel; dashboard revenue counts unpaid and expired orders; saving a published essay overwrites `published_at`. |
 | 2026-12-06 | Supabase keys | `NEXT_PUBLIC_SUPABASE_ANON_KEY` is empty. `lib/env.ts` and `proxy.ts` fall back to the secret key on the server. A request with no user session then bypasses row level security. Catalog reads have to keep `.eq("published", true)`. The publishable key is the right value for the public env var. |
 | 2026-12-06 | Hosted Auth URLs | The hosted dashboard still needs Site URL `http://localhost:3000` and the callback URLs in `docs/SUPABASE_CONFIGURATION.md`. Those values are not in the repo. `supabase/config.jsonc` is the local Docker stack only. |
 | 2026-12-07 | Checkout, delivery | The Razorpay key id and secret are not set. Checkout records an unpaid order and says no card is charged until both keys exist. `book_shipment` still refuses unless the order is paid, the phone has 10 digits, and the Shiprocket settings in `docs/OPERATIONS.md` are set. |
