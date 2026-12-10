@@ -59,18 +59,18 @@ Values below are what the design audit reports. Each was checked against the tok
 | Role | Audit | Code | Status |
 | --- | --- | --- | --- |
 | h1 size | 56px | [`app/globals.css:30`](../app/globals.css) `--text-display: 3.5rem` (56px) | Match |
-| h1 tracking | `-0.025em` | [`app/globals.css:32`](../app/globals.css) `--text-display--letter-spacing: -0.02em` | **Code differs** (`-0.02em`) |
+| h1 tracking | `-0.025em` | [`app/globals.css:32`](../app/globals.css) `--text-display--letter-spacing: -0.02em` | **Code differs** (`-0.02em`) — see G3 |
 | h1 line-height | `1.08` | [`app/globals.css:31`](../app/globals.css) `--text-display--line-height: 1.08` | Match |
 | h2 | 40px | [`app/globals.css:34`](../app/globals.css) `--text-headline-lg: 2.5rem` (40px) | Match |
 | h3 | 28px | [`app/globals.css:38`](../app/globals.css) `--text-headline-md: 1.75rem` (28px) | Match |
-| Buttons | 12px, weight 600, tracking `0.05em` | [`app/globals.css:51-54`](../app/globals.css) `--text-label: 0.75rem` (12px), weight `600`, letter-spacing `0.08em` | Size/weight match; **tracking differs** (`0.08em` in code) |
+| Buttons | 12px, weight 600, tracking `0.05em` | [`app/globals.css:51-54`](../app/globals.css) `--text-label: 0.75rem` (12px), weight `600`, letter-spacing `0.08em` | Size/weight match; **tracking differs** (`0.08em` in code) — see G4 |
 | Announcement bar | `text-label-sm` 11px, weight 500, tracking `0.1em` | [`app/globals.css:55-58`](../app/globals.css) `--text-label-sm: 0.6875rem` (11px), weight `500`, tracking `0.1em`; applied at [`components/storefront/site-chrome.tsx:55`](../components/storefront/site-chrome.tsx) | Match (every Stitch screen with an announcement bar uses the same token) |
 
 ### Spacing
 
 | Token / usage | Audit | Code | Status |
 | --- | --- | --- | --- |
-| Section padding | 48px top and bottom (`py-space-xl`) | No `--space-xl` / `py-space-xl` token in [`app/globals.css`](../app/globals.css). Sections commonly use `lg:py-24` (96px), e.g. [`components/storefront/philosophy.tsx:10`](../components/storefront/philosophy.tsx), [`components/storefront/testimonials.tsx:10`](../components/storefront/testimonials.tsx) | **Mismatch** — see G1 |
+| Section padding | 48px top and bottom (`py-space-xl`) | No `--space-xl` / `py-space-xl` token in [`app/globals.css`](../app/globals.css). All eight home sections use `lg:py-24` (96px) — see G1 | **Mismatch** — see G1 |
 
 ### Radii
 
@@ -95,17 +95,21 @@ Values below are what the design audit reports. Each was checked against the tok
 | Face Oils | `/shop/face-oils-ubtans` | [`app/shop/[slug]/page.tsx`](../app/shop/[slug]/page.tsx) |
 | Hair & Lip | `/shop/hair-lip` | [`app/shop/[slug]/page.tsx`](../app/shop/[slug]/page.tsx) |
 | Cart & Checkout | `/cart`, `/checkout` | [`app/cart/page.tsx`](../app/cart/page.tsx), [`app/checkout/page.tsx`](../app/checkout/page.tsx), [`components/storefront/cart-editor.tsx`](../components/storefront/cart-editor.tsx), [`components/storefront/checkout-form.tsx`](../components/storefront/checkout-form.tsx) |
-| Account (desktop and mobile) | `/account` | [`app/account/page.tsx`](../app/account/page.tsx) |
+| Account (desktop and mobile) | `/account` | [`app/account/page.tsx`](../app/account/page.tsx) — **two** Stitch screens (desktop + mobile portal) share this one row |
+
+The table has **12 rows** for **13 screens**: Account covers two Stitch screens on one route.
 
 ## 5. Parity status
 
-First audit on **2026-12-10**: **0 of 14** screens matched (audit ran before the `/journal` pick). With Botanical Journal dropped, **13 storefront screens** are in scope for parity going forward (**0 of 13** still unmatched at the page level). Global color/font tokens and the announcement-bar `text-label-sm` match; remaining type-scale notes in §3 are tracking-only. **One** known global mismatch remains (G1). G2 was a false gap: Stitch already uses `text-label-sm` (11px / 500 / `0.1em`), matching live [`components/storefront/site-chrome.tsx:55`](../components/storefront/site-chrome.tsx).
+First audit on **2026-12-10**: **0 of 14** screens matched (audit ran before the `/journal` pick). With Botanical Journal dropped, **13 storefront screens** are in scope for parity going forward (**0 of 13** still unmatched at the page level). Global color/font tokens and the announcement-bar `text-label-sm` match. Known global mismatches: **G1** (major), **G3** and **G4** (minor tracking). G2 was a false gap: Stitch already uses `text-label-sm` (11px / 500 / `0.1em`), matching live [`components/storefront/site-chrome.tsx:55`](../components/storefront/site-chrome.tsx). Mark **G1 resolved** once [#14](https://github.com/raghavrallan/EARTHHITTA/pull/14) merges.
 
 ### Known global mismatches
 
 | ID | Severity | Expected | Live | Citation |
 | --- | --- | --- | --- | --- |
-| G1 | Major | Section padding 48px (`py-space-xl`) | `lg:py-24` (96px) | [`components/storefront/philosophy.tsx:10`](../components/storefront/philosophy.tsx), [`components/storefront/testimonials.tsx:10`](../components/storefront/testimonials.tsx) |
+| G1 | Major | Section padding 48px (`py-space-xl`) on all eight home sections | `lg:py-24` (96px) | [`philosophy.tsx:10`](../components/storefront/philosophy.tsx), [`collections.tsx:12`](../components/storefront/collections.tsx), [`craft.tsx:10`](../components/storefront/craft.tsx), [`product-grid.tsx:61`](../components/storefront/product-grid.tsx), [`botanicals.tsx:10`](../components/storefront/botanicals.tsx), [`testimonials.tsx:10`](../components/storefront/testimonials.tsx), [`journal.tsx:12`](../components/storefront/journal.tsx), [`sanctuary.tsx:10`](../components/storefront/sanctuary.tsx). Fix in [#14](https://github.com/raghavrallan/EARTHHITTA/pull/14). |
+| G3 | Minor | h1 tracking `-0.025em` | `--text-display--letter-spacing: -0.02em` | [`app/globals.css:32`](../app/globals.css) |
+| G4 | Minor | Button label tracking `0.05em` | `--text-label--letter-spacing: 0.08em` | [`app/globals.css:53`](../app/globals.css) |
 
 ## 6. Open owner decisions
 
