@@ -1,10 +1,9 @@
 # Changelog
 
-## 2026-12-10 (Design G1 / G2)
+## 2026-12-10 (Design G1)
 
 - Added Stitch `--spacing-space-xl: 3rem` (48px) to `app/globals.css`. The token was in the Stitch theme but absent from the CSS `@theme`.
 - Storefront home sections (`philosophy`, `collections`, `craft`, `product-grid`, `botanicals`, `testimonials`, `journal`, `sanctuary`) now use `py-space-xl` instead of `py-16` / `lg:py-24`.
-- Announcement bar text uses `text-[12px] font-medium tracking-[0.1em]` instead of `text-label-sm`. Shared label-sm token unchanged.
 
 ## 2026-12-09 (CI)
 

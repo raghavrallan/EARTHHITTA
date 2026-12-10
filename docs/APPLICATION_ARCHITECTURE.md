@@ -42,7 +42,7 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 
 ## Storefront theme tokens
 
-Tailwind 4 tokens live in `app/globals.css` under `@theme inline`. Stitch spacing `space-xl` is `--spacing-space-xl: 3rem` (48px), used as `py-space-xl` on home storefront sections. Typography tokens include `text-label-sm` (11px); the announcement bar uses a one-off 12px / medium / `0.1em` tracking class so the shared label-sm size stays unchanged.
+Tailwind 4 tokens live in `app/globals.css` under `@theme inline`. Stitch spacing `space-xl` is `--spacing-space-xl: 3rem` (48px), used as `py-space-xl` on home storefront sections.
 
 ## What is deliberately absent
 
