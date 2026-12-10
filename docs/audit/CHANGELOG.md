@@ -2,7 +2,7 @@
 
 ## 2026-12-10 (Design parity backlog)
 
-- Added the storefront Parity backlog to `docs/design.md` (G1 expanded to all eight home sections; G2 dropped after Stitch confirmed `text-label-sm`; page gaps 1–8; auditor gate for `/shop` pagination; Waiting on owner for schema/content). Page newsletter blocks (items 2, 5, 6) reuse `NewsletterForm` / `subscribeToSanctuary`; missing newsletter rate limiting noted as a known gap, not a gate.
+- Added the storefront Parity backlog to `docs/design.md` (G1 expanded to all eight home sections; G2 dropped after Stitch confirmed `text-label-sm`; page gaps 1–8 with stitch-decided schema/content specs; auditor gates for `/shop` pagination, announcement free-shipping amount, and schema migration/RLS/hosted-apply rules). Page newsletter blocks (items 2, 5, 6) reuse `NewsletterForm` / `subscribeToSanctuary`; missing newsletter rate limiting noted as a known gap, not a gate. Announcement “over ₹75” is free-shipping (`store_settings.free_shipping_threshold_cents`), not ₹199 minimum order.
 
 ## 2026-12-10 (Design source of truth)
 
