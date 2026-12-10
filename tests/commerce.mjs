@@ -164,8 +164,26 @@ try {
   const { error: minCancel } = await buyer.rpc("cancel_order", { p_order: minId });
   assert(!minCancel, minCancel?.message ?? "Order cancel failed.");
 
-  const { data: anonOrders, error: anonError } = await createClient(url, anon).from("orders").select("id");
+  const anonClient = createClient(url, anon);
+  const { data: anonOrders, error: anonError } = await anonClient.from("orders").select("id");
   assert(anonError || (anonOrders ?? []).length === 0, "Anonymous visitors can read orders.");
+
+  // Pack columns used by admin CSV / desk search must stay admin-or-owner under RLS.
+  const packSelect =
+    "id, email, full_name, phone, line1, city, region, postal_code, status, payment_status, total_cents, created_at";
+  const { data: anonPack, error: anonPackError } = await anonClient.from("orders").select(packSelect);
+  assert(anonPackError || (anonPack ?? []).length === 0, "Anonymous visitors can read order pack columns.");
+  const { data: anonShipments, error: anonShipError } = await anonClient.from("shipments").select("order_id, awb");
+  assert(anonShipError || (anonShipments ?? []).length === 0, "Anonymous visitors can read shipments.");
+  const { data: anonItems, error: anonItemsError } = await anonClient.from("order_items").select("order_id, name, quantity");
+  assert(anonItemsError || (anonItems ?? []).length === 0, "Anonymous visitors can read order items.");
+
+  const { data: foreignPack } = await other.from("orders").select(packSelect).eq("id", orderId);
+  assert((foreignPack ?? []).length === 0, "A non-admin customer can read another customer's order pack columns.");
+  const { data: foreignItems } = await other.from("order_items").select("order_id, name, quantity").eq("order_id", orderId);
+  assert((foreignItems ?? []).length === 0, "A non-admin customer can read another customer's order items.");
+  const { data: customerShipments, error: customerShipError } = await buyer.from("shipments").select("order_id, awb");
+  assert(customerShipError || (customerShipments ?? []).length === 0, "A non-admin customer can read shipments.");
 
   // Test: Idempotency - same key returns same order
   await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 7 });
@@ -306,6 +324,49 @@ try {
   const { data: roleRow, error: roleReadError } = await admin.from("profiles").select("role").eq("id", created[1]).single();
   assert(!roleReadError && roleRow?.role === "admin", roleReadError?.message ?? "Desk role was not stored.");
 
+  // Refresh the desk session so is_admin() sees the new role for CSV/search RLS reads.
+  await other.auth.signOut();
+  const adminSignIn = await other.auth.signInWithPassword({ email: otherEmail, password });
+  assert(!adminSignIn.error, adminSignIn.error?.message ?? "Desk account could not sign in after promote.");
+
+  await buyer.from("cart_items").delete().eq("cart_id", cart.id);
+  await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 7 });
+  if (buyerUser) {
+    await admin.from("order_attempts").delete().eq("user_id", buyerUser.id);
+  }
+  const { data: packOrderId, error: packOrderError } = await buyer.rpc("place_order", {
+    ...address,
+    p_phone: "9000000010",
+    p_idempotency_key: `pack-rls-${Date.now()}`,
+  });
+  assert(!packOrderError && packOrderId, packOrderError?.message ?? "Pack RLS order was not placed.");
+
+  const { data: adminSeesOrder, error: adminOrderError } = await other
+    .from("orders")
+    .select(packSelect)
+    .eq("id", packOrderId)
+    .maybeSingle();
+  assert(!adminOrderError && adminSeesOrder?.id === packOrderId, adminOrderError?.message ?? "Admin cannot read another customer's order for CSV.");
+  assert(adminSeesOrder.email, "Admin CSV read missed email.");
+  assert(adminSeesOrder.line1, "Admin CSV read missed street.");
+  assert(adminSeesOrder.postal_code, "Admin CSV read missed postal code.");
+
+  const { data: adminSeesItems, error: adminItemsError } = await other
+    .from("order_items")
+    .select("order_id, name, quantity")
+    .eq("order_id", packOrderId);
+  assert(!adminItemsError && (adminSeesItems ?? []).length > 0, adminItemsError?.message ?? "Admin cannot read order items for CSV.");
+
+  const { data: adminSeesShipments, error: adminShipError } = await other.from("shipments").select("order_id, awb").limit(1);
+  assert(!adminShipError, adminShipError?.message ?? "Admin cannot read shipments for CSV airway bill.");
+
+  const { data: ownPack } = await buyer.from("orders").select(packSelect).eq("id", packOrderId).maybeSingle();
+  assert(ownPack?.id === packOrderId, "Owner lost read access to their own order.");
+  const { data: otherUsersOrders } = await buyer.from("orders").select(packSelect).neq("user_id", created[0]);
+  assert((otherUsersOrders ?? []).length === 0, "Non-admin can list other customers' orders with pack columns.");
+
+  await buyer.rpc("cancel_order", { p_order: packOrderId });
+
   const adminWrite = await other.from("products").insert({
     ...productRow,
     id: probeId,
@@ -325,6 +386,15 @@ try {
   assert(!adminDelete.error, `Admin should be able to delete products: ${adminDelete.error?.message}`);
   const { data: deletedProbe } = await admin.from("products").select("id").eq("id", probeId).maybeSingle();
   assert(!deletedProbe, "Admin delete left the probe in place.");
+
+  // Demote the desk account: pack reads of other people's orders must fail again.
+  const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
+  assert(!demoteError, demoteError?.message ?? "Could not demote the desk role.");
+  await other.auth.signOut();
+  const demotedSignIn = await other.auth.signInWithPassword({ email: otherEmail, password });
+  assert(!demotedSignIn.error, demotedSignIn.error?.message ?? "Demoted account could not sign in.");
+  const { data: demotedBlocked } = await other.from("orders").select(packSelect).eq("id", packOrderId);
+  assert((demotedBlocked ?? []).length === 0, "A demoted non-admin can still read another customer's order pack columns.");
 
   console.log(`commerce checks passed (${assertions} assertions)`);
 } finally {
