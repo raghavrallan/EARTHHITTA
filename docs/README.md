@@ -10,6 +10,7 @@ Start here, then read the document that matches the question.
 | How is the code arranged? | [APPLICATION_ARCHITECTURE.md](APPLICATION_ARCHITECTURE.md) |
 | What is broken, and what was fixed? | [BUGS.md](BUGS.md) |
 | Which Stitch screens exist? | [STITCH_DESIGN_INVENTORY.md](STITCH_DESIGN_INVENTORY.md) |
+| Design follow-ups and live exceptions | [design.md](design.md) |
 | Which routes exist? | [PAGE_INVENTORY.md](PAGE_INVENTORY.md) |
 | What happens when someone shops? | [APPLICATION_WORKFLOWS.md](APPLICATION_WORKFLOWS.md) |
 | What is in the database? | [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) |
@@ -24,3 +25,4 @@ Start here, then read the document that matches the question.
 | How is it deployed? | [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) |
 | What is done? | [audit/IMPLEMENTATION_MASTER_AUDIT.md](audit/IMPLEMENTATION_MASTER_AUDIT.md) |
 | What should the admin desk change next? | [audit/ADMIN_ROADMAP.md](audit/ADMIN_ROADMAP.md) |
+| What is Phase 1 (admin PRs) exactly? | [phases/phase-1.md](phases/phase-1.md) ([phases index](phases/README.md)) |

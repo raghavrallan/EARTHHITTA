@@ -53,3 +53,10 @@ test("parseEditorialBody keeps plain essays without inventing headings", () => {
   assert.equal(blocks.length, 2);
   assert.ok(blocks.every((block) => block.type === "paragraph"));
 });
+
+test("parseEditorialBody slugifies non-latin headings to section, section-2", () => {
+  const { headings } = parseEditorialBody("## सौंदर्य\n\nCopy.\n\n## शांति\n\nMore.");
+  assert.equal(headings.length, 2);
+  assert.equal(headings[0]?.id, "section");
+  assert.equal(headings[1]?.id, "section-2");
+});
