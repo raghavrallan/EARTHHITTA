@@ -1,9 +1,15 @@
 // feature: reviews
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { reviewAllowed, reviewSchema } from "../../lib/validation.ts";
+import {
+  reviewDeleteConfirm,
+  reviewExcerpt,
+  reviewsDeskPath,
+} from "../../app/admin/desk.ts";
+import { reviewAllowed, reviewDeleteSchema, reviewSchema } from "../../lib/validation.ts";
 
 const productId = "11111111-1111-4111-8111-111111111111";
+const reviewId = "22222222-2222-4222-8222-222222222222";
 
 test("a review needs a rating from 1 to 5 and at least 20 characters", () => {
   const accepted = reviewSchema.safeParse({
@@ -38,4 +44,27 @@ test("a review opens after the formulation was ordered, and only once", () => {
   assert.equal(reviewAllowed(false, false), false);
   assert.equal(reviewAllowed(true, true), false);
   assert.equal(reviewAllowed(false, true), false);
+});
+
+test("desk review delete requires a review id", () => {
+  const accepted = reviewDeleteSchema.safeParse({ reviewId });
+  assert.equal(accepted.success, true);
+  if (accepted.success) {
+    assert.equal(accepted.data.reviewId, reviewId);
+  }
+  assert.equal(reviewDeleteSchema.safeParse({ reviewId: "" }).success, false);
+  assert.equal(reviewDeleteSchema.safeParse({ reviewId: "not-a-uuid" }).success, false);
+  assert.equal(reviewDeleteSchema.safeParse({}).success, false);
+});
+
+test("desk review helpers name the product and reviewer, and point at /admin/reviews", () => {
+  assert.equal(reviewsDeskPath(), "/admin/reviews");
+  assert.equal(
+    reviewDeleteConfirm("Mindful Herbal Tea", "Buyer Test"),
+    "Remove the review of Mindful Herbal Tea by Buyer Test?",
+  );
+  assert.equal(reviewDeleteConfirm("  ", "  "), "Remove the review of this formulation by this reviewer?");
+  assert.equal(reviewExcerpt("short"), "short");
+  assert.equal(reviewExcerpt("x".repeat(121)).endsWith("…"), true);
+  assert.equal(reviewExcerpt("x".repeat(121)).length, 121);
 });
