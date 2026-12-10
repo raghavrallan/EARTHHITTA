@@ -72,7 +72,7 @@ export function validWeightGrams(value: number): boolean {
 
 const slugSchema = z.string().trim().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use a lowercase slug.");
 
-function getAllowedImageHosts(): string[] {
+export function getAllowedImageHosts(): string[] {
   const hosts = ["lh3.googleusercontent.com"];
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (supabaseUrl) {
@@ -86,7 +86,7 @@ function getAllowedImageHosts(): string[] {
   return hosts;
 }
 
-function validateImageUrl(url: string): boolean {
+export function validateImageUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== "https:") return false;
@@ -110,7 +110,7 @@ export const productFormSchema = z.object({
   summary: z.string().trim().min(10).max(400),
   description: z.string().trim().min(10).max(2000),
   imageUrl: z.string().trim().url().refine(validateImageUrl, {
-    message: "Image must be https and from an allowed host (lh3.googleusercontent.com)",
+    message: "Image must be https and from an allowed host (Google or this project's storage).",
   }),
   imageAlt: z.string().trim().min(3).max(200),
   published: z.boolean(),
@@ -127,7 +127,7 @@ export const journalFormSchema = z.object({
   body: z.string().trim().min(20).max(8000),
   readMinutes: z.coerce.number().int().min(1).max(60),
   imageUrl: z.string().trim().url().refine(validateImageUrl, {
-    message: "Image must be https and from an allowed host (lh3.googleusercontent.com)",
+    message: "Image must be https and from an allowed host (Google or this project's storage).",
   }),
   imageAlt: z.string().trim().min(3).max(200),
   published: z.boolean(),
