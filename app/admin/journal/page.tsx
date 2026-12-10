@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { saveJournal } from "@/app/admin/actions";
 import { matchesQuery, withQuery } from "@/app/admin/desk";
 import { DeskNotice, DeskPanel, DeskTable, deskCell, deskHead, EmptyNote } from "@/app/admin/desk-ui";
+import { ImageUrlField } from "@/components/admin/image-url-field";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { fieldClass, primaryButton, quietButton } from "@/components/ui/forms";
 import { requireAdmin } from "@/lib/auth";
@@ -137,7 +138,7 @@ function EssayForm({ post }: { post?: Essay }) {
       <input name="readMinutes" type="number" min={1} required defaultValue={post?.read_minutes ?? 4} className={fieldClass} />
       <textarea name="excerpt" required defaultValue={post?.excerpt} rows={2} className={fieldClass} />
       <textarea name="body" required defaultValue={post?.body} rows={8} className={fieldClass} />
-      <input name="imageUrl" type="url" required defaultValue={post?.image_url} placeholder="Image URL" className={fieldClass} />
+      <ImageUrlField folder="journal" defaultValue={post?.image_url} label="Image URL" />
       <input name="imageAlt" required defaultValue={post?.image_alt} placeholder="Image description" className={fieldClass} />
       <label className="flex items-center gap-2 font-body text-body">
         <input type="checkbox" name="published" defaultChecked={post?.published ?? false} />

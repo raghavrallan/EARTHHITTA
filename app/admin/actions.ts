@@ -1,13 +1,23 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { formulationRemoval, formulationReturn, publishedFlag } from "@/lib/errors";
 import { parseMoneyCents, rupeesToPaise } from "@/lib/money";
 import { assignedRole } from "@/lib/navigation";
+import {
+  PRODUCT_IMAGES_BUCKET,
+  catalogImageFolder,
+  catalogImageObjectPath,
+  isProductImageMime,
+  publicObjectUrl,
+  uploadImageRejection,
+} from "@/lib/storage/product-images";
 import { createClient } from "@/lib/supabase/server";
-import { journalFormSchema, productFormSchema, seoFormSchema, settingsFormSchema, settingsWrite } from "@/lib/validation";
+import { supabaseUrl } from "@/lib/env";
+import { journalFormSchema, productFormSchema, seoFormSchema, settingsFormSchema, settingsWrite, validateImageUrl } from "@/lib/validation";
 
 function notice(path: string, message: string): never {
   redirect(`${path}?notice=${encodeURIComponent(message)}`);
@@ -15,6 +25,51 @@ function notice(path: string, message: string): never {
 
 function deskReturn(formData: FormData): "/admin/products" | "/admin/operations" {
   return formulationReturn(formData.get("returnTo"));
+}
+
+export async function uploadCatalogImage(
+  formData: FormData,
+): Promise<{ url: string } | { error: string }> {
+  await requireAdmin();
+
+  const folder = catalogImageFolder(formData.get("folder"));
+  if (!folder) {
+    return { error: "Choose products or journal for the upload folder." };
+  }
+
+  const file = formData.get("file");
+  if (!(file instanceof File)) {
+    return { error: "Choose an image to upload." };
+  }
+
+  const rejection = uploadImageRejection({ size: file.size, type: file.type });
+  if (rejection) {
+    return { error: rejection };
+  }
+  if (!isProductImageMime(file.type)) {
+    return { error: "Use a JPEG, PNG, WebP, or AVIF image." };
+  }
+
+  const objectPath = catalogImageObjectPath(folder, file.type, randomUUID());
+  const supabase = await createClient();
+  const { error } = await supabase.storage.from(PRODUCT_IMAGES_BUCKET).upload(objectPath, file, {
+    contentType: file.type,
+    upsert: false,
+    cacheControl: "3600",
+  });
+  if (error) {
+    return { error: "The image could not be uploaded." };
+  }
+
+  const { data } = supabase.storage.from(PRODUCT_IMAGES_BUCKET).getPublicUrl(objectPath);
+  const url = data.publicUrl || publicObjectUrl(supabaseUrl(), PRODUCT_IMAGES_BUCKET, objectPath);
+  if (!validateImageUrl(url)) {
+    return {
+      error:
+        "Upload succeeded, but the public URL is not https from an allowed host. Check NEXT_PUBLIC_SUPABASE_URL.",
+    };
+  }
+  return { url };
 }
 
 export async function saveProduct(formData: FormData): Promise<void> {
