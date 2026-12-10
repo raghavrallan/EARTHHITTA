@@ -1,4 +1,4 @@
-import { formatMoney } from "@/lib/money";
+import { formatMoney } from "./money.ts";
 
 /** Placeholder in `store_settings.announcement` for the live minimum order. */
 export const MINIMUM_ORDER_TOKEN = "{{minimum_order}}";
