@@ -357,7 +357,7 @@ try {
     .eq("order_id", packOrderId);
   assert(!adminItemsError && (adminSeesItems ?? []).length > 0, adminItemsError?.message ?? "Admin cannot read order items for CSV.");
 
-  const { data: adminSeesShipments, error: adminShipError } = await other.from("shipments").select("order_id, awb").limit(1);
+  const { error: adminShipError } = await other.from("shipments").select("order_id, awb").limit(1);
   assert(!adminShipError, adminShipError?.message ?? "Admin cannot read shipments for CSV airway bill.");
 
   const { data: ownPack } = await buyer.from("orders").select(packSelect).eq("id", packOrderId).maybeSingle();
