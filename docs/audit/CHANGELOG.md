@@ -4,6 +4,7 @@
 
 - Added `docs/design.md`: Stitch project as storefront UI source of truth, business-logic-over-design rule, verified design tokens with code citations, screen-to-route map, first parity audit (0 of 14 screens; G1 section padding, G2 announcement bar), and open owner decisions.
 - Linked `docs/design.md` from `docs/README.md`.
+- Corrected G2 as a false gap: announcement bar is `text-label-sm` (11px / 500 / `0.1em`) in Stitch and live; only G1 remains as a known global mismatch (0 of 13 screens in scope).
 
 ## 2026-12-09 (CI)
 

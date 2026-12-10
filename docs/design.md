@@ -64,7 +64,7 @@ Values below are what the design audit reports. Each was checked against the tok
 | h2 | 40px | [`app/globals.css:34`](../app/globals.css) `--text-headline-lg: 2.5rem` (40px) | Match |
 | h3 | 28px | [`app/globals.css:38`](../app/globals.css) `--text-headline-md: 1.75rem` (28px) | Match |
 | Buttons | 12px, weight 600, tracking `0.05em` | [`app/globals.css:51-54`](../app/globals.css) `--text-label: 0.75rem` (12px), weight `600`, letter-spacing `0.08em` | Size/weight match; **tracking differs** (`0.08em` in code) |
-| Announcement bar | 12px, weight 500, tracking `0.1em` | Live uses `text-label-sm`: [`app/globals.css:55-58`](../app/globals.css) `0.6875rem` (11px), weight `500`, tracking `0.1em`; applied at [`components/storefront/site-chrome.tsx:55`](../components/storefront/site-chrome.tsx) | Size **differs** (11px live) — see G2 |
+| Announcement bar | `text-label-sm` 11px, weight 500, tracking `0.1em` | [`app/globals.css:55-58`](../app/globals.css) `--text-label-sm: 0.6875rem` (11px), weight `500`, tracking `0.1em`; applied at [`components/storefront/site-chrome.tsx:55`](../components/storefront/site-chrome.tsx) | Match (every Stitch screen with an announcement bar uses the same token) |
 
 ### Spacing
 
@@ -99,14 +99,13 @@ Values below are what the design audit reports. Each was checked against the tok
 
 ## 5. Parity status
 
-First audit on **2026-12-10**: **0 of 14** screens matched (audit ran before the `/journal` pick). With Botanical Journal dropped, **13 storefront screens** are in scope for parity going forward. Global tokens match for the core color and font pairings above (with the type-scale tracking notes in §3).
+First audit on **2026-12-10**: **0 of 14** screens matched (audit ran before the `/journal` pick). With Botanical Journal dropped, **13 storefront screens** are in scope for parity going forward (**0 of 13** still unmatched at the page level). Global color/font tokens and the announcement-bar `text-label-sm` match; remaining type-scale notes in §3 are tracking-only. **One** known global mismatch remains (G1). G2 was a false gap: Stitch already uses `text-label-sm` (11px / 500 / `0.1em`), matching live [`components/storefront/site-chrome.tsx:55`](../components/storefront/site-chrome.tsx).
 
 ### Known global mismatches
 
 | ID | Severity | Expected | Live | Citation |
 | --- | --- | --- | --- | --- |
 | G1 | Major | Section padding 48px (`py-space-xl`) | `lg:py-24` (96px) | [`components/storefront/philosophy.tsx:10`](../components/storefront/philosophy.tsx), [`components/storefront/testimonials.tsx:10`](../components/storefront/testimonials.tsx) |
-| G2 | Minor | Announcement bar 12px / weight 500 / tracking `0.1em` | `text-label-sm` → 11px (`0.6875rem`), weight 500, tracking `0.1em` | [`components/storefront/site-chrome.tsx:55`](../components/storefront/site-chrome.tsx); token at [`app/globals.css:55-58`](../app/globals.css) |
 
 ## 6. Open owner decisions
 
