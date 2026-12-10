@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-10 (Phase 1 PR4 — review moderation)
+
+- Desk: `/admin/reviews` lists recent reviews (formulation, rating, excerpt, reviewer, date) with search. Remove confirms naming product and reviewer, then calls `delete_review` (hard delete). Nav link under Content. No migration; customer author-delete unchanged.
+
 ## 2026-12-10 (Design source of truth)
 
 - Added `docs/design.md`: Stitch project as storefront UI source of truth, business-logic-over-design rule, verified design tokens with code citations, screen-to-route map, and first parity audit (0 of 14 screens → 13 in scope after `/journal` pick). Owner exceptions later recorded; open decisions cleared.

@@ -49,9 +49,9 @@ assertion: Sign-in stays on an in-app next path, account checkout cart and the d
 ```feature
 id: reviews
 status: tested
-code: components/storefront/review-form.tsx, app/products/[slug]/page.tsx, app/checkout/actions.ts, lib/validation.ts
+code: components/storefront/review-form.tsx, app/products/[slug]/page.tsx, app/checkout/actions.ts, app/admin/reviews/page.tsx, app/admin/actions.ts, app/admin/desk.ts, lib/validation.ts
 test: tests/features/reviews.test.ts
-assertion: A review needs a rating from 1 to 5 and at least 20 characters, and it opens only after that formulation was ordered and only once.
+assertion: A review needs a rating from 1 to 5 and at least 20 characters, it opens only after that formulation was ordered and only once, and desk delete requires a review id with confirm copy that names the product and reviewer.
 ```
 
 ```feature
@@ -97,7 +97,7 @@ assertion: The ingredients page only reads the editorial and the botanical rows 
 ```feature
 id: admin-desk
 status: tested
-code: app/admin/layout.tsx, app/admin/page.tsx, app/admin/desk-chrome.tsx, app/admin/desk.ts, app/admin/desk-ui.tsx, app/admin/customers/page.tsx, app/admin/orders/page.tsx, app/admin/products/page.tsx, app/admin/journal/page.tsx, app/admin/seo/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, lib/validation.ts
+code: app/admin/layout.tsx, app/admin/page.tsx, app/admin/desk-chrome.tsx, app/admin/desk.ts, app/admin/desk-ui.tsx, app/admin/customers/page.tsx, app/admin/orders/page.tsx, app/admin/products/page.tsx, app/admin/reviews/page.tsx, app/admin/journal/page.tsx, app/admin/seo/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, lib/validation.ts
 test: tests/features/admin-desk.test.ts
 assertion: Desk search is case-insensitive, revenue and units sold skip cancelled orders, the date window defaults to thirty days ending today, stock at the threshold is low, and a search path must start with a slash.
 ```

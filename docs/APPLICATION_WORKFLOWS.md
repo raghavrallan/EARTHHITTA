@@ -31,6 +31,7 @@
 1. A signed-in customer can review a formulation after a non-cancelled order that contains it.
 2. One review per customer per formulation.
 3. The home reflections section lists those reviews. With none, it says so. Sample patron quotes from the Stitch artboard are not inserted.
+4. An admin moderates on `/admin/reviews`: recent reviews with formulation, rating, excerpt, reviewer, and date. Remove confirms with the product and reviewer names, then calls `delete_review` (hard delete). Customer author-delete rules stay the same.
 
 ## Account
 
@@ -48,16 +49,17 @@
 1. Role lives on `profiles.role` and is only `customer` or `admin`. A customer cannot change it.
 2. `/admin` requires role `admin`. The proxy redirects everyone else.
 3. Server actions check the role again. Reads use the cookie client after `requireAdmin()`.
-4. The desk shell is shared. On a wide screen the rail is about 16rem. On a phone the same links sit in a horizontal nav. The Orders link shows how many orders are still `placed`. The top bar names the section and shows the signed-in name and email. Search submits `q` to the current list on customers, orders, formulations, journal, and search entries.
+4. The desk shell is shared. On a wide screen the rail is about 16rem. On a phone the same links sit in a horizontal nav. The Orders link shows how many orders are still `placed`. The top bar names the section and shows the signed-in name and email. Search submits `q` to the current list on customers, orders, formulations, reviews, journal, and search entries.
 5. Each desk page calls `requireAdmin()` inside its own `<Suspense>` boundary. The layout boundary is not enough.
 6. `/admin` keeps the date range as `from` and `to`. Revenue, order count, and average order value count non-cancelled orders in that range. The page also counts new accounts, orders in the range that are still `placed`, formulations at or under `low_stock_threshold`, and new newsletter subscribers. Under the cards: revenue by day, line revenue by collection, a recent-orders table, and the low-stock list with links to Formulations. A previous window of the same length is compared only when that earlier window has orders.
 7. `/admin/customers` is a table: name, email, phone from the latest order, non-cancelled order count, amount spent on those orders, last order date, and role. Search matches name or email. The role button still calls `set_customer_role`, which refuses to remove the caller's own admin role and refuses to demote the last admin.
 8. `/admin/orders` is a table: date, name, city, phone, items, total, payment status, order status, and the airway bill when `shipments` has one. The status filter stays. Fulfill and cancel stay on `placed` orders. Search matches name, email, city, phone, and item name.
 9. `/admin/products` is a table: name, collection, price, stock, published, and units sold on non-cancelled orders. Stock at or under the low-stock threshold is marked. New and Edit open a dialog with the formulation fields, including weight. Archive hides it from the shop. Delete asks for confirmation. If the formulation is already on an order, delete archives it instead.
-10. `/admin/journal` is a table of title and published state. `/admin/seo` is a table of path and title. The save actions are unchanged. Search matches title or slug on the journal, and path or title on search entries.
-11. `/admin/settings` edits the announcement, free-shipping threshold, shipping amount, tax basis points, and low-stock threshold on `store_settings`. The update does not write `currency`.
-12. `/admin/operations` lists formulation weights, the latest orders, and `ops_jobs`. The same formulation dialog can add, edit, archive, or delete a row. The weight form and the queue-shipment form stay. Queueing a shipment writes the phone with the service-role client, then inserts a job. `node scripts/run-jobs.mjs` asks `POST /api/ops/jobs` to claim and run that job. `book_shipment` refuses until the currency is INR, the order is paid, the phone has 10 digits, and the Shiprocket settings are set. See `docs/OPERATIONS.md`.
-13. `node scripts/create-admin.mjs <email> <password> [full name]` creates that account if needed and sets `profiles.role` to `admin`. The email and password are command arguments. They are not read from `.env.local`. The script does not place an order.
+10. `/admin/reviews` lists recent reviews for moderation. Remove uses `delete_review` after confirm; there is no soft-hide flag.
+11. `/admin/journal` is a table of title and published state. `/admin/seo` is a table of path and title. The save actions are unchanged. Search matches title or slug on the journal, and path or title on search entries.
+12. `/admin/settings` edits the announcement, free-shipping threshold, shipping amount, tax basis points, and low-stock threshold on `store_settings`. The update does not write `currency`.
+13. `/admin/operations` lists formulation weights, the latest orders, and `ops_jobs`. The same formulation dialog can add, edit, archive, or delete a row. The weight form and the queue-shipment form stay. Queueing a shipment writes the phone with the service-role client, then inserts a job. `node scripts/run-jobs.mjs` asks `POST /api/ops/jobs` to claim and run that job. `book_shipment` refuses until the currency is INR, the order is paid, the phone has 10 digits, and the Shiprocket settings are set. See `docs/OPERATIONS.md`.
+14. `node scripts/create-admin.mjs <email> <password> [full name]` creates that account if needed and sets `profiles.role` to `admin`. The email and password are command arguments. They are not read from `.env.local`. The script does not place an order.
 
 ## Newsletter
 

@@ -25,7 +25,7 @@ Server Actions are not in that file. Next.js posts them as a flight body with an
 | `signIn`, `signUp`, `requestPasswordReset`, `updatePassword`, `signOut` | `app/auth/actions.ts` | Auth. |
 | `placeOrder`, `markPaymentFailed`, `refreshAfterCheckout`, `cancelOrder`, `submitReview` | `app/checkout/actions.ts` | `placeOrder` checks the address and phone, then calls `place_order`. It creates a Razorpay order only when the currency is INR and the key id and secret are set. `markPaymentFailed` sets `failed` on that person's unpaid Razorpay order and does not book a courier. `refreshAfterCheckout` revalidates the shop after checkout. |
 | `updateName`, `changePassword` | `app/account/actions.ts` | Profile and password. |
-| `saveProduct`, `deleteProduct`, `saveJournal`, `saveSeo`, `saveSettings`, `setRole`, `fulfillOrderAction`, `cancelOrderAction` | `app/admin/actions.ts` | Desk. Admin only. `saveSettings` writes the announcement, shipping, tax basis points, and the low-stock threshold. It does not write `currency`. |
+| `saveProduct`, `deleteProduct`, `saveJournal`, `saveSeo`, `saveSettings`, `setRole`, `fulfillOrderAction`, `cancelOrderAction`, `deleteReviewAction` | `app/admin/actions.ts` | Desk. Admin only. `saveSettings` writes the announcement, shipping, tax basis points, and the low-stock threshold. It does not write `currency`. `deleteReviewAction` calls `delete_review` only (no direct table delete). |
 
 ## SQL functions
 
