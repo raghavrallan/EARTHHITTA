@@ -236,7 +236,7 @@ export function StoryScreen({ page }: StoryScreenProps) {
               <div className="relative h-[420px] overflow-hidden rounded-xl">
                 <Photo
                   src={KITCHEN_IMAGE}
-                  alt="Founder Anita Bhalla in a courtyard, hand grinding saffron in an ancient stone mortar"
+                  alt="Anita Bhalla, founder, in a courtyard hand grinding saffron in an ancient stone mortar"
                   sizes="(min-width: 1024px) 40vw, 100vw"
                 />
               </div>
