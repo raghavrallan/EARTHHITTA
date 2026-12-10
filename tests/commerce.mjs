@@ -334,6 +334,10 @@ try {
   }
 
   async function placeTestOrder(keySuffix) {
+    if (buyerUser) {
+      await admin.from("order_attempts").delete().eq("user_id", buyerUser.id);
+    }
+    await buyer.from("cart_items").delete().eq("cart_id", cart.id);
     await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 7 });
     const { data: id, error } = await buyer.rpc("place_order", {
       ...address,
