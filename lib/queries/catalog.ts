@@ -15,7 +15,7 @@ export interface CatalogPage {
   total: number;
   page: number;
   pageSize: number;
-  collection: { slug: string; name: string; description: string } | null;
+  collection: { slug: string; name: string; headline: string | null; description: string } | null;
 }
 
 const pageSize = 12;
@@ -65,7 +65,7 @@ export async function listCatalog(query: CatalogQuery): Promise<CatalogPage> {
   if (query.collectionSlug) {
     const { data, error } = await supabase
       .from("collections")
-      .select("id, slug, name, description")
+      .select("id, slug, name, headline, description")
       .eq("slug", query.collectionSlug)
       .maybeSingle();
     if (error) {
@@ -74,7 +74,12 @@ export async function listCatalog(query: CatalogQuery): Promise<CatalogPage> {
     if (!data) {
       return { products: [], total: 0, page, pageSize, collection: null };
     }
-    collection = { slug: data.slug, name: data.name, description: data.description };
+    collection = {
+      slug: data.slug,
+      name: data.name,
+      headline: data.headline ?? null,
+      description: data.description,
+    };
     collectionId = data.id;
   }
 

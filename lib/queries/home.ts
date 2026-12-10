@@ -124,7 +124,7 @@ export async function getHomeContent(): Promise<HomeContent> {
       supabase.from("botanicals").select("*").order("sort_order"),
       supabase
         .from("journal_posts")
-        .select("slug, category, title, excerpt, read_minutes, image_url, image_alt")
+        .select("slug, category, title, author, excerpt, read_minutes, image_url, image_alt")
         .eq("published", true)
         .order("published_at", { ascending: false })
         .limit(3),
@@ -194,6 +194,7 @@ export async function getHomeContent(): Promise<HomeContent> {
     slug: item.slug,
     category: item.category,
     title: item.title,
+    author: item.author ?? null,
     excerpt: item.excerpt,
     readTime: `${item.read_minutes} Min Read`,
     image: item.image_url,
