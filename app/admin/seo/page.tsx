@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { deleteSeo, saveSeo } from "@/app/admin/actions";
-import { matchesQuery, withQuery } from "@/app/admin/desk";
+import { withQuery } from "@/app/admin/desk";
 import { DeskNotice, DeskPanel, DeskTable, deskCell, deskHead, EmptyNote, IncompleteNote } from "@/app/admin/desk-ui";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { RouteLoading } from "@/components/storefront/route-loading";
