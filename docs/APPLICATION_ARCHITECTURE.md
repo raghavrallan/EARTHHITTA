@@ -40,6 +40,8 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 
 `cacheComponents` is on. `connection()`, `cookies()`, and `new Date()` during a page render sit inside that page's `<Suspense>`. The account layout and the admin layout each wrap their shell the same way, and each page still wraps its own read. The fallback is `RouteLoading`: the wordmark leaf inside a thin ring, on the cream surface. `app/loading.tsx` uses the same mark for a full-page wait.
 
+`/story` loads `editorial_pages` slug `story` through `getEditorial`, then `StoryScreen` composes the Stitch Our Story layout: hero with four stats, Kerala kitchen (philosophy pattern), dark Law of 40 Vessels band, four terroir cards, founder notebooks (Anita Bhalla), and a sanctuary-style closing CTA. Stats, vessels cards, terroir, and notebooks are static Stitch copy in the component; there is no schema change for them.
+
 ## What is deliberately absent
 
 - No storage bucket. Photographs stay on the URLs stored with each product and essay.

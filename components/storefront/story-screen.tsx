@@ -209,7 +209,7 @@ export function StoryScreen({ page }: StoryScreenProps) {
                 “
               </span>
               <p className="font-display text-headline-sm leading-relaxed text-primary italic">
-                “If you cannot eat it, child, it has no business touching your living skin.”
+                If you cannot eat it, child, it has no business touching your living skin.
               </p>
               <footer className="mt-4 flex items-center gap-3">
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-container font-display text-xs text-on-primary">
@@ -236,7 +236,7 @@ export function StoryScreen({ page }: StoryScreenProps) {
               <div className="relative h-[420px] overflow-hidden rounded-xl">
                 <Photo
                   src={KITCHEN_IMAGE}
-                  alt="Anita Bhalla’s ancestral courtyard practice, hand grinding saffron in a stone mortar"
+                  alt="Amma Ananya Varma seated gracefully in courtyard, hand grinding saffron in ancient stone mortar"
                   sizes="(min-width: 1024px) 40vw, 100vw"
                 />
               </div>

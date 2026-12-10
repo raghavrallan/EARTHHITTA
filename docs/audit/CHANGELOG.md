@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-10 (Story page Stitch layout)
+
+- `/story` renders the Stitch Our Story six sections: hero with four stats, Kerala kitchen, dark Law of 40 Vessels band, four terroir cards, founder notebooks (Anita Bhalla), and closing CTA to shop and journal.
+- Layout reuses philosophy and sanctuary storefront patterns. Editorial `story` row still supplies kicker, subtitle, body, and image. No schema or commerce changes.
+
 ## 2026-12-09 (CI)
 
 - CI uses the local Supabase stack (`supabase/setup-cli` `v4.0.0-next.100`, `supabase start`, then `supabase db reset`) for migration checks. The job fails unless `public.place_order` exists once, with 8 arguments, and `cron.job` has `earthhitta-expire-stale-orders` and `earthhitta-ops-jobs`.

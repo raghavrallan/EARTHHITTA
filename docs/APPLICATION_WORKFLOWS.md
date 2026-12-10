@@ -2,7 +2,7 @@
 
 ## Visit and shop
 
-1. Home, shop, collection, ingredients, story, and journal load published rows through `createPublicClient()`. The query keeps `published = true`.
+1. Home, shop, collection, ingredients, story, and journal load published rows through `createPublicClient()`. The query keeps `published = true`. `/story` still reads the `story` editorial row, then presents the Stitch six-section brand story (visual layout only; no cart or checkout on that page).
 2. A formulation card links to `/products/[slug]`. That page shows the photograph, the stored rupee price, the batch badge, stock, the use notes, the craft steps, botanicals named in the copy, other formulations, and reviews.
 3. Add to bag requires a session. A visitor is sent to `/login?next=` and returns to the same path.
 4. The bag is one row in `carts` per profile, created when the account is created.

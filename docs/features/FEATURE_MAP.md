@@ -81,9 +81,9 @@ assertion: The policy routes are shipping, privacy, terms, and faq.
 ```feature
 id: story
 status: built
-code: app/story/page.tsx, lib/queries/content.ts
+code: app/story/page.tsx, components/storefront/story-screen.tsx, lib/queries/content.ts
 test:
-assertion: The story page only reads the story editorial from the database, so this pass leaves it built.
+assertion: The story page reads the story editorial and renders the Stitch Our Story six-section layout (hero stats, kitchen, Law of 40, terroir, notebooks, CTA).
 ```
 
 ```feature
