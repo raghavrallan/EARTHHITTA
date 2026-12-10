@@ -3,14 +3,21 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   atOrUnderStock,
+  csvEscape,
   customerOrderStats,
   customerPhoneLabel,
   dashboardFigures,
   dashboardRange,
+  dayParam,
+  filterByStock,
   matchesQuery,
+  orderQueryFields,
   orderStatusParam,
+  ordersCsv,
+  ordersDateWindow,
   previousWindow,
   roleChangeAllowed,
+  stockFilterParam,
   unitsSold,
   windowBounds,
   withQuery,
@@ -33,6 +40,108 @@ test("desk search is case-insensitive, and blank search matches every row", () =
   assert.equal(orderStatusParam(undefined), "");
   assert.equal(roleChangeAllowed("admin-id", "customer-id"), true);
   assert.equal(roleChangeAllowed("admin-id", "admin-id"), false);
+  assert.equal(
+    matchesQuery(
+      "ab12",
+      orderQueryFields(
+        { id: "ab12cd34-0000-0000-0000-000000000001", full_name: "Ada", email: "a@b.c", city: "Goa", phone: null },
+        ["Tea"],
+      ),
+    ),
+    true,
+  );
+});
+
+test("stock=low keeps at-or-under-threshold rows and ignores other stock params", () => {
+  assert.equal(stockFilterParam("low"), "low");
+  assert.equal(stockFilterParam("high"), "");
+  assert.equal(stockFilterParam(undefined), "");
+  const catalog = [
+    { name: "Tea", stock: 8 },
+    { name: "Oil", stock: 9 },
+    { name: "Balm", stock: 2 },
+  ];
+  assert.deepEqual(
+    filterByStock(catalog, "low", 8).map((product) => product.name),
+    ["Tea", "Balm"],
+  );
+  assert.deepEqual(
+    filterByStock(catalog, "", 8).map((product) => product.name),
+    ["Tea", "Oil", "Balm"],
+  );
+});
+
+test("orders date window needs both valid days; blank means the full packing list", () => {
+  assert.equal(dayParam("2026-12-01"), "2026-12-01");
+  assert.equal(dayParam("nope"), undefined);
+  assert.equal(dayParam(undefined), undefined);
+  assert.equal(ordersDateWindow({}), null);
+  assert.equal(ordersDateWindow({ from: "nope", to: "also-no" }), null);
+  assert.equal(ordersDateWindow({ from: "2026-12-01", to: "bad" }), null);
+  assert.equal(ordersDateWindow({ from: "2026-12-08", to: "2026-12-01" }), null);
+  assert.deepEqual(ordersDateWindow({ from: "2026-12-01", to: "2026-12-01" }), {
+    from: "2026-12-01",
+    to: "2026-12-01",
+  });
+
+  const fixtures = [
+    { id: "a", created_at: "2026-12-01T12:00:00.000Z" },
+    { id: "b", created_at: "2026-12-02T12:00:00.000Z" },
+    { id: "c", created_at: "2026-12-03T12:00:00.000Z" },
+  ];
+  const window = ordersDateWindow({ from: "2026-12-02", to: "2026-12-02" });
+  assert.ok(window);
+  const { start, end } = windowBounds(window.from, window.to);
+  assert.deepEqual(
+    fixtures.filter((row) => row.created_at >= start && row.created_at <= end).map((row) => row.id),
+    ["b"],
+  );
+  assert.equal(ordersDateWindow({ from: "", to: "" }), null);
+  assert.equal(fixtures.length, 3);
+});
+
+test("orders CSV includes the header, escapes fields, and keeps unpaid rows from the filtered set", () => {
+  assert.equal(csvEscape('Tea, "mint"'), '"Tea, ""mint"""');
+  const csv = ordersCsv([
+    {
+      created_at: "2026-12-02T10:00:00.000Z",
+      full_name: "Ada, Botanist",
+      email: "ada@example.com",
+      phone: "9876543210",
+      line1: '12 "Herb" Lane',
+      city: "Panaji",
+      region: "Goa",
+      postal_code: "403001",
+      items: "Mindful Herbal Tea × 2",
+      total_cents: 4500,
+      payment_status: "unpaid",
+      status: "placed",
+      awb: null,
+    },
+    {
+      created_at: "2026-12-03T10:00:00.000Z",
+      full_name: "Bea",
+      email: "bea@example.com",
+      phone: null,
+      line1: "1 Quiet Road",
+      city: "Mapusa",
+      region: "Goa",
+      postal_code: "403507",
+      items: "Oil × 1",
+      total_cents: 19900,
+      payment_status: "paid",
+      status: "fulfilled",
+      awb: "AWB123",
+    },
+  ]);
+  assert.ok(csv.startsWith("Date,Name,Email,Phone,Street,City,Region,Postal code,Items,Total,Payment,Status,Airway bill\n"));
+  assert.ok(csv.includes("unpaid"));
+  assert.ok(csv.includes('"Ada, Botanist"'));
+  assert.ok(csv.includes('"12 ""Herb"" Lane"'));
+  assert.ok(csv.includes("45.00"));
+  assert.ok(csv.includes("199.00"));
+  assert.ok(csv.includes("AWB123"));
+  assert.equal(csv.split("\n").filter(Boolean).length, 3);
 });
 
 test("the dashboard counts non-cancelled orders inside the selected dates", () => {

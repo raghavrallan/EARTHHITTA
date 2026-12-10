@@ -26,6 +26,114 @@ export function dashboardRange(params: { from?: string; to?: string }, today: Da
   return { from, to };
 }
 
+/** Valid YYYY-MM-DD day, or undefined when blank/invalid (treated as unset). */
+export function dayParam(value: string | undefined): string | undefined {
+  return value && dayPattern.test(value) ? value : undefined;
+}
+
+/**
+ * Orders desk date window. Blank or invalid ends are unset.
+ * When both ends are valid and from ≤ to, returns that window; otherwise no date limit
+ * (full packing list — Phase 1 open question 9 / owner decision).
+ */
+export function ordersDateWindow(params: { from?: string; to?: string }): { from: string; to: string } | null {
+  const from = dayParam(params.from);
+  const to = dayParam(params.to);
+  if (!from || !to || from > to) {
+    return null;
+  }
+  return { from, to };
+}
+
+export function stockFilterParam(stock: string | undefined): "" | "low" {
+  return stock === "low" ? "low" : "";
+}
+
+export function filterByStock<T extends { stock: number }>(
+  products: T[],
+  stock: "" | "low",
+  threshold: number,
+): T[] {
+  if (stock === "low") {
+    return atOrUnderStock(products, threshold);
+  }
+  return products;
+}
+
+export function orderQueryFields(
+  order: { id: string; full_name: string; email: string; city: string; phone: string | null },
+  itemNames: string[],
+): Array<string | null> {
+  return [order.id, order.full_name, order.email, order.city, order.phone, ...itemNames];
+}
+
+export interface OrdersCsvRow {
+  created_at: string;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  line1: string;
+  city: string;
+  region: string;
+  postal_code: string;
+  items: string;
+  total_cents: number;
+  payment_status: string;
+  status: string;
+  awb: string | null;
+}
+
+const ordersCsvHeader = [
+  "Date",
+  "Name",
+  "Email",
+  "Phone",
+  "Street",
+  "City",
+  "Region",
+  "Postal code",
+  "Items",
+  "Total",
+  "Payment",
+  "Status",
+  "Airway bill",
+] as const;
+
+export function csvEscape(value: string): string {
+  if (/[",\n\r]/.test(value)) {
+    return `"${value.replaceAll('"', '""')}"`;
+  }
+  return value;
+}
+
+/** CSV of the filtered desk order set (pack columns). Unpaid rows appear only when present in `rows`. */
+export function ordersCsv(rows: OrdersCsvRow[]): string {
+  const lines = [ordersCsvHeader.join(",")];
+  for (const row of rows) {
+    const totalRupees = (row.total_cents / 100).toFixed(2);
+    lines.push(
+      [
+        row.created_at.slice(0, 10),
+        row.full_name,
+        row.email,
+        row.phone?.trim() ?? "",
+        row.line1,
+        row.city,
+        row.region,
+        row.postal_code,
+        row.items,
+        totalRupees,
+        row.payment_status,
+        row.status,
+        row.awb?.trim() ?? "",
+      ]
+        .map((field) => csvEscape(field))
+        .join(","),
+    );
+  }
+  return `${lines.join("\n")}\n`;
+}
+
 export function windowBounds(from: string, to: string): { start: string; end: string } {
   return {
     start: new Date(`${from}T00:00:00.000Z`).toISOString(),
