@@ -113,13 +113,15 @@ G1 is in flight as [PR #14](https://github.com/raghavrallan/EARTHHITTA/pull/14) 
 
 Gap map from the earthhitta stitch audit against Stitch project `14477927101625137337`, checked read-only against `shop-on-supabase` (and this branch’s tree). Citations below were verified against the files on disk before recording.
 
-**Process:** one branch + PR per item, named `design/<page>`; stitch gives a verdict per PR; update this file when each merges.
+**Process:** one branch + PR per item, named `design/<page>`; **stitch posts a design verdict on every UI PR before the auditor approves and it merges**; update this file when each merges. Raghav delegated design and schema calls to the team; stitch decides parked content/schema for these items.
 
 ### Auditor gates
 
 Apply on every design-parity PR that touches these surfaces:
 
 1. **/shop pagination (item 2):** When there is only one page, pagination controls still render **disabled**, with **no links** to empty pages. (Live today hides the nav when `pages <= 1` at [`app/shop/page.tsx:98`](../app/shop/page.tsx).)
+2. **Announcement bar amount:** The seeded “over ₹75” is the **free-shipping threshold**, not the minimum order. Do **not** spec ₹199. Spec: render the amount from the real free-shipping setting, or remove the amount from the copy (see [Announcement bar copy](#announcement-bar-copy-global-content)).
+3. **Schema work:** Each new table or column set gets its **own new migration file**. Enable RLS with **public read** and **admin-only write**. Cover with tests from the test monitor. Merging a PR does **not** apply migrations to hosted Supabase — applying to hosted goes through devops only with **Raghav’s explicit yes**.
 
 ### Newsletter on page rebuilds (items 2, 5, 6)
 
@@ -134,28 +136,35 @@ Verified wiring:
 
 **Known gap (not a gate):** `subscribeToSanctuary` has no rate limiting and predates this backlog. Order rate limiting elsewhere does not cover newsletter inserts.
 
+### Announcement bar copy (global content)
+
+Live seed announcement ([`supabase/seed.sql:9`](../supabase/seed.sql)):
+
+> Handcrafted in Small Batches | Rooted in Nature — Complimentary ritual sample with all orders over ₹75
+
+Auditor rule: the amount **“over ₹75”** is the **free-shipping threshold**, not the minimum order. Do **not** spec ₹199.
+
+| Rule | Value | Citation |
+| --- | --- | --- |
+| Free-shipping threshold | **7500 paise / ₹75** | Column `store_settings.free_shipping_threshold_cents` seeded at [`supabase/seed.sql:10`](../supabase/seed.sql); read by [`getShippingRule`](../lib/queries/commerce.ts) at [`lib/queries/commerce.ts:144-158`](../lib/queries/commerce.ts) (`select free_shipping_threshold_cents, shipping_cents`); enforced in `place_order` shipping math |
+| Announcement string | Stored separately | `store_settings.announcement` seeded [`supabase/seed.sql:9`](../supabase/seed.sql); rendered at [`components/storefront/site-chrome.tsx:55`](../components/storefront/site-chrome.tsx) (loaded via home/frame settings queries) |
+| Minimum order (do not use for this bar amount) | **19900 paise / ₹199** | [`supabase/migrations/20261210000000_minimum_order_value.sql:8-17`](../supabase/migrations/20261210000000_minimum_order_value.sql); cart default [`app/cart/page.tsx:33`](../app/cart/page.tsx) |
+
+**Spec:** either (a) render the rupee amount from the live free-shipping setting (`store_settings.free_shipping_threshold_cents` / `getShippingRule().thresholdCents`), or (b) remove the amount from the announcement copy. Hard-coding ₹199 (minimum order) is a business-rule conflict with [Accepted exceptions](#accepted-exceptions) commerce promos.
+
 ### Items
 
-| ID | Severity | Surface | Gap (design vs live) | Primary citations |
+| ID | Severity | Surface | Gap + stitch-decided spec | Primary citations |
 | --- | --- | --- | --- | --- |
 | G1 | Major | Home sections | 48px section padding (`py-space-xl`) on all eight home sections; live uses `py-16 lg:py-24`. In flight: PR #14 (G1 only). | Eight files listed under [Known global mismatches](#known-global-mismatches) |
 | 1 | Blocker | `/story` | [`app/story/page.tsx`](../app/story/page.tsx) renders one [`EditorialArticle`](../components/storefront/editorial-article.tsx); design has six sections (hero with 4 stats, Kerala kitchen, dark “law of 40 vessels” band, 4 terroir cards, founder notebooks by Anita Bhalla, closing CTA). | [`app/story/page.tsx:30`](../app/story/page.tsx) |
-| 2 | Major | `/shop` | h1 should be “Apothecary Dispensary & Botanical Formulations”; left “Dispensary Filters” column instead of the top filter form; chip row; “Batch 04” featured card; pull-quote banner; “A Little Nature in Your Inbox” newsletter via `NewsletterForm` `banner` variant; pagination always rendered (disabled when one page — see pagination gate). Live: title “Shop all formulations”, top GET form, nav only when `pages > 1`. `pageSize = 12` in [`lib/queries/catalog.ts:21`](../lib/queries/catalog.ts) vs ~6 seeded products. | [`app/shop/page.tsx:48-52`](../app/shop/page.tsx) (intro), [`:53-76`](../app/shop/page.tsx) (filter form), [`:98-113`](../app/shop/page.tsx) (pagination), [`lib/queries/catalog.ts:21`](../lib/queries/catalog.ts) |
-| 3 | Major (UI only) | PDP | In [`product-detail.tsx`](../components/storefront/product-detail.tsx): rename “Named in this formulation” → “Four Pillar Botanicals”, “Other formulations” → “Designed to Pair in Synergy”; craft block → 21-Day Snehapaka Method; accordions after how-to; trust badge row near CTA; richer reviews summary. | [`:226`](../components/storefront/product-detail.tsx), [`:261`](../components/storefront/product-detail.tsx), craft title default [`:182-184`](../components/storefront/product-detail.tsx), how-to [`:164-169`](../components/storefront/product-detail.tsx), reviews [`:298+`](../components/storefront/product-detail.tsx) |
-| 4 | Major | `/ingredients` | Hero 4-stat row, filter chips, richer botanical cards, six ritus matrix, dark “clean alchemy standard” band, closing CTA. Live: one `EditorialArticle` plus a simple botanicals grid. | [`app/ingredients/page.tsx:37-57`](../app/ingredients/page.tsx) |
-| 5 | Major | `/journal` | h1 “The Journal (Stories Inspired by Nature)”; first post as featured hero; category chips from `post.category`; newsletter via `NewsletterForm` `banner` variant. Live: `PageIntro` title “Readings on rhythmic living”, equal card grid. | [`app/journal/page.tsx:29-44`](../app/journal/page.tsx) |
-| 6 | Major | `/journal/[slug]` | [`editorial-article.tsx`](../components/storefront/editorial-article.tsx) two-column with TOC from headings, pull quote, related-product aside, botanical archive strip, newsletter via `NewsletterForm` `banner` variant. Live: single-column article. | [`components/storefront/editorial-article.tsx:23-41`](../components/storefront/editorial-article.tsx); wired from [`app/journal/[slug]/page.tsx`](../app/journal/[slug]/page.tsx) |
-| 7 | Major | `/shop/[slug]` (`teas`, `face-oils-ubtans`, `hair-lip`) | Hero from `collections.image_url` + eyebrow (extend select in catalog query); value cards/tabs; grid; ingredient story; ritual steps; dark brand band; FAQ reusing `/pages/faq`. Live: `PageIntro` + product grid only; collection select is `id, slug, name, description` (no `image_url` / `eyebrow`). | [`app/shop/[slug]/page.tsx:43-44`](../app/shop/[slug]/page.tsx); select [`lib/queries/catalog.ts:68`](../lib/queries/catalog.ts) |
-| 8 | Minor | Home journal teasers | [`lib/queries/home.ts`](../lib/queries/home.ts) picks latest 3 published posts; mismatch is seed `published_at`, not layout. | [`lib/queries/home.ts:126-130`](../lib/queries/home.ts) |
-
-### Waiting on owner (schema/content)
-
-Open questions only — **no spec**. Raghav’s call:
-
-- **PDP gallery, sizes, ritual, and lunar-results** — need new schema and/or content before UI can match Stitch.
-- **/ingredients h1** — comes from `editorial_pages` slug `ingredients` title (DB content), plus whether a 6th botanical is added.
-- **Journal article author row** — `journal_posts` has no `author` column today; adding one is a schema/content decision.
-- **Collection h1s** — come from `collections.name` (content), not hard-coded copy.
+| 2 | Major | `/shop` | h1 “Apothecary Dispensary & Botanical Formulations”; left “Dispensary Filters” column instead of the top filter form; chip row; “Batch 04” featured card; pull-quote banner; “A Little Nature in Your Inbox” via `NewsletterForm` `banner`; pagination always rendered (disabled when one page — see pagination gate). Live: title “Shop all formulations”, top GET form, nav only when `pages > 1`. `pageSize = 12` in [`lib/queries/catalog.ts:21`](../lib/queries/catalog.ts) vs ~6 seeded products. | [`app/shop/page.tsx:48-52`](../app/shop/page.tsx), [`:53-76`](../app/shop/page.tsx), [`:98-113`](../app/shop/page.tsx), [`lib/queries/catalog.ts:21`](../lib/queries/catalog.ts) |
+| 3 | Major | PDP | UI renames in [`product-detail.tsx`](../components/storefront/product-detail.tsx): “Named in this formulation” → “Four Pillar Botanicals”, “Other formulations” → “Designed to Pair in Synergy”; craft → 21-Day Snehapaka Method; accordions after how-to; trust badges near CTA; richer reviews summary. **Schema:** new product-images table (gallery); variants table (sizes); PDP ritual / lunar-results content fields; seed placeholder copy from Stitch. Each table/column set = own migration + RLS (public read, admin-only write); tests from the test monitor; hosted apply only via devops with Raghav’s yes (see schema auditor gate). | [`:226`](../components/storefront/product-detail.tsx), [`:261`](../components/storefront/product-detail.tsx), craft [`:182-184`](../components/storefront/product-detail.tsx), how-to [`:164-169`](../components/storefront/product-detail.tsx), reviews [`:298+`](../components/storefront/product-detail.tsx) |
+| 4 | Major | `/ingredients` | UI: hero 4-stat row, filter chips, richer botanical cards, six ritus matrix, dark “clean alchemy standard” band, closing CTA. **Content:** seed a **6th botanical** (five exist today at [`supabase/seed.sql:171-176`](../supabase/seed.sql)); set `editorial_pages` slug `ingredients` title to **“The Living Pharmacopoeia…”** (live title “What goes into the jar” at [`supabase/seed.sql:300-302`](../supabase/seed.sql)). | [`app/ingredients/page.tsx:37-57`](../app/ingredients/page.tsx); seed botanicals + ingredients editorial |
+| 5 | Major | `/journal` | h1 “The Journal (Stories Inspired by Nature)”; first post as featured hero; category chips from `post.category`; newsletter via `NewsletterForm` `banner`. Live: `PageIntro` title “Readings on rhythmic living”, equal card grid. | [`app/journal/page.tsx:29-44`](../app/journal/page.tsx) |
+| 6 | Major | `/journal/[slug]` | Two-column [`editorial-article.tsx`](../components/storefront/editorial-article.tsx) with TOC from headings, pull quote, related-product aside, botanical archive strip, newsletter via `NewsletterForm` `banner`. **Schema:** add `journal_posts.author` in its **own** migration + RLS/tests per schema gate (column absent today at [`journal_posts`](../supabase/migrations/20261206180000_earthhitta.sql) ~124–137). | [`editorial-article.tsx:23-41`](../components/storefront/editorial-article.tsx); [`app/journal/[slug]/page.tsx`](../app/journal/[slug]/page.tsx) |
+| 7 | Major | `/shop/[slug]` (`teas`, `face-oils-ubtans`, `hair-lip`) | Hero from `collections.image_url` + eyebrow (extend select); value cards/tabs; grid; ingredient story; ritual steps; dark brand band; FAQ reusing `/pages/faq`. **Schema:** add `collections.headline` in its **own** migration, seeded with Stitch design h1s; keep `collections.name` for nav; RLS/tests per schema gate. Live: `PageIntro` + grid; select is `id, slug, name, description` only. | [`app/shop/[slug]/page.tsx:43-44`](../app/shop/[slug]/page.tsx); select [`lib/queries/catalog.ts:68`](../lib/queries/catalog.ts) |
+| 8 | Minor | Home journal teasers | Layout OK; [`lib/queries/home.ts`](../lib/queries/home.ts) takes latest 3 by `published_at`. **Content:** reseed `published_at` so the design’s three posts come first. | [`lib/queries/home.ts:126-130`](../lib/queries/home.ts); seed posts [`supabase/seed.sql:362+`](../supabase/seed.sql) |
 
 Header, `/journal` screen pick, and commerce exceptions stay under [Accepted exceptions](#accepted-exceptions).
 
