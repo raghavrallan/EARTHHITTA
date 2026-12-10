@@ -1,5 +1,7 @@
 const dayPattern = /^\d{4}-\d{2}-\d{2}$/;
 
+const NON_BLOCKING_SHIPMENT_STATUSES = new Set(["queued", "failed"]);
+
 export function matchesQuery(q: string | undefined, fields: Array<string | null | undefined>): boolean {
   const needle = (q ?? "").trim().toLowerCase();
   if (!needle) {
@@ -45,12 +47,29 @@ export function previousWindow(from: string, to: string): { from: string; to: st
   return { from: prevFrom, to: prevTo };
 }
 
-export function dashboardFigures(orders: { status: string; total_cents: number }[]) {
+export function isPaidRevenueOrder(order: { status: string; payment_status?: string | null }): boolean {
+  return order.status !== "cancelled" && order.payment_status === "paid";
+}
+
+export function dashboardFigures(
+  orders: { status: string; total_cents: number; payment_status?: string | null }[],
+) {
   const active = orders.filter((order) => order.status !== "cancelled");
-  const revenue = active.reduce((sum, order) => sum + order.total_cents, 0);
-  const average = active.length === 0 ? 0 : Math.round(revenue / active.length);
+  const paid = orders.filter(isPaidRevenueOrder);
+  const revenue = paid.reduce((sum, order) => sum + order.total_cents, 0);
+  const average = paid.length === 0 ? 0 : Math.round(revenue / paid.length);
   const placed = orders.filter((order) => order.status === "placed").length;
-  return { activeCount: active.length, revenue, average, placed };
+  const awaitingPayment = orders.filter(
+    (order) => order.status === "placed" && order.payment_status !== "paid",
+  ).length;
+  return {
+    activeCount: active.length,
+    paidCount: paid.length,
+    revenue,
+    average,
+    placed,
+    awaitingPayment,
+  };
 }
 
 export function atOrUnderStock<T extends { stock: number }>(products: T[], threshold: number): T[] {
@@ -73,14 +92,21 @@ export interface CustomerOrderStats {
 }
 
 export function customerOrderStats(
-  orders: { user_id: string | null; phone: string | null; created_at: string; status: string; total_cents: number }[],
+  orders: {
+    user_id: string | null;
+    phone: string | null;
+    created_at: string;
+    status: string;
+    total_cents: number;
+    payment_status?: string | null;
+  }[],
 ): Map<string, CustomerOrderStats> {
   const map = new Map<string, CustomerOrderStats>();
   const sorted = [...orders].sort((left, right) => right.created_at.localeCompare(left.created_at));
   for (const order of sorted) {
     // Skip orders with NULL user_id (deleted users) - admin-only, not aggregated
     if (!order.user_id) continue;
-    
+
     const current = map.get(order.user_id) ?? {
       hasOrder: false,
       phone: null,
@@ -95,6 +121,8 @@ export function customerOrderStats(
     }
     if (order.status !== "cancelled") {
       current.orderCount += 1;
+    }
+    if (isPaidRevenueOrder(order)) {
       current.spentCents += order.total_cents;
     }
     map.set(order.user_id, current);
@@ -111,13 +139,13 @@ export function customerPhoneLabel(row: CustomerOrderStats | undefined): string 
 }
 
 export function unitsSold(
-  orders: { id: string; status: string }[],
+  orders: { id: string; status: string; payment_status?: string | null }[],
   items: { product_id: string | null; quantity: number; order_id: string }[],
 ): Map<string, number> {
-  const activeOrders = new Set(orders.filter((order) => order.status !== "cancelled").map((order) => order.id));
+  const paidOrders = new Set(orders.filter(isPaidRevenueOrder).map((order) => order.id));
   const sold = new Map<string, number>();
   for (const item of items) {
-    if (!item.product_id || !activeOrders.has(item.order_id)) {
+    if (!item.product_id || !paidOrders.has(item.order_id)) {
       continue;
     }
     sold.set(item.product_id, (sold.get(item.product_id) ?? 0) + item.quantity);
@@ -127,6 +155,107 @@ export function unitsSold(
 
 export function roleChangeAllowed(actorId: string, targetId: string): boolean {
   return actorId !== targetId;
+}
+
+export interface DeskShipment {
+  status: string | null | undefined;
+  awb: string | null | undefined;
+}
+
+/** Option (b): non-blocking only when awb is null and status is queued or failed. */
+export function shipmentIsBlocking(shipment: DeskShipment | null | undefined): boolean {
+  if (!shipment) {
+    return false;
+  }
+  const awb = shipment.awb?.trim();
+  if (awb) {
+    return true;
+  }
+  return !NON_BLOCKING_SHIPMENT_STATUSES.has(shipment.status ?? "");
+}
+
+export function canFulfillOrder(order: { status: string; payment_status: string }): boolean {
+  return order.status === "placed" && order.payment_status === "paid";
+}
+
+export function canCancelOrder(
+  order: { status: string; payment_status: string },
+  shipment: DeskShipment | null | undefined,
+): boolean {
+  if (order.status !== "placed") {
+    return false;
+  }
+  if (order.payment_status === "paid") {
+    return false;
+  }
+  return !shipmentIsBlocking(shipment);
+}
+
+export function canQueueShipment(order: { status: string; payment_status: string }): boolean {
+  return order.status === "placed" && order.payment_status === "paid";
+}
+
+export function shipmentDeskLabel(shipment: DeskShipment | null | undefined): string {
+  if (!shipment) {
+    return "None";
+  }
+  const awb = shipment.awb?.trim();
+  if (awb) {
+    return awb;
+  }
+  const status = (shipment.status ?? "").trim();
+  if (!status) {
+    return "None";
+  }
+  return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+export function orderActionNotice(path: "/admin/orders", message: string): string {
+  return `${path}?notice=${encodeURIComponent(message)}`;
+}
+
+export function mapOrderActionError(message: string): string {
+  const text = message.trim();
+  if (/only a paid order can be fulfilled/i.test(text)) {
+    return "Only a paid placed order can be fulfilled.";
+  }
+  if (/only a placed order can be fulfilled/i.test(text)) {
+    return "Only a placed order can be fulfilled.";
+  }
+  if (/paid and cannot be cancelled/i.test(text)) {
+    return "Paid orders cannot be cancelled from the desk.";
+  }
+  if (/has a shipment and cannot be cancelled/i.test(text)) {
+    return "This order has a courier shipment and cannot be cancelled.";
+  }
+  if (/only a placed order can be cancelled/i.test(text)) {
+    return "Only a placed order can be cancelled.";
+  }
+  if (/sign in to cancel/i.test(text)) {
+    return "Sign in to cancel an order.";
+  }
+  if (/order not found/i.test(text)) {
+    return "That order was not found.";
+  }
+  if (/only an administrator can fulfill/i.test(text)) {
+    return "Only an administrator can fulfill an order.";
+  }
+  return "The order could not be updated.";
+}
+
+export function journalPublishedAt(input: {
+  published: boolean;
+  wasPublished: boolean;
+  previousPublishedAt: string | null;
+  nowIso: string;
+}): string | null {
+  if (!input.published) {
+    return null;
+  }
+  if (input.wasPublished && input.previousPublishedAt) {
+    return input.previousPublishedAt;
+  }
+  return input.nowIso;
 }
 
 function shiftDay(day: string, days: number): string {

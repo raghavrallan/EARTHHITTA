@@ -58,6 +58,15 @@ export const quantitySchema = z.object({
   quantity: z.coerce.number().int().min(1).max(10),
 });
 
+export const adminOrderIdSchema = z.object({
+  orderId: z.uuid(),
+});
+
+export const queueShipmentSchema = z.object({
+  orderId: z.uuid(),
+  phone: z.string().trim().max(40).optional().default(""),
+});
+
 export function nextLineQuantity(current: number, add: number): number | null {
   const next = current + add;
   if (next < 1 || next > 10) {
