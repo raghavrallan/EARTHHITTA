@@ -70,7 +70,7 @@ Values below are what the design audit reports. Each was checked against the tok
 
 | Token / usage | Audit | Code | Status |
 | --- | --- | --- | --- |
-| Section padding | 48px top and bottom (`py-space-xl`) | No `--space-xl` / `py-space-xl` token in [`app/globals.css`](../app/globals.css). Sections commonly use `lg:py-24` (96px), e.g. [`components/storefront/philosophy.tsx:10`](../components/storefront/philosophy.tsx), [`components/storefront/testimonials.tsx:10`](../components/storefront/testimonials.tsx) | **Mismatch** — see G1 |
+| Section padding | 48px top and bottom (`py-space-xl`) | No `--spacing-space-xl` / `py-space-xl` token in [`app/globals.css`](../app/globals.css). All eight home sections use `py-16 lg:py-24` (64px / 96px) — see G1 | **Mismatch** — see G1 |
 
 ### Radii
 
@@ -105,17 +105,54 @@ First audit on **2026-12-10**: **0 of 14** screens matched (audit ran before the
 
 | ID | Severity | Expected | Live | Citation |
 | --- | --- | --- | --- | --- |
-| G1 | Major | Section padding 48px (`py-space-xl`) | `lg:py-24` (96px) | [`components/storefront/philosophy.tsx:10`](../components/storefront/philosophy.tsx), [`components/storefront/testimonials.tsx:10`](../components/storefront/testimonials.tsx) |
+| G1 | Major | Section padding 48px (`py-space-xl` / `--spacing-space-xl: 3rem`) | `py-16 lg:py-24` (64px / 96px) on all eight home sections | [`botanicals.tsx:10`](../components/storefront/botanicals.tsx), [`collections.tsx:12`](../components/storefront/collections.tsx), [`craft.tsx:10`](../components/storefront/craft.tsx), [`journal.tsx:12`](../components/storefront/journal.tsx), [`philosophy.tsx:10`](../components/storefront/philosophy.tsx), [`product-grid.tsx:61`](../components/storefront/product-grid.tsx), [`sanctuary.tsx:10`](../components/storefront/sanctuary.tsx), [`testimonials.tsx:10`](../components/storefront/testimonials.tsx) |
 
-## 6. Open owner decisions
+G1 is in flight as [PR #14](https://github.com/raghavrallan/EARTHHITTA/pull/14) (`design/g1-g2-global-spacing-announcement`), which adds `--spacing-space-xl: 3rem` to `app/globals.css` and switches those sections to `py-space-xl`. That PR covers **G1 only** (announcement-bar G2 was dropped; Stitch confirmed live `text-label-sm`).
 
-None. Header, `/journal`, and business-rule exceptions are recorded under [Accepted exceptions](#accepted-exceptions). Per-page rebuilds proceed **one branch/PR each**.
+## 6. Parity backlog
+
+Gap map from the earthhitta stitch audit against Stitch project `14477927101625137337`, checked read-only against `shop-on-supabase` (and this branch’s tree). Citations below were verified against the files on disk before recording.
+
+**Process:** one branch + PR per item, named `design/<page>`; stitch gives a verdict per PR; update this file when each merges.
+
+### Auditor gates
+
+Apply on every design-parity PR that touches these surfaces:
+
+1. **Newsletter blocks (items 2, 5, 6):** Do not ship a live email input until the owner decides how collection works (table, RLS, zod-validated server action, rate limiting — see [Waiting on owner](#waiting-on-owner-schemacontent)). Until then, ship the visual block with **no live email input**. A dead form that looks live is a **major** finding.
+2. **/shop pagination (item 2):** When there is only one page, pagination controls still render **disabled**, with **no links** to empty pages. (Live today hides the nav when `pages <= 1` at [`app/shop/page.tsx:98`](../app/shop/page.tsx).)
+
+### Items
+
+| ID | Severity | Surface | Gap (design vs live) | Primary citations |
+| --- | --- | --- | --- | --- |
+| G1 | Major | Home sections | 48px section padding (`py-space-xl`) on all eight home sections; live uses `py-16 lg:py-24`. In flight: PR #14 (G1 only). | Eight files listed under [Known global mismatches](#known-global-mismatches) |
+| 1 | Blocker | `/story` | [`app/story/page.tsx`](../app/story/page.tsx) renders one [`EditorialArticle`](../components/storefront/editorial-article.tsx); design has six sections (hero with 4 stats, Kerala kitchen, dark “law of 40 vessels” band, 4 terroir cards, founder notebooks by Anita Bhalla, closing CTA). | [`app/story/page.tsx:30`](../app/story/page.tsx) |
+| 2 | Major | `/shop` | h1 should be “Apothecary Dispensary & Botanical Formulations”; left “Dispensary Filters” column instead of the top filter form; chip row; “Batch 04” featured card; pull-quote banner; “A Little Nature in Your Inbox” newsletter (see newsletter gate); pagination always rendered (disabled when one page — see pagination gate). Live: title “Shop all formulations”, top GET form, nav only when `pages > 1`. `pageSize = 12` in [`lib/queries/catalog.ts:21`](../lib/queries/catalog.ts) vs ~6 seeded products. | [`app/shop/page.tsx:48-52`](../app/shop/page.tsx) (intro), [`:53-76`](../app/shop/page.tsx) (filter form), [`:98-113`](../app/shop/page.tsx) (pagination), [`lib/queries/catalog.ts:21`](../lib/queries/catalog.ts) |
+| 3 | Major (UI only) | PDP | In [`product-detail.tsx`](../components/storefront/product-detail.tsx): rename “Named in this formulation” → “Four Pillar Botanicals”, “Other formulations” → “Designed to Pair in Synergy”; craft block → 21-Day Snehapaka Method; accordions after how-to; trust badge row near CTA; richer reviews summary. | [`:226`](../components/storefront/product-detail.tsx), [`:261`](../components/storefront/product-detail.tsx), craft title default [`:182-184`](../components/storefront/product-detail.tsx), how-to [`:164-169`](../components/storefront/product-detail.tsx), reviews [`:298+`](../components/storefront/product-detail.tsx) |
+| 4 | Major | `/ingredients` | Hero 4-stat row, filter chips, richer botanical cards, six ritus matrix, dark “clean alchemy standard” band, closing CTA. Live: one `EditorialArticle` plus a simple botanicals grid. | [`app/ingredients/page.tsx:37-57`](../app/ingredients/page.tsx) |
+| 5 | Major | `/journal` | h1 “The Journal (Stories Inspired by Nature)”; first post as featured hero; category chips from `post.category`; newsletter (see newsletter gate). Live: `PageIntro` title “Readings on rhythmic living”, equal card grid. | [`app/journal/page.tsx:29-44`](../app/journal/page.tsx) |
+| 6 | Major | `/journal/[slug]` | [`editorial-article.tsx`](../components/storefront/editorial-article.tsx) two-column with TOC from headings, pull quote, related-product aside, botanical archive strip, newsletter (see newsletter gate). Live: single-column article. | [`components/storefront/editorial-article.tsx:23-41`](../components/storefront/editorial-article.tsx); wired from [`app/journal/[slug]/page.tsx`](../app/journal/[slug]/page.tsx) |
+| 7 | Major | `/shop/[slug]` (`teas`, `face-oils-ubtans`, `hair-lip`) | Hero from `collections.image_url` + eyebrow (extend select in catalog query); value cards/tabs; grid; ingredient story; ritual steps; dark brand band; FAQ reusing `/pages/faq`. Live: `PageIntro` + product grid only; collection select is `id, slug, name, description` (no `image_url` / `eyebrow`). | [`app/shop/[slug]/page.tsx:43-44`](../app/shop/[slug]/page.tsx); select [`lib/queries/catalog.ts:68`](../lib/queries/catalog.ts) |
+| 8 | Minor | Home journal teasers | [`lib/queries/home.ts`](../lib/queries/home.ts) picks latest 3 published posts; mismatch is seed `published_at`, not layout. | [`lib/queries/home.ts:126-130`](../lib/queries/home.ts) |
+
+### Waiting on owner (schema/content)
+
+Open questions only — **no spec**. Raghav’s call:
+
+- **PDP gallery, sizes, ritual, and lunar-results** — need new schema and/or content before UI can match Stitch.
+- **/ingredients h1** — comes from `editorial_pages` slug `ingredients` title (DB content), plus whether a 6th botanical is added.
+- **Journal article author row** — `journal_posts` has no `author` column today; adding one is a schema/content decision.
+- **Collection h1s** — come from `collections.name` (content), not hard-coded copy.
+- **Newsletter email collection on items 2, 5, 6** — whether those blocks may collect addresses (and with what backend / rate limiting). Until decided, ship with no live email input (auditor gate above).
+
+Header, `/journal` screen pick, and commerce exceptions stay under [Accepted exceptions](#accepted-exceptions).
 
 ## 7. How to keep this doc current
 
 Every design-fix PR must:
 
-1. Update this file — especially [Parity status](#5-parity-status) and [Accepted exceptions](#accepted-exceptions)
+1. Update this file — especially [Parity status](#5-parity-status), [Parity backlog](#6-parity-backlog), and [Accepted exceptions](#accepted-exceptions)
 2. Update [BUGS.md](BUGS.md) when the mismatch was a visible bug
 
 Also record completed behavior changes in [audit/CHANGELOG.md](audit/CHANGELOG.md) per `.cursor/rules/keep-docs-current.mdc`.
