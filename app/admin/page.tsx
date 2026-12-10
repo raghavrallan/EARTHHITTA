@@ -256,7 +256,7 @@ async function AdminHome({
           <ul className="flex flex-col gap-2 font-body text-body">
             {low.map((product) => (
               <li key={product.id}>
-                <Link href="/admin/products" className="text-primary underline-offset-2 hover:underline">
+                <Link href="/admin/products?stock=low" className="text-primary underline-offset-2 hover:underline">
                   {product.name}
                 </Link>
                 <span className="text-on-surface-variant">

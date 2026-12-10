@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { matchesQuery, unitsSold } from "@/app/admin/desk";
+import { filterByStock, matchesQuery, stockFilterParam, unitsSold, withQuery } from "@/app/admin/desk";
 import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote, LowMark } from "@/app/admin/desk-ui";
 import { FormulationDialog, type FormulationDraft } from "@/components/admin/formulation-dialog";
 import { RouteLoading } from "@/components/storefront/route-loading";
@@ -29,7 +29,7 @@ interface SoldOrder {
 export default function AdminProductsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; q?: string }>;
+  searchParams: Promise<{ notice?: string; q?: string; stock?: string }>;
 }) {
   return (
     <Suspense fallback={<RouteLoading />}>
@@ -41,11 +41,12 @@ export default function AdminProductsPage({
 async function AdminProducts({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; q?: string }>;
+  searchParams: Promise<{ notice?: string; q?: string; stock?: string }>;
 }) {
   await requireAdmin();
   const params = await searchParams;
   const query = params.q?.trim() ?? "";
+  const stock = stockFilterParam(params.stock);
   const supabase = await createClient();
   const [productsResult, collectionsResult, itemsResult, ordersResult, settingsResult] = await Promise.all([
     supabase.from("products").select("*").order("sort_order"),
@@ -65,16 +66,22 @@ async function AdminProducts({
   const products = (productsResult.data ?? []) as ProductRow[];
   const sold = unitsSold((ordersResult.data ?? []) as SoldOrder[], (itemsResult.data ?? []) as SoldItem[]);
   const threshold = settingsResult.data?.low_stock_threshold ?? 0;
-  const visible = products.filter((product) => matchesQuery(query, [product.name, product.slug, collectionName.get(product.collection_id)]));
+  const stockFiltered = filterByStock(products, stock, threshold);
+  const visible = stockFiltered.filter((product) =>
+    matchesQuery(query, [product.name, product.slug, collectionName.get(product.collection_id)]),
+  );
+  const filterActive = Boolean(query) || stock === "low";
 
   return (
     <div className="flex flex-col gap-6">
       <DeskNotice notice={params.notice} />
       <div className="flex flex-wrap items-center gap-4">
         <FormulationDialog collections={collections} returnTo="/admin/products" trigger="New formulation" />
-        {query ? (
+        {filterActive ? (
           <p className="font-body text-body text-on-surface-variant">
-            Matching “{query}”.{" "}
+            {stock === "low" ? `Showing stock at or under ${threshold}` : null}
+            {stock === "low" && query ? ". " : null}
+            {query ? `Matching “${query}”.` : null}{" "}
             <Link href="/admin/products" className="text-primary underline-offset-2 hover:underline">
               Clear
             </Link>
@@ -82,7 +89,13 @@ async function AdminProducts({
         ) : null}
       </div>
       {visible.length === 0 ? (
-        <EmptyNote>{query ? "No formulations match that search." : "No formulations yet."}</EmptyNote>
+        <EmptyNote>
+          {filterActive
+            ? stock === "low" && !query
+              ? `No formulations at or under ${threshold} units.`
+              : "No formulations match that filter."
+            : "No formulations yet."}
+        </EmptyNote>
       ) : (
         <DeskTable className="min-w-[52rem]">
           <thead>

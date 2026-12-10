@@ -1,7 +1,15 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { cancelOrderAction, fulfillOrderAction } from "@/app/admin/actions";
-import { matchesQuery, orderStatusParam, withQuery } from "@/app/admin/desk";
+import {
+  dayParam,
+  matchesQuery,
+  orderQueryFields,
+  orderStatusParam,
+  ordersDateWindow,
+  windowBounds,
+  withQuery,
+} from "@/app/admin/desk";
 import { orderIsPlaced, shownPhone } from "@/lib/account";
 import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote } from "@/app/admin/desk-ui";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
@@ -37,7 +45,7 @@ interface ShipmentRow {
 export default function AdminOrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; status?: string; q?: string }>;
+  searchParams: Promise<{ notice?: string; status?: string; q?: string; from?: string; to?: string }>;
 }) {
   return (
     <Suspense fallback={<RouteLoading />}>
@@ -49,12 +57,15 @@ export default function AdminOrdersPage({
 async function AdminOrders({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; status?: string; q?: string }>;
+  searchParams: Promise<{ notice?: string; status?: string; q?: string; from?: string; to?: string }>;
 }) {
   await requireAdmin();
   const params = await searchParams;
   const status = orderStatusParam(params.status);
   const query = params.q?.trim() ?? "";
+  const fromInput = dayParam(params.from) ?? "";
+  const toInput = dayParam(params.to) ?? "";
+  const dateWindow = ordersDateWindow(params);
   const supabase = await createClient();
   let request = supabase
     .from("orders")
@@ -62,6 +73,10 @@ async function AdminOrders({
     .order("created_at", { ascending: false });
   if (status) {
     request = request.eq("status", status);
+  }
+  if (dateWindow) {
+    const { start, end } = windowBounds(dateWindow.from, dateWindow.to);
+    request = request.gte("created_at", start).lte("created_at", end);
   }
   const [ordersResult, itemsResult, shipmentsResult] = await Promise.all([
     request,
@@ -85,35 +100,73 @@ async function AdminOrders({
   }
 
   const orders = ((ordersResult.data ?? []) as DeskOrder[]).filter((order) =>
-    matchesQuery(query, qFields(order, itemsByOrder.get(order.id) ?? [])),
+    matchesQuery(
+      query,
+      orderQueryFields(
+        order,
+        (itemsByOrder.get(order.id) ?? []).map((item) => item.name),
+      ),
+    ),
   );
+  const filterActive = Boolean(query) || Boolean(status) || Boolean(dateWindow);
+  const exportHref = withQuery("/admin/orders/export", {
+    status: status || undefined,
+    q: query || undefined,
+    from: dateWindow?.from,
+    to: dateWindow?.to,
+  });
 
   return (
     <div className="flex flex-col gap-6">
       <DeskNotice notice={params.notice} />
-      <form method="get" className="flex flex-wrap items-center gap-3">
+      <form method="get" className="flex flex-wrap items-end gap-3">
         {query ? <input type="hidden" name="q" value={query} /> : null}
         <label className="font-body text-label-sm uppercase tracking-wider text-primary">
           Status
-          <select name="status" defaultValue={status} className="ml-2 rounded-[0.125rem] border border-outline-variant bg-surface px-3 py-2 font-body text-body">
+          <select name="status" defaultValue={status} className="ml-2 block rounded-[0.125rem] border border-outline-variant bg-surface px-3 py-2 font-body text-body">
             <option value="">All</option>
             <option value="placed">Placed</option>
             <option value="fulfilled">Fulfilled</option>
             <option value="cancelled">Cancelled</option>
           </select>
         </label>
+        <label className="font-body text-label-sm uppercase tracking-wider text-primary">
+          From
+          <input
+            type="date"
+            name="from"
+            defaultValue={fromInput}
+            className="mt-1 block rounded-[0.125rem] border border-outline-variant bg-surface px-3 py-2 font-body text-body"
+          />
+        </label>
+        <label className="font-body text-label-sm uppercase tracking-wider text-primary">
+          To
+          <input
+            type="date"
+            name="to"
+            defaultValue={toInput}
+            className="mt-1 block rounded-[0.125rem] border border-outline-variant bg-surface px-3 py-2 font-body text-body"
+          />
+        </label>
         <button className={quietButton}>Filter</button>
+        <Link href={exportHref} className={quietButton}>
+          Export CSV
+        </Link>
       </form>
-      {query ? (
+      {filterActive ? (
         <p className="font-body text-body text-on-surface-variant">
-          Matching “{query}”.{" "}
-          <Link href={withQuery("/admin/orders", { status })} className="text-primary underline-offset-2 hover:underline">
-            Clear
+          {query ? `Matching “${query}”. ` : null}
+          {dateWindow ? `Dates ${dateWindow.from} to ${dateWindow.to}. ` : null}
+          <Link
+            href={withQuery("/admin/orders", { status: status || undefined })}
+            className="text-primary underline-offset-2 hover:underline"
+          >
+            Clear search and dates
           </Link>
         </p>
       ) : null}
       {orders.length === 0 ? (
-        <EmptyNote>{query ? "No orders match that search." : "No orders."}</EmptyNote>
+        <EmptyNote>{filterActive ? "No orders match that filter." : "No orders."}</EmptyNote>
       ) : (
         <DeskTable className="min-w-[64rem]">
           <thead>
@@ -169,10 +222,6 @@ async function AdminOrders({
       )}
     </div>
   );
-}
-
-function qFields(order: DeskOrder, items: ItemRow[]): Array<string | null> {
-  return [order.full_name, order.email, order.city, order.phone, ...items.map((item) => item.name)];
 }
 
 function itemLabel(items: ItemRow[]): string {
