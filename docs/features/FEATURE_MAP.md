@@ -43,7 +43,7 @@ id: auth-account
 status: tested
 code: app/login/page.tsx, app/register/page.tsx, app/forgot-password/page.tsx, app/reset-password/page.tsx, app/auth/actions.ts, app/auth/callback/route.ts, app/account/page.tsx, app/account/profile/page.tsx, app/account/orders/page.tsx, app/account/orders/[id]/page.tsx, app/account/actions.ts, lib/auth.ts, lib/queries/account.ts, lib/account.ts, lib/navigation.ts, lib/validation.ts, proxy.ts
 test: tests/features/auth-account.test.ts
-assertion: Sign-in stays on an in-app next path, account checkout cart and the desk require a session, only an admin enters the desk, and cancelled orders are left out of the amount spent.
+assertion: Sign-in stays on an in-app next path, account checkout cart and the desk require a session, only an admin enters the desk including /admin/orders/export, and cancelled orders are left out of the amount spent.
 ```
 
 ```feature
@@ -99,7 +99,7 @@ id: admin-desk
 status: tested
 code: app/admin/layout.tsx, app/admin/page.tsx, app/admin/desk-chrome.tsx, app/admin/desk.ts, app/admin/desk-ui.tsx, app/admin/customers/page.tsx, app/admin/orders/page.tsx, app/admin/orders/export/route.ts, app/admin/products/page.tsx, app/admin/journal/page.tsx, app/admin/seo/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, lib/validation.ts
 test: tests/features/admin-desk.test.ts
-assertion: Desk search is case-insensitive and includes order id, revenue and units sold skip cancelled orders, the dashboard date window defaults to thirty days ending today, blank order from/to means no date limit, stock=low keeps at-or-under-threshold rows, stock at the threshold is low, orders CSV escapes formula-risk and quoted fields and keeps unpaid rows from the filtered set, and a search path must start with a slash.
+assertion: Desk search is case-insensitive and includes order id, zod desk search keeps odd or oversized q clean, revenue and units sold skip cancelled orders, the dashboard date window defaults to thirty days ending today, blank order from/to means no date limit, stock=low keeps stock 0 and threshold rows and drops stock above, orders CSV matches the desk list columns, escapes formula-risk and quoted fields, and keeps unpaid rows from the filtered set, and a search path must start with a slash.
 ```
 
 ```feature

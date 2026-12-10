@@ -21,3 +21,4 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 | Home crashed because `NEXT_PUBLIC_SUPABASE_ANON_KEY` was empty. | Server reads the secret key when the publishable key is absent. The secret is not written into the public env var. |
 | `/admin/orders` and the other desk pages threw the Next.js Instant error. `requireAdmin()` called `connection()` outside Suspense. | Each desk page is a sync export. The async read is inside `<Suspense>`. The account pages use the same pattern. |
 | The superadmin script treated another person's order as this user's order. | The check filters by `user_id`. |
+| Admin orders CSV could run spreadsheet formulas and exported Email/Street/Region/Postal beyond the desk list. | `csvEscape` prefixes formula-risk cells with `'`; export columns match the on-screen list. Zod desk query keeps odd `q` clean. |

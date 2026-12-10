@@ -347,9 +347,9 @@ try {
     .eq("id", packOrderId)
     .maybeSingle();
   assert(!adminOrderError && adminSeesOrder?.id === packOrderId, adminOrderError?.message ?? "Admin cannot read another customer's order for CSV.");
-  assert(adminSeesOrder.email, "Admin CSV read missed email.");
-  assert(adminSeesOrder.line1, "Admin CSV read missed street.");
-  assert(adminSeesOrder.postal_code, "Admin CSV read missed postal code.");
+  assert(adminSeesOrder.email, "Admin search/CSV path missed email on the order row.");
+  assert(adminSeesOrder.city, "Admin list/CSV read missed city.");
+  assert(adminSeesOrder.phone === "9000000010" || adminSeesOrder.phone, "Admin list/CSV read missed phone.");
 
   const { data: adminSeesItems, error: adminItemsError } = await other
     .from("order_items")
