@@ -1,8 +1,16 @@
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { cancelOrderAction, fulfillOrderAction } from "@/app/admin/actions";
-import { matchesQuery, orderStatusParam, withQuery } from "@/app/admin/desk";
-import { orderIsPlaced, shownPhone } from "@/lib/account";
+import {
+  canCancelOrder,
+  canFulfillOrder,
+  matchesQuery,
+  orderStatusParam,
+  shipmentDeskLabel,
+  withQuery,
+} from "@/app/admin/desk";
+import { shownPhone } from "@/lib/account";
 import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote } from "@/app/admin/desk-ui";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { quietButton } from "@/components/ui/forms";
@@ -16,7 +24,10 @@ interface DeskOrder {
   email: string;
   full_name: string;
   phone: string | null;
+  line1: string;
   city: string;
+  region: string;
+  postal_code: string;
   status: string;
   payment_status: string;
   total_cents: number;
@@ -32,6 +43,7 @@ interface ItemRow {
 interface ShipmentRow {
   order_id: string;
   awb: string | null;
+  status: string;
 }
 
 export default function AdminOrdersPage({
@@ -51,6 +63,7 @@ async function AdminOrders({
 }: {
   searchParams: Promise<{ notice?: string; status?: string; q?: string }>;
 }) {
+  await connection();
   await requireAdmin();
   const params = await searchParams;
   const status = orderStatusParam(params.status);
@@ -58,7 +71,9 @@ async function AdminOrders({
   const supabase = await createClient();
   let request = supabase
     .from("orders")
-    .select("id, email, full_name, phone, city, status, payment_status, total_cents, created_at")
+    .select(
+      "id, email, full_name, phone, line1, city, region, postal_code, status, payment_status, total_cents, created_at",
+    )
     .order("created_at", { ascending: false });
   if (status) {
     request = request.eq("status", status);
@@ -66,7 +81,7 @@ async function AdminOrders({
   const [ordersResult, itemsResult, shipmentsResult] = await Promise.all([
     request,
     supabase.from("order_items").select("order_id, name, quantity"),
-    supabase.from("shipments").select("order_id, awb"),
+    supabase.from("shipments").select("order_id, awb, status"),
   ]);
   const failure = ordersResult.error ?? itemsResult.error ?? shipmentsResult.error;
   if (failure) {
@@ -79,9 +94,9 @@ async function AdminOrders({
     list.push(item);
     itemsByOrder.set(item.order_id, list);
   }
-  const awbByOrder = new Map<string, string | null>();
+  const shipmentByOrder = new Map<string, ShipmentRow>();
   for (const shipment of (shipmentsResult.data ?? []) as ShipmentRow[]) {
-    awbByOrder.set(shipment.order_id, shipment.awb);
+    shipmentByOrder.set(shipment.order_id, shipment);
   }
 
   const orders = ((ordersResult.data ?? []) as DeskOrder[]).filter((order) =>
@@ -115,18 +130,19 @@ async function AdminOrders({
       {orders.length === 0 ? (
         <EmptyNote>{query ? "No orders match that search." : "No orders."}</EmptyNote>
       ) : (
-        <DeskTable className="min-w-[64rem]">
+        <DeskTable className="min-w-[80rem]">
           <thead>
             <tr>
               <th scope="col" className={deskHead}>Date</th>
               <th scope="col" className={deskHead}>Name</th>
-              <th scope="col" className={deskHead}>City</th>
+              <th scope="col" className={deskHead}>Email</th>
+              <th scope="col" className={deskHead}>Address</th>
               <th scope="col" className={deskHead}>Phone</th>
               <th scope="col" className={deskHead}>Items</th>
               <th scope="col" className={deskHead}>Total</th>
               <th scope="col" className={deskHead}>Payment</th>
               <th scope="col" className={deskHead}>Status</th>
-              <th scope="col" className={deskHead}>Airway bill</th>
+              <th scope="col" className={deskHead}>Shipment</th>
               <th scope="col" className={deskHead}>
                 <span className="sr-only">Actions</span>
               </th>
@@ -135,29 +151,50 @@ async function AdminOrders({
           <tbody>
             {orders.map((order) => {
               const items = itemsByOrder.get(order.id) ?? [];
-              const awb = awbByOrder.get(order.id)?.trim();
+              const shipment = shipmentByOrder.get(order.id);
+              const showFulfill = canFulfillOrder(order);
+              const showCancel = canCancelOrder(order, shipment);
+              const shortId = order.id.slice(0, 8);
               return (
                 <tr key={order.id}>
                   <td className={`${deskCell} whitespace-nowrap`}>{order.created_at.slice(0, 10)}</td>
                   <td className={deskCell}>{order.full_name}</td>
-                  <td className={deskCell}>{order.city}</td>
+                  <td className={deskCell}>{order.email}</td>
+                  <td className={`${deskCell} max-w-56`}>
+                    <span className="block">{order.line1}</span>
+                    <span className="block text-on-surface-variant">
+                      {order.city}, {order.region} {order.postal_code}
+                    </span>
+                  </td>
                   <td className={deskCell}>{shownPhone(order.phone)}</td>
                   <td className={`${deskCell} max-w-64`}>{itemLabel(items)}</td>
                   <td className={`${deskCell} whitespace-nowrap tabular-nums`}>{formatMoney(order.total_cents)}</td>
                   <td className={deskCell}>{labelStatus(order.payment_status)}</td>
                   <td className={deskCell}>{labelStatus(order.status)}</td>
-                  <td className={deskCell}>{awb ? awb : "None"}</td>
+                  <td className={deskCell}>{shipmentDeskLabel(shipment)}</td>
                   <td className={deskCell}>
-                    {orderIsPlaced(order.status) ? (
+                    {showFulfill || showCancel ? (
                       <div className="flex flex-wrap gap-2">
-                        <form action={fulfillOrderAction}>
-                          <input type="hidden" name="orderId" value={order.id} />
-                          <ConfirmSubmit label="Fulfill" message="Mark this order fulfilled?" className={quietButton} />
-                        </form>
-                        <form action={cancelOrderAction}>
-                          <input type="hidden" name="orderId" value={order.id} />
-                          <ConfirmSubmit label="Cancel" message="Cancel this order and return the stock?" className={quietButton} />
-                        </form>
+                        {showFulfill ? (
+                          <form action={fulfillOrderAction}>
+                            <input type="hidden" name="orderId" value={order.id} />
+                            <ConfirmSubmit
+                              label="Fulfill"
+                              message={`Mark ${order.full_name}'s order ${shortId} fulfilled?`}
+                              className={quietButton}
+                            />
+                          </form>
+                        ) : null}
+                        {showCancel ? (
+                          <form action={cancelOrderAction}>
+                            <input type="hidden" name="orderId" value={order.id} />
+                            <ConfirmSubmit
+                              label="Cancel"
+                              message={`Cancel ${order.full_name}'s order ${shortId} and return the stock?`}
+                              className={quietButton}
+                            />
+                          </form>
+                        ) : null}
                       </div>
                     ) : null}
                   </td>
@@ -172,7 +209,16 @@ async function AdminOrders({
 }
 
 function qFields(order: DeskOrder, items: ItemRow[]): Array<string | null> {
-  return [order.full_name, order.email, order.city, order.phone, ...items.map((item) => item.name)];
+  return [
+    order.full_name,
+    order.email,
+    order.line1,
+    order.city,
+    order.region,
+    order.postal_code,
+    order.phone,
+    ...items.map((item) => item.name),
+  ];
 }
 
 function itemLabel(items: ItemRow[]): string {

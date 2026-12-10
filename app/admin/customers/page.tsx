@@ -22,6 +22,7 @@ interface CustomerOrder {
   phone: string | null;
   created_at: string;
   status: string;
+  payment_status: string;
   total_cents: number;
 }
 
@@ -47,7 +48,10 @@ async function Customers({
   const supabase = await createClient();
   const [peopleResult, ordersResult] = await Promise.all([
     supabase.from("profiles").select("id, email, full_name, role, created_at").order("created_at", { ascending: false }),
-    supabase.from("orders").select("user_id, phone, created_at, status, total_cents").order("created_at", { ascending: false }),
+    supabase
+      .from("orders")
+      .select("user_id, phone, created_at, status, payment_status, total_cents")
+      .order("created_at", { ascending: false }),
   ]);
   if (peopleResult.error) {
     throw new Error(peopleResult.error.message);
@@ -82,8 +86,8 @@ async function Customers({
               <th scope="col" className={deskHead}>Name</th>
               <th scope="col" className={deskHead}>Email</th>
               <th scope="col" className={deskHead}>Phone</th>
-              <th scope="col" className={deskHead}>Orders</th>
-              <th scope="col" className={deskHead}>Spent</th>
+              <th scope="col" className={deskHead}>Checkouts</th>
+              <th scope="col" className={deskHead}>Paid spend</th>
               <th scope="col" className={deskHead}>Last order</th>
               <th scope="col" className={deskHead}>Role</th>
             </tr>

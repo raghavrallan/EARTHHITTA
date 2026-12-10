@@ -2,12 +2,20 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { journalPublishedAt, mapOrderActionError, orderActionNotice } from "@/app/admin/desk";
 import { requireAdmin } from "@/lib/auth";
 import { formulationRemoval, formulationReturn, publishedFlag } from "@/lib/errors";
 import { parseMoneyCents, rupeesToPaise } from "@/lib/money";
 import { assignedRole } from "@/lib/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { journalFormSchema, productFormSchema, seoFormSchema, settingsFormSchema, settingsWrite } from "@/lib/validation";
+import {
+  adminOrderIdSchema,
+  journalFormSchema,
+  productFormSchema,
+  seoFormSchema,
+  settingsFormSchema,
+  settingsWrite,
+} from "@/lib/validation";
 
 function notice(path: string, message: string): never {
   redirect(`${path}?notice=${encodeURIComponent(message)}`);
@@ -136,6 +144,22 @@ export async function saveJournal(formData: FormData): Promise<void> {
     notice("/admin/journal", "Check the essay fields.");
   }
 
+  const supabase = await createClient();
+  let wasPublished = false;
+  let previousPublishedAt: string | null = null;
+  if (parsed.data.id) {
+    const existing = await supabase
+      .from("journal_posts")
+      .select("published, published_at")
+      .eq("id", parsed.data.id)
+      .maybeSingle();
+    if (existing.error) {
+      notice("/admin/journal", "The essay could not be saved.");
+    }
+    wasPublished = existing.data?.published === true;
+    previousPublishedAt = existing.data?.published_at ?? null;
+  }
+
   const row = {
     slug: parsed.data.slug,
     category: parsed.data.category,
@@ -146,10 +170,14 @@ export async function saveJournal(formData: FormData): Promise<void> {
     image_url: parsed.data.imageUrl,
     image_alt: parsed.data.imageAlt,
     published: parsed.data.published,
-    published_at: parsed.data.published ? new Date().toISOString() : null,
+    published_at: journalPublishedAt({
+      published: parsed.data.published,
+      wasPublished,
+      previousPublishedAt,
+      nowIso: new Date().toISOString(),
+    }),
   };
 
-  const supabase = await createClient();
   const write = parsed.data.id
     ? await supabase.from("journal_posts").update(row).eq("id", parsed.data.id)
     : await supabase.from("journal_posts").insert(row);
@@ -245,24 +273,34 @@ export async function setRole(formData: FormData): Promise<void> {
 
 export async function fulfillOrderAction(formData: FormData): Promise<void> {
   await requireAdmin();
-  const orderId = String(formData.get("orderId") ?? "");
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("fulfill_order", { p_order: orderId });
-  if (error) {
-    notice("/admin/orders", error.message);
+  const parsed = adminOrderIdSchema.safeParse({ orderId: formData.get("orderId") });
+  if (!parsed.success) {
+    notice("/admin/orders", "Choose an order.");
   }
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("fulfill_order", { p_order: parsed.data.orderId });
+  if (error) {
+    notice("/admin/orders", mapOrderActionError(error.message));
+  }
+  revalidatePath("/admin/orders");
+  revalidatePath("/admin");
   revalidatePath("/", "layout");
-  notice("/admin/orders", "Order fulfilled.");
+  redirect(orderActionNotice("/admin/orders", "Order fulfilled."));
 }
 
 export async function cancelOrderAction(formData: FormData): Promise<void> {
   await requireAdmin();
-  const orderId = String(formData.get("orderId") ?? "");
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("cancel_order", { p_order: orderId });
-  if (error) {
-    notice("/admin/orders", error.message);
+  const parsed = adminOrderIdSchema.safeParse({ orderId: formData.get("orderId") });
+  if (!parsed.success) {
+    notice("/admin/orders", "Choose an order.");
   }
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("cancel_order", { p_order: parsed.data.orderId });
+  if (error) {
+    notice("/admin/orders", mapOrderActionError(error.message));
+  }
+  revalidatePath("/admin/orders");
+  revalidatePath("/admin");
   revalidatePath("/", "layout");
-  notice("/admin/orders", "Order cancelled.");
+  redirect(orderActionNotice("/admin/orders", "Order cancelled."));
 }

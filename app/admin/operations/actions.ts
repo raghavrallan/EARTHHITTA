@@ -2,11 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { canQueueShipment } from "@/app/admin/desk";
 import { requireAdmin } from "@/lib/auth";
-import { validWeightGrams } from "@/lib/validation";
 import { enqueueShipment } from "@/lib/ops/jobs";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { queueShipmentSchema, validWeightGrams } from "@/lib/validation";
 
 function back(message: string): never {
   redirect(`/admin/operations?notice=${encodeURIComponent(message)}`);
@@ -28,17 +29,36 @@ export async function saveWeight(formData: FormData): Promise<void> {
 
 export async function queueShipment(formData: FormData): Promise<void> {
   await requireAdmin();
-  const orderId = String(formData.get("orderId") ?? "");
-  const phone = String(formData.get("phone") ?? "");
-  if (!orderId) back("Choose an order.");
+  const parsed = queueShipmentSchema.safeParse({
+    orderId: formData.get("orderId"),
+    phone: formData.get("phone") ?? "",
+  });
+  if (!parsed.success) {
+    back("Choose an order.");
+  }
+
+  const supabase = await createClient();
+  const { data: order, error: orderError } = await supabase
+    .from("orders")
+    .select("id, status, payment_status")
+    .eq("id", parsed.data.orderId)
+    .maybeSingle();
+  if (orderError) {
+    back("The order could not be loaded.");
+  }
+  if (!order || !canQueueShipment(order)) {
+    back("Queue shipment only for placed, paid orders.");
+  }
+
   const service = createServiceClient();
-  const { error } = await service.from("orders").update({ phone }).eq("id", orderId);
+  const { error } = await service.from("orders").update({ phone: parsed.data.phone }).eq("id", parsed.data.orderId);
   if (error) back(error.message);
   try {
-    await enqueueShipment(orderId);
+    await enqueueShipment(parsed.data.orderId);
   } catch (caught) {
     back(caught instanceof Error ? caught.message : "The shipment was not queued.");
   }
   revalidatePath("/admin/operations");
+  revalidatePath("/admin/orders");
   back("Shipment queued. The job books it on the next run.");
 }
