@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-10 (Design parity backlog)
+
+- Added the storefront Parity backlog to `docs/design.md` (G1 expanded to all eight home sections; G2 dropped after Stitch confirmed `text-label-sm`; page gaps 1–8; auditor gates for newsletter blocks and `/shop` pagination; Waiting on owner for schema/content).
+
 ## 2026-12-10 (Design source of truth)
 
 - Added `docs/design.md`: Stitch project as storefront UI source of truth, business-logic-over-design rule, verified design tokens with code citations, screen-to-route map, first parity audit (0 of 14 screens; G1 section padding, G2 announcement bar), and open owner decisions.
