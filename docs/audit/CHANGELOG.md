@@ -5,6 +5,11 @@
 - `/ingredients` follows Stitch Our Ingredients (Botanical Library): hero with four-stat row and specimen band, botanical-type filter chips, richer cards from existing botanical fields, six Ritus matrix, dark Clean Alchemy Standard band, and closing CTA to shop and FAQ.
 - No schema, migration, cart, checkout, or auth changes. Database h1 and the five seeded botanicals stay as published. Dosha chips, per-card energetics, and a sixth botanical remain waiting on owner content.
 
+## 2026-12-10 (Design G1)
+
+- Added Stitch `--spacing-space-xl: 3rem` (48px) to `app/globals.css`. The token was in the Stitch theme but absent from the CSS `@theme`.
+- Storefront home sections (`philosophy`, `collections`, `craft`, `product-grid`, `botanicals`, `testimonials`, `journal`, `sanctuary`) now use `py-space-xl` instead of `py-16` / `lg:py-24`.
+
 ## 2026-12-10 (docs)
 
 - docs: phase 1 spec — added `docs/phases/phase-1.md` (five admin PRs into `shop-on-supabase`: P0 B1–B5, P1 B6–B10, low-stock + order CSV, review moderation, storage image upload), `docs/phases/README.md`, and an index link from `docs/README.md`. Spec only; no app code.

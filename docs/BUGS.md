@@ -10,6 +10,14 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 **Change**: Storefront sections in `components/storefront/ingredients-*.tsx` render that layout. The page still reads `editorial_pages.ingredients` and `botanicals` only. The h1 stays the database title. Dosha filters, Ayurvedic energetics fields on cards, and the design’s sixth botanical (Amla / Vetiver row) stay out until the owner adds schema or content.
 
+## Stitch Global Section Spacing Mismatch (G1) (2026-12-10)
+
+**Fixed**: Storefront home sections did not match the Google Stitch spacing token.
+
+**G1 (major)**: Home storefront sections used `py-16` / `lg:py-24` (64px / 96px). Stitch specifies section vertical padding of `space-xl` = `3rem` / 48px. The Tailwind token `--spacing-space-xl` was missing from `app/globals.css` (Stitch had it; the CSS theme did not), so it was added as `3rem` and sections switched to `py-space-xl`. Hero inner padding, footer, loading UI, and admin pages were left alone.
+
+**Blast radius**: Visual only — storefront home section vertical spacing. No business logic.
+
 ---
 
 ## Orders user_id NOT NULL Constraint (2026-12-10)

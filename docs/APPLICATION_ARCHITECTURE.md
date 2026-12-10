@@ -44,6 +44,10 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 
 `/ingredients` composes `IngredientsHero`, `IngredientsLibrary` (client filter chips over the botanical rows), `IngredientsRitus`, `IngredientsAlchemy`, and `IngredientsCta`. The hero title and botanical cards still come from `editorial_pages` and `botanicals`. The Ritus, Clean Alchemy, and CTA bands are static copy from the Stitch Ingredients screen.
 
+## Storefront theme tokens
+
+Tailwind 4 tokens live in `app/globals.css` under `@theme inline`. Stitch spacing `space-xl` is `--spacing-space-xl: 3rem` (48px), used as `py-space-xl` on home storefront sections.
+
 ## What is deliberately absent
 
 - No storage bucket. Photographs stay on the URLs stored with each product and essay.
