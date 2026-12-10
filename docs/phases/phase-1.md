@@ -89,12 +89,12 @@ Daily packing and reporting are wrong or blocked: the packer cannot see the addr
 - **B1:** Show street (`line1`), region, postal code, and email on the orders desk (widen the select; render columns or a compact address cell). Show shipment status so a `queued` row is not labeled airway bill **None** as if nothing happened. Prefer extending the list in this PR; a dedicated `/admin/orders/[id]` pack page is out of Phase 1 (roadmap 2.1).
 - **B2:** Hide Fulfill unless `payment_status === "paid"` and status is `placed`. Hide Cancel when payment is `paid` **or** a **blocking shipment** exists (definition below—must stay aligned with the chosen B3 option so the desk and `cancel_order` agree). Put customer name (and short order id if shown) in confirm copy. Map known RPC exception text to short desk sentences; never show raw `error.message` for those paths. After a successful fulfill or cancel, the orders list must show the new status and a success notice **without a second manual reload** (ADMIN_ROADMAP 1.2: paid fulfill committed while the immediate response still looked Placed with both buttons).
 - **B3:** Offer Queue shipment only for orders that are `placed` and `paid`. Require confirm. Fix the cancel-blocker with one owner-chosen approach (Open question 1). Both options must keep the paid-cancel / refund rule (`cancel_order` refuses `payment_status = 'paid'` first—`20261209180000_checkout_hardening.sql`):
-  - **(a)** Delay the `shipments` upsert until Shiprocket booking succeeds inside `bookShipment` / `enqueueShipment`. Still enqueue the `book_shipment` job from both the desk `queueShipment` path and the Razorpay webhook (`app/api/razorpay/webhook/route.ts`); option (a) must **not** stop the webhook from queueing that job after payment capture. Until a row exists, cancel is not shipment-blocked.
-  - **(b)** Teach `cancel_order` to allow cancel only when **all** of: status is `placed`, `payment_status <> 'paid'`, and the only shipment (if any) is `status = 'queued'` with `awb` null. Paid orders must still be refused even when their shipment is exactly `queued` + null `awb` (that is the normal post-webhook waiting state: webhook marks paid then `enqueueShipment` upserts that row in `lib/ops/jobs.ts`).
+  - **(a)** Delay the `shipments` upsert until Shiprocket booking succeeds inside `bookShipment` / `enqueueShipment`. Still enqueue the `book_shipment` job from both the desk `queueShipment` path and the Razorpay webhook (`app/api/razorpay/webhook/route.ts`); option (a) must **not** stop the webhook from queueing that job after payment capture. Until a row exists, cancel is not shipment-blocked. **Existing rows:** today’s `enqueueShipment` already wrote `queued`/null-`awb` rows for some unpaid desk queues; PR1 under option (a) must ship a one-off migration that deletes `shipments` where the order is unpaid (`payment_status <> 'paid'`), `awb is null`, and `status in ('queued', 'failed')`, so those mistaken pre-booking rows stop blocking `cancel_order`. Do not delete paid orders’ shipment rows.
+  - **(b)** Teach `cancel_order` to allow cancel only when **all** of: status is `placed`, `payment_status <> 'paid'`, and the only shipment (if any) has `awb is null` and `status in ('queued', 'failed')`. Include `failed` because `runOpsJobs` sets `shipments.status = 'failed'` after five failed `book_shipment` attempts (`lib/ops/jobs.ts`), and `bookShipment` rejects unpaid orders—so a mistaken unpaid queue can end as `failed` with null `awb` and would otherwise re-block cancel. Paid orders must still be refused even when their shipment is `queued`/`failed` + null `awb` (the normal post-webhook waiting state is `queued` + null `awb` after `enqueueShipment`).
   - Do not weaken payment checks inside `bookShipment`.
 - **Blocking shipment (desk UI + tests):** `public.shipments` columns from `20261207233000_operations.sql`: `status` ∈ `queued` | `booked` | `in_transit` | `delivered` | `returned` | `cancelled` | `failed`; `awb` nullable.
-  - **If B3 option (a):** any `shipments` row for the order is blocking (same as today’s `exists(select 1 from shipments where order_id = …)`).
-  - **If B3 option (b):** a shipment is blocking when `status <> 'queued'` **or** `awb is not null`. A `queued` row with null `awb` is **not** blocking for Cancel visibility (and only unpaid orders may cancel under that exception).
+  - **If B3 option (a):** after the cleanup migration, any remaining `shipments` row for the order is blocking (same as today’s `exists(select 1 from shipments where order_id = …)` for post-booking rows).
+  - **If B3 option (b):** a shipment is **non-blocking** only when `awb is null` and `status in ('queued', 'failed')`. It is **blocking** when `awb is not null` or `status` is any of `booked` | `in_transit` | `delivered` | `returned` | `cancelled` (and any other non-null-awb case). Only unpaid orders may cancel under the non-blocking exception.
 - **B4:** Money and units-sold figures count only orders with `payment_status = 'paid'` and `status <> 'cancelled'` (and not `expired` as revenue—expired rows are unpaid by construction after `expire_stale_orders`). Keep a separate “awaiting payment” / unpaid-placed count. Align card copy with the new definition. Update `tests/features/admin-desk.test.ts` and FEATURE_MAP assertion in the same PR.
 - **B5:** Set `published_at` only when an essay transitions from unpublished to published. Edits to an already-published essay keep the existing timestamp. Unpublishing clears or nulls `published_at` consistently with insert/update paths.
 
@@ -105,7 +105,7 @@ Daily packing and reporting are wrong or blocked: the packer cannot see the addr
 - [ ] After fulfill or cancel succeeds, the same response/navigation shows a success notice and the row’s new status (no second manual reload to trust the list).
 - [ ] Unpaid fulfill and illegal cancel never surface raw Postgres exceptions in the notice banner.
 - [ ] Queue shipment is not offered on unpaid, cancelled, expired, or fulfilled orders.
-- [ ] After the chosen B3 fix, an **unpaid** order that only had a mistaken desk queue (`queued`, null `awb`) can still be cancelled without SQL; a **paid** order with the same shipment shape cannot.
+- [ ] After the chosen B3 fix, an **unpaid** order that only had a mistaken desk queue (`queued` or `failed`, null `awb`) can still be cancelled without SQL; a **paid** order with the same shipment shape cannot. Under option (a), the one-off cleanup migration removes those unpaid pre-booking rows.
 - [ ] Dashboard revenue / average / units sold / customer spend exclude unpaid and expired totals; cancelled remain excluded.
 - [ ] Saving a published essay without changing publish state does not change `published_at`.
 - [ ] Docs updated: `docs/BUGS.md` (mark fixed), `docs/audit/ISSUES_AND_RESOLUTIONS.md`, `docs/APPLICATION_WORKFLOWS.md` / `docs/BUSINESS_LOGIC.md` / `docs/features/FEATURE_MAP.md` for the new revenue and cancel/fulfill UI rules, `docs/audit/CHANGELOG.md`.
@@ -120,29 +120,29 @@ Turn each bullet into an assertion. Prefer **`pnpm test:features`** (`tests/feat
 - `unitsSold` ignores lines on unpaid/expired/cancelled orders under the new rule.
 - `customerOrderStats.spentCents` / `orderCount` follow the same paid rule (or document the chosen split if count stays “non-cancelled” while spend is paid-only—see Open questions).
 - Journal helper (if extracted): first publish sets `published_at`; second save with `published: true` preserves prior ISO timestamp; unpublish → null.
-- Cancel-visibility helper (if extracted): unpaid + no shipment → show Cancel; unpaid + blocking shipment → hide; unpaid + non-blocking `queued`/null `awb` under option (b) → show; paid (any shipment) → hide.
+- Cancel-visibility helper (if extracted): unpaid + no shipment → show Cancel; unpaid + blocking shipment → hide; unpaid + non-blocking (`queued` or `failed` + null `awb`) under option (b) → show; paid (any shipment) → hide.
 - After a successful fulfill/cancel action path, the redirected orders URL includes a success `notice` and the rendered status is no longer `placed` for that order id (no stale Placed + both buttons).
 
 **test:db**
 
 - `fulfill_order` still rejects unpaid (regression).
 - `cancel_order` still rejects paid orders (regression), including **paid + `shipments.status = 'queued'` + `awb` null**: refused, stock unchanged.
-- Under B3 option (a): unpaid order with no `shipments` row can cancel; once a shipment row exists, cancel is refused.
-- Under B3 option (b): unpaid + only `queued` + null `awb` → cancel succeeds, stock restored, order not left `placed`; unpaid + `booked` (or any non-null `awb`) → cancel refused; paid + `queued` + null `awb` → still refused, stock unchanged.
+- Under B3 option (a): unpaid order with no `shipments` row can cancel; once a (post-booking) shipment row exists, cancel is refused. Migration cleanup: unpaid + `queued`/`failed` + null `awb` rows are removed so those orders cancel again; paid shipment rows are untouched.
+- Under B3 option (b): unpaid + only `queued` + null `awb` → cancel succeeds, stock restored, order not left `placed`; unpaid + only `failed` + null `awb` → same success path; unpaid + `booked` (or any non-null `awb`) → cancel refused; paid + `queued` + null `awb` → still refused, stock unchanged; paid + `failed` + null `awb` → still refused, stock unchanged.
 - Option (a) regression: webhook/`enqueueShipment` still creates a `book_shipment` job after payment without requiring a cancel-blocking row before booking succeeds (assert job kind / payload `orderId`).
 
 ### Business rules touched
 
 - Order state transitions: UI must match `fulfill_order` / `cancel_order` (placed → fulfilled only when paid; placed → cancelled restores stock; paid cancel refused; refunds remain out of band).
-- Stock reservation/release unchanged except cancel path if B3 option (b) allows unpaid cancel past a non-blocking `queued`/null-`awb` row (paid cancel / refund rule stays).
+- Stock reservation/release unchanged except cancel path if B3 option (b) allows unpaid cancel past a non-blocking `queued`/`failed` + null-`awb` row (paid cancel / refund rule stays).
 - Admin-only: fulfill remains `is_admin()`; queue shipment remains `requireAdmin()` + service client for phone/jobs; webhook still service-role after capture.
-- **B3 risk note:** option (b) without the unpaid gate would cancel paid post-webhook orders (`queued`, null `awb`); the unpaid restriction is mandatory.
+- **B3 risk note:** option (b) without the unpaid gate would cancel paid post-webhook orders (`queued`, null `awb`); the unpaid restriction is mandatory. Omitting `failed` from the non-blocking set would leave unpaid mistaken queues stuck after `runOpsJobs` marks the shipment failed.
 - ₹199 minimum (19900 paise): not changed in this PR.
 - RLS: no policy changes expected.
 
 ### Infra needed
 
-- Possibly a migration if B3 option b changes `cancel_order` (replace function in a new `supabase/migrations/*.sql`).
+- Migration required for either B3 choice: option (b) replaces `cancel_order`; option (a) adds the unpaid pre-booking `shipments` cleanup (and may adjust `enqueueShipment` without a SQL cancel change). New file under `supabase/migrations/`.
 - No new env vars. No new storage. Cron unchanged (`pg_cron` jobs already scheduled).
 
 ### Risk / blast radius
@@ -249,15 +249,15 @@ Low stock is visible on the dashboard then disappears when the operator leaves. 
 ### Scope
 
 - **Low-stock alert (roadmap 3.1 + 2.2):** Badge on Formulations when `atOrUnderStock` is non-empty. Dashboard low-stock links use `/admin/products?stock=low` (or equivalent) filtered with `atOrUnderStock`, not `?q=`.
-- **Order search + CSV (roadmap 3.2):** Ensure id search works (if PR2 already added id to `qFields`, verify and extend). **Required** date filter on `/admin/orders` using `from` / `to` (same day shape as the dashboard: reuse `dashboardRange` / `windowBounds` in `app/admin/desk.ts`, or an orders-page equivalent). CSV download of the **currently filtered** on-screen rows (status + `q` + date window) with pack-relevant columns (date, name, email, phone, address fields, items, total, payment, status, airway bill). Read-only; `requireAdmin()`.
+- **Order search + CSV (roadmap 3.2):** Ensure id search works (if PR2 already added id to `qFields`, verify and extend). **Required** date filter on `/admin/orders` using `from` / `to` (`YYYY-MM-DD`, same day-string shape as the dashboard). Reuse `windowBounds` when both ends are set. **Blank `from`/`to` means no date limit** (show the full packing list—`/admin/orders` today has no date window, and a silent 30-day default from `dashboardRange` would hide older placed orders). Only **invalid** day strings fall back (ignore that end or both, same as treating them blank—not the dashboard’s 30-day default). CSV download of the **currently filtered** on-screen rows (status + `q` + optional date window) with pack-relevant columns (date, name, email, phone, address fields, items, total, payment, status, airway bill). Read-only; `requireAdmin()`.
 
 ### Acceptance criteria
 
 - [ ] Formulations nav (or section chrome) shows a low-stock badge when any product stock ≤ threshold.
 - [ ] `/admin/products?stock=low` shows only at-or-under-threshold rows.
 - [ ] Orders can be found by id (regression if PR2 shipped first).
-- [ ] Orders page accepts `from` / `to` and limits the list to that created_at window (invalid days fall back the same way as the dashboard helpers).
-- [ ] CSV export matches the filtered set (including the date window) and includes the columns above.
+- [ ] Orders page accepts `from` / `to`; when both are valid, limits the list to that created_at window; blank params apply **no** date limit; invalid day strings are treated as blank (not as `dashboardRange`’s 30-day default).
+- [ ] CSV export matches the filtered set (including the date window when set) and includes the columns above.
 - [ ] Export and badge remain admin-gated.
 - [ ] Docs: PAGE_INVENTORY, APPLICATION_WORKFLOWS, FEATURE_MAP, CHANGELOG.
 
@@ -268,7 +268,7 @@ Low stock is visible on the dashboard then disappears when the operator leaves. 
 - `atOrUnderStock` includes stock equal to threshold (already true—keep).
 - Helper that builds CSV rows: given fixture orders, output contains header + escaped fields; unpaid rows appear only if they are in the filtered input set.
 - Query helper: `stock=low` filter predicate.
-- Date window helper: given orders spanning two days and `from`/`to` covering one day, only in-window rows remain; blank/invalid params use the same defaults as `dashboardRange`.
+- Date window helper: given orders spanning two days and valid `from`/`to` covering one day, only in-window rows remain; blank `from`/`to` keeps all rows; invalid day strings behave like blank (no 30-day default).
 
 **test:db**
 
@@ -448,7 +448,7 @@ Each of the five PRs is blocked on merge until:
 
 ## Open questions (owner calls)
 
-1. **B3 cancel vs shipment:** Prefer (a) delay `shipments` insert until Shiprocket booking succeeds (still enqueue `book_shipment` from desk and from `app/api/razorpay/webhook/route.ts`), or (b) allow `cancel_order` only for **unpaid** (`payment_status <> 'paid'`) orders whose only shipment is `queued` with null `awb`? Paid + queued + null awb must remain non-cancellable under either choice. (a) touches `enqueueShipment` / jobs / webhook path; (b) touches SQL.)
+1. **B3 cancel vs shipment:** Prefer (a) delay `shipments` insert until Shiprocket booking succeeds (still enqueue `book_shipment` from desk and from `app/api/razorpay/webhook/route.ts`; plus one-off delete of existing unpaid `queued`/`failed` + null-`awb` rows), or (b) allow `cancel_order` only for **unpaid** orders whose only shipment has null `awb` and `status in ('queued', 'failed')`? Paid + queued/failed + null awb must remain non-cancellable under either choice. (a) touches `enqueueShipment` / jobs / webhook / cleanup migration; (b) touches SQL.)
 2. **Revenue vs order count (B4):** Should customer `orderCount` and dashboard `activeCount` become paid-only, or only money/`unitsSold`/`spentCents` while counts still mean “non-cancelled checkouts”?
 3. **B1 presentation:** Extra columns on `/admin/orders` vs a read-only detail route deferred to a later phase (Phase 1 assumes columns on the list).
 4. **Review moderation model:** Hard delete via `delete_review` (default in this spec) vs soft-hide column for audit trail?
