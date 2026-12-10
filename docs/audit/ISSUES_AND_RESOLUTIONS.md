@@ -4,6 +4,7 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 
 | Issue | Resolution |
 | --- | --- |
+| Product detail reused the home craft block and Stitch section titles did not match (Named in this formulation / Other formulations); reviews lacked a summary built from stored ratings. | `/products/[slug]` now shows the 21-Day Snehapaka Method, Four Pillar Botanicals, Designed to Pair in Synergy, trust badges without free-shipping / 2-day / subscribe claims, formulation accordions, and a rating distribution from existing reviews. Gallery, sizes, evening ritual, and lunar-results panels wait on owner schema/content. |
 | Prices, shipping, and the banner were shown in dollars. | `formatMoney` prints rupees. The formulation and settings fields say rupees. `store_settings.currency` is `INR`. The banner says over ₹75. The integers already stored were not multiplied by an exchange rate. |
 | Number fields drew the browser's up and down arrows outside the box. Delivery inventory could only change grams, and deleting an ordered formulation stopped with a message instead of archiving it. | Number inputs no longer show those arrows. Delivery and Formulations open a dialog to add, edit, archive, or delete. An ordered formulation is archived. |
 | The desk had no screen for `store_settings`, so shipping, tax, and the announcement could only be changed in SQL. | `/admin/settings` edits the announcement, free-shipping threshold, shipping amount, tax basis points, and low-stock threshold. The save does not write `currency`. |

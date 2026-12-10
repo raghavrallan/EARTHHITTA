@@ -113,6 +113,8 @@ alter table public.orders alter column user_id drop not null;
 ## Fixed
 
 | Fixed | Where | What broke | Change |
+| --- | --- | --- | --- |
+| 2026-12-10 | `/products/[slug]` | Product detail reused the home “Small Batches” craft block and mismatched Stitch section titles (Named in this formulation / Other formulations). Reviews showed only a thin rating line. | UI-only PDP pass: 21-Day Snehapaka Method block, Four Pillar Botanicals, Designed to Pair in Synergy, trust badges without free-shipping / 2-day / subscribe claims, formulation accordions after how-to, richer review summary from existing review data. Gallery, sizes, evening ritual, and lunar-results panels left out pending owner schema/content. |
 | 2026-12-09 | Cart additions | Concurrent additions of the same product could overwrite each other (read-modify-write race condition). Two simultaneous +1 operations would result in +1 instead of +2. | Added `increment_cart_quantity` SQL function that atomically increments quantity. Migration `20261209120000_atomic_cart_increment.sql`. |
 | 2026-12-09 | Order placement | Users could create duplicate orders by double-clicking "Place order", retrying on timeout, or using multiple tabs. No idempotency protection. | Added check for recent orders within 30-second window in `placeOrder` action. Returns existing order ID if too recent. |
 | 2026-12-09 | Payment webhook | Razorpay webhook marked orders as paid without verifying payment amount matched order total. Defense-in-depth issue. | Webhook now reads order `total_cents` and verifies it matches Razorpay payment entity amount and currency is INR before marking paid. Returns 400 on mismatch. |
