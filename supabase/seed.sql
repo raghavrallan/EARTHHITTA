@@ -1,14 +1,16 @@
 -- Merchant catalog and page copy. No customers, orders, reviews, or newsletter addresses.
 
 insert into public.store_settings (
-  id, announcement, free_shipping_threshold_cents, shipping_cents, tax_rate_bps,
+  id, announcement, free_shipping_threshold_cents, shipping_cents, minimum_order_cents, tax_rate_bps,
   low_stock_threshold, currency, sanctuary_eyebrow, sanctuary_title, sanctuary_body,
   sanctuary_note, footer_blurb, footer_origin_label, footer_origin, newsletter_title, newsletter_body
 ) values (
   1,
-  'Handcrafted in Small Batches | Rooted in Nature — Complimentary ritual sample with all orders over ₹75',
+  -- {{minimum_order}} is replaced at read time from minimum_order_cents (never hardcode a rupee amount here).
+  'Handcrafted in Small Batches | Rooted in Nature — Complimentary ritual sample with all orders over {{minimum_order}}',
   7500,
   800,
+  19900,
   0,
   8,
   'INR',
@@ -173,7 +175,8 @@ insert into public.botanicals (origin, name, latin, body, icon, sort_order) valu
 ('Mysore Highlands', 'Sandalwood', 'Santalum album', 'Aged heartwood ground into cooling micro-powders. Renowned for Pitta pacification, sebum balance, and meditative skin composure.', 'forest', 2),
 ('Uttarakhand Foothills', 'Holy Tulsi', 'Ocimum tenuiflorum', 'The revered Queen of Herbs. An adaptogenic botanical shield neutralizing environmental oxidative stress and regulating cortisol response.', 'energy_savings_leaf', 3),
 ('Pushkar Gardens', 'Damask Rose', 'Rosa damascena', 'Steam hydro-distilled in traditional deg-bhapka copper alembics to preserve all aromatic water-soluble micro-nutrients.', 'spa', 4),
-('Wayanad Forest', 'Wild Turmeric', 'Curcuma aromatica', 'Non-staining wild jungle rhizome, sun-dried on coir mats and stone-ground to provide natural anti-inflammatory illumination.', 'grain', 5);
+('Wayanad Forest', 'Wild Turmeric', 'Curcuma aromatica', 'Non-staining wild jungle rhizome, sun-dried on coir mats and stone-ground to provide natural anti-inflammatory illumination.', 'grain', 5),
+('Vindhya Range', 'Amla', 'Phyllanthus emblica', 'The prime Rasayana of Ayurveda. Wild forest-foraged fruit with tannin-bound vitamin C for cellular vitality and dense hair follicles.', 'nutrition', 6);
 
 insert into public.craft_steps (step_number, title, body, icon, label, sort_order) values
 ('01', 'Carefully Selected Ingredients', 'Single-origin Kashmiri saffron (Mongra grade), mountain-harvested holy tulsi, and hand-pulverized Kasturi turmeric sourced directly from regenerative biodynamic farms.', 'potted_plant', 'Ethical Foraging', 1),
@@ -298,12 +301,10 @@ The batch number on a bottle is the run it came from. When a run sells through, 
 ),
 (
   'ingredients',
-  'Ingredients',
-  'What goes into the jar',
-  'Single-origin plants, named by place.',
-  'Each formulation lists the plants it is built from. The cards below are the ones the workshop returns to: saffron, sandalwood, tulsi, damask rose, and wild turmeric.
-
-Nothing on this page is a synthetic fragrance or a filler oil. If a harvest is short, the batch is short.',
+  'Materia Medica',
+  'The Living Pharmacopoeia: Sacred Botanicals of the Subcontinent.',
+  'Materia Medica • Vol. VII • 32 Sacred Species Documented',
+  'We do not formulate with isolated lab isolates or synthetic facsimiles. Every drop of Earthhitta begins with wild-foraged and biodynamically tended plants harvested at peak energetic potency across the biodiverse microclimates of India.',
   null,
   '',
   '{}'::jsonb
@@ -376,7 +377,8 @@ The workshop writes these notes when a harvest changes the cup. The essay stays 
   'https://lh3.googleusercontent.com/aida-public/AB6AXuAH4Lf-W099msbQATOepjb2uQvbkA7UPxxbIxoh1pmlAsuUn62WBVFU5qEFoXSNwoG-m6JNFNLzqIAnEu3l8vIG69cj4iixf3PSirLUhtBwdL2MyM1jAVbyp0OotVkMyahcHHMvFbHKkwSoBn87NSvePuE7aDebZstyT9v3VcoHbLu9pa8CewEGS99nBZeBNJkyGyWcybUXtM9MyUJwG5PQ5LaLGa-ugJ4jmspTya79',
   'Steaming amber tea beside an open book, sage, and dried chamomile in afternoon light.',
   true,
-  now() - interval '3 days'
+  -- Home teasers order by published_at desc; these three match the Stitch flagship journal strip.
+  now() - interval '1 day'
 ),
 (
   'micro-batches',
@@ -408,7 +410,7 @@ If your skin stings, wash it off. The plant list is on the formulation page for 
   'https://lh3.googleusercontent.com/aida-public/AB6AXuBkEZD50Bzt08rDGlE-NcESRfXBDzWfLhLykuaWXXRuolbqsTjuON8EvYZHPPNOM6SWG5LWrZnwLU6YplNFOUyVwpxnfvvO129yABbHWdfVv3ax9Y3VXswMaiBeqO3aI-qAB3NzMWdPmvbU1IK_Cn8I02g32oR7K_HA6aC7WuVYAOWe-NR0wz58Qr5v7TROERGfUixig5NFQdK1m8WWPL7uuvtTGkMe1PmDKDcsGohw',
   'Warm golden oil in a bronze bowl surrounded by marigold flowers and sesame seeds.',
   true,
-  now() - interval '1 day'
+  now() - interval '3 days'
 ),
 (
   'slowing-down',
@@ -424,7 +426,8 @@ If you want the cup that goes with the hour, it is Mindful Herbal Tea. If you wa
   'https://lh3.googleusercontent.com/aida-public/AB6AXuAH4Lf-W099msbQATOepjb2uQvbkA7UPxxbIxoh1pmlAsuUn62WBVFU5qEFoXSNwoG-m6JNFNLzqIAnEu3l8vIG69cj4iixf3PSirLUhtBwdL2MyM1jAVbyp0OotVkMyahcHHMvFbHKkwSoBn87NSvePuE7aDebZstyT9v3VcoHbLu9pa8CewEGS99nBZeBNJkyGyWcybUXtM9MyUJwG5PQ5LaLGa-ugJ4jmspTya79',
   'Steaming amber tea beside an open book, sage, and dried chamomile in afternoon light.',
   true,
-  now()
+  -- Older than the three flagship teasers so home shows Slow Evening Tea, Micro-Batches, Abhyanga first.
+  now() - interval '10 days'
 );
 
 insert into public.seo_entries (path, title, description) values
