@@ -4,7 +4,7 @@
 
 - Added `docs/design.md`: Stitch project as storefront UI source of truth, business-logic-over-design rule, verified design tokens with code citations, screen-to-route map, and first parity audit (0 of 14 screens → 13 in scope after `/journal` pick). Owner exceptions later recorded; open decisions cleared.
 - Linked `docs/design.md` from `docs/README.md`.
-- Corrected G2 as a false gap: announcement bar is `text-label-sm` (11px / 500 / `0.1em`) in Stitch and live. Known globals: G1 (section padding on all eight home sections; fix in #14), G3 (h1 tracking), G4 (button tracking).
+- Corrected G2 as a false gap: announcement bar is `text-label-sm` (11px / 500 / `0.1em`) in Stitch and live. Known global mismatch: G1 only (section padding on all eight home sections; fix in #14). Dropped false h1/button tracking gaps: live uses `tracking-tight` (`-0.025em`) and `tracking-wider` (`0.05em`), matching Stitch.
 
 ## 2026-12-10 (docs)
 
