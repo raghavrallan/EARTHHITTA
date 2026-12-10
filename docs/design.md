@@ -120,7 +120,7 @@ Gap map from the earthhitta stitch audit against Stitch project `144779271016251
 Apply on every design-parity PR that touches these surfaces:
 
 1. **/shop pagination (item 2):** When there is only one page, pagination controls still render **disabled**, with **no links** to empty pages. (Live today hides the nav when `pages <= 1` at [`app/shop/page.tsx:98`](../app/shop/page.tsx).)
-2. **Announcement bar amount:** The seeded “over ₹75” is the **free-shipping threshold**, not the minimum order. Do **not** spec ₹199. Spec: render the amount from the real free-shipping setting, or remove the amount from the copy (see [Announcement bar copy](#announcement-bar-copy-global-content)).
+2. **Announcement bar amount:** Seeded copy at [`supabase/seed.sql:9`](../supabase/seed.sql) is a **complimentary ritual sample** offer (“over ₹75”), **not** free shipping. Free shipping has its own threshold. Spec: an amount may render from a setting, but any amount shown must be **≥ ₹199** (minimum order / 19900 paise); otherwise drop the “over ₹X” part (see [Announcement bar copy](#announcement-bar-copy-global-content)).
 3. **Schema work:** Each new table or column set gets its **own new migration file**. Enable RLS with **public read** and **admin-only write**. Cover with tests from the test monitor. Merging a PR does **not** apply migrations to hosted Supabase — applying to hosted goes through devops only with **Raghav’s explicit yes**.
 
 ### Newsletter on page rebuilds (items 2, 5, 6)
@@ -138,19 +138,19 @@ Verified wiring:
 
 ### Announcement bar copy (global content)
 
-Live seed announcement ([`supabase/seed.sql:9`](../supabase/seed.sql)):
+Verified live seed announcement at [`supabase/seed.sql:9`](../supabase/seed.sql):
 
 > Handcrafted in Small Batches | Rooted in Nature — Complimentary ritual sample with all orders over ₹75
 
-Auditor rule: the amount **“over ₹75”** is the **free-shipping threshold**, not the minimum order. Do **not** spec ₹199.
+That line is a **free-sample / complimentary ritual sample** offer. It is **not** free shipping. Free shipping is a separate rule on `store_settings.free_shipping_threshold_cents` ([`supabase/seed.sql:10`](../supabase/seed.sql) = 7500 paise / ₹75; read by [`getShippingRule`](../lib/queries/commerce.ts) at [`lib/queries/commerce.ts:144-158`](../lib/queries/commerce.ts)).
 
-| Rule | Value | Citation |
+| Fact | Value | Citation |
 | --- | --- | --- |
-| Free-shipping threshold | **7500 paise / ₹75** | Column `store_settings.free_shipping_threshold_cents` seeded at [`supabase/seed.sql:10`](../supabase/seed.sql); read by [`getShippingRule`](../lib/queries/commerce.ts) at [`lib/queries/commerce.ts:144-158`](../lib/queries/commerce.ts) (`select free_shipping_threshold_cents, shipping_cents`); enforced in `place_order` shipping math |
-| Announcement string | Stored separately | `store_settings.announcement` seeded [`supabase/seed.sql:9`](../supabase/seed.sql); rendered at [`components/storefront/site-chrome.tsx:55`](../components/storefront/site-chrome.tsx) (loaded via home/frame settings queries) |
-| Minimum order (do not use for this bar amount) | **19900 paise / ₹199** | [`supabase/migrations/20261210000000_minimum_order_value.sql:8-17`](../supabase/migrations/20261210000000_minimum_order_value.sql); cart default [`app/cart/page.tsx:33`](../app/cart/page.tsx) |
+| Announcement string | Complimentary ritual sample … over ₹75 | [`supabase/seed.sql:9`](../supabase/seed.sql); rendered at [`components/storefront/site-chrome.tsx:55`](../components/storefront/site-chrome.tsx) |
+| Free-shipping threshold (separate) | **7500 paise / ₹75** | [`supabase/seed.sql:10`](../supabase/seed.sql); [`lib/queries/commerce.ts:144-158`](../lib/queries/commerce.ts) |
+| Minimum order (checkout floor) | **19900 paise / ₹199** | [`supabase/migrations/20261210000000_minimum_order_value.sql:8-17`](../supabase/migrations/20261210000000_minimum_order_value.sql); cart default [`app/cart/page.tsx:33`](../app/cart/page.tsx) |
 
-**Spec:** either (a) render the rupee amount from the live free-shipping setting (`store_settings.free_shipping_threshold_cents` / `getShippingRule().thresholdCents`), or (b) remove the amount from the announcement copy. Hard-coding ₹199 (minimum order) is a business-rule conflict with [Accepted exceptions](#accepted-exceptions) commerce promos.
+**Spec:** the amount may render from a setting, but **any amount shown must be ≥ ₹199** (19900 paise), because checkout refuses orders under the minimum. If the configured/sample threshold would display below ₹199 (as today’s seeded ₹75 does), **drop the “over ₹X” part** from the copy. Do not treat this bar as free-shipping copy.
 
 ### Items
 
