@@ -2,8 +2,9 @@
 
 ## 2026-12-10 (Design — product detail)
 
-- `/products/[slug]` UI aligns with Stitch Kumkumadi detail (visual only): Four Pillar Botanicals, Designed to Pair in Synergy, 21-Day Snehapaka Method instead of the home Small Batches craft reuse, trust badges near add to bag, formulation accordions after how-to, richer reviews summary from existing review rows.
-- Add-to-bag / cart logic untouched. Gallery thumbnails, vessel sizes, evening ritual walkthrough, and lunar clinical-result stats left out pending owner schema or CMS content.
+- `/products/[slug]` UI aligns with Stitch section chrome (visual only): Four Pillar Botanicals, Designed to Pair in Synergy, craft_steps rendered as phase cards from `notes.craft`, product-field fact chips near add to bag, botanicals accordion only when named in copy, richer reviews summary from existing review rows (distribution labeled from the reviews shown).
+- Hard-coded Kumkumadi scent, dosha, 26-herb composition, and 21-day Snehapaka copy removed from the shared component so tea and other PDPs do not inherit oil ingredients.
+- Add-to-bag / cart logic untouched. Gallery, sizes, scent/dosha/ritual/lunar panels wait on a separate data-layer PR.
 
 ## 2026-12-10 (docs)
 
