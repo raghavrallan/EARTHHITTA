@@ -11,14 +11,14 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 | Table | Owns | Notes |
 | --- | --- | --- |
 | `profiles` | One row per `auth.users` id | `role` is `customer` or `admin` |
-| `store_settings` | Single row `id = 1` | Announcement, shipping, tax, low-stock threshold, currency `INR`, sanctuary and footer copy |
+| `store_settings` | Single row `id = 1` | Announcement (may include `{{minimum_order}}`), shipping, `minimum_order_cents`, tax, low-stock threshold, currency `INR`, sanctuary and footer copy |
 | `collections` | Tea, face, hair | Public |
 | `products` | Formulations | `published`, `stock`, `price_cents`, `weight_grams` (default 250) |
 | `product_reviews` | One review per user per product | Written only by `submit_review` |
-| `botanicals` | Ingredient cards | Public |
+| `botanicals` | Ingredient cards | Public seed has six Stitch botanicals including Amla |
 | `craft_steps` | Home method section | Public |
-| `editorial_pages` | Story, policies, home section copy | `extra` jsonb for hero and philosophy fields |
-| `journal_posts` | Essays | `published` |
+| `editorial_pages` | Story, policies, home section copy | Ingredients title is the Living Pharmacopoeia line; `extra` jsonb for hero and philosophy fields |
+| `journal_posts` | Essays | `published`; seed `published_at` puts the three flagship home teasers first |
 | `seo_entries` | Path, title, description | Public read |
 | `carts` | One per profile | Created with the profile |
 | `cart_items` | Product and quantity | Unique per cart and product |

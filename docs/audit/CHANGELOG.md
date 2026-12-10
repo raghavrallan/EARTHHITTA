@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-10 (design seed content)
+
+- Seed-only design parity for catalog copy: sixth botanical **Amla** (`Phyllanthus emblica`), ingredients editorial title **The Living Pharmacopoeia: Sacred Botanicals of the Subcontinent.**, and `journal_posts.published_at` ordered so the three Stitch home teasers (Slow Evening Tea, Micro-Batches, Abhyanga) lead the public list.
+- Announcement no longer promises a complimentary sample over ₹75 while checkout enforces `minimum_order_cents`. Seed uses `{{minimum_order}}`; `lib/announcement.ts` substitutes `formatMoney(minimum_order_cents)` in frame and home reads. Admin settings documents the token.
+- `pnpm test:db` covers botanicals anon read / anon cannot write / admin write, plus seed checks for Amla, Living Pharmacopoeia, announcement token, and journal teaser order. Feature tests cover `formatAnnouncement`.
+- No schema migration. Hosted seed refresh is owner/devops after merge.
+
 ## 2026-12-10 (docs)
 
 - docs: phase 1 spec — added `docs/phases/phase-1.md` (five admin PRs into `shop-on-supabase`: P0 B1–B5, P1 B6–B10, low-stock + order CSV, review moderation, storage image upload), `docs/phases/README.md`, and an index link from `docs/README.md`. Spec only; no app code.

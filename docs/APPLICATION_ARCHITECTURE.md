@@ -30,6 +30,7 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 - Account order queries also filter `.eq("user_id", profile.id)`, because a secret-key client would otherwise see every order.
 - Mutations are Server Actions. JSON route handlers are `/api/home`, `/api/cart`, `/api/newsletter`, `/api/razorpay/webhook`, and `/api/ops/jobs`. The Apidog import for those routes is `docs/apidog/earthhitta.openapi.json`.
 - `formatMoney` in `lib/money.ts` prints stored paise as rupees (`en-IN`, `INR`). Product prices, shipping, and order totals use that one formatter. The shop does not apply an exchange rate.
+- `formatAnnouncement` in `lib/announcement.ts` resolves `{{minimum_order}}` in `store_settings.announcement` from `minimum_order_cents` for `getFrame` and `getHomeContent`. Missing settings leave the chrome blank-safe.
 - `scripts/create-admin.mjs` and `scripts/create-superadmin.mjs` use the secret key to set `profiles.role` to `admin` for an email and password passed on the command line. There is no `superadmin` role. Those values are not read from `.env.local`.
 
 ## Auth boundary

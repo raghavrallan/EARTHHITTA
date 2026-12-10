@@ -4,6 +4,14 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Announcement promised a sample below checkout minimum (2026-12-10)
+
+**Fixed**: Seed announcement said complimentary ritual sample with orders over ₹75 while `minimum_order_cents` defaults to 19900 paise (₹199), so checkout never reaches that threshold.
+
+**Fix**: Seed stores `{{minimum_order}}` and sets `minimum_order_cents` explicitly. Storefront chrome resolves the token from `store_settings.minimum_order_cents` via `formatAnnouncement` (`lib/announcement.ts`, `lib/queries/frame.ts`, `lib/queries/home.ts`). No hardcoded ₹199 in copy.
+
+---
+
 ## Orders user_id NOT NULL Constraint (2026-12-10)
 
 **Fixed**: User deletion failed when orders exist, despite FK being `ON DELETE SET NULL`.
@@ -119,6 +127,7 @@ alter table public.orders alter column user_id drop not null;
 | 2026-12-09 | Quote revalidation | Displayed checkout quote could differ from actual order if cart modified in another tab between viewing `/checkout` and clicking "Place order". | Added `cart_quote` revalidation at order placement. Ensures cart is not empty. |
 | 2026-12-09 | nextLineQuantity validation | Helper function didn't validate lower bound. Could theoretically return negative or zero if called with negative add value (not currently exploitable due to upstream validation). | Added defensive check `if (next < 1 || next > 10) return null` for defense-in-depth. |
 | --- | --- | --- | --- |
+| 2026-12-10 | Announcement | Seed promised a complimentary ritual sample over ₹75 while checkout minimum is `minimum_order_cents` (19900 paise). | Announcement uses `{{minimum_order}}`; chrome resolves it from `store_settings.minimum_order_cents` via `formatAnnouncement`. |
 | 2026-12-08 | Prices | The shop printed dollars: product prices, bag, checkout, orders, the desk, the settings labels, and the banner’s “over $75”. | `formatMoney` uses rupees. Admin price and shipping fields say rupees. `store_settings.currency` is `INR`. The stored amounts are unchanged. Migration `20261208040000_catalog_inr.sql`. |
 | 2026-12-08 | Number fields | Native up and down arrows drew outside the box on Windows, on weights, stock, quantity, and settings. | `input[type=number]` no longer shows those arrows. The value is typed. |
 | 2026-12-08 | Inventory | Delivery inventory could only save grams. A formulation on an order could not be removed, and the message said to unpublish it without doing that. | New, edit, archive, and delete open in a dialog on Delivery and Formulations. Delete of an ordered formulation archives it. |

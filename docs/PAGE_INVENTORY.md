@@ -12,7 +12,7 @@ Status values: planned, built, verified. Verified means a person or an automated
 | `/cart` | Bag and delivery form | Cart and checkout | Checkout, product, order | Quantity steppers, remove, photos, quote, and the same delivery form as checkout | `carts`, `cart_items`, `place_order` | Session | Built |
 | `/checkout` | Delivery and place order | Cart and checkout | Order detail | Address and phone beside the bag. No card is charged unless the currency is INR and Razorpay keys are set | `place_order` | Session | Built |
 | `/story` | Brand story | Our Story | Home, shop | Read | `editorial_pages` | Public | Built |
-| `/ingredients` | Provenance | Ingredients | Shop | Read botanicals | `editorial_pages`, `botanicals` | Public | Built |
+| `/ingredients` | Provenance | Ingredients | Shop | Living Pharmacopoeia editorial and botanical cards (six seeded plants) | `editorial_pages`, `botanicals` | Public | Built |
 | `/journal` | Essay list | Journal list | Article | Open an essay | `journal_posts` | Public | Built |
 | `/journal/[slug]` | Essay | Article detail | Journal | Read | `journal_posts` | Public | Built |
 | `/pages/[slug]` | Shipping, privacy, terms, FAQ | Footer, not a Stitch screen | Home | Read | `editorial_pages` | Public | Built |
@@ -31,8 +31,8 @@ Status values: planned, built, verified. Verified means a person or an automated
 | `/admin/operations` | Weights, delivery queue, jobs | Not a Stitch screen | Shiprocket, Razorpay | Dialog to add, edit, archive, or delete a formulation. Edit grams. Queue a shipment | `products`, `collections`, `orders`, `ops_jobs`, `store_settings` | Admin | Built |
 | `/admin/journal` | Essays | Blog CMS | Public journal | Table of title and published. Create and edit from the row. Search `q` | `journal_posts` | Admin | Built |
 | `/admin/seo` | Titles and descriptions | SEO | Public metadata | Table of path and title. Edit a path. Search `q` | `seo_entries` | Admin | Built |
-| `/admin/settings` | Store settings | No separate artboard | Announcement, shipping, tax, low stock | Edit announcement, free-shipping threshold, shipping amount, tax basis points, and low-stock threshold. Currency is shown. The save does not write it | `store_settings` | Admin | Built |
+| `/admin/settings` | Store settings | No separate artboard | Announcement, shipping, tax, low stock | Edit announcement (supports `{{minimum_order}}`), free-shipping threshold, shipping amount, minimum order, tax basis points, and low-stock threshold. Currency is shown. The save does not write it | `store_settings` | Admin | Built |
 
-Shared chrome on public pages: announcement from `store_settings`, the store menu, search, the account menu, and the bag. The account menu lists account, orders, profile, bag, shop, and sign out. An admin also sees the desk. A visitor sees sign in and create account. The bag count is the signed-in cart. A visitor sees zero until they sign in.
+Shared chrome on public pages: announcement from `store_settings` (with `{{minimum_order}}` resolved from `minimum_order_cents`), the store menu, search, the account menu, and the bag. The account menu lists account, orders, profile, bag, shop, and sign out. An admin also sees the desk. A visitor sees sign in and create account. The bag count is the signed-in cart. A visitor sees zero until they sign in.
 
 The desk shell is a left rail on a wide screen and a horizontal nav on a phone. Core links are Dashboard, Customers, Formulations, Orders, and Delivery. Content links are Journal and Search. System links are Settings and the shop. Orders shows the count of orders still `placed`. The top bar names the section, shows the signed-in name and email, and sends `q` to the current list on customers, orders, formulations, journal, and search entries.
