@@ -105,7 +105,7 @@ Daily packing and reporting are wrong or blocked: the packer cannot see the addr
 - [ ] After fulfill or cancel succeeds, the same response/navigation shows a success notice and the row’s new status (no second manual reload to trust the list).
 - [ ] Unpaid fulfill and illegal cancel never surface raw Postgres exceptions in the notice banner.
 - [ ] Queue shipment is not offered on unpaid, cancelled, expired, or fulfilled orders.
-- [ ] After the chosen B3 fix, an **unpaid** order that only had a mistaken desk queue (`queued` or `failed`, null `awb`) can still be cancelled without SQL; a **paid** order with the same shipment shape cannot. Under option (a), that outcome comes from (a1) non-blocking treatment or (a2) owner-approved hosted cleanup—not from silently deleting hosted rows.
+- [ ] After the chosen B3 fix, an **unpaid** order that only had a mistaken desk queue (`queued` or `failed`, null `awb`) can still be cancelled from the desk; a **paid** order with the same shipment shape cannot. Under option (a), that outcome comes from (a1) non-blocking treatment or (a2) owner-approved hosted cleanup—not from silently deleting hosted rows.
 - [ ] Dashboard revenue / average / units sold / customer spend exclude unpaid and expired totals; cancelled remain excluded.
 - [ ] Saving a published essay without changing publish state does not change `published_at`.
 - [ ] Docs updated: `docs/BUGS.md` (mark fixed), `docs/audit/ISSUES_AND_RESOLUTIONS.md`, `docs/APPLICATION_WORKFLOWS.md` / `docs/BUSINESS_LOGIC.md` / `docs/features/FEATURE_MAP.md` for the new revenue and cancel/fulfill UI rules, `docs/audit/CHANGELOG.md`.
@@ -142,7 +142,7 @@ Turn each bullet into an assertion. Prefer **`pnpm test:features`** (`tests/feat
 
 ### Infra needed
 
-- Option (b): migration that replaces `cancel_order` (new file under `supabase/migrations/`). Option (a): code change to delay the pre-booking upsert; optional data cleanup (a2) only after the owner approves hosted cleanup—this docs PR does not write that migration.
+- Option (b): a **new** migration that replaces `cancel_order` (never edit old migration files; new file under `supabase/migrations/`). Option (a): code change to delay the pre-booking upsert; if Raghav picks **(a1)**, a **new** migration that replaces `cancel_order` with the same unpaid + null-`awb` + `status in ('queued','failed')` predicate as option (b); if **(a2)**, optional hosted data cleanup only after Raghav approves—this docs PR does not write those migrations. Raghav picks (a) vs (b) and, when (a), (a1) vs (a2) in Open question 1 before Dev starts PR1.
 - No new env vars. No new storage. Cron unchanged (`pg_cron` jobs already scheduled).
 
 ### Risk / blast radius
@@ -448,7 +448,7 @@ Each of the five PRs is blocked on merge until:
 
 ## Open questions (owner calls)
 
-1. **B3 cancel vs shipment:** Prefer (a) delay `shipments` insert until Shiprocket booking succeeds (still enqueue `book_shipment` from desk and from `app/api/razorpay/webhook/route.ts`; existing unpaid pre-booking rows via (a1) non-blocking treatment or (a2) owner-approved hosted cleanup), or (b) allow `cancel_order` only for **unpaid** orders whose only shipment has null `awb` and `status in ('queued', 'failed')`? Paid + queued/failed + null awb must remain non-cancellable under either choice. (a) touches `enqueueShipment` / jobs / webhook; (b) touches SQL.)
+1. **B3 cancel vs shipment (Raghav before PR1):** Prefer (a) delay `shipments` insert until Shiprocket booking succeeds (still enqueue `book_shipment` from desk and from `app/api/razorpay/webhook/route.ts`), or (b) allow `cancel_order` only for **unpaid** orders whose only shipment has null `awb` and `status in ('queued', 'failed')`? If (a), also pick **(a1)** non-blocking treatment via a **new** `cancel_order` migration (same predicate as (b); never edit old migration files) vs **(a2)** owner-approved hosted cleanup of unpaid pre-booking rows. Paid + queued/failed + null awb must remain non-cancellable under every choice.
 2. **Revenue vs order count (B4):** Should customer `orderCount` and dashboard `activeCount` become paid-only, or only money/`unitsSold`/`spentCents` while counts still mean “non-cancelled checkouts”?
 3. **B1 presentation:** Extra columns on `/admin/orders` vs a read-only detail route deferred to a later phase (Phase 1 assumes columns on the list).
 4. **Review moderation model:** Hard delete via `delete_review` (default in this spec) vs soft-hide column for audit trail?
