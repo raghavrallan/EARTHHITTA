@@ -23,7 +23,7 @@ insert into public.store_settings (
   'Receive notes on traditional herbal harvests, seasonal botanical drops, and conscious living.'
 );
 
-insert into public.collections (id, slug, name, eyebrow, description, image_url, image_alt, sort_order) values
+insert into public.collections (id, slug, name, eyebrow, description, image_url, image_alt, sort_order, headline) values
 (
   'a0000000-0000-4000-8000-000000000001',
   'teas',
@@ -32,7 +32,8 @@ insert into public.collections (id, slug, name, eyebrow, description, image_url,
   'Thoughtfully blended adaptogenic infusions, loose-leaf flowers, and digestive roots crafted for sacred daily tea ceremonies.',
   'https://lh3.googleusercontent.com/aida-public/AB6AXuDEyH04s47TN2zy3Djpf-kqx_BWQHy9tJMLCKq2yVVLWPZqqi9jRpkn0tcg5Uv50-YOV1177jmzRYJQqlzTVIJnQ03PU7e-6-OJe90ZVCdrNYbWT-cGkG4YWHg7cob3N-6htw72j30sasOK0UXfAc17rCvmQtaBo5NGgKszQfjECMF0jXNUG7G1jNzLDmrOnZSRTH1-xS8ndAiuO__kkoI77L3UJC4qpDvgoyTAKNmU',
   'Loose-leaf chamomile, hibiscus, cardamom, and cinnamon in a speckled ceramic bowl on linen.',
-  1
+  1,
+  'A Gentle Ritual in Every Sip.'
 ),
 (
   'a0000000-0000-4000-8000-000000000002',
@@ -42,7 +43,8 @@ insert into public.collections (id, slug, name, eyebrow, description, image_url,
   'Time-honored botanical skincare inspired by classical Ayurvedic recipes with wild Kashmiri saffron and pure sandalwood pastes.',
   'https://lh3.googleusercontent.com/aida-public/AB6AXuDBQDZX2JbQ1ULS9m2BZSJwIYqhrHAeeTCbOxl1crUkhqKeyO1f-TfkJ1Jyf7H90CDbZ5gG_MSittSlsPN3Ys4oUpMlxvGn-L4gQ7eFyLtq8vCPXhG3uU6F4rS4tpBa-zV1Strz1an5VjefZyt60pQb8njW811YOcTHfkZ0oBk-yxKFEDsKVK3A-mHruEIwv2ougQIfLqpFUI1sfki2LWxyFbQ0EO3370fOAVxxlKEA',
   'Amber Kumkumadi bottle dripping golden oil among saffron strands and marigold petals.',
-  2
+  2,
+  'Ancient Rituals. Thoughtfully Reimagined.'
 ),
 (
   'a0000000-0000-4000-8000-000000000003',
@@ -52,7 +54,8 @@ insert into public.collections (id, slug, name, eyebrow, description, image_url,
   'Handcrafted nourishing scalp elixirs steeped with Bhringraj, cold-pressed black sesame, and deeply soothing organic rosehip lip salves.',
   'https://lh3.googleusercontent.com/aida-public/AB6AXuAbezpqbR7G036oIsEWVm16w0qAcHKBCZDpGrlhdgOo9PaYqMC33Kzek5tWIWr0RFzoDgN7goVihjzROaFjisHUHW7hDB0pQYxaYT9AwE79Eat5RNzqcC5fYHFIeWZ_Ye8CtVGF1gT3XJ4kkJRrSVmzTdTmE_iPo1Pckk4yt2XgZmLNKYu63HyF10edxYOU-0xy8JgILrKkksjcSnPjFTiN_XWurFPzdt0gICdX4JXZ',
   'Botanical hair oil bottles, amla, and a lip salve jar on a travertine slab.',
-  3
+  3,
+  'Nature''s Care, From Root to Smile.'
 );
 
 insert into public.products (
@@ -360,7 +363,7 @@ Where do reviews come from? From people who ordered that formulation and wrote o
 );
 
 insert into public.journal_posts (
-  slug, category, title, excerpt, body, read_minutes, image_url, image_alt, published, published_at
+  slug, category, title, excerpt, body, read_minutes, image_url, image_alt, published, published_at, author
 ) values
 (
   'slow-evening-tea',
@@ -376,7 +379,8 @@ The workshop writes these notes when a harvest changes the cup. The essay stays 
   'https://lh3.googleusercontent.com/aida-public/AB6AXuAH4Lf-W099msbQATOepjb2uQvbkA7UPxxbIxoh1pmlAsuUn62WBVFU5qEFoXSNwoG-m6JNFNLzqIAnEu3l8vIG69cj4iixf3PSirLUhtBwdL2MyM1jAVbyp0OotVkMyahcHHMvFbHKkwSoBn87NSvePuE7aDebZstyT9v3VcoHbLu9pa8CewEGS99nBZeBNJkyGyWcybUXtM9MyUJwG5PQ5LaLGa-ugJ4jmspTya79',
   'Steaming amber tea beside an open book, sage, and dried chamomile in afternoon light.',
   true,
-  now() - interval '3 days'
+  now() - interval '3 days',
+  'Vaidya Rameshwar Shastri'
 ),
 (
   'micro-batches',
@@ -392,7 +396,8 @@ When the count hits zero, the add-to-bag action stops. The page stays up so you 
   'https://lh3.googleusercontent.com/aida-public/AB6AXuDFD7P3bW_sE1g38jnxKHJR8DcwF_oJXeaNVfgyqsZDeweDBiHxupgxpxk45qYyvMJx1u8XWOsDjvNYwFbFD7fNx_HNJqdF0evZl0XjjsQh9tZaOI1uJrmvevLE5RlphIBtlnrsn0YyeNi9kLeUX-ZQnZW4KJf2blNMwDTR8PZCcU3WMemUvEZV_oDAsCOm9c52c9VpmyO4phOY0PyDSKWYDjhc1RTqUvTGzJfikWq6',
   'Hand-labeled apothecary bottles on a wooden shelf with dried flowers in ceramic vases.',
   true,
-  now() - interval '2 days'
+  now() - interval '2 days',
+  'Acharya V. K. Namboodiri'
 ),
 (
   'abhyanga',
@@ -408,7 +413,8 @@ If your skin stings, wash it off. The plant list is on the formulation page for 
   'https://lh3.googleusercontent.com/aida-public/AB6AXuBkEZD50Bzt08rDGlE-NcESRfXBDzWfLhLykuaWXXRuolbqsTjuON8EvYZHPPNOM6SWG5LWrZnwLU6YplNFOUyVwpxnfvvO129yABbHWdfVv3ax9Y3VXswMaiBeqO3aI-qAB3NzMWdPmvbU1IK_Cn8I02g32oR7K_HA6aC7WuVYAOWe-NR0wz58Qr5v7TROERGfUixig5NFQdK1m8WWPL7uuvtTGkMe1PmDKDcsGohw',
   'Warm golden oil in a bronze bowl surrounded by marigold flowers and sesame seeds.',
   true,
-  now() - interval '1 day'
+  now() - interval '1 day',
+  'Amma Ananya Varma'
 ),
 (
   'slowing-down',
@@ -424,7 +430,8 @@ If you want the cup that goes with the hour, it is Mindful Herbal Tea. If you wa
   'https://lh3.googleusercontent.com/aida-public/AB6AXuAH4Lf-W099msbQATOepjb2uQvbkA7UPxxbIxoh1pmlAsuUn62WBVFU5qEFoXSNwoG-m6JNFNLzqIAnEu3l8vIG69cj4iixf3PSirLUhtBwdL2MyM1jAVbyp0OotVkMyahcHHMvFbHKkwSoBn87NSvePuE7aDebZstyT9v3VcoHbLu9pa8CewEGS99nBZeBNJkyGyWcybUXtM9MyUJwG5PQ5LaLGa-ugJ4jmspTya79',
   'Steaming amber tea beside an open book, sage, and dried chamomile in afternoon light.',
   true,
-  now()
+  now(),
+  'Vaidya Rameshwar Shastri'
 );
 
 insert into public.seo_entries (path, title, description) values
