@@ -4,7 +4,7 @@
 
 - docs: phase 1 spec — added `docs/phases/phase-1.md` (five admin PRs into `shop-on-supabase`: P0 B1–B5, P1 B6–B10, low-stock + order CSV, review moderation, storage image upload), `docs/phases/README.md`, and an index link from `docs/README.md`. Spec only; no app code.
 - docs: phase 1 review fixes — B3 option (b) limited to unpaid + queued/null `awb`; B2 Cancel uses “blocking shipment” aligned with B3; webhook `enqueueShipment` path listed; B2 covers post-fulfill list refresh; PR3 date filter required.
-- docs: phase 1 re-review minors — option (b) non-blocking includes `failed`+null `awb`; option (a) requires cleanup of existing unpaid pre-booking rows; orders date filter blank = no limit (not dashboard 30-day default).
+- docs: phase 1 re-review minors — option (b) non-blocking includes `failed`+null `awb` (after `attempts >= 5`); option (a) describes existing pre-booking rows via non-blocking treatment or owner-approved hosted cleanup (no migration invented here); PR3 blank `from`/`to` left as Open question 9 (roadmap 3.2 undefined).
 
 ## 2026-12-09 (CI)
 
