@@ -15,7 +15,16 @@ import {
   windowBounds,
   withQuery,
 } from "../../app/admin/desk.ts";
+import {
+  deskPage,
+  firstZodMessage,
+  isUniqueViolation,
+  listIsIncomplete,
+  orderSearchFields,
+  pageRange,
+} from "../../lib/desk-helpers.ts";
 import { seoFormSchema } from "../../lib/validation.ts";
+import { z } from "zod";
 
 const today = new Date("2026-12-08T15:00:00.000Z");
 
@@ -31,8 +40,27 @@ test("desk search is case-insensitive, and blank search matches every row", () =
   assert.equal(orderStatusParam("cancelled"), "cancelled");
   assert.equal(orderStatusParam("shipped"), "");
   assert.equal(orderStatusParam(undefined), "");
+  assert.equal(orderStatusParam("expired"), "");
   assert.equal(roleChangeAllowed("admin-id", "customer-id"), true);
   assert.equal(roleChangeAllowed("admin-id", "admin-id"), false);
+
+  const orderFields = orderSearchFields(
+    {
+      id: "11111111-1111-4111-8111-111111111111",
+      full_name: "Buyer",
+      email: "buyer@example.com",
+      city: "Kochi",
+      phone: "9000000001",
+    },
+    [{ name: "Mindful Herbal Tea" }],
+  );
+  assert.equal(matchesQuery("11111111-1111", orderFields), true);
+  assert.equal(matchesQuery("Mindful", orderFields), true);
+  assert.equal(deskPage(undefined), 1);
+  assert.equal(deskPage("3"), 3);
+  assert.deepEqual(pageRange(2, 100), { from: 100, to: 199 });
+  assert.equal(listIsIncomplete(250, 100, 1, 100), true);
+  assert.equal(listIsIncomplete(50, 50, 1, 100), false);
 });
 
 test("the dashboard counts non-cancelled orders inside the selected dates", () => {
@@ -128,4 +156,12 @@ test("low stock includes the threshold, cancelled orders do not count as sold, a
     seoFormSchema.safeParse({ path: `/${"a".repeat(120)}`, title: "Shop", description: "Published formulations." }).success,
     false,
   );
+
+  const zodFail = z.object({ path: z.string().startsWith("/") }).safeParse({ path: "shop" });
+  assert.equal(zodFail.success, false);
+  if (!zodFail.success) {
+    assert.match(firstZodMessage(zodFail.error, "fallback"), /start/i);
+  }
+  assert.equal(isUniqueViolation({ code: "23505" }), true);
+  assert.equal(isUniqueViolation({ code: "23503" }), false);
 });

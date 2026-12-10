@@ -3,11 +3,12 @@ import { Suspense } from "react";
 import { cancelOrderAction, fulfillOrderAction } from "@/app/admin/actions";
 import { matchesQuery, orderStatusParam, withQuery } from "@/app/admin/desk";
 import { orderIsPlaced, shownPhone } from "@/lib/account";
-import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote } from "@/app/admin/desk-ui";
+import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote, IncompleteNote } from "@/app/admin/desk-ui";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { quietButton } from "@/components/ui/forms";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { requireAdmin } from "@/lib/auth";
+import { DESK_PAGE_SIZE, deskPage, listIsIncomplete, orderSearchFields, orIlike, pageRange } from "@/lib/desk-helpers";
 import { formatMoney } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 
@@ -37,7 +38,7 @@ interface ShipmentRow {
 export default function AdminOrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; status?: string; q?: string }>;
+  searchParams: Promise<{ notice?: string; status?: string; q?: string; page?: string }>;
 }) {
   return (
     <Suspense fallback={<RouteLoading />}>
@@ -49,24 +50,38 @@ export default function AdminOrdersPage({
 async function AdminOrders({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; status?: string; q?: string }>;
+  searchParams: Promise<{ notice?: string; status?: string; q?: string; page?: string }>;
 }) {
   await requireAdmin();
   const params = await searchParams;
   const status = orderStatusParam(params.status);
   const query = params.q?.trim() ?? "";
+  const page = deskPage(params.page);
+  const { from, to } = pageRange(page);
   const supabase = await createClient();
   let request = supabase
     .from("orders")
-    .select("id, email, full_name, phone, city, status, payment_status, total_cents, created_at")
-    .order("created_at", { ascending: false });
+    .select("id, email, full_name, phone, city, status, payment_status, total_cents, created_at", { count: "exact" })
+    .order("created_at", { ascending: false })
+    .range(from, to);
   if (status) {
     request = request.eq("status", status);
   }
+  if (query) {
+    request = request.or(
+      [
+        orIlike("id::text", query),
+        orIlike("full_name", query),
+        orIlike("email", query),
+        orIlike("city", query),
+        orIlike("phone", query),
+      ].join(","),
+    );
+  }
   const [ordersResult, itemsResult, shipmentsResult] = await Promise.all([
     request,
-    supabase.from("order_items").select("order_id, name, quantity"),
-    supabase.from("shipments").select("order_id, awb"),
+    supabase.from("order_items").select("order_id, name, quantity", { count: "exact" }).range(0, DESK_PAGE_SIZE - 1),
+    supabase.from("shipments").select("order_id, awb", { count: "exact" }).range(0, DESK_PAGE_SIZE - 1),
   ]);
   const failure = ordersResult.error ?? itemsResult.error ?? shipmentsResult.error;
   if (failure) {
@@ -84,9 +99,12 @@ async function AdminOrders({
     awbByOrder.set(shipment.order_id, shipment.awb);
   }
 
-  const orders = ((ordersResult.data ?? []) as DeskOrder[]).filter((order) =>
-    matchesQuery(query, qFields(order, itemsByOrder.get(order.id) ?? [])),
-  );
+  const pageOrders = (ordersResult.data ?? []) as DeskOrder[];
+  // Keep in-memory item-name match for the loaded page after server-side id/name/email filters.
+  const orders = pageOrders.filter((order) => matchesQuery(query, orderSearchFields(order, itemsByOrder.get(order.id) ?? [])));
+  const incomplete = listIsIncomplete(ordersResult.count, pageOrders.length, page);
+  const hasMore = (ordersResult.count ?? 0) > page * DESK_PAGE_SIZE;
+  const filterActive = Boolean(query || status);
 
   return (
     <div className="flex flex-col gap-6">
@@ -112,8 +130,22 @@ async function AdminOrders({
           </Link>
         </p>
       ) : null}
+      {incomplete ? (
+        <IncompleteNote
+          loaded={pageOrders.length}
+          total={ordersResult.count}
+          page={page}
+          prevHref={page > 1 ? withQuery("/admin/orders", { status, q: query, page: String(page - 1) }) : undefined}
+          nextHref={hasMore ? withQuery("/admin/orders", { status, q: query, page: String(page + 1) }) : undefined}
+        />
+      ) : null}
+      {listIsIncomplete(itemsResult.count, (itemsResult.data ?? []).length, 1) ? (
+        <IncompleteNote loaded={(itemsResult.data ?? []).length} total={itemsResult.count} page={1} />
+      ) : null}
       {orders.length === 0 ? (
-        <EmptyNote>{query ? "No orders match that search." : "No orders."}</EmptyNote>
+        <EmptyNote>
+          {filterActive ? "No orders match that search or status filter. A filter or search is active." : "No orders."}
+        </EmptyNote>
       ) : (
         <DeskTable className="min-w-[64rem]">
           <thead>
@@ -169,10 +201,6 @@ async function AdminOrders({
       )}
     </div>
   );
-}
-
-function qFields(order: DeskOrder, items: ItemRow[]): Array<string | null> {
-  return [order.full_name, order.email, order.city, order.phone, ...items.map((item) => item.name)];
 }
 
 function itemLabel(items: ItemRow[]): string {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { deleteProduct, saveProduct, setProductListed } from "@/app/admin/actions";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { fieldClass, primaryButton, quietButton } from "@/components/ui/forms";
@@ -25,6 +25,26 @@ export interface FormulationDraft {
   weight_grams: number;
 }
 
+export interface FormulationFormDraft {
+  id?: string;
+  collectionId?: string;
+  slug?: string;
+  name?: string;
+  ritual?: string;
+  latin?: string;
+  badge?: string;
+  badgeTone?: string;
+  price?: string;
+  stock?: string;
+  summary?: string;
+  description?: string;
+  imageUrl?: string;
+  imageAlt?: string;
+  published?: boolean;
+  sortOrder?: string;
+  weightGrams?: string;
+}
+
 interface CollectionOption {
   id: string;
   name: string;
@@ -35,14 +55,25 @@ export function FormulationDialog({
   collections,
   returnTo,
   trigger,
+  draft,
+  autoOpen = false,
 }: {
   product?: FormulationDraft;
   collections: CollectionOption[];
   returnTo: "/admin/products" | "/admin/operations";
   trigger: ReactNode;
+  draft?: FormulationFormDraft | null;
+  autoOpen?: boolean;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const title = product ? `Edit ${product.name}` : "New formulation";
+  const values = mergeDraft(product, draft);
+
+  useEffect(() => {
+    if (autoOpen) {
+      dialogRef.current?.showModal();
+    }
+  }, [autoOpen]);
 
   return (
     <>
@@ -65,11 +96,11 @@ export function FormulationDialog({
         <form action={saveProduct} className="grid gap-3 md:grid-cols-2">
           <input type="hidden" name="returnTo" value={returnTo} />
           {product ? <input type="hidden" name="id" value={product.id} /> : null}
-          <Field label="Name" name="name" defaultValue={product?.name} required />
-          <Field label="Slug" name="slug" defaultValue={product?.slug} required />
+          <Field label="Name" name="name" defaultValue={values.name} required />
+          <Field label="Slug" name="slug" defaultValue={values.slug} required />
           <label className="flex flex-col gap-1.5 font-body text-label-sm uppercase tracking-wider text-primary">
             Collection
-            <select name="collectionId" defaultValue={product?.collection_id ?? collections[0]?.id} className={fieldClass} required>
+            <select name="collectionId" defaultValue={values.collectionId ?? collections[0]?.id} className={fieldClass} required>
               {collections.map((collection) => (
                 <option key={collection.id} value={collection.id}>
                   {collection.name}
@@ -79,37 +110,37 @@ export function FormulationDialog({
           </label>
           <label className="flex flex-col gap-1.5 font-body text-label-sm uppercase tracking-wider text-primary">
             Ritual
-            <select name="ritual" defaultValue={product?.ritual ?? "skincare"} className={fieldClass}>
+            <select name="ritual" defaultValue={values.ritual ?? "skincare"} className={fieldClass}>
               <option value="skincare">Skincare</option>
               <option value="teas">Teas</option>
             </select>
           </label>
-          <Field label="Latin or size" name="latin" defaultValue={product?.latin} required />
-          <Field label="Badge" name="badge" defaultValue={product?.badge} required />
+          <Field label="Latin or size" name="latin" defaultValue={values.latin} required />
+          <Field label="Badge" name="badge" defaultValue={values.badge} required />
           <label className="flex flex-col gap-1.5 font-body text-label-sm uppercase tracking-wider text-primary">
             Badge tone
-            <select name="badgeTone" defaultValue={product?.badge_tone ?? "primary"} className={fieldClass}>
+            <select name="badgeTone" defaultValue={values.badgeTone ?? "primary"} className={fieldClass}>
               <option value="primary">Primary</option>
               <option value="secondary">Secondary</option>
               <option value="tertiary">Tertiary</option>
             </select>
           </label>
-          <Field label="Price in rupees" name="price" defaultValue={product ? (product.price_cents / 100).toFixed(2) : ""} required />
-          <Field label="Stock" name="stock" type="number" min={0} defaultValue={String(product?.stock ?? 0)} required />
-          <Field label="Weight in grams" name="weightGrams" type="number" min={1} max={20000} defaultValue={String(product?.weight_grams ?? 250)} required />
-          <Field label="Sort order" name="sortOrder" type="number" min={0} defaultValue={String(product?.sort_order ?? 0)} />
+          <Field label="Price in rupees" name="price" defaultValue={values.price} required />
+          <Field label="Stock" name="stock" type="number" min={0} defaultValue={values.stock} required />
+          <Field label="Weight in grams" name="weightGrams" type="number" min={1} max={20000} defaultValue={values.weightGrams} required />
+          <Field label="Sort order" name="sortOrder" type="number" min={0} defaultValue={values.sortOrder} />
           <label className="flex flex-col gap-1.5 font-body text-label-sm uppercase tracking-wider text-primary md:col-span-2">
             Summary
-            <textarea name="summary" required defaultValue={product?.summary} rows={3} className={fieldClass} />
+            <textarea name="summary" required defaultValue={values.summary} rows={3} className={fieldClass} />
           </label>
           <label className="flex flex-col gap-1.5 font-body text-label-sm uppercase tracking-wider text-primary md:col-span-2">
             Description
-            <textarea name="description" required defaultValue={product?.description} rows={4} className={fieldClass} />
+            <textarea name="description" required defaultValue={values.description} rows={4} className={fieldClass} />
           </label>
-          <Field label="Image URL" name="imageUrl" type="url" defaultValue={product?.image_url} required className="md:col-span-2" />
-          <Field label="Image description" name="imageAlt" defaultValue={product?.image_alt} required className="md:col-span-2" />
+          <Field label="Image URL" name="imageUrl" type="url" defaultValue={values.imageUrl} required className="md:col-span-2" />
+          <Field label="Image description" name="imageAlt" defaultValue={values.imageAlt} required className="md:col-span-2" />
           <label className="flex items-center gap-2 font-body text-body text-on-surface md:col-span-2">
-            <input type="checkbox" name="published" defaultChecked={product?.published ?? true} />
+            <input type="checkbox" name="published" defaultChecked={values.published ?? true} />
             On the shop
           </label>
           <div className="md:col-span-2">
@@ -122,7 +153,15 @@ export function FormulationDialog({
               <input type="hidden" name="returnTo" value={returnTo} />
               <input type="hidden" name="id" value={product.id} />
               <input type="hidden" name="published" value={product.published ? "false" : "true"} />
-              <button className={quietButton}>{product.published ? "Archive" : "Put back on the shop"}</button>
+              {product.published ? (
+                <ConfirmSubmit
+                  label="Archive"
+                  message={`Archive ${product.name}? It will be hidden from the shop.`}
+                  className={quietButton}
+                />
+              ) : (
+                <button className={quietButton}>Put back on the shop</button>
+              )}
             </form>
             <form action={deleteProduct}>
               <input type="hidden" name="returnTo" value={returnTo} />
@@ -142,6 +181,27 @@ export function FormulationDialog({
       </dialog>
     </>
   );
+}
+
+function mergeDraft(product: FormulationDraft | undefined, draft: FormulationFormDraft | null | undefined) {
+  return {
+    collectionId: draft?.collectionId ?? product?.collection_id,
+    slug: draft?.slug ?? product?.slug,
+    name: draft?.name ?? product?.name,
+    ritual: draft?.ritual ?? product?.ritual,
+    latin: draft?.latin ?? product?.latin,
+    badge: draft?.badge ?? product?.badge,
+    badgeTone: draft?.badgeTone ?? product?.badge_tone,
+    price: draft?.price ?? (product ? (product.price_cents / 100).toFixed(2) : ""),
+    stock: draft?.stock ?? String(product?.stock ?? 0),
+    summary: draft?.summary ?? product?.summary,
+    description: draft?.description ?? product?.description,
+    imageUrl: draft?.imageUrl ?? product?.image_url,
+    imageAlt: draft?.imageAlt ?? product?.image_alt,
+    published: draft?.published ?? product?.published ?? true,
+    sortOrder: draft?.sortOrder ?? String(product?.sort_order ?? 0),
+    weightGrams: draft?.weightGrams ?? String(product?.weight_grams ?? 250),
+  };
 }
 
 function Field({

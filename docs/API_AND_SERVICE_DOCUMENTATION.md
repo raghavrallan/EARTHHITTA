@@ -25,11 +25,11 @@ Server Actions are not in that file. Next.js posts them as a flight body with an
 | `signIn`, `signUp`, `requestPasswordReset`, `updatePassword`, `signOut` | `app/auth/actions.ts` | Auth. |
 | `placeOrder`, `markPaymentFailed`, `refreshAfterCheckout`, `cancelOrder`, `submitReview` | `app/checkout/actions.ts` | `placeOrder` checks the address and phone, then calls `place_order`. It creates a Razorpay order only when the currency is INR and the key id and secret are set. `markPaymentFailed` sets `failed` on that person's unpaid Razorpay order and does not book a courier. `refreshAfterCheckout` revalidates the shop after checkout. |
 | `updateName`, `changePassword` | `app/account/actions.ts` | Profile and password. |
-| `saveProduct`, `deleteProduct`, `saveJournal`, `saveSeo`, `saveSettings`, `setRole`, `fulfillOrderAction`, `cancelOrderAction` | `app/admin/actions.ts` | Desk. Admin only. `saveSettings` writes the announcement, shipping, tax basis points, and the low-stock threshold. It does not write `currency`. |
+| `saveProduct`, `deleteProduct`, `setProductListed`, `saveJournal`, `saveSeo`, `deleteSeo`, `saveSettings`, `setRole`, `fulfillOrderAction`, `cancelOrderAction` | `app/admin/actions.ts` | Desk. Admin only. `saveSeo` updates by original path; `deleteSeo` removes a row. Failed product/journal saves preserve a short-lived draft cookie. `saveSettings` writes the announcement, shipping, tax basis points, and the low-stock threshold. It does not write `currency`. |
 
 ## SQL functions
 
-`cart_quote`, `increment_cart_quantity`, `upsert_cart_item`, `place_order`, `cancel_order`, `fulfill_order`, `submit_review`, `delete_review`, `list_reviews`, `review_rating_rows`, `set_customer_role`.
+`cart_quote`, `increment_cart_quantity`, `upsert_cart_item`, `place_order`, `cancel_order`, `fulfill_order`, `submit_review`, `delete_review`, `list_reviews`, `review_rating_rows`, `set_customer_role`, `product_units_sold`.
 
 ### upsert_cart_item
 

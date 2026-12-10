@@ -1,6 +1,7 @@
 // feature: formulations-dialog
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { firstZodMessage, isUniqueViolation } from "../../lib/desk-helpers.ts";
 import { formulationRemoval, formulationReturn, publishedFlag } from "../../lib/errors.ts";
 import { productFormSchema } from "../../lib/validation.ts";
 
@@ -40,4 +41,14 @@ test("the formulation slug stays lowercase", () => {
   assert.equal(productFormSchema.safeParse({ ...product, slug: "Not A Slug" }).success, false);
   assert.equal(productFormSchema.safeParse({ ...product, slug: "tea_oil" }).success, false);
   assert.equal(productFormSchema.safeParse({ ...product, slug: "a-b" }).success, true);
+});
+
+test("formulation validation surfaces the first Zod message and maps unique violations", () => {
+  const badImage = productFormSchema.safeParse({ ...product, imageUrl: "https://example.com/x.jpg" });
+  assert.equal(badImage.success, false);
+  if (!badImage.success) {
+    assert.match(firstZodMessage(badImage.error, "Check the formulation fields."), /allowed host/i);
+  }
+  assert.equal(isUniqueViolation({ code: "23505" }), true);
+  assert.equal(isUniqueViolation({ code: "42501" }), false);
 });

@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { saveSeo } from "@/app/admin/actions";
+import { deleteSeo, saveSeo } from "@/app/admin/actions";
 import { matchesQuery, withQuery } from "@/app/admin/desk";
-import { DeskNotice, DeskPanel, DeskTable, deskCell, deskHead, EmptyNote } from "@/app/admin/desk-ui";
+import { DeskNotice, DeskPanel, DeskTable, deskCell, deskHead, EmptyNote, IncompleteNote } from "@/app/admin/desk-ui";
+import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { fieldClass, primaryButton, quietButton } from "@/components/ui/forms";
 import { requireAdmin } from "@/lib/auth";
+import { DESK_PAGE_SIZE, deskPage, listIsIncomplete, orIlike, pageRange } from "@/lib/desk-helpers";
 import { createClient } from "@/lib/supabase/server";
 
 interface SeoEntry {
@@ -17,7 +19,7 @@ interface SeoEntry {
 export default function AdminSeoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; q?: string; edit?: string }>;
+  searchParams: Promise<{ notice?: string; q?: string; edit?: string; page?: string }>;
 }) {
   return (
     <Suspense fallback={<RouteLoading />}>
@@ -29,19 +31,30 @@ export default function AdminSeoPage({
 async function AdminSeo({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; q?: string; edit?: string }>;
+  searchParams: Promise<{ notice?: string; q?: string; edit?: string; page?: string }>;
 }) {
   await requireAdmin();
   const params = await searchParams;
   const query = params.q?.trim() ?? "";
+  const page = deskPage(params.page);
+  const { from, to } = pageRange(page);
   const supabase = await createClient();
-  const { data, error } = await supabase.from("seo_entries").select("*").order("path");
+  let request = supabase.from("seo_entries").select("*", { count: "exact" }).order("path").range(from, to);
+  if (query) {
+    request = request.or([orIlike("path", query), orIlike("title", query)].join(","));
+  }
+  const { data, error, count } = await request;
   if (error) {
     throw new Error(error.message);
   }
   const entries = (data ?? []) as SeoEntry[];
-  const visible = entries.filter((entry) => matchesQuery(query, [entry.path, entry.title]));
+  const incomplete = listIsIncomplete(count, entries.length, page);
+  const hasMore = (count ?? 0) > page * DESK_PAGE_SIZE;
   const editing = params.edit === "new" ? "new" : entries.find((entry) => entry.path === params.edit) ?? null;
+  const editingExact =
+    params.edit && params.edit !== "new" && !editing
+      ? ((await supabase.from("seo_entries").select("*").eq("path", params.edit).maybeSingle()).data as SeoEntry | null)
+      : editing;
 
   return (
     <div className="flex flex-col gap-6">
@@ -59,19 +72,28 @@ async function AdminSeo({
           </p>
         ) : null}
       </div>
-      {editing === "new" ? (
+      {incomplete ? (
+        <IncompleteNote
+          loaded={entries.length}
+          total={count}
+          page={page}
+          prevHref={page > 1 ? withQuery("/admin/seo", { q: query, page: String(page - 1) }) : undefined}
+          nextHref={hasMore ? withQuery("/admin/seo", { q: query, page: String(page + 1) }) : undefined}
+        />
+      ) : null}
+      {editingExact === "new" ? (
         <DeskPanel id="search-editor">
           <EditorHeading title="New path" closeHref={withQuery("/admin/seo", { q: query })} />
           <SeoForm />
         </DeskPanel>
       ) : null}
-      {editing && editing !== "new" ? (
+      {editingExact && editingExact !== "new" ? (
         <DeskPanel id="search-editor">
-          <EditorHeading title={editing.path} closeHref={withQuery("/admin/seo", { q: query })} />
-          <SeoForm entry={editing} />
+          <EditorHeading title={editingExact.path} closeHref={withQuery("/admin/seo", { q: query })} />
+          <SeoForm entry={editingExact} />
         </DeskPanel>
       ) : null}
-      {visible.length === 0 ? (
+      {entries.length === 0 ? (
         <EmptyNote>{query ? "No paths match that search." : "No search entries yet."}</EmptyNote>
       ) : (
         <DeskTable className="min-w-[36rem]">
@@ -85,15 +107,15 @@ async function AdminSeo({
             </tr>
           </thead>
           <tbody>
-            {visible.map((entry) => {
-              const open = editing !== "new" && editing?.path === entry.path;
+            {entries.map((entry) => {
+              const open = editingExact !== "new" && editingExact?.path === entry.path;
               return (
                 <tr key={entry.path} className={open ? "bg-surface-container" : undefined}>
                   <td className={deskCell}>{entry.path}</td>
                   <td className={deskCell}>{entry.title}</td>
                   <td className={deskCell}>
                     <Link
-                      href={`${withQuery("/admin/seo", { q: query, edit: entry.path })}#search-editor`}
+                      href={`${withQuery("/admin/seo", { q: query, edit: entry.path, page: page > 1 ? String(page) : undefined })}#search-editor`}
                       className="font-body text-label-sm uppercase tracking-wider text-primary"
                     >
                       {open ? "Editing" : "Edit"}
@@ -122,11 +144,24 @@ function EditorHeading({ title, closeHref }: { title: string; closeHref: string 
 
 function SeoForm({ entry }: { entry?: SeoEntry }) {
   return (
-    <form action={saveSeo} className="grid gap-3">
-      <input name="path" required defaultValue={entry?.path} placeholder="/path" className={fieldClass} />
-      <input name="title" required defaultValue={entry?.title} placeholder="Title" className={fieldClass} />
-      <textarea name="description" required defaultValue={entry?.description} rows={3} placeholder="Description" className={fieldClass} />
-      <button className={primaryButton}>Save</button>
-    </form>
+    <div className="grid gap-3">
+      <form action={saveSeo} className="grid gap-3">
+        {entry ? <input type="hidden" name="originalPath" value={entry.path} /> : null}
+        <input name="path" required defaultValue={entry?.path} placeholder="/path" className={fieldClass} />
+        <input name="title" required defaultValue={entry?.title} placeholder="Title" className={fieldClass} />
+        <textarea name="description" required defaultValue={entry?.description} rows={3} placeholder="Description" className={fieldClass} />
+        <button className={primaryButton}>Save</button>
+      </form>
+      {entry ? (
+        <form action={deleteSeo}>
+          <input type="hidden" name="path" value={entry.path} />
+          <ConfirmSubmit
+            label="Delete"
+            message={`Delete the search entry for ${entry.path}?`}
+            className={quietButton}
+          />
+        </form>
+      ) : null}
+    </div>
   );
 }
