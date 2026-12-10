@@ -4,6 +4,18 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Stitch Journal Index Mismatch (2026-12-10)
+
+**Fixed**: `/journal` did not match the Google Stitch screen **The Journal (Stories Inspired by Nature)** (`2da4bd456f99403aab4daedaa6cf1565`).
+
+**Issue**: The page used PageIntro title “Readings on rhythmic living” and a flat three-column grid of every essay. Stitch wants the title **The Journal (Stories Inspired by Nature)**, a featured hero for the first post, category chips from existing `journal_posts.category` values, a remaining-post grid, and an Apothecary Correspondence newsletter block.
+
+**Fix**: Rebuilt `app/journal/page.tsx` for that layout. Category filter uses `?category=` (no schema change). Newsletter reuses existing `NewsletterForm` (`banner` variant → `subscribeToSanctuary`). Live header kept via `StoreFrame`.
+
+**Blast radius**: Visual / layout on `/journal` only. No commerce, auth, or schema changes.
+
+---
+
 ## Orders user_id NOT NULL Constraint (2026-12-10)
 
 **Fixed**: User deletion failed when orders exist, despite FK being `ON DELETE SET NULL`.

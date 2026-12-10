@@ -13,7 +13,7 @@ Status values: planned, built, verified. Verified means a person or an automated
 | `/checkout` | Delivery and place order | Cart and checkout | Order detail | Address and phone beside the bag. No card is charged unless the currency is INR and Razorpay keys are set | `place_order` | Session | Built |
 | `/story` | Brand story | Our Story | Home, shop | Read | `editorial_pages` | Public | Built |
 | `/ingredients` | Provenance | Ingredients | Shop | Read botanicals | `editorial_pages`, `botanicals` | Public | Built |
-| `/journal` | Essay list | Journal list | Article | Open an essay | `journal_posts` | Public | Built |
+| `/journal` | Essay list (featured hero, category chips, newsletter) | The Journal (Stories Inspired by Nature) | Article | Filter by `?category=`, open an essay, join newsletter | `journal_posts`, `newsletter_subscribers` | Public | Built |
 | `/journal/[slug]` | Essay | Article detail | Journal | Read | `journal_posts` | Public | Built |
 | `/pages/[slug]` | Shipping, privacy, terms, FAQ | Footer, not a Stitch screen | Home | Read | `editorial_pages` | Public | Built |
 | `/login` | Sign in | Missing from Stitch | Account, next URL | Email and password | Supabase Auth | Public | Built |
