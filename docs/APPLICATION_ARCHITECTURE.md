@@ -44,8 +44,13 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 
 Tailwind 4 tokens live in `app/globals.css` under `@theme inline`. Stitch spacing `space-xl` is `--spacing-space-xl: 3rem` (48px), used as `py-space-xl` on home storefront sections.
 
+## Storage
+
+- Bucket `product-images` is created by migration `20261210100000_product_images_bucket.sql` on `storage.buckets` (not via `supabase/config.jsonc`). It is public-read for shop `next/image`, with a 5 MB cap and MIME allow-list `image/jpeg`, `image/png`, `image/webp`, `image/avif`.
+- Storage RLS on `storage.objects`: anyone may select objects in that bucket; only an admin session may insert, update, or delete. Journal and formulation uploads share the bucket under `journal/` and `products/` prefixes.
+- Admin desk upload (`uploadCatalogImage`) writes an object after `requireAdmin()`, then fills `image_url` with the public HTTPS URL. `validateImageUrl` still allows only `lh3.googleusercontent.com` and the hostname of `NEXT_PUBLIC_SUPABASE_URL`.
+
 ## What is deliberately absent
 
-- No storage bucket. Photographs stay on the URLs stored with each product and essay.
 - No Edge Function. The transactional work is SQL.
 - No realtime channel. The bag refreshes after each action.

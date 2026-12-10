@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-10 (Phase 1 PR5 — product image upload)
+
+- Admin formulation dialog and journal editor can upload JPEG/PNG/WebP/AVIF (max 5 MB) into Storage bucket `product-images` via `uploadCatalogImage` (`requireAdmin()`); the public HTTPS URL fills `image_url` and must still pass `validateImageUrl`.
+- Migration `20261210100000_product_images_bucket.sql` creates the public bucket (SQL on `storage.buckets`, not `config.jsonc`) with admin-only insert/update/delete RLS and public select. Journal and formulations share the bucket.
+- Docs: APPLICATION_ARCHITECTURE, SUPABASE_CONFIGURATION, DEPLOYMENT_GUIDE, PAGE_INVENTORY, APPLICATION_WORKFLOWS, API_AND_SERVICE_DOCUMENTATION, DATABASE_SCHEMA, FEATURE_MAP.
+
 ## 2026-12-10 (Design source of truth)
 
 - Added `docs/design.md`: Stitch project as storefront UI source of truth, business-logic-over-design rule, verified design tokens with code citations, screen-to-route map, and first parity audit (0 of 14 screens → 13 in scope after `/journal` pick). Owner exceptions later recorded; open decisions cleared.

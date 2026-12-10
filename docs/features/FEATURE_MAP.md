@@ -105,9 +105,17 @@ assertion: Desk search is case-insensitive, revenue and units sold skip cancelle
 ```feature
 id: formulations-dialog
 status: tested
-code: components/admin/formulation-dialog.tsx, app/admin/actions.ts, app/admin/products/page.tsx, app/admin/operations/page.tsx, lib/errors.ts
+code: components/admin/formulation-dialog.tsx, components/admin/image-url-field.tsx, app/admin/actions.ts, app/admin/products/page.tsx, app/admin/operations/page.tsx, lib/errors.ts
 test: tests/features/formulations-dialog.test.ts
 assertion: The dialog archives a formulation when the delete hits a foreign key, deletes it otherwise, and the slug stays lowercase.
+```
+
+```feature
+id: product-images
+status: tested
+code: lib/storage/product-images.ts, lib/validation.ts, app/admin/actions.ts, components/admin/image-url-field.tsx, components/admin/formulation-dialog.tsx, app/admin/journal/page.tsx, supabase/migrations/20261210100000_product_images_bucket.sql
+test: tests/features/product-images.test.ts
+assertion: validateImageUrl accepts https Google and this project's storage product-images URLs when NEXT_PUBLIC_SUPABASE_URL is set, rejects http and foreign hosts, and upload helpers enforce MIME, 5 MB, folder, and public URL shape.
 ```
 
 ```feature
