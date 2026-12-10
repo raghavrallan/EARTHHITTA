@@ -7,7 +7,14 @@ import { formulationRemoval, formulationReturn, publishedFlag } from "@/lib/erro
 import { parseMoneyCents, rupeesToPaise } from "@/lib/money";
 import { assignedRole } from "@/lib/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { journalFormSchema, productFormSchema, seoFormSchema, settingsFormSchema, settingsWrite } from "@/lib/validation";
+import {
+  journalFormSchema,
+  productFormSchema,
+  reviewDeleteSchema,
+  seoFormSchema,
+  settingsFormSchema,
+  settingsWrite,
+} from "@/lib/validation";
 
 function notice(path: string, message: string): never {
   redirect(`${path}?notice=${encodeURIComponent(message)}`);
@@ -265,4 +272,22 @@ export async function cancelOrderAction(formData: FormData): Promise<void> {
   }
   revalidatePath("/", "layout");
   notice("/admin/orders", "Order cancelled.");
+}
+
+export async function deleteReviewAction(formData: FormData): Promise<void> {
+  await requireAdmin();
+  const parsed = reviewDeleteSchema.safeParse({
+    reviewId: formData.get("reviewId"),
+  });
+  if (!parsed.success) {
+    notice("/admin/reviews", "Choose a review to remove.");
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("delete_review", { p_review: parsed.data.reviewId });
+  if (error) {
+    notice("/admin/reviews", "The review could not be removed.");
+  }
+  revalidatePath("/", "layout");
+  notice("/admin/reviews", "Review removed.");
 }

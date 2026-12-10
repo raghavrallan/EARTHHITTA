@@ -49,6 +49,10 @@ export const reviewSchema = z.object({
   location: z.string().trim().max(80).optional().default(""),
 });
 
+export const reviewDeleteSchema = z.object({
+  reviewId: z.uuid(),
+});
+
 export function reviewAllowed(bought: boolean, alreadyReviewed: boolean): boolean {
   return bought && !alreadyReviewed;
 }
