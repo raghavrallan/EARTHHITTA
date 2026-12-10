@@ -27,6 +27,7 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 | `newsletter_subscribers` | Email | Unique lowercased email |
 | `shipments` | One courier row per order | Provider `shiprocket`. Status `queued` through `failed` |
 | `ops_jobs` | Background work | `book_shipment` and `sync_tracking`. Claimed with `for update skip locked` |
+| `storage.buckets` / `storage.objects` | Object storage | Bucket `product-images` (migration `20261210100000_product_images_bucket.sql`): public read, 5 MB, MIME jpeg/png/webp/avif; admin-only insert/update/delete via RLS using `is_admin()` |
 
 ## Functions
 

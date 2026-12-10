@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
+import { supabaseUrl } from "@/lib/env";
 import { formulationRemoval, formulationReturn, publishedFlag } from "@/lib/errors";
 import { parseMoneyCents, rupeesToPaise } from "@/lib/money";
 import { assignedRole } from "@/lib/navigation";
@@ -16,7 +17,6 @@ import {
   uploadImageRejection,
 } from "@/lib/storage/product-images";
 import { createClient } from "@/lib/supabase/server";
-import { supabaseUrl } from "@/lib/env";
 import { journalFormSchema, productFormSchema, seoFormSchema, settingsFormSchema, settingsWrite, validateImageUrl } from "@/lib/validation";
 
 function notice(path: string, message: string): never {
