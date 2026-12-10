@@ -25,7 +25,7 @@ export function IngredientsCta() {
             href="/pages/faq"
             className="inline-flex items-center justify-center rounded-[0.125rem] bg-surface-container px-6 py-3 font-body text-label uppercase tracking-wider text-primary transition-colors hover:bg-surface-high"
           >
-            Schedule Herbalist Consultation
+            Ask us
           </Link>
         </div>
       </div>
