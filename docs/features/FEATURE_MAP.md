@@ -67,7 +67,7 @@ id: journal
 status: tested
 code: app/journal/page.tsx, app/journal/[slug]/page.tsx, app/admin/journal/page.tsx, app/admin/actions.ts, lib/validation.ts
 test: tests/features/journal.test.ts
-assertion: An essay needs a lowercase slug, a body of at least 20 characters, and a read time from 1 to 60 minutes.
+assertion: An essay needs a lowercase slug, a body of at least 20 characters, and a read time from 1 to 60 minutes; desk helpers keep published_at stable on re-save of a published essay.
 ```
 
 ```feature
@@ -99,7 +99,7 @@ id: admin-desk
 status: tested
 code: app/admin/layout.tsx, app/admin/page.tsx, app/admin/desk-chrome.tsx, app/admin/desk.ts, app/admin/desk-ui.tsx, app/admin/customers/page.tsx, app/admin/orders/page.tsx, app/admin/products/page.tsx, app/admin/journal/page.tsx, app/admin/seo/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, lib/validation.ts
 test: tests/features/admin-desk.test.ts
-assertion: Desk search is case-insensitive, revenue and units sold skip cancelled orders, the date window defaults to thirty days ending today, stock at the threshold is low, and a search path must start with a slash.
+assertion: Desk search is case-insensitive; revenue, average, units sold, and paid spend count paid non-cancelled only while checkout counts stay non-cancelled; cancel visibility follows unpaid + non-blocking shipment rules; journal published_at is set only on first publish; the date window defaults to thirty days ending today; stock at the threshold is low; and a search path must start with a slash.
 ```
 
 ```feature

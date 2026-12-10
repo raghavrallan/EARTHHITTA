@@ -4,6 +4,11 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 
 | Issue | Resolution |
 | --- | --- |
+| Orders desk hid street/email and labeled queued shipments as airway bill None (B1). | List shows email and address; shipment column shows status when awb is null. |
+| Fulfill/Cancel offered on every placed order with raw Postgres errors and a stale Placed row after success (B2). | Buttons match RPC rules; confirms name the customer; errors map to desk sentences; revalidate + success notice. |
+| Queue shipment on unpaid/fulfilled rows created a cancel-blocking shipment (B3). | Queue only for placed+paid with confirm. `cancel_order` migration allows unpaid cancel past queued/failed null-awb shipments; paid stays blocked. |
+| Dashboard revenue and units sold included unpaid and expired (B4). | Money/units/spend are paid-only; checkout counts stay non-cancelled; UI labels and awaiting-payment card. |
+| Saving a published essay overwrote `published_at` (B5). | Timestamp set only on first publish; re-save preserves it; unpublish clears it. |
 | Prices, shipping, and the banner were shown in dollars. | `formatMoney` prints rupees. The formulation and settings fields say rupees. `store_settings.currency` is `INR`. The banner says over ₹75. The integers already stored were not multiplied by an exchange rate. |
 | Number fields drew the browser's up and down arrows outside the box. Delivery inventory could only change grams, and deleting an ordered formulation stopped with a message instead of archiving it. | Number inputs no longer show those arrows. Delivery and Formulations open a dialog to add, edit, archive, or delete. An ordered formulation is archived. |
 | The desk had no screen for `store_settings`, so shipping, tax, and the announcement could only be changed in SQL. | `/admin/settings` edits the announcement, free-shipping threshold, shipping amount, tax basis points, and low-stock threshold. The save does not write `currency`. |
