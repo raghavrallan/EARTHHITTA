@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-10 (data: PDP images, variants, ritual/results)
+
+- Added `product_images` and `product_variants` with RLS: public `SELECT`, admin-only `INSERT`/`UPDATE`/`DELETE` via `is_admin()`.
+- Added nullable `products.ritual_steps` and `products.results_panel` jsonb columns. Zod schemas document the shapes; empty or invalid values become `null`.
+- Seeded Kumkumadi gallery, vessel options, ritual steps, and results panel from the Stitch PDP screen. Variant prices are dummy display values.
+- `getProductBySlug` returns `images`, `variants`, `ritualSteps`, and `resultsPanel` without changing cart, checkout, or stock. Wiring variants into commerce is a separate change.
+- Migrations: `20261210120000_product_images.sql`, `20261210120100_product_variants.sql`, `20261210120200_products_ritual_steps.sql`, `20261210120300_products_results_panel.sql` (owner applies to hosted after merge).
+
 ## 2026-12-10 (docs)
 
 - docs: phase 1 spec — added `docs/phases/phase-1.md` (five admin PRs into `shop-on-supabase`: P0 B1–B5, P1 B6–B10, low-stock + order CSV, review moderation, storage image upload), `docs/phases/README.md`, and an index link from `docs/README.md`. Spec only; no app code.

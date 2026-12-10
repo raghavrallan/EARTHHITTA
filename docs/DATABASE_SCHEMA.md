@@ -1,8 +1,6 @@
 # Database schema
 
-Migrations: `supabase/migrations/20261206180000_earthhitta.sql`, `supabase/migrations/20261207233000_operations.sql`, `supabase/migrations/20261208013000_place_order_phone.sql`  
-Catalog seed: `supabase/seed.sql`  
-All three migrations are applied on the hosted database.
+Migrations live in `supabase/migrations/`. Catalog seed: `supabase/seed.sql`. New migrations are applied on the hosted database by the owner after merge; this repo runs them only on the local stack.
 
 Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. Catalog tables use `uuid` plus a unique `slug`.
 
@@ -13,7 +11,9 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 | `profiles` | One row per `auth.users` id | `role` is `customer` or `admin` |
 | `store_settings` | Single row `id = 1` | Announcement, shipping, tax, low-stock threshold, currency `INR`, sanctuary and footer copy |
 | `collections` | Tea, face, hair | Public |
-| `products` | Formulations | `published`, `stock`, `price_cents`, `weight_grams` (default 250) |
+| `products` | Formulations | `published`, `stock`, `price_cents`, `weight_grams` (default 250). Nullable `ritual_steps` and `results_panel` jsonb for the PDP |
+| `product_images` | PDP gallery | `product_id`, https `url`, `alt`, `sort_order`. Public read; admin write |
+| `product_variants` | PDP vessel / size options | `label`, `price_cents`, `sku`, `sort_order`, `active`. Display-only; cart and stock stay on `products` |
 | `product_reviews` | One review per user per product | Written only by `submit_review` |
 | `botanicals` | Ingredient cards | Public |
 | `craft_steps` | Home method section | Public |
@@ -47,6 +47,32 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 
 ## Access
 
-Row Level Security is on for every table above. Anon can read published catalog, editorial, journal, and SEO rows, and can insert a newsletter address. Customers read and write their own cart and read their own orders. They do not insert or update orders. Admins read and write the catalog, journal, SEO, settings, and customer roles, and can read `shipments` and `ops_jobs`. Customers cannot. Stock moves through `place_order` and `cancel_order`, which lock product rows. Authenticated `UPDATE` on `orders` is revoked, so the desk phone correction, `razorpay_order_id`, and `payment_status` are written with the service-role client. `payment_status = paid` is written only by the Razorpay webhook. Only the service role can enqueue or claim jobs.
+Row Level Security is on for every table above. Anon can read published catalog, editorial, journal, and SEO rows, `product_images`, and `product_variants`, and can insert a newsletter address. Customers read and write their own cart and read their own orders. They do not insert or update orders. Admins read and write the catalog (including images, variants, and PDP jsonb fields), journal, SEO, settings, and customer roles, and can read `shipments` and `ops_jobs`. Customers cannot. Stock moves through `place_order` and `cancel_order`, which lock product rows. Authenticated `UPDATE` on `orders` is revoked, so the desk phone correction, `razorpay_order_id`, and `payment_status` are written with the service-role client. `payment_status = paid` is written only by the Razorpay webhook. Only the service role can enqueue or claim jobs.
 
-Foreign keys are indexed. `orders(user_id, created_at desc)` supports the account history. `products(slug)` and `journal_posts(slug)` support routes.
+Foreign keys are indexed. `orders(user_id, created_at desc)` supports the account history. `products(slug)` and `journal_posts(slug)` support routes. `product_images(product_id)` and `product_variants(product_id)` support the PDP.
+
+## Product PDP jsonb shapes
+
+Validated in `lib/validation.ts` (`productRitualStepsSchema`, `productResultsPanelSchema`). Empty or invalid values parse to `null` so pages can omit the sections.
+
+`products.ritual_steps`:
+
+```json
+{
+  "title": "The Evening Radiance Ritual",
+  "intro": "…",
+  "steps": [{ "number": "1", "title": "…", "body": "…" }]
+}
+```
+
+`products.results_panel`:
+
+```json
+{
+  "eyebrow": "Documented Efficacy",
+  "title": "Observed Over 28 Lunar Days",
+  "intro": "…",
+  "attribution": "Independent Third-Party Dermatological Panel",
+  "stats": [{ "value": "96%", "body": "…" }]
+}
+```
