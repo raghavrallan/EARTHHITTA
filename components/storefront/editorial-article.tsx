@@ -37,7 +37,7 @@ interface EditorialArticleProps {
 }
 
 const band = "px-5 md:px-10 lg:px-16";
-const sectionPad = "py-12";
+const sectionPad = "py-space-xl";
 
 function TocNav({ headings }: { headings: { id: string; text: string; index: number }[] }) {
   if (headings.length === 0) {
