@@ -7,7 +7,7 @@ interface TestimonialsProps {
 
 export function Testimonials({ reflections }: TestimonialsProps) {
   return (
-    <section className="bg-surface-low px-5 py-16 md:px-10 lg:px-16 lg:py-24">
+    <section className="bg-surface-low px-5 py-space-xl md:px-10 lg:px-16">
       <div className="mx-auto flex max-w-6xl flex-col gap-12">
         <div className="mx-auto max-w-xl text-center">
           <span className="font-body text-label uppercase text-secondary">{reflections.eyebrow}</span>

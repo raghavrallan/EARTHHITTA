@@ -4,7 +4,13 @@
 
 - `/shop/teas`, `/shop/face-oils-ubtans`, and `/shop/hair-lip` follow the Stitch long-form collection layout: hero (DB name, eyebrow, description, `image_url`), value cards, product grid, ingredient story, ritual steps, dark brand band, and FAQ from `editorial_pages` slug `faq`.
 - `listCatalog` selects `eyebrow`, `image_url`, and `image_alt` on collections (read-only; no schema change).
+- Collection sections use `py-space-xl` (48px) after G1 landed the token.
 - Live header, ₹ pricing, login-required bag, and real catalog products stay as-is. Stitch product filter tabs and collection-specific FAQ wording are not implemented (need taxonomy / CMS content).
+
+## 2026-12-10 (Design G1)
+
+- Added Stitch `--spacing-space-xl: 3rem` (48px) to `app/globals.css`. The token was in the Stitch theme but absent from the CSS `@theme`.
+- Storefront home sections (`philosophy`, `collections`, `craft`, `product-grid`, `botanicals`, `testimonials`, `journal`, `sanctuary`) now use `py-space-xl` instead of `py-16` / `lg:py-24`.
 
 ## 2026-12-10 (docs)
 

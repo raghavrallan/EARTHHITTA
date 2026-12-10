@@ -17,7 +17,7 @@ export function CollectionFaq({ eyebrow, intro, entries }: CollectionFaqProps) {
   }
 
   return (
-    <section className="bg-surface px-5 py-12 md:px-10 lg:px-16">
+    <section className="bg-surface px-5 py-space-xl md:px-10 lg:px-16">
       <div className="mx-auto flex max-w-3xl flex-col gap-8">
         <div className="text-center">
           <span className="font-body text-label uppercase text-secondary">{eyebrow}</span>

@@ -24,7 +24,7 @@ interface CollectionViewProps {
 export function CollectionView({ collection, copy, products, faqEntries }: CollectionViewProps) {
   return (
     <>
-      <section className="bg-surface px-5 py-12 md:px-10 lg:px-16">
+      <section className="bg-surface px-5 py-space-xl md:px-10 lg:px-16">
         <div className="mx-auto grid max-w-7xl items-center gap-10 lg:grid-cols-2 lg:gap-16">
           <div className="flex flex-col gap-5">
             <span className="font-body text-label uppercase text-secondary">{collection.eyebrow}</span>
@@ -75,7 +75,7 @@ export function CollectionView({ collection, copy, products, faqEntries }: Colle
         </div>
       </section>
 
-      <section id="collection-values" className="bg-surface-container px-5 py-12 md:px-10 lg:px-16">
+      <section id="collection-values" className="bg-surface-container px-5 py-space-xl md:px-10 lg:px-16">
         <div className="mx-auto flex max-w-7xl flex-col gap-10">
           <div className="max-w-3xl">
             <span className="font-body text-label uppercase text-secondary">{copy.valuesEyebrow}</span>
@@ -102,7 +102,7 @@ export function CollectionView({ collection, copy, products, faqEntries }: Colle
         </div>
       </section>
 
-      <section id="collection-formulations" className="bg-surface px-5 py-12 md:px-10 lg:px-16">
+      <section id="collection-formulations" className="bg-surface px-5 py-space-xl md:px-10 lg:px-16">
         <div className="mx-auto flex max-w-7xl flex-col gap-8">
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
             <div>
@@ -166,7 +166,7 @@ export function CollectionView({ collection, copy, products, faqEntries }: Colle
         </div>
       </section>
 
-      <section className="bg-surface-low px-5 py-12 md:px-10 lg:px-16">
+      <section className="bg-surface-low px-5 py-space-xl md:px-10 lg:px-16">
         <div className="mx-auto flex max-w-7xl flex-col gap-10">
           <div className="max-w-3xl">
             <span className="font-body text-label uppercase text-secondary">{copy.storyEyebrow}</span>
@@ -208,7 +208,7 @@ export function CollectionView({ collection, copy, products, faqEntries }: Colle
         </div>
       </section>
 
-      <section className="bg-surface-high px-5 py-12 md:px-10 lg:px-16">
+      <section className="bg-surface-high px-5 py-space-xl md:px-10 lg:px-16">
         <div className="mx-auto flex max-w-7xl flex-col gap-10">
           <div className="mx-auto max-w-2xl text-center">
             <span className="font-body text-label uppercase text-secondary">{copy.ritualEyebrow}</span>
@@ -236,7 +236,7 @@ export function CollectionView({ collection, copy, products, faqEntries }: Colle
         </div>
       </section>
 
-      <section className="relative overflow-hidden bg-primary px-5 py-12 text-on-primary md:px-10 lg:px-16">
+      <section className="relative overflow-hidden bg-primary px-5 py-space-xl text-on-primary md:px-10 lg:px-16">
         <div className="pointer-events-none absolute -right-20 -bottom-20 h-96 w-96 text-on-primary opacity-5">
           <svg className="h-full w-full" fill="currentColor" viewBox="0 0 200 200" aria-hidden="true">
             <path d="M100 0 C120 50 150 80 200 100 C150 120 120 150 100 200 C80 150 50 120 0 100 C50 80 80 50 100 0 Z" />
