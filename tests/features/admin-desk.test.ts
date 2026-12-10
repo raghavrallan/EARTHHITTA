@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   atOrUnderStock,
   csvEscape,
+  csvNeedsFormulaGuard,
   customerOrderStats,
   customerPhoneLabel,
   dashboardFigures,
@@ -15,6 +16,8 @@ import {
   orderStatusParam,
   ordersCsv,
   ordersDateWindow,
+  parseDeskSearchQ,
+  parseOrdersDeskQuery,
   previousWindow,
   roleChangeAllowed,
   stockFilterParam,
@@ -25,6 +28,8 @@ import {
 import { seoFormSchema } from "../../lib/validation.ts";
 
 const today = new Date("2026-12-08T15:00:00.000Z");
+
+const deskListHeader = "Date,Name,City,Phone,Items,Total,Payment,Status,Airway bill";
 
 test("desk search is case-insensitive, and blank search matches every row", () => {
   assert.equal(matchesQuery(undefined, ["Mindful Herbal Tea"]), true);
@@ -71,6 +76,24 @@ test("stock=low keeps at-or-under-threshold rows and ignores other stock params"
   );
 });
 
+test("low-stock edges keep stock 0 and the threshold, and drop stock above the threshold", () => {
+  const threshold = 5;
+  const catalog = [
+    { name: "Empty", stock: 0 },
+    { name: "At", stock: 5 },
+    { name: "Above", stock: 6 },
+  ];
+  assert.deepEqual(
+    atOrUnderStock(catalog, threshold).map((product) => product.name),
+    ["Empty", "At"],
+  );
+  assert.deepEqual(
+    filterByStock(catalog, "low", threshold).map((product) => product.name),
+    ["Empty", "At"],
+  );
+  assert.equal(atOrUnderStock([{ name: "Above", stock: 6 }], threshold).length, 0);
+});
+
 test("orders date window needs both valid days; blank means the full packing list", () => {
   assert.equal(dayParam("2026-12-01"), "2026-12-01");
   assert.equal(dayParam("nope"), undefined);
@@ -102,6 +125,7 @@ test("orders date window needs both valid days; blank means the full packing lis
 
 test("orders CSV includes the header, escapes fields, and keeps unpaid rows from the filtered set", () => {
   assert.equal(csvEscape('Tea, "mint"'), '"Tea, ""mint"""');
+  assert.equal(csvEscape("line\nbreak"), '"line\nbreak"');
   assert.equal(csvEscape("=CMD()"), '"\'=CMD()"');
   assert.equal(csvEscape("+1"), '"\'+1"');
   assert.equal(csvEscape("-1"), '"\'-1"');
@@ -130,7 +154,7 @@ test("orders CSV includes the header, escapes fields, and keeps unpaid rows from
       awb: "AWB123",
     },
   ]);
-  assert.ok(csv.startsWith("Date,Name,City,Phone,Items,Total,Payment,Status,Airway bill\n"));
+  assert.ok(csv.startsWith(`${deskListHeader}\n`));
   assert.ok(csv.includes("unpaid"));
   assert.ok(csv.includes('"Ada, Botanist"'));
   assert.ok(csv.includes("45.00"));
@@ -138,6 +162,89 @@ test("orders CSV includes the header, escapes fields, and keeps unpaid rows from
   assert.ok(csv.includes("AWB123"));
   assert.ok(!csv.includes("@example.com"));
   assert.equal(csv.split("\n").filter(Boolean).length, 3);
+});
+
+test("csvEscape prefixes cells that start with = + - @ tab or CR so spreadsheets do not run formulas", () => {
+  for (const danger of ["=", "+", "-", "@", "\t", "\r"]) {
+    assert.equal(csvNeedsFormulaGuard(`${danger}CMD()`), true);
+    const raw = `${danger}CMD()`;
+    const escaped = csvEscape(raw);
+    const cell = escaped.startsWith('"') && escaped.endsWith('"') ? escaped.slice(1, -1).replaceAll('""', '"') : escaped;
+    assert.ok(
+      cell.startsWith("'"),
+      `expected a leading apostrophe for ${JSON.stringify(raw)}, got ${JSON.stringify(escaped)}`,
+    );
+    assert.equal(cell.slice(1), raw);
+  }
+  assert.equal(csvNeedsFormulaGuard("Tea"), false);
+  assert.equal(csvEscape("Tea"), "Tea");
+  assert.equal(csvEscape("12 Spice Lane"), "12 Spice Lane");
+});
+
+test("orders CSV matches the desk list columns and does not add email or address PII", () => {
+  const deskVisibleHeaders = deskListHeader.split(",");
+  const csv = ordersCsv([
+    {
+      created_at: "2026-12-02T10:00:00.000Z",
+      full_name: "Ada",
+      phone: "9876543210",
+      city: "Kochi",
+      items: "Tea × 1",
+      total_cents: 3200,
+      payment_status: "unpaid",
+      status: "placed",
+      awb: null,
+    },
+  ]);
+  const header = csv.split("\n")[0];
+  assert.equal(header, deskListHeader);
+  assert.deepEqual(header.split(","), deskVisibleHeaders);
+  assert.equal(csv.includes("user_id"), false);
+  assert.equal(csv.includes("payment_id"), false);
+  assert.equal(csv.includes("idempotency"), false);
+  assert.equal(csv.includes("Email"), false);
+  assert.equal(csv.includes("Street"), false);
+  assert.equal(csv.includes("Postal"), false);
+  assert.equal(csv.includes("@"), false);
+});
+
+test("desk search zod parsing returns a clean query for empty, long, and special input", () => {
+  assert.equal(parseDeskSearchQ(undefined), "");
+  assert.equal(parseDeskSearchQ(null), "");
+  assert.equal(parseDeskSearchQ("   "), "");
+  assert.equal(parseDeskSearchQ("Ada"), "Ada");
+  assert.equal(parseDeskSearchQ("  Ada  "), "Ada");
+  assert.equal(parseDeskSearchQ("a".repeat(500)), "");
+  assert.equal(parseDeskSearchQ("%"), "%");
+  assert.equal(parseDeskSearchQ("_"), "_");
+  assert.equal(parseDeskSearchQ("'"), "'");
+  assert.equal(parseDeskSearchQ("\\"), "\\");
+
+  const fields = ["ab12cd34-0000-0000-0000-000000000001", "Ada O'Neil", "ada@example.com", "Panaji"];
+  for (const q of ["", "   ", "%", "_", "'", "\\", "Ada%", "O'Neil", "a".repeat(500), "%_\\'"]) {
+    assert.doesNotThrow(() => matchesQuery(q, fields));
+    assert.doesNotThrow(() => parseOrdersDeskQuery({ q, status: "nope", from: "bad", to: "also" }));
+    assert.equal(typeof matchesQuery(q, fields), "boolean");
+  }
+  assert.equal(matchesQuery("%", fields), false);
+  assert.equal(matchesQuery("_", fields), false);
+  assert.equal(matchesQuery("\\", fields), false);
+  assert.equal(matchesQuery("O'Neil", fields), true);
+  assert.equal(matchesQuery("   ", fields), true);
+  assert.equal(matchesQuery("a".repeat(500), fields), true);
+
+  assert.deepEqual(parseOrdersDeskQuery({ q: "  tea  ", status: "placed", from: "2026-12-01", to: "2026-12-02" }), {
+    q: "tea",
+    status: "placed",
+    from: "2026-12-01",
+    to: "2026-12-02",
+  });
+  assert.deepEqual(parseOrdersDeskQuery({ q: "a".repeat(500), status: "shipped", from: "nope", to: "nope" }), {
+    q: "",
+    status: "",
+    from: undefined,
+    to: undefined,
+  });
 });
 
 test("the dashboard counts non-cancelled orders inside the selected dates", () => {
