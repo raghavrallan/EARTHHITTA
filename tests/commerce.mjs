@@ -327,17 +327,14 @@ try {
   assert(!deletedProbe, "Admin delete left the probe in place.");
 
   // Review moderation: admin may delete via delete_review; another customer may not.
-  if (buyerUser) {
-    await admin.from("order_attempts").delete().eq("user_id", buyerUser.id);
-  }
-  await buyer.from("cart_items").delete().eq("cart_id", cart.id);
-  await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 7 });
-  const { data: reviewOrderId, error: reviewOrderError } = await buyer.rpc("place_order", {
-    ...address,
-    p_phone: "9000000098",
-    p_idempotency_key: `review-${Date.now()}`,
-  });
-  assert(!reviewOrderError && reviewOrderId, reviewOrderError?.message ?? "Review order was not placed.");
+  // submit_review accepts any non-cancelled order (including the earlier expired one).
+  const { data: eligibleOrder } = await buyer
+    .from("orders")
+    .select("id, status")
+    .eq("status", "expired")
+    .limit(1)
+    .maybeSingle();
+  assert(eligibleOrder?.id, "Need a non-cancelled order before submitting a review.");
 
   const reviewBody = "The tea settled the evening and the tin arrived warm from the kitchen.";
   const { data: reviewId, error: submitReviewError } = await buyer.rpc("submit_review", {
