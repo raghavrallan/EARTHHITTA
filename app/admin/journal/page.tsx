@@ -13,6 +13,7 @@ interface Essay {
   slug: string;
   category: string;
   title: string;
+  author: string | null;
   excerpt: string;
   body: string;
   read_minutes: number;
@@ -47,7 +48,7 @@ async function AdminJournal({
     throw new Error(error.message);
   }
   const posts = (data ?? []) as Essay[];
-  const visible = posts.filter((post) => matchesQuery(query, [post.title, post.slug]));
+  const visible = posts.filter((post) => matchesQuery(query, [post.title, post.slug, post.author]));
   const editing = params.edit === "new" ? "new" : posts.find((post) => post.id === params.edit) ?? null;
 
   return (
@@ -85,6 +86,7 @@ async function AdminJournal({
           <thead>
             <tr>
               <th scope="col" className={deskHead}>Title</th>
+              <th scope="col" className={deskHead}>Author</th>
               <th scope="col" className={deskHead}>Published</th>
               <th scope="col" className={deskHead}>
                 <span className="sr-only">Edit</span>
@@ -97,6 +99,7 @@ async function AdminJournal({
               return (
                 <tr key={post.id} className={open ? "bg-surface-container" : undefined}>
                   <td className={deskCell}>{post.title}</td>
+                  <td className={deskCell}>{post.author ?? "—"}</td>
                   <td className={deskCell}>{post.published ? "Published" : "Draft"}</td>
                   <td className={deskCell}>
                     <Link
@@ -133,6 +136,7 @@ function EssayForm({ post }: { post?: Essay }) {
       {post ? <input type="hidden" name="id" value={post.id} /> : null}
       <input name="title" required defaultValue={post?.title} placeholder="Title" className={fieldClass} />
       <input name="slug" required defaultValue={post?.slug} placeholder="slug" className={fieldClass} />
+      <input name="author" defaultValue={post?.author ?? ""} placeholder="Author (optional)" className={fieldClass} />
       <input name="category" required defaultValue={post?.category} placeholder="Category" className={fieldClass} />
       <input name="readMinutes" type="number" min={1} required defaultValue={post?.read_minutes ?? 4} className={fieldClass} />
       <textarea name="excerpt" required defaultValue={post?.excerpt} rows={2} className={fieldClass} />
