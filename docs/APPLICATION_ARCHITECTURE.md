@@ -40,6 +40,10 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 
 `cacheComponents` is on. `connection()`, `cookies()`, and `new Date()` during a page render sit inside that page's `<Suspense>`. The account layout and the admin layout each wrap their shell the same way, and each page still wraps its own read. The fallback is `RouteLoading`: the wordmark leaf inside a thin ring, on the cream surface. `app/loading.tsx` uses the same mark for a full-page wait.
 
+## Storefront theme tokens
+
+Tailwind 4 tokens live in `app/globals.css` under `@theme inline`. Stitch spacing `space-xl` is `--spacing-space-xl: 3rem` (48px), used as `py-space-xl` on home storefront sections. Typography tokens include `text-label-sm` (11px); the announcement bar uses a one-off 12px / medium / `0.1em` tracking class so the shared label-sm size stays unchanged.
+
 ## What is deliberately absent
 
 - No storage bucket. Photographs stay on the URLs stored with each product and essay.

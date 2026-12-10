@@ -4,6 +4,18 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Stitch Global Spacing and Announcement Mismatch (G1 / G2) (2026-12-10)
+
+**Fixed**: Storefront home sections and the announcement bar did not match the Google Stitch design tokens.
+
+**G1 (major)**: Home storefront sections used `py-16` / `lg:py-24` (64px / 96px). Stitch specifies section vertical padding of `space-xl` = `3rem` / 48px. The Tailwind token `--spacing-space-xl` was missing from `app/globals.css` (Stitch had it; the CSS theme did not), so it was added as `3rem` and sections switched to `py-space-xl`. Hero inner padding, footer, loading UI, and admin pages were left alone.
+
+**G2 (minor)**: Announcement bar text used `text-label-sm` (11px). Stitch wants 12px, weight 500, tracking `0.1em`. Fixed only on the announcement line in `components/storefront/site-chrome.tsx` with `text-[12px] font-medium tracking-[0.1em]`. The shared `text-label-sm` token was not changed.
+
+**Blast radius**: Visual only on the storefront. No business logic.
+
+---
+
 ## Orders user_id NOT NULL Constraint (2026-12-10)
 
 **Fixed**: User deletion failed when orders exist, despite FK being `ON DELETE SET NULL`.
