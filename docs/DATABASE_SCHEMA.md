@@ -1,8 +1,7 @@
 # Database schema
 
-Migrations: `supabase/migrations/20261206180000_earthhitta.sql`, `supabase/migrations/20261207233000_operations.sql`, `supabase/migrations/20261208013000_place_order_phone.sql`  
-Catalog seed: `supabase/seed.sql`  
-All three migrations are applied on the hosted database.
+Migrations live in `supabase/migrations/`. Catalog seed: `supabase/seed.sql`.  
+Newer local-only files (including `journal_posts.author` and `collections.headline`) are applied on the hosted database by owner/devops after merge.
 
 Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. Catalog tables use `uuid` plus a unique `slug`.
 
@@ -12,13 +11,13 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 | --- | --- | --- |
 | `profiles` | One row per `auth.users` id | `role` is `customer` or `admin` |
 | `store_settings` | Single row `id = 1` | Announcement, shipping, tax, low-stock threshold, currency `INR`, sanctuary and footer copy |
-| `collections` | Tea, face, hair | Public |
+| `collections` | Tea, face, hair | Public. Optional `headline` is the collection page h1; `name` stays the nav label. |
 | `products` | Formulations | `published`, `stock`, `price_cents`, `weight_grams` (default 250) |
 | `product_reviews` | One review per user per product | Written only by `submit_review` |
 | `botanicals` | Ingredient cards | Public |
 | `craft_steps` | Home method section | Public |
 | `editorial_pages` | Story, policies, home section copy | `extra` jsonb for hero and philosophy fields |
-| `journal_posts` | Essays | `published` |
+| `journal_posts` | Essays | `published`. Optional `author` byline for article screens. |
 | `seo_entries` | Path, title, description | Public read |
 | `carts` | One per profile | Created with the profile |
 | `cart_items` | Product and quantity | Unique per cart and product |

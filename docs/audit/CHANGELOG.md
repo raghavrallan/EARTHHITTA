@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-10 (data: journal author + collection headline)
+
+- Migrations: nullable `journal_posts.author` and nullable `collections.headline` (nav keeps `collections.name`).
+- Seed: Stitch collection page h1s and journal bylines from the design.
+- Desk: journal editor gains optional author; new `/admin/collections` editor sets headline and related fields.
+- Reads: catalog, home, and journal queries expose the new nullable fields without requiring them on the public UI yet.
+- Tests: feature coverage for author/headline zod rules; `test:db` proves anon read / no write and admin write on both tables.
+
 ## 2026-12-10 (docs)
 
 - docs: phase 1 spec — added `docs/phases/phase-1.md` (five admin PRs into `shop-on-supabase`: P0 B1–B5, P1 B6–B10, low-stock + order CSV, review moderation, storage image upload), `docs/phases/README.md`, and an index link from `docs/README.md`. Spec only; no app code.

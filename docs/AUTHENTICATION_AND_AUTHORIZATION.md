@@ -20,7 +20,7 @@ Forgot-password sends a recovery link to `/auth/callback?next=/reset-password`. 
 | --- | --- |
 | Visitor | Read the published catalog, journal, story, and policies. Join the newsletter. |
 | Customer | Everything a visitor can do, plus a bag, checkout, own orders, and a review after a purchase. |
-| Admin | The customer actions, plus the desk: orders, formulations, customers, journal, and search entries. |
+| Admin | The customer actions, plus the desk: orders, formulations, customers, collections, journal, and search entries. |
 
 `/admin` redirects anyone who is not an admin to `/account`. Server actions call `requireAdmin()` again. Row Level Security is the third check.
 

@@ -67,7 +67,15 @@ id: journal
 status: tested
 code: app/journal/page.tsx, app/journal/[slug]/page.tsx, app/admin/journal/page.tsx, app/admin/actions.ts, lib/validation.ts
 test: tests/features/journal.test.ts
-assertion: An essay needs a lowercase slug, a body of at least 20 characters, and a read time from 1 to 60 minutes.
+assertion: An essay needs a lowercase slug, a body of at least 20 characters, a read time from 1 to 60 minutes, and an optional author that blanks to null.
+```
+
+```feature
+id: collections-editor
+status: tested
+code: app/admin/collections/page.tsx, app/admin/actions.ts, lib/validation.ts
+test: tests/features/collections-editor.test.ts
+assertion: A collection keeps its nav name, accepts an optional page headline that blanks to null, and needs a lowercase slug.
 ```
 
 ```feature
@@ -97,7 +105,7 @@ assertion: The ingredients page only reads the editorial and the botanical rows 
 ```feature
 id: admin-desk
 status: tested
-code: app/admin/layout.tsx, app/admin/page.tsx, app/admin/desk-chrome.tsx, app/admin/desk.ts, app/admin/desk-ui.tsx, app/admin/customers/page.tsx, app/admin/orders/page.tsx, app/admin/products/page.tsx, app/admin/journal/page.tsx, app/admin/seo/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, lib/validation.ts
+code: app/admin/layout.tsx, app/admin/page.tsx, app/admin/desk-chrome.tsx, app/admin/desk.ts, app/admin/desk-ui.tsx, app/admin/customers/page.tsx, app/admin/orders/page.tsx, app/admin/products/page.tsx, app/admin/collections/page.tsx, app/admin/journal/page.tsx, app/admin/seo/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, lib/validation.ts
 test: tests/features/admin-desk.test.ts
 assertion: Desk search is case-insensitive, revenue and units sold skip cancelled orders, the date window defaults to thirty days ending today, stock at the threshold is low, and a search path must start with a slash.
 ```
