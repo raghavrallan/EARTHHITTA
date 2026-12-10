@@ -326,6 +326,70 @@ try {
   const { data: deletedProbe } = await admin.from("products").select("id").eq("id", probeId).maybeSingle();
   assert(!deletedProbe, "Admin delete left the probe in place.");
 
+  // Review moderation: admin may delete via delete_review; another customer may not.
+  if (buyerUser) {
+    await admin.from("order_attempts").delete().eq("user_id", buyerUser.id);
+  }
+  await buyer.from("cart_items").delete().eq("cart_id", cart.id);
+  await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 7 });
+  const { data: reviewOrderId, error: reviewOrderError } = await buyer.rpc("place_order", {
+    ...address,
+    p_phone: "9000000098",
+    p_idempotency_key: `review-${Date.now()}`,
+  });
+  assert(!reviewOrderError && reviewOrderId, reviewOrderError?.message ?? "Review order was not placed.");
+
+  const reviewBody = "The tea settled the evening and the tin arrived warm from the kitchen.";
+  const { data: reviewId, error: submitReviewError } = await buyer.rpc("submit_review", {
+    p_product: productId,
+    p_rating: 5,
+    p_body: reviewBody,
+    p_location: "Kochi",
+  });
+  assert(!submitReviewError && reviewId, submitReviewError?.message ?? "Review was not submitted.");
+
+  const strangerEmail = `stranger.${stamp}@earthhitta.test`;
+  const strangerCreated = await admin.auth.admin.createUser({
+    email: strangerEmail,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: "Stranger Test" },
+  });
+  assert(!strangerCreated.error && strangerCreated.data.user, strangerCreated.error?.message ?? "Stranger missing.");
+  created.push(strangerCreated.data.user.id);
+  const stranger = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const strangerSignIn = await stranger.auth.signInWithPassword({ email: strangerEmail, password });
+  assert(!strangerSignIn.error, "Stranger could not sign in.");
+  const forbiddenDelete = await stranger.rpc("delete_review", { p_review: reviewId });
+  assert(forbiddenDelete.error, "Another customer deleted someone else's review.");
+
+  const { data: listedBefore } = await buyer.rpc("list_reviews", { p_product: productId, p_limit: 50 });
+  assert(
+    (listedBefore ?? []).some((row) => row.id === reviewId),
+    "list_reviews did not include the new review.",
+  );
+
+  const adminReviewDelete = await other.rpc("delete_review", { p_review: reviewId });
+  assert(!adminReviewDelete.error, adminReviewDelete.error?.message ?? "Admin delete_review failed.");
+  const { data: listedAfter } = await buyer.rpc("list_reviews", { p_product: productId, p_limit: 50 });
+  assert(
+    !(listedAfter ?? []).some((row) => row.id === reviewId),
+    "list_reviews still returned the deleted review.",
+  );
+  const { data: reviewRow } = await admin.from("product_reviews").select("id").eq("id", reviewId).maybeSingle();
+  assert(!reviewRow, "delete_review left the review row in place.");
+
+  // Author path unchanged: after moderation, the buyer can submit again and delete their own review.
+  const { data: ownReviewId, error: ownSubmitError } = await buyer.rpc("submit_review", {
+    p_product: productId,
+    p_rating: 4,
+    p_body: "A second note after moderation cleared the first review from the shelf.",
+    p_location: "Kochi",
+  });
+  assert(!ownSubmitError && ownReviewId, ownSubmitError?.message ?? "Author could not submit again.");
+  const ownDelete = await buyer.rpc("delete_review", { p_review: ownReviewId });
+  assert(!ownDelete.error, ownDelete.error?.message ?? "Author could not delete own review.");
+
   console.log(`commerce checks passed (${assertions} assertions)`);
 } finally {
   await admin.from("products").delete().eq("slug", "hacked-product");
