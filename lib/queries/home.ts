@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { formatAnnouncement } from "@/lib/announcement";
 import { averageRating, collectionCountLabel } from "@/lib/catalog";
 import { storeNavigation, wisdomLinks } from "@/lib/navigation";
 import { createPublicClient } from "@/lib/supabase/public";
@@ -209,7 +210,7 @@ export async function getHomeContent(): Promise<HomeContent> {
   }));
 
   return {
-    announcement: settings.announcement,
+    announcement: formatAnnouncement(settings.announcement, settings.minimum_order_cents),
     navigation: storeNavigation,
     hero: {
       provenance: heroFields.provenance,
