@@ -70,7 +70,7 @@ Values below are what the design audit reports. Each was checked against the tok
 
 | Token / usage | Audit | Code | Status |
 | --- | --- | --- | --- |
-| Section padding | 48px top and bottom (`py-space-xl`) | No `--space-xl` / `py-space-xl` token in [`app/globals.css`](../app/globals.css). All eight home sections use `lg:py-24` (96px) — see G1 | **Mismatch** — see G1 |
+| Section padding | 48px top and bottom (`py-space-xl`) | [`app/globals.css:61`](../app/globals.css) `--spacing-space-xl: 3rem` (48px). All eight home sections use `py-space-xl` (resolved in [#14](https://github.com/raghavrallan/EARTHHITTA/pull/14)) | Match |
 
 ### Radii
 
@@ -101,13 +101,16 @@ The table has **12 rows** for **13 screens**: Account covers two Stitch screens 
 
 ## 5. Parity status
 
-First audit on **2026-12-10**: **0 of 14** screens matched (audit ran before the `/journal` pick). With Botanical Journal dropped, **13 storefront screens** are in scope for parity going forward (**0 of 13** still unmatched at the page level). Global color/font tokens, announcement-bar `text-label-sm`, and h1/button tracking (token + rendered overrides) match. **One** known global mismatch remains (**G1**). G2 was a false gap (`text-label-sm`). Mark **G1 resolved** once [#14](https://github.com/raghavrallan/EARTHHITTA/pull/14) merges.
+First audit on **2026-12-10**: **0 of 14** screens matched (audit ran before the `/journal` pick). With Botanical Journal dropped, **13 storefront screens** are in scope for parity going forward (**0 of 13** still unmatched at the page level). Global tokens match: colors, fonts, announcement-bar `text-label-sm`, h1/button tracking (token + rendered overrides), and section spacing (`py-space-xl`). **No open known global mismatches.** G2 was a false gap (`text-label-sm`). **G1 resolved** via [#14](https://github.com/raghavrallan/EARTHHITTA/pull/14).
 
 ### Known global mismatches
 
-| ID | Severity | Expected | Live | Citation |
-| --- | --- | --- | --- | --- |
-| G1 | Major | Section padding 48px (`py-space-xl`) on all eight home sections | `lg:py-24` (96px) | [`philosophy.tsx:10`](../components/storefront/philosophy.tsx), [`collections.tsx:12`](../components/storefront/collections.tsx), [`craft.tsx:10`](../components/storefront/craft.tsx), [`product-grid.tsx:61`](../components/storefront/product-grid.tsx), [`botanicals.tsx:10`](../components/storefront/botanicals.tsx), [`testimonials.tsx:10`](../components/storefront/testimonials.tsx), [`journal.tsx:12`](../components/storefront/journal.tsx), [`sanctuary.tsx:10`](../components/storefront/sanctuary.tsx). Fix in [#14](https://github.com/raghavrallan/EARTHHITTA/pull/14). |
+_None open._
+
+| ID | Severity | Status | Notes |
+| --- | --- | --- | --- |
+| G1 | Major | **Resolved** ([#14](https://github.com/raghavrallan/EARTHHITTA/pull/14)) | Eight home sections use `py-space-xl` (48px): [`philosophy.tsx:10`](../components/storefront/philosophy.tsx), [`collections.tsx:12`](../components/storefront/collections.tsx), [`craft.tsx:10`](../components/storefront/craft.tsx), [`product-grid.tsx:61`](../components/storefront/product-grid.tsx), [`botanicals.tsx:10`](../components/storefront/botanicals.tsx), [`testimonials.tsx:10`](../components/storefront/testimonials.tsx), [`journal.tsx:12`](../components/storefront/journal.tsx), [`sanctuary.tsx:10`](../components/storefront/sanctuary.tsx). Token at [`app/globals.css:61`](../app/globals.css). |
+| G2 | Minor | **False gap** | Announcement bar already `text-label-sm` in Stitch and live. |
 
 ## 6. Open owner decisions
 
