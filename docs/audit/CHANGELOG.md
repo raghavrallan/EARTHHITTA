@@ -5,6 +5,11 @@
 - `/story` renders the Stitch Our Story six sections: hero with four stats, Kerala kitchen, dark Law of 40 Vessels band, four terroir cards, founder notebooks (Anita Bhalla), and closing CTA to shop and journal.
 - Layout reuses philosophy and sanctuary storefront patterns. Editorial `story` row still supplies kicker, subtitle, body, and image. No schema or commerce changes.
 
+## 2026-12-10 (Design G1)
+
+- Added Stitch `--spacing-space-xl: 3rem` (48px) to `app/globals.css`. The token was in the Stitch theme but absent from the CSS `@theme`.
+- Storefront home sections (`philosophy`, `collections`, `craft`, `product-grid`, `botanicals`, `testimonials`, `journal`, `sanctuary`) now use `py-space-xl` instead of `py-16` / `lg:py-24`.
+
 ## 2026-12-10 (docs)
 
 - docs: phase 1 spec — added `docs/phases/phase-1.md` (five admin PRs into `shop-on-supabase`: P0 B1–B5, P1 B6–B10, low-stock + order CSV, review moderation, storage image upload), `docs/phases/README.md`, and an index link from `docs/README.md`. Spec only; no app code.
