@@ -7,7 +7,7 @@ interface PhilosophyProps {
 
 export function Philosophy({ philosophy }: PhilosophyProps) {
   return (
-    <section id="brand-philosophy" className="bg-surface-container px-5 py-16 md:px-10 lg:px-16 lg:py-24">
+    <section id="brand-philosophy" className="bg-surface-container px-5 py-space-xl md:px-10 lg:px-16">
       <div className="mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-12">
         <div className="flex flex-col gap-4 lg:col-span-7">
           <span className="font-body text-label uppercase text-tertiary-container">

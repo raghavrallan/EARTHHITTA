@@ -6,6 +6,11 @@
 - Hard-coded Kumkumadi scent, dosha, 26-herb composition, and 21-day Snehapaka copy removed from the shared component so tea and other PDPs do not inherit oil ingredients.
 - Add-to-bag / cart logic untouched. Gallery, sizes, scent/dosha/ritual/lunar panels wait on a separate data-layer PR.
 
+## 2026-12-10 (Design G1)
+
+- Added Stitch `--spacing-space-xl: 3rem` (48px) to `app/globals.css`. The token was in the Stitch theme but absent from the CSS `@theme`.
+- Storefront home sections (`philosophy`, `collections`, `craft`, `product-grid`, `botanicals`, `testimonials`, `journal`, `sanctuary`) now use `py-space-xl` instead of `py-16` / `lg:py-24`.
+
 ## 2026-12-10 (docs)
 
 - docs: phase 1 spec — added `docs/phases/phase-1.md` (five admin PRs into `shop-on-supabase`: P0 B1–B5, P1 B6–B10, low-stock + order CSV, review moderation, storage image upload), `docs/phases/README.md`, and an index link from `docs/README.md`. Spec only; no app code.
