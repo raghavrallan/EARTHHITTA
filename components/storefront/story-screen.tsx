@@ -216,8 +216,8 @@ export function StoryScreen({ page }: StoryScreenProps) {
                   A
                 </div>
                 <div>
-                  <p className="font-body text-label tracking-wide text-primary">Amma Varma</p>
-                  <p className="font-body text-label-sm text-on-surface-variant">Master Herbalist</p>
+                  <p className="font-body text-label tracking-wide text-primary">Anita Bhalla</p>
+                  <p className="font-body text-label-sm text-on-surface-variant">Founder</p>
                 </div>
               </footer>
             </blockquote>
@@ -236,7 +236,7 @@ export function StoryScreen({ page }: StoryScreenProps) {
               <div className="relative h-[420px] overflow-hidden rounded-xl">
                 <Photo
                   src={KITCHEN_IMAGE}
-                  alt="Amma Ananya Varma seated gracefully in courtyard, hand grinding saffron in ancient stone mortar"
+                  alt="Founder Anita Bhalla in a courtyard, hand grinding saffron in an ancient stone mortar"
                   sizes="(min-width: 1024px) 40vw, 100vw"
                 />
               </div>
