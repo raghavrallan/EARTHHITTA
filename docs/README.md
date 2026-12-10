@@ -10,6 +10,7 @@ Start here, then read the document that matches the question.
 | How is the code arranged? | [APPLICATION_ARCHITECTURE.md](APPLICATION_ARCHITECTURE.md) |
 | What is broken, and what was fixed? | [BUGS.md](BUGS.md) |
 | Which Stitch screens exist? | [STITCH_DESIGN_INVENTORY.md](STITCH_DESIGN_INVENTORY.md) |
+| Which storefront copy is static design (not live data)? | [design.md](design.md) |
 | Which routes exist? | [PAGE_INVENTORY.md](PAGE_INVENTORY.md) |
 | What happens when someone shops? | [APPLICATION_WORKFLOWS.md](APPLICATION_WORKFLOWS.md) |
 | What is in the database? | [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) |
