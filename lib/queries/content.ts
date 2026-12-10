@@ -39,3 +39,18 @@ export async function getPost(slug: string) {
   }
   return data;
 }
+
+export async function listRelatedPosts(excludeSlug: string, limit = 3) {
+  const supabase = createPublicClient();
+  const { data, error } = await supabase
+    .from("journal_posts")
+    .select("slug, category, title, excerpt, read_minutes, image_url, image_alt, published_at")
+    .eq("published", true)
+    .neq("slug", excludeSlug)
+    .order("published_at", { ascending: false })
+    .limit(limit);
+  if (error) {
+    throw new Error(error.message);
+  }
+  return data ?? [];
+}

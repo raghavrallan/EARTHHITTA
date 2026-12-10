@@ -14,7 +14,7 @@ Status values: planned, built, verified. Verified means a person or an automated
 | `/story` | Brand story | Our Story | Home, shop | Read | `editorial_pages` | Public | Built |
 | `/ingredients` | Provenance | Ingredients | Shop | Read botanicals | `editorial_pages`, `botanicals` | Public | Built |
 | `/journal` | Essay list | Journal list | Article | Open an essay | `journal_posts` | Public | Built |
-| `/journal/[slug]` | Essay | Article detail | Journal | Read | `journal_posts` | Public | Built |
+| `/journal/[slug]` | Essay | Article detail | Journal, product, newsletter | Read essay; TOC from `##` headings; related formulations; archive strip; subscribe via existing harvest form | `journal_posts`, `products`, `newsletter_subscribers` | Public | Built |
 | `/pages/[slug]` | Shipping, privacy, terms, FAQ | Footer, not a Stitch screen | Home | Read | `editorial_pages` | Public | Built |
 | `/login` | Sign in | Missing from Stitch | Account, next URL | Email and password | Supabase Auth | Public | Built |
 | `/register` | Create account | Missing from Stitch | Account | Name, email, password | Auth trigger creates profile and cart | Public | Built |

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-10 (Journal article layout)
+
+- `/journal/[slug]` uses `EditorialArticle` with `layout="journal"`: desktop two-column body + sticky aside (TOC from optional `##` / `###` headings, related formulations), Stitch pull quote, botanical archive strip, and Letters from Nature with existing `NewsletterForm` (banner → `subscribeToSanctuary`).
+- Added `lib/editorial.ts`, `listRelatedPosts`, and `listPublishedProducts`. Story, ingredients, and policy pages keep the simple layout.
+- Left out for owner: author field on `journal_posts`, Seasonal Equilibrium and Pharmacopeial References widgets (need structured content).
+
 ## 2026-12-09 (CI)
 
 - CI uses the local Supabase stack (`supabase/setup-cli` `v4.0.0-next.100`, `supabase start`, then `supabase db reset`) for migration checks. The job fails unless `public.place_order` exists once, with 8 arguments, and `cron.job` has `earthhitta-expire-stale-orders` and `earthhitta-ops-jobs`.
