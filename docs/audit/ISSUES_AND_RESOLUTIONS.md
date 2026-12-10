@@ -4,6 +4,7 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 
 | Issue | Resolution |
 | --- | --- |
+| `/shop` did not match Stitch Shop All Catalog (title, filter placement, hidden single-page pagination, missing Batch 04 / chips / quote / inbox). | Visual-only update in `app/shop/page.tsx`: new h1, left Dispensary Filters, ritual chips, Batch 04 card, always-visible disabled-safe pagination, micro-brew pull quote, reused `NewsletterForm` banner. Query params and `pageSize` unchanged. |
 | Prices, shipping, and the banner were shown in dollars. | `formatMoney` prints rupees. The formulation and settings fields say rupees. `store_settings.currency` is `INR`. The banner says over ₹75. The integers already stored were not multiplied by an exchange rate. |
 | Number fields drew the browser's up and down arrows outside the box. Delivery inventory could only change grams, and deleting an ordered formulation stopped with a message instead of archiving it. | Number inputs no longer show those arrows. Delivery and Formulations open a dialog to add, edit, archive, or delete. An ordered formulation is archived. |
 | The desk had no screen for `store_settings`, so shipping, tax, and the announcement could only be changed in SQL. | `/admin/settings` edits the announcement, free-shipping threshold, shipping amount, tax basis points, and low-stock threshold. The save does not write `currency`. |

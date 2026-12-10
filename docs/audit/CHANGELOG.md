@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-10 (Shop dispensary layout)
+
+- `/shop` matches the Stitch Shop All Catalog composition: dispensary h1, left Dispensary Filters column, ritual chip row, Batch 04 featured card, always-visible pagination (`1 of 1` with disabled prev/next when a single page), micro-brew pull quote, and inbox newsletter via existing `NewsletterForm` banner / `subscribeToSanctuary`.
+- No catalog query, `pageSize`, schema, or commerce logic changes.
+
 ## 2026-12-09 (CI)
 
 - CI uses the local Supabase stack (`supabase/setup-cli` `v4.0.0-next.100`, `supabase start`, then `supabase db reset`) for migration checks. The job fails unless `public.place_order` exists once, with 8 arguments, and `cron.job` has `earthhitta-expire-stale-orders` and `earthhitta-ops-jobs`.

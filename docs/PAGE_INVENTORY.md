@@ -5,7 +5,7 @@ Status values: planned, built, verified. Verified means a person or an automated
 | Page | Purpose | Stitch reference | Connects to | Main interactions | Backend | Auth | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `/` | Flagship home | Flagship store | Shop, story, journal, cart, login | Filter formulations, add to bag, subscribe | Products, editorial, settings, reviews, newsletter | Public | Built |
-| `/shop` | All published formulations | Shop All | Product, collections | Search, ritual filter, sort, page | `products` | Public | Built |
+| `/shop` | All published formulations | Shop All | Product, collections | Left Dispensary Filters (search, ritual, sort), ritual chip row, Batch 04 featured card, product grid, always-visible pagination, micro-brew pull quote, inbox newsletter | `products`, `newsletter_subscribers` | Public | Built |
 | `/shop/[slug]` | One collection | Teas, face, hair screens | Product | Same filters inside one collection | `collections`, `products` | Public | Built |
 | `/products/[slug]` | Formulation detail | Kumkumadi detail | Cart, shop, ingredients, reviews | Breadcrumb, photograph, rupee price, quantity, add to bag, craft steps, botanicals named in the copy, other formulations, review after purchase | `products`, `product_reviews`, `craft_steps`, `botanicals`, `editorial_pages`, orders | Public read. Review requires a session and an order | Built |
 | `/search` | Search shop and journal | Header search icon | Product, article | Query string | `products`, `journal_posts` | Public | Built |

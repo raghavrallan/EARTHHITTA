@@ -255,21 +255,21 @@ async function Shop({
         </div>
       </section>
 
-      <section className="px-5 py-12 md:px-10 lg:px-16">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-8 rounded-xl bg-surface-low p-6 shadow-sm md:flex-row md:items-center md:p-8">
+      <section className="relative overflow-hidden bg-primary px-5 py-12 text-on-primary md:px-10 lg:px-16">
+        <div className="relative z-10 mx-auto flex max-w-7xl flex-col items-start justify-between gap-8 md:flex-row md:items-center">
           <div className="flex max-w-lg flex-col gap-2">
-            <div className="flex items-center gap-2 font-body text-label-sm uppercase tracking-widest text-secondary">
-              <span className="h-2 w-2 rounded-full bg-secondary" aria-hidden="true" />
+            <div className="flex items-center gap-2 font-body text-label-sm uppercase tracking-widest text-primary-fixed-dim">
+              <span className="h-2 w-2 rounded-full bg-primary-fixed-dim" aria-hidden="true" />
               <span>Botanical Gazette & Seasonal Drops</span>
             </div>
-            <h2 className="font-display text-headline-md text-primary">A Little Nature in Your Inbox</h2>
-            <p className="font-body text-body text-on-surface-variant">
+            <h2 className="font-display text-headline-md text-on-primary">A Little Nature in Your Inbox</h2>
+            <p className="font-body text-body text-primary-fixed-dim">
               Receive notification when fresh solar infusions cure, invitation to private lot reservations, and
               Ayurvedic seasonal guides.
             </p>
           </div>
           <div className="w-full shrink-0 md:w-auto md:min-w-[280px]">
-            <NewsletterForm variant="footer" submitLabel="Subscribe" />
+            <NewsletterForm variant="banner" submitLabel="Subscribe" />
           </div>
         </div>
       </section>
