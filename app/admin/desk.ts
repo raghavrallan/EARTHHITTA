@@ -1,7 +1,21 @@
+import { z } from "zod";
+
 const dayPattern = /^\d{4}-\d{2}-\d{2}$/;
+const formulaRiskPattern = /^[=+\-@\t\r]/;
+
+/** Desk search `q`: trim, cap length; odd/oversized input becomes empty (no throw). */
+export const deskSearchQSchema = z
+  .string()
+  .max(200)
+  .transform((value) => value.trim())
+  .catch("");
+
+export function parseDeskSearchQ(raw: string | null | undefined): string {
+  return deskSearchQSchema.parse(raw ?? "");
+}
 
 export function matchesQuery(q: string | undefined, fields: Array<string | null | undefined>): boolean {
-  const needle = (q ?? "").trim().toLowerCase();
+  const needle = parseDeskSearchQ(q).toLowerCase();
   if (!needle) {
     return true;
   }
@@ -26,9 +40,36 @@ export function dashboardRange(params: { from?: string; to?: string }, today: Da
   return { from, to };
 }
 
+const daySchema = z.string().regex(dayPattern);
+
 /** Valid YYYY-MM-DD day, or undefined when blank/invalid (treated as unset). */
 export function dayParam(value: string | undefined): string | undefined {
-  return value && dayPattern.test(value) ? value : undefined;
+  const parsed = daySchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
+
+const orderStatusSchema = z.enum(["placed", "fulfilled", "cancelled"]);
+
+/** Parse orders desk query params with zod; odd values become clean unset defaults (never throws). */
+export function parseOrdersDeskQuery(input: {
+  q?: string | null;
+  status?: string | null;
+  from?: string | null;
+  to?: string | null;
+}): {
+  q: string;
+  status: "" | "placed" | "fulfilled" | "cancelled";
+  from: string | undefined;
+  to: string | undefined;
+} {
+  const q = parseDeskSearchQ(input.q);
+  const statusParsed = orderStatusSchema.safeParse(input.status ?? "");
+  return {
+    q,
+    status: statusParsed.success ? statusParsed.data : "",
+    from: dayParam(input.from ?? undefined),
+    to: dayParam(input.to ?? undefined),
+  };
 }
 
 /**
@@ -46,7 +87,12 @@ export function ordersDateWindow(params: { from?: string; to?: string }): { from
 }
 
 export function stockFilterParam(stock: string | undefined): "" | "low" {
-  return stock === "low" ? "low" : "";
+  return z.literal("low").safeParse(stock).success ? "low" : "";
+}
+
+/** True when stock is at or under the threshold (includes 0 and exact threshold). */
+export function isAtOrUnderStock(stock: number, threshold: number): boolean {
+  return stock <= threshold;
 }
 
 export function filterByStock<T extends { stock: number }>(
@@ -67,15 +113,12 @@ export function orderQueryFields(
   return [order.id, order.full_name, order.email, order.city, order.phone, ...itemNames];
 }
 
+/** Same columns as the on-screen orders desk list (no extra PII). */
 export interface OrdersCsvRow {
   created_at: string;
   full_name: string;
-  email: string;
   phone: string | null;
-  line1: string;
   city: string;
-  region: string;
-  postal_code: string;
   items: string;
   total_cents: number;
   payment_status: string;
@@ -86,12 +129,8 @@ export interface OrdersCsvRow {
 const ordersCsvHeader = [
   "Date",
   "Name",
-  "Email",
-  "Phone",
-  "Street",
   "City",
-  "Region",
-  "Postal code",
+  "Phone",
   "Items",
   "Total",
   "Payment",
@@ -99,14 +138,28 @@ const ordersCsvHeader = [
   "Airway bill",
 ] as const;
 
-export function csvEscape(value: string): string {
-  if (/[",\n\r]/.test(value)) {
-    return `"${value.replaceAll('"', '""')}"`;
-  }
-  return value;
+/** True when a CSV cell needs formula-injection guarding. */
+export function csvNeedsFormulaGuard(value: string): boolean {
+  return formulaRiskPattern.test(value);
 }
 
-/** CSV of the filtered desk order set (pack columns). Unpaid rows appear only when present in `rows`. */
+/**
+ * Escape a CSV cell: prefix formula-risk values (`= + - @` tab CR) with `'`,
+ * then quote when required so spreadsheets treat the cell as text.
+ */
+export function csvEscape(value: string): string {
+  let cell = value;
+  const formulaRisk = csvNeedsFormulaGuard(cell);
+  if (formulaRisk) {
+    cell = `'${cell}`;
+  }
+  if (formulaRisk || /[",\n\r]/.test(cell)) {
+    return `"${cell.replaceAll('"', '""')}"`;
+  }
+  return cell;
+}
+
+/** CSV of the filtered desk order set (list columns only). Unpaid rows appear only when present in `rows`. */
 export function ordersCsv(rows: OrdersCsvRow[]): string {
   const lines = [ordersCsvHeader.join(",")];
   for (const row of rows) {
@@ -115,12 +168,8 @@ export function ordersCsv(rows: OrdersCsvRow[]): string {
       [
         row.created_at.slice(0, 10),
         row.full_name,
-        row.email,
-        row.phone?.trim() ?? "",
-        row.line1,
         row.city,
-        row.region,
-        row.postal_code,
+        row.phone?.trim() ?? "",
         row.items,
         totalRupees,
         row.payment_status,
@@ -162,7 +211,7 @@ export function dashboardFigures(orders: { status: string; total_cents: number }
 }
 
 export function atOrUnderStock<T extends { stock: number }>(products: T[], threshold: number): T[] {
-  return products.filter((product) => product.stock <= threshold);
+  return products.filter((product) => isAtOrUnderStock(product.stock, threshold));
 }
 
 export function orderStatusParam(status: string | undefined): "" | "placed" | "fulfilled" | "cancelled" {

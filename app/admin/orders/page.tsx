@@ -2,11 +2,10 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { cancelOrderAction, fulfillOrderAction } from "@/app/admin/actions";
 import {
-  dayParam,
   matchesQuery,
   orderQueryFields,
-  orderStatusParam,
   ordersDateWindow,
+  parseOrdersDeskQuery,
   windowBounds,
   withQuery,
 } from "@/app/admin/desk";
@@ -61,11 +60,10 @@ async function AdminOrders({
 }) {
   await requireAdmin();
   const params = await searchParams;
-  const status = orderStatusParam(params.status);
-  const query = params.q?.trim() ?? "";
-  const fromInput = dayParam(params.from) ?? "";
-  const toInput = dayParam(params.to) ?? "";
-  const dateWindow = ordersDateWindow(params);
+  const { q: query, status, from, to } = parseOrdersDeskQuery(params);
+  const fromInput = from ?? "";
+  const toInput = to ?? "";
+  const dateWindow = ordersDateWindow({ from, to });
   const supabase = await createClient();
   let request = supabase
     .from("orders")

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { filterByStock, matchesQuery, stockFilterParam, unitsSold } from "@/app/admin/desk";
+import { filterByStock, matchesQuery, parseDeskSearchQ, stockFilterParam, unitsSold } from "@/app/admin/desk";
 import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote, LowMark } from "@/app/admin/desk-ui";
 import { FormulationDialog, type FormulationDraft } from "@/components/admin/formulation-dialog";
 import { RouteLoading } from "@/components/storefront/route-loading";
@@ -45,7 +45,7 @@ async function AdminProducts({
 }) {
   await requireAdmin();
   const params = await searchParams;
-  const query = params.q?.trim() ?? "";
+  const query = parseDeskSearchQ(params.q);
   const stock = stockFilterParam(params.stock);
   const supabase = await createClient();
   const [productsResult, collectionsResult, itemsResult, ordersResult, settingsResult] = await Promise.all([
