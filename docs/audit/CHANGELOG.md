@@ -3,6 +3,7 @@
 ## 2026-12-10 (docs)
 
 - docs: phase 1 spec — added `docs/phases/phase-1.md` (five admin PRs into `shop-on-supabase`: P0 B1–B5, P1 B6–B10, low-stock + order CSV, review moderation, storage image upload), `docs/phases/README.md`, and an index link from `docs/README.md`. Spec only; no app code.
+- docs: phase 1 review fixes — B3 option (b) limited to unpaid + queued/null `awb`; B2 Cancel uses “blocking shipment” aligned with B3; webhook `enqueueShipment` path listed; B2 covers post-fulfill list refresh; PR3 date filter required.
 
 ## 2026-12-09 (CI)
 
