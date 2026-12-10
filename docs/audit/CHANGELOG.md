@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-10 (Collection pages design)
+
+- `/shop/teas`, `/shop/face-oils-ubtans`, and `/shop/hair-lip` follow the Stitch long-form collection layout: hero (DB name, eyebrow, description, `image_url`), value cards, product grid, ingredient story, ritual steps, dark brand band, and FAQ from `editorial_pages` slug `faq`.
+- `listCatalog` selects `eyebrow`, `image_url`, and `image_alt` on collections (read-only; no schema change).
+- Live header, ₹ pricing, login-required bag, and real catalog products stay as-is. Stitch product filter tabs and collection-specific FAQ wording are not implemented (need taxonomy / CMS content).
+
 ## 2026-12-09 (CI)
 
 - CI uses the local Supabase stack (`supabase/setup-cli` `v4.0.0-next.100`, `supabase start`, then `supabase db reset`) for migration checks. The job fails unless `public.place_order` exists once, with 8 arguments, and `cron.job` has `earthhitta-expire-stale-orders` and `earthhitta-ops-jobs`.

@@ -113,6 +113,8 @@ alter table public.orders alter column user_id drop not null;
 ## Fixed
 
 | Fixed | Where | What broke | Change |
+| 2026-12-10 | `/shop/[slug]` | Collection pages used a plain `PageIntro` and product cards only. They did not match the Stitch teas, face oils, and hair and lip artboards (hero with collection image, value cards, ingredient story, ritual steps, dark brand band, FAQ). | Replaced the intro with a hero from `collections.image_url` and eyebrow, added Stitch section copy in `lib/collection-pages.ts`, kept the live product grid and ₹ prices, and reused `/pages/faq` for the accordion. |
+
 | 2026-12-09 | Cart additions | Concurrent additions of the same product could overwrite each other (read-modify-write race condition). Two simultaneous +1 operations would result in +1 instead of +2. | Added `increment_cart_quantity` SQL function that atomically increments quantity. Migration `20261209120000_atomic_cart_increment.sql`. |
 | 2026-12-09 | Order placement | Users could create duplicate orders by double-clicking "Place order", retrying on timeout, or using multiple tabs. No idempotency protection. | Added check for recent orders within 30-second window in `placeOrder` action. Returns existing order ID if too recent. |
 | 2026-12-09 | Payment webhook | Razorpay webhook marked orders as paid without verifying payment amount matched order total. Defense-in-depth issue. | Webhook now reads order `total_cents` and verifies it matches Razorpay payment entity amount and currency is INR before marking paid. Returns 400 on mismatch. |

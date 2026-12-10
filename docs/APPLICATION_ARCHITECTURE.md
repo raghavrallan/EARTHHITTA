@@ -40,6 +40,10 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 
 `cacheComponents` is on. `connection()`, `cookies()`, and `new Date()` during a page render sit inside that page's `<Suspense>`. The account layout and the admin layout each wrap their shell the same way, and each page still wraps its own read. The fallback is `RouteLoading`: the wordmark leaf inside a thin ring, on the cream surface. `app/loading.tsx` uses the same mark for a full-page wait.
 
+## Collection pages
+
+`/shop/[slug]` keeps the live header and footer. For `teas`, `face-oils-ubtans`, and `hair-lip`, `CollectionView` replaces `PageIntro` with a hero that uses `collections.eyebrow`, `collections.name` as the `h1`, `collections.description`, and `collections.image_url`. Section copy under the hero (value cards, ingredient story, ritual steps, dark brand band) comes from static Stitch text in `lib/collection-pages.ts`. The product grid still reads published rows from `listCatalog`. The FAQ accordion reuses `editorial_pages` slug `faq` via `getEditorial("faq")`, not the Stitch collection FAQ wording.
+
 ## What is deliberately absent
 
 - No storage bucket. Photographs stay on the URLs stored with each product and essay.
