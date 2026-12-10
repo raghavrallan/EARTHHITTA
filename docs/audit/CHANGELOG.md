@@ -1,18 +1,16 @@
 # Changelog
 
-<<<<<<< HEAD
 ## 2026-12-10 (Design — product detail)
 
 - `/products/[slug]` UI aligns with Stitch Kumkumadi detail (visual only): Four Pillar Botanicals, Designed to Pair in Synergy, 21-Day Snehapaka Method instead of the home Small Batches craft reuse, trust badges near add to bag, formulation accordions after how-to, richer reviews summary from existing review rows.
 - Add-to-bag / cart logic untouched. Gallery thumbnails, vessel sizes, evening ritual walkthrough, and lunar clinical-result stats left out pending owner schema or CMS content.
-=======
+
 ## 2026-12-10 (docs)
 
 - docs: phase 1 spec — added `docs/phases/phase-1.md` (five admin PRs into `shop-on-supabase`: P0 B1–B5, P1 B6–B10, low-stock + order CSV, review moderation, storage image upload), `docs/phases/README.md`, and an index link from `docs/README.md`. Spec only; no app code.
 - docs: phase 1 review fixes — B3 option (b) limited to unpaid + queued/null `awb`; B2 Cancel uses “blocking shipment” aligned with B3; webhook `enqueueShipment` path listed; B2 covers post-fulfill list refresh; PR3 date filter required.
 - docs: phase 1 re-review minors — option (b) non-blocking includes `failed`+null `awb` (after `attempts >= 5`); option (a) describes existing pre-booking rows via non-blocking treatment or owner-approved hosted cleanup (no migration invented here); PR3 blank `from`/`to` left as Open question 9 (roadmap 3.2 undefined).
 - docs: phase 1 approval minors — option (a1) needs a new `cancel_order` migration (Raghav picks a1 vs a2 in open question 1); AC says “cancelled from the desk”.
->>>>>>> origin/shop-on-supabase
 
 ## 2026-12-09 (CI)
 
