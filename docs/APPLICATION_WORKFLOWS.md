@@ -3,7 +3,7 @@
 ## Visit and shop
 
 1. Home, shop, collection, ingredients, story, and journal load published rows through `createPublicClient()`. The query keeps `published = true`.
-2. `/shop` keeps the same `q`, `ritual`, `sort`, and `page` query behavior. Filters sit in a left Dispensary Filters column (stacked above the grid on small screens). Ritual chips mirror those params. Pagination controls always render; previous and next are disabled spans with no href when there is only one page, and the label reads `1 of 1`. The inbox block reuses `NewsletterForm` (`banner` variant) and `subscribeToSanctuary`.
+2. `/shop` keeps the same `q`, `ritual`, `sort`, and `page` query behavior. Filters sit in a left Dispensary Filters column (stacked above the grid on small screens). Ritual chips mirror those params. When there are results, pagination always renders; previous and next are disabled spans with no href on a single page, and the label reads `1 of 1`. With zero matches the empty message shows and the pager is hidden. The inbox block reuses `NewsletterForm` (`banner` variant) and `subscribeToSanctuary`.
 3. A formulation card links to `/products/[slug]`. That page shows the photograph, the stored rupee price, the batch badge, stock, the use notes, the craft steps, botanicals named in the copy, other formulations, and reviews.
 4. Add to bag requires a session. A visitor is sent to `/login?next=` and returns to the same path.
 5. The bag is one row in `carts` per profile, created when the account is created.

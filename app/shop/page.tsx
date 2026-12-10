@@ -57,10 +57,12 @@ async function Shop({
     sort: query.sort,
     page: query.page,
   });
-  const pages = catalogPageCount(catalog.total, catalog.pageSize);
-  const currentPage = Math.min(catalog.page, pages);
+  // catalogPageCount floors at 1; hide the pager when the result set is empty.
+  const pages = Math.max(1, catalogPageCount(catalog.total, catalog.pageSize));
+  const currentPage = Math.min(Math.max(1, catalog.page), pages);
   const hasPrev = currentPage > 1;
   const hasNext = currentPage < pages;
+  const showPagination = catalog.total > 0;
   const activeRitual: ShopRitual | "all" = query.ritual || "all";
 
   return (
@@ -177,56 +179,58 @@ async function Shop({
             ))}
           </section>
 
-          <nav
-            className="flex flex-wrap items-center justify-between gap-4 font-body text-label uppercase"
-            aria-label="Pages"
-          >
-            <div className="flex items-center gap-2">
-              {hasPrev ? (
-                <Link
-                  href={shopPageHref({
-                    q: query.q || undefined,
-                    ritual: query.ritual,
-                    sort: query.sort,
-                    page: currentPage - 1,
-                  })}
-                  className="inline-flex h-9 items-center justify-center rounded-[0.125rem] bg-surface-container px-3 text-primary transition-colors hover:bg-surface-high"
-                >
-                  Previous
-                </Link>
-              ) : (
-                <span
-                  aria-disabled="true"
-                  className="inline-flex h-9 items-center justify-center rounded-[0.125rem] bg-surface-container px-3 text-outline-variant"
-                >
-                  Previous
-                </span>
-              )}
-              {hasNext ? (
-                <Link
-                  href={shopPageHref({
-                    q: query.q || undefined,
-                    ritual: query.ritual,
-                    sort: query.sort,
-                    page: currentPage + 1,
-                  })}
-                  className="inline-flex h-9 items-center justify-center rounded-[0.125rem] bg-surface-container px-3 text-primary transition-colors hover:bg-surface-high"
-                >
-                  Next
-                </Link>
-              ) : (
-                <span
-                  aria-disabled="true"
-                  className="inline-flex h-9 items-center justify-center rounded-[0.125rem] bg-surface-container px-3 text-outline-variant"
-                >
-                  Next
-                </span>
-              )}
-            </div>
-            <p className="font-body text-label tracking-wider text-on-surface-variant" aria-live="polite">
-              {currentPage} of {pages}
-            </p>
-          </nav>
+          {showPagination ? (
+            <nav
+              className="flex flex-wrap items-center justify-between gap-4 font-body text-label uppercase"
+              aria-label="Pages"
+            >
+              <div className="flex items-center gap-2">
+                {hasPrev ? (
+                  <Link
+                    href={shopPageHref({
+                      q: query.q || undefined,
+                      ritual: query.ritual,
+                      sort: query.sort,
+                      page: currentPage - 1,
+                    })}
+                    className="inline-flex h-9 items-center justify-center rounded-[0.125rem] bg-surface-container px-3 text-primary transition-colors hover:bg-surface-high"
+                  >
+                    Previous
+                  </Link>
+                ) : (
+                  <span
+                    aria-disabled="true"
+                    className="inline-flex h-9 items-center justify-center rounded-[0.125rem] bg-surface-container px-3 text-outline-variant"
+                  >
+                    Previous
+                  </span>
+                )}
+                {hasNext ? (
+                  <Link
+                    href={shopPageHref({
+                      q: query.q || undefined,
+                      ritual: query.ritual,
+                      sort: query.sort,
+                      page: currentPage + 1,
+                    })}
+                    className="inline-flex h-9 items-center justify-center rounded-[0.125rem] bg-surface-container px-3 text-primary transition-colors hover:bg-surface-high"
+                  >
+                    Next
+                  </Link>
+                ) : (
+                  <span
+                    aria-disabled="true"
+                    className="inline-flex h-9 items-center justify-center rounded-[0.125rem] bg-surface-container px-3 text-outline-variant"
+                  >
+                    Next
+                  </span>
+                )}
+              </div>
+              <p className="font-body text-label tracking-wider text-on-surface-variant" aria-live="polite">
+                {currentPage} of {pages}
+              </p>
+            </nav>
+          ) : null}
         </div>
       </div>
 
