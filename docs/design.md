@@ -17,11 +17,22 @@ When a Stitch layout conflicts with shop rules, **business logic wins**. Example
 - Minimum order of **19900 paise / ₹199**
 - Admin-only actions
 
-Any visual difference the owner accepts is listed under [Accepted exceptions](#accepted-exceptions). **Currently none accepted.**
+Any visual difference the owner accepts is listed under [Accepted exceptions](#accepted-exceptions) (design differs; code/live wins).
 
 ### Accepted exceptions
 
-_None._
+Owner decisions relayed **2026-12-10** by Raghav via the design-parity room. Design differs; **code/live wins**.
+
+| Exception | Decision | Date |
+| --- | --- | --- |
+| Header | Keep the current live header on every page; ignore the design’s MENU sidebar and top-nav variants. | 2026-12-10 |
+| `/journal` | Follow Stitch screen **The Journal (Stories Inspired by Nature)**; drop **Botanical Journal & Ayurvedic Articles**. | 2026-12-10 |
+| Founder | Anita Bhalla as on live; ignore the design’s “Ananya Varma”. | 2026-12-10 |
+| Cart | Login stays required; no guest basket. | 2026-12-10 |
+| Testimonials | Real buyer reviews only; the empty state stays until reviews exist. | 2026-12-10 |
+| Commerce promos | Keep live rules and prices in ₹ (including the 19900 paise / ₹199 minimum order); drop the design’s free shipping at $75, gift at $150, subscribe-and-save, and 2-day shipping claims. | 2026-12-10 |
+
+Per-page design fixes continue **one branch/PR each**.
 
 ## 3. Design tokens
 
@@ -69,7 +80,7 @@ Values below are what the design audit reports. Each was checked against the tok
 
 ## 4. Screen-to-route map
 
-Verified that the listed routes and main files exist in the tree.
+**13 storefront screens** are in scope (Botanical Journal & Ayurvedic Articles dropped per [Accepted exceptions](#accepted-exceptions)). Verified that the listed routes and main files exist in the tree.
 
 | Stitch screen | Route | Main code file(s) |
 | --- | --- | --- |
@@ -78,8 +89,7 @@ Verified that the listed routes and main files exist in the tree.
 | Kumkumadi PDP | `/products/kumkumadi-face-oil` | [`app/products/[slug]/page.tsx`](../app/products/[slug]/page.tsx), [`components/storefront/product-detail.tsx`](../components/storefront/product-detail.tsx) |
 | Our Story | `/story` | [`app/story/page.tsx`](../app/story/page.tsx) |
 | Ingredients | `/ingredients` | [`app/ingredients/page.tsx`](../app/ingredients/page.tsx) |
-| Botanical Journal | `/journal` | [`app/journal/page.tsx`](../app/journal/page.tsx), [`components/storefront/journal.tsx`](../components/storefront/journal.tsx) |
-| The Journal | `/journal` | Same route and files — **two conflicting Stitch designs; owner to pick** |
+| The Journal (Stories Inspired by Nature) | `/journal` | [`app/journal/page.tsx`](../app/journal/page.tsx), [`components/storefront/journal.tsx`](../components/storefront/journal.tsx) |
 | Slowing Down article | `/journal/slowing-down` | [`app/journal/[slug]/page.tsx`](../app/journal/[slug]/page.tsx), [`components/storefront/editorial-article.tsx`](../components/storefront/editorial-article.tsx) |
 | Teas | `/shop/teas` | [`app/shop/[slug]/page.tsx`](../app/shop/[slug]/page.tsx) |
 | Face Oils | `/shop/face-oils-ubtans` | [`app/shop/[slug]/page.tsx`](../app/shop/[slug]/page.tsx) |
@@ -89,7 +99,7 @@ Verified that the listed routes and main files exist in the tree.
 
 ## 5. Parity status
 
-First audit on **2026-12-10**: **0 of 14** screens match. Global tokens match for the core color and font pairings above (with the type-scale tracking notes in §3).
+First audit on **2026-12-10**: **0 of 14** screens matched (audit ran before the `/journal` pick). With Botanical Journal dropped, **13 storefront screens** are in scope for parity going forward. Global tokens match for the core color and font pairings above (with the type-scale tracking notes in §3).
 
 ### Known global mismatches
 
@@ -100,11 +110,7 @@ First audit on **2026-12-10**: **0 of 14** screens match. Global tokens match fo
 
 ## 6. Open owner decisions
 
-Per-page rebuilds wait on these:
-
-1. **Which header design** to implement storefront-wide
-2. **Which `/journal` design** (Botanical Journal vs The Journal)
-3. **Which business-rule exceptions** to accept (see [Accepted exceptions](#accepted-exceptions); currently none)
+None. Header, `/journal`, and business-rule exceptions are recorded under [Accepted exceptions](#accepted-exceptions). Per-page rebuilds proceed **one branch/PR each**.
 
 ## 7. How to keep this doc current
 
