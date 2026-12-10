@@ -129,6 +129,24 @@ export function roleChangeAllowed(actorId: string, targetId: string): boolean {
   return actorId !== targetId;
 }
 
+export function reviewExcerpt(body: string, max = 120): string {
+  const text = body.trim();
+  if (text.length <= max) {
+    return text;
+  }
+  return `${text.slice(0, max).trimEnd()}…`;
+}
+
+export function reviewDeleteConfirm(productName: string, reviewer: string): string {
+  const product = productName.trim() || "this formulation";
+  const who = reviewer.trim() || "this reviewer";
+  return `Remove the review of ${product} by ${who}?`;
+}
+
+export function reviewsDeskPath(): "/admin/reviews" {
+  return "/admin/reviews";
+}
+
 function shiftDay(day: string, days: number): string {
   const date = new Date(`${day}T00:00:00.000Z`);
   date.setUTCDate(date.getUTCDate() + days);
