@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-10 (Phase 1 PR3 — low-stock, order search, CSV)
+
+- Formulations nav shows a low-stock badge when any product is at or under `store_settings.low_stock_threshold`; the badge and dashboard low-stock links open `/admin/products?stock=low`.
+- `/admin/products?stock=low` filters with `atOrUnderStock` (not name search).
+- `/admin/orders` accepts `from` / `to`; both valid days limit `created_at`, blank/invalid ends mean no date limit. Order search includes order `id`. Export CSV downloads the filtered set (pack columns) via admin-gated `/admin/orders/export`.
+- Docs: PAGE_INVENTORY, APPLICATION_WORKFLOWS, FEATURE_MAP, API_AND_SERVICE_DOCUMENTATION.
+
 ## 2026-12-10 (docs)
 
 - docs: phase 1 spec — added `docs/phases/phase-1.md` (five admin PRs into `shop-on-supabase`: P0 B1–B5, P1 B6–B10, low-stock + order CSV, review moderation, storage image upload), `docs/phases/README.md`, and an index link from `docs/README.md`. Spec only; no app code.
