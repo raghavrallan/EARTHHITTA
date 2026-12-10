@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { EditorialArticle } from "@/components/storefront/editorial-article";
+import { IngredientsAlchemy } from "@/components/storefront/ingredients-alchemy";
+import { IngredientsCta } from "@/components/storefront/ingredients-cta";
+import { IngredientsHero } from "@/components/storefront/ingredients-hero";
+import { IngredientsLibrary } from "@/components/storefront/ingredients-library";
+import { IngredientsRitus } from "@/components/storefront/ingredients-ritus";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { getEditorial } from "@/lib/queries/content";
@@ -32,9 +36,18 @@ async function Ingredients() {
     throw new Error(error.message);
   }
 
+  const botanicals = (data ?? []).map((item) => ({
+    id: item.id as string,
+    origin: item.origin as string,
+    name: item.name as string,
+    latin: item.latin as string,
+    body: item.body as string,
+    icon: item.icon as string,
+  }));
+
   return (
     <StoreFrame>
-      <EditorialArticle
+      <IngredientsHero
         kicker={page.kicker}
         title={page.title}
         subtitle={page.subtitle}
@@ -42,19 +55,10 @@ async function Ingredients() {
         imageUrl={page.image_url}
         imageAlt={page.image_alt}
       />
-      <ul className="mx-auto grid max-w-5xl gap-4 px-5 pb-16 md:grid-cols-2 md:px-10">
-        {(data ?? []).length === 0 ? (
-          <li className="font-body text-body text-on-surface-variant">No botanicals are published.</li>
-        ) : null}
-        {(data ?? []).map((item) => (
-          <li key={item.id} className="rounded-2xl bg-surface-low p-5">
-            <p className="font-body text-label-sm uppercase text-secondary">{item.origin}</p>
-            <h2 className="font-display text-headline-sm text-primary">{item.name}</h2>
-            <p className="font-body text-label-sm italic text-on-surface-variant">{item.latin}</p>
-            <p className="mt-2 font-body text-body text-on-surface">{item.body}</p>
-          </li>
-        ))}
-      </ul>
+      <IngredientsLibrary botanicals={botanicals} />
+      <IngredientsRitus />
+      <IngredientsAlchemy />
+      <IngredientsCta />
     </StoreFrame>
   );
 }
