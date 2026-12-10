@@ -4,6 +4,14 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Ingredients page vs Stitch botanical library (2026-12-10)
+
+**Fixed**: `/ingredients` was a short editorial article plus plain botanical list cards. Stitch screen `bb49a7b10da04cf8a5519b7674b52d14` (Our Ingredients / Botanical Library) expects a hero with a four-stat row and specimen band, botanical-type filter chips, richer specimen cards, a six Ritus matrix, a dark Clean Alchemy Standard band, and a closing CTA.
+
+**Change**: Storefront sections in `components/storefront/ingredients-*.tsx` render that layout. The page still reads `editorial_pages.ingredients` and `botanicals` only. The h1 stays the database title. Dosha filters, Ayurvedic energetics fields on cards, and the design’s sixth botanical (Amla / Vetiver row) stay out until the owner adds schema or content.
+
+---
+
 ## Orders user_id NOT NULL Constraint (2026-12-10)
 
 **Fixed**: User deletion failed when orders exist, despite FK being `ON DELETE SET NULL`.

@@ -89,9 +89,9 @@ assertion: The story page only reads the story editorial from the database, so t
 ```feature
 id: ingredients
 status: built
-code: app/ingredients/page.tsx, lib/queries/content.ts
+code: app/ingredients/page.tsx, components/storefront/ingredients-hero.tsx, components/storefront/ingredients-library.tsx, components/storefront/ingredients-ritus.tsx, components/storefront/ingredients-alchemy.tsx, components/storefront/ingredients-cta.tsx, lib/queries/content.ts
 test:
-assertion: The ingredients page only reads the editorial and the botanical rows from the database, so this pass leaves it built.
+assertion: The ingredients page only reads the editorial and the botanical rows from the database; filter chips and the Ritus, Clean Alchemy, and CTA bands are layout-only, so this pass leaves it built.
 ```
 
 ```feature

@@ -40,6 +40,10 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 
 `cacheComponents` is on. `connection()`, `cookies()`, and `new Date()` during a page render sit inside that page's `<Suspense>`. The account layout and the admin layout each wrap their shell the same way, and each page still wraps its own read. The fallback is `RouteLoading`: the wordmark leaf inside a thin ring, on the cream surface. `app/loading.tsx` uses the same mark for a full-page wait.
 
+## Storefront editorial pages
+
+`/ingredients` composes `IngredientsHero`, `IngredientsLibrary` (client filter chips over the botanical rows), `IngredientsRitus`, `IngredientsAlchemy`, and `IngredientsCta`. The hero title and botanical cards still come from `editorial_pages` and `botanicals`. The Ritus, Clean Alchemy, and CTA bands are static copy from the Stitch Ingredients screen.
+
 ## What is deliberately absent
 
 - No storage bucket. Photographs stay on the URLs stored with each product and essay.

@@ -12,7 +12,7 @@ Status values: planned, built, verified. Verified means a person or an automated
 | `/cart` | Bag and delivery form | Cart and checkout | Checkout, product, order | Quantity steppers, remove, photos, quote, and the same delivery form as checkout | `carts`, `cart_items`, `place_order` | Session | Built |
 | `/checkout` | Delivery and place order | Cart and checkout | Order detail | Address and phone beside the bag. No card is charged unless the currency is INR and Razorpay keys are set | `place_order` | Session | Built |
 | `/story` | Brand story | Our Story | Home, shop | Read | `editorial_pages` | Public | Built |
-| `/ingredients` | Provenance | Ingredients | Shop | Read botanicals | `editorial_pages`, `botanicals` | Public | Built |
+| `/ingredients` | Provenance / botanical library | Ingredients | Shop, FAQ | Read editorial and botanicals; filter chips by botanical type; Ritus matrix, Clean Alchemy band, and closing CTA are static Stitch copy | `editorial_pages`, `botanicals` | Public | Built |
 | `/journal` | Essay list | Journal list | Article | Open an essay | `journal_posts` | Public | Built |
 | `/journal/[slug]` | Essay | Article detail | Journal | Read | `journal_posts` | Public | Built |
 | `/pages/[slug]` | Shipping, privacy, terms, FAQ | Footer, not a Stitch screen | Home | Read | `editorial_pages` | Public | Built |

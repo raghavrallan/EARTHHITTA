@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-10 (Ingredients Stitch layout)
+
+- `/ingredients` follows Stitch Our Ingredients (Botanical Library): hero with four-stat row and specimen band, botanical-type filter chips, richer cards from existing botanical fields, six Ritus matrix, dark Clean Alchemy Standard band, and closing CTA to shop and FAQ.
+- No schema, migration, cart, checkout, or auth changes. Database h1 and the five seeded botanicals stay as published. Dosha chips, per-card energetics, and a sixth botanical remain waiting on owner content.
+
 ## 2026-12-09 (CI)
 
 - CI uses the local Supabase stack (`supabase/setup-cli` `v4.0.0-next.100`, `supabase start`, then `supabase db reset`) for migration checks. The job fails unless `public.place_order` exists once, with 8 arguments, and `cron.job` has `earthhitta-expire-stale-orders` and `earthhitta-ops-jobs`.
