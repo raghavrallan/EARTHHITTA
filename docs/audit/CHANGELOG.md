@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-10 (Phase 1 PR4 — review moderation)
+
+- Desk: `/admin/reviews` lists recent reviews (formulation, rating, excerpt, reviewer, date) with search. Remove confirms naming product and reviewer, then calls `delete_review` (hard delete). Nav link under Content. No migration; customer author-delete unchanged.
+
 ## 2026-12-10 (Design G1)
 
 - Added Stitch `--spacing-space-xl: 3rem` (48px) to `app/globals.css`. The token was in the Stitch theme but absent from the CSS `@theme`.

@@ -27,7 +27,7 @@ The buyer or an admin can cancel a `placed` order. Stock goes back. An admin can
 
 ## Reviews
 
-`submit_review` requires a signed-in buyer with a non-cancelled order that contains the formulation, a rating from 1 to 5, and at least 20 characters. One review per person per formulation. The home reflections list reads `list_reviews`. An empty list stays empty.
+`submit_review` requires a signed-in buyer with a non-cancelled order that contains the formulation, a rating from 1 to 5, and at least 20 characters. One review per person per formulation. The home reflections list reads `list_reviews`. An empty list stays empty. Moderation is a hard delete through `delete_review` (author or admin); there is no soft-hide flag. The desk screen is `/admin/reviews`.
 
 ## Stock
 
