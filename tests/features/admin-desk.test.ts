@@ -102,16 +102,16 @@ test("orders date window needs both valid days; blank means the full packing lis
 
 test("orders CSV includes the header, escapes fields, and keeps unpaid rows from the filtered set", () => {
   assert.equal(csvEscape('Tea, "mint"'), '"Tea, ""mint"""');
+  assert.equal(csvEscape("=CMD()"), '"\'=CMD()"');
+  assert.equal(csvEscape("+1"), '"\'+1"');
+  assert.equal(csvEscape("-1"), '"\'-1"');
+  assert.equal(csvEscape("@sum"), '"\'@sum"');
   const csv = ordersCsv([
     {
       created_at: "2026-12-02T10:00:00.000Z",
       full_name: "Ada, Botanist",
-      email: "ada@example.com",
       phone: "9876543210",
-      line1: '12 "Herb" Lane',
       city: "Panaji",
-      region: "Goa",
-      postal_code: "403001",
       items: "Mindful Herbal Tea × 2",
       total_cents: 4500,
       payment_status: "unpaid",
@@ -121,12 +121,8 @@ test("orders CSV includes the header, escapes fields, and keeps unpaid rows from
     {
       created_at: "2026-12-03T10:00:00.000Z",
       full_name: "Bea",
-      email: "bea@example.com",
       phone: null,
-      line1: "1 Quiet Road",
       city: "Mapusa",
-      region: "Goa",
-      postal_code: "403507",
       items: "Oil × 1",
       total_cents: 19900,
       payment_status: "paid",
@@ -134,13 +130,13 @@ test("orders CSV includes the header, escapes fields, and keeps unpaid rows from
       awb: "AWB123",
     },
   ]);
-  assert.ok(csv.startsWith("Date,Name,Email,Phone,Street,City,Region,Postal code,Items,Total,Payment,Status,Airway bill\n"));
+  assert.ok(csv.startsWith("Date,Name,City,Phone,Items,Total,Payment,Status,Airway bill\n"));
   assert.ok(csv.includes("unpaid"));
   assert.ok(csv.includes('"Ada, Botanist"'));
-  assert.ok(csv.includes('"12 ""Herb"" Lane"'));
   assert.ok(csv.includes("45.00"));
   assert.ok(csv.includes("199.00"));
   assert.ok(csv.includes("AWB123"));
+  assert.ok(!csv.includes("@example.com"));
   assert.equal(csv.split("\n").filter(Boolean).length, 3);
 });
 

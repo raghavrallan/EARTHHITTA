@@ -99,7 +99,7 @@ id: admin-desk
 status: tested
 code: app/admin/layout.tsx, app/admin/page.tsx, app/admin/desk-chrome.tsx, app/admin/desk.ts, app/admin/desk-ui.tsx, app/admin/customers/page.tsx, app/admin/orders/page.tsx, app/admin/orders/export/route.ts, app/admin/products/page.tsx, app/admin/journal/page.tsx, app/admin/seo/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, lib/validation.ts
 test: tests/features/admin-desk.test.ts
-assertion: Desk search is case-insensitive and includes order id, revenue and units sold skip cancelled orders, the dashboard date window defaults to thirty days ending today, blank order from/to means no date limit, stock=low keeps at-or-under-threshold rows, stock at the threshold is low, orders CSV escapes fields and keeps unpaid rows from the filtered set, and a search path must start with a slash.
+assertion: Desk search is case-insensitive and includes order id, revenue and units sold skip cancelled orders, the dashboard date window defaults to thirty days ending today, blank order from/to means no date limit, stock=low keeps at-or-under-threshold rows, stock at the threshold is low, orders CSV escapes formula-risk and quoted fields and keeps unpaid rows from the filtered set, and a search path must start with a slash.
 ```
 
 ```feature

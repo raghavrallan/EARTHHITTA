@@ -4,7 +4,7 @@
 
 - Formulations nav shows a low-stock badge when any product is at or under `store_settings.low_stock_threshold`; the badge and dashboard low-stock links open `/admin/products?stock=low`.
 - `/admin/products?stock=low` filters with `atOrUnderStock` (not name search).
-- `/admin/orders` accepts `from` / `to`; both valid days limit `created_at`, blank/invalid ends mean no date limit. Order search includes order `id`. Export CSV downloads the filtered set (same columns as the orders list) via admin-gated `/admin/orders/export`.
+- `/admin/orders` accepts `from` / `to`; both valid days limit `created_at`, blank/invalid ends mean no date limit. Order search includes order `id` (zod-capped `q`). Export CSV downloads the filtered set with the same list columns via admin-gated `/admin/orders/export`; formula-risk cells are prefixed with `'`.
 - Docs: PAGE_INVENTORY, APPLICATION_WORKFLOWS, FEATURE_MAP, API_AND_SERVICE_DOCUMENTATION.
 
 ## 2026-12-10 (Design G1)
