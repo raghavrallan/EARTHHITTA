@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-10 (docs)
+
+- docs: phase 1 spec — added `docs/phases/phase-1.md` (five admin PRs into `shop-on-supabase`: P0 B1–B5, P1 B6–B10, low-stock + order CSV, review moderation, storage image upload), `docs/phases/README.md`, and an index link from `docs/README.md`. Spec only; no app code.
+
 ## 2026-12-09 (CI)
 
 - CI uses the local Supabase stack (`supabase/setup-cli` `v4.0.0-next.100`, `supabase start`, then `supabase db reset`) for migration checks. The job fails unless `public.place_order` exists once, with 8 arguments, and `cron.job` has `earthhitta-expire-stale-orders` and `earthhitta-ops-jobs`.
