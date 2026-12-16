@@ -67,7 +67,7 @@ id: journal
 status: tested
 code: app/journal/page.tsx, app/journal/[slug]/page.tsx, app/admin/journal/page.tsx, app/admin/actions.ts, lib/validation.ts, lib/journal.ts
 test: tests/features/journal.test.ts
-assertion: An essay needs a lowercase slug, a body of at least 20 characters, and a read time from 1 to 60 minutes; parseJournalCategory/buildJournalIndex accept string or string[] without throwing and split featured/rest.
+assertion: An essay needs a lowercase slug, a body of at least 20 characters, and a read time from 1 to 60 minutes; journalCategoryFromSearchParams and splitJournalFeaturedRest cover category params and the featured/rest split.
 ```
 
 ```feature
