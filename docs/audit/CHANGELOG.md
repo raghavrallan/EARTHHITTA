@@ -4,6 +4,14 @@
 
 - docs: `phases/phase-2.md` — status **Approved (owner sign-off 2026-12-17)** for all five PRs (supersedes the earlier same-day “approved for PR1 / pending confirmation” draft). PR2–PR5 calls approved by owner 2026-12-17 (PR2 SECURITY DEFINER RPC status/courier/tracking number; PR3 failed placed expire at 30 minutes on `earthhitta-expire-stale-orders`; PR4 no refund notes; PR5 honour `seo_entries` + origin `https://earthhitta.vercel.app`). Build order: PR1 → PR3 → PR5 → PR2; PR1 links #56 (tests #57); PR4 may draft early outside `app/admin/desk.ts` until #23 merges. Indexed in `phases/README.md`. Spec only; no app code.
 
+## 2026-12-16 (Phase 2 PR1 — no service-role anon fallback)
+
+- `supabaseAnonKey()` never returns `SUPABASE_SERVICE_ROLE_KEY`; missing anon and publishable throws naming `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+- `proxy.ts` resolves the public key the same way (anon, then publishable) and fails closed with a generic HTTP 500 when the URL is missing or neither public key is set (no `NextResponse.next()` skip).
+- Checkout `placeOrder` (razorpay stamp) and `markPaymentFailed`, plus desk `queueShipment`, catch a missing service-role key and return plain user-facing errors (no env names / stack). Razorpay webhook still throws → 5xx so Razorpay retries.
+- Auditor minor: `placeOrder` resolves `createServiceClient()` before `createRazorpayOrder()`, so a missing service-role key fails fast without creating an unlinked Razorpay order.
+- Docs: BUGS open anon-fallback row closed; hosted `SUPABASE_SERVICE_ROLE_KEY` gap left open; architecture / auth / Supabase config / deployment narratives updated.
+
 ## 2026-12-16 (Phase 1 PR2 — auditor minors + paid units)
 
 - `product_units_sold` and desk `isPaidRevenueOrder` require `payment_status = 'paid'` and `status <> 'cancelled'` (edited `20261210130000_product_units_sold.sql` in place; not on hosted); revenue / spentCents / `unitsSold` share that helper so a later cancel counts 0.
