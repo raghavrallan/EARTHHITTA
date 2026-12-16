@@ -125,10 +125,11 @@ async function fetchOwnOrderShipment(
   if (!data) {
     return null;
   }
+  const row = data as { status: string; courier: string | null; awb: string | null };
   return {
-    status: data.status,
-    courier: data.courier ?? null,
-    awb: data.awb ?? null,
+    status: row.status,
+    courier: row.courier ?? null,
+    awb: row.awb ?? null,
   };
 }
 
