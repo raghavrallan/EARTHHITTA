@@ -259,6 +259,18 @@ try {
   const { data: stockAfterExpiry } = await admin.from("products").select("stock").eq("id", productId).single();
   assert(stockAfterExpiry.stock === stockBeforeExpiry.stock + 7, `Stock should increase by 7 after expiry, was ${stockBeforeExpiry.stock}, now ${stockAfterExpiry.stock}.`);
 
+  // Second expire run is a no-op for this order (stock and status unchanged).
+  const { data: expiredCountAgain, error: expireAgainError } = await admin.rpc("expire_stale_orders");
+  assert(!expireAgainError, expireAgainError?.message ?? "Second expire_stale_orders failed.");
+  const { data: expiredOrderAgain } = await buyer.from("orders").select("status").eq("id", expiryOrderId).single();
+  assert(expiredOrderAgain?.status === "expired", `Order should stay expired, got ${expiredOrderAgain?.status}.`);
+  const { data: stockAfterSecondExpiry } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterSecondExpiry.stock === stockAfterExpiry.stock,
+    `Second expire run changed stock from ${stockAfterExpiry.stock} to ${stockAfterSecondExpiry.stock}.`,
+  );
+  void expiredCountAgain;
+
   // Test: Rate limiting (5 orders per 10 minutes)
   await buyer.from("cart_items").delete().eq("cart_id", cart.id);
   
@@ -979,6 +991,280 @@ try {
     { encoding: "utf8" },
   ).trim();
   assert(cancelArgs === "p_order uuid" || cancelArgs === "uuid", `Unexpected cancel_order args: ${cancelArgs}`);
+
+  // Phase 2 PR3: expire_stale_orders covers failed+placed; paid never expires; grants stay service_role-only.
+  // Fresh fixture user so place_order's rate limit on the primary buyer is not hit.
+  const p2ExpiryEmail = `p2expiry.${stamp}@earthhitta.test`;
+  const p2ExpiryPassword = "ritual-test-pass";
+  const { data: p2ExpiryAuth, error: p2ExpiryAuthError } = await admin.auth.admin.createUser({
+    email: p2ExpiryEmail,
+    password: p2ExpiryPassword,
+    email_confirm: true,
+    user_metadata: { full_name: "P2 Expiry Fixture" },
+  });
+  assert(!p2ExpiryAuthError && p2ExpiryAuth.user, p2ExpiryAuthError?.message ?? "Could not create p2 expiry fixture user.");
+  created.push(p2ExpiryAuth.user.id);
+
+  const p2ExpiryBuyer = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { error: p2ExpirySignInError } = await p2ExpiryBuyer.auth.signInWithPassword({
+    email: p2ExpiryEmail,
+    password: p2ExpiryPassword,
+  });
+  assert(!p2ExpirySignInError, p2ExpirySignInError?.message ?? "p2 expiry fixture sign-in failed.");
+  const { data: p2ExpiryCart, error: p2ExpiryCartError } = await p2ExpiryBuyer
+    .from("carts")
+    .select("id")
+    .eq("user_id", p2ExpiryAuth.user.id)
+    .single();
+  assert(!p2ExpiryCartError && p2ExpiryCart, p2ExpiryCartError?.message ?? "p2 expiry fixture cart missing.");
+
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+
+  async function placeP2ExpiryOrder(keySuffix, quantity = 3) {
+    await admin.from("order_attempts").delete().eq("user_id", p2ExpiryAuth.user.id);
+    await p2ExpiryBuyer.from("cart_items").delete().eq("cart_id", p2ExpiryCart.id);
+    await p2ExpiryBuyer.from("cart_items").insert({
+      cart_id: p2ExpiryCart.id,
+      product_id: productId,
+      quantity,
+    });
+    const { data: id, error } = await p2ExpiryBuyer.rpc("place_order", {
+      ...address,
+      p_phone: "9000000091",
+      p_idempotency_key: `p2-pr3-${stamp}-${keySuffix}`,
+    });
+    assert(!error && id, error?.message ?? `Could not place p2 expiry order ${keySuffix}.`);
+    return id;
+  }
+
+  function minutesAgoIso(minutes) {
+    return new Date(Date.now() - minutes * 60 * 1000).toISOString();
+  }
+
+  // 1. failed + placed, older than 30 min → expired, stock +qty once; second run no-op
+  const failedOldQty = 3;
+  const failedOldId = await placeP2ExpiryOrder("failed-old", failedOldQty);
+  await admin.from("orders").update({ payment_status: "failed", created_at: minutesAgoIso(31) }).eq("id", failedOldId);
+  const { data: stockBeforeFailedOld } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { error: expireFailedOldError } = await admin.rpc("expire_stale_orders");
+  assert(!expireFailedOldError, expireFailedOldError?.message ?? "expire_stale_orders failed for failed-old.");
+  const { data: failedOldRow } = await admin
+    .from("orders")
+    .select("status, payment_status, expired_at")
+    .eq("id", failedOldId)
+    .single();
+  assert(failedOldRow?.status === "expired", `failed-old should be expired, got ${failedOldRow?.status}.`);
+  assert(failedOldRow?.payment_status === "failed", `failed-old payment should stay failed, got ${failedOldRow?.payment_status}.`);
+  assert(failedOldRow?.expired_at, "failed-old should set expired_at.");
+  const { data: stockAfterFailedOld } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterFailedOld.stock === stockBeforeFailedOld.stock + failedOldQty,
+    `failed-old stock should rise by ${failedOldQty}, was ${stockBeforeFailedOld.stock}, now ${stockAfterFailedOld.stock}.`,
+  );
+  const { error: expireFailedOldAgainError } = await admin.rpc("expire_stale_orders");
+  assert(!expireFailedOldAgainError, expireFailedOldAgainError?.message ?? "Second expire for failed-old failed.");
+  const { data: failedOldRowAgain } = await admin
+    .from("orders")
+    .select("status, payment_status, expired_at")
+    .eq("id", failedOldId)
+    .single();
+  assert(failedOldRowAgain?.status === "expired", `failed-old second run status ${failedOldRowAgain?.status}.`);
+  assert(failedOldRowAgain?.payment_status === "failed", `failed-old second run payment ${failedOldRowAgain?.payment_status}.`);
+  assert(failedOldRowAgain?.expired_at === failedOldRow.expired_at, "failed-old expired_at changed on second run.");
+  const { data: stockAfterFailedOldAgain } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterFailedOldAgain.stock === stockAfterFailedOld.stock,
+    `failed-old second run changed stock from ${stockAfterFailedOld.stock} to ${stockAfterFailedOldAgain.stock}.`,
+  );
+
+  // 2. failed + placed, younger than 30 min → untouched, stock still held
+  const failedYoungQty = 2;
+  const failedYoungId = await placeP2ExpiryOrder("failed-young", failedYoungQty);
+  await admin.from("orders").update({ payment_status: "failed", created_at: minutesAgoIso(10) }).eq("id", failedYoungId);
+  const { data: stockBeforeFailedYoung } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { error: expireFailedYoungError } = await admin.rpc("expire_stale_orders");
+  assert(!expireFailedYoungError, expireFailedYoungError?.message ?? "expire_stale_orders failed for failed-young.");
+  const { data: failedYoungRow } = await admin
+    .from("orders")
+    .select("status, payment_status, expired_at")
+    .eq("id", failedYoungId)
+    .single();
+  assert(failedYoungRow?.status === "placed", `failed-young should stay placed, got ${failedYoungRow?.status}.`);
+  assert(failedYoungRow?.payment_status === "failed", `failed-young payment ${failedYoungRow?.payment_status}.`);
+  assert(failedYoungRow?.expired_at == null, "failed-young should not set expired_at.");
+  const { data: stockAfterFailedYoung } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterFailedYoung.stock === stockBeforeFailedYoung.stock,
+    `failed-young should keep stock held, was ${stockBeforeFailedYoung.stock}, now ${stockAfterFailedYoung.stock}.`,
+  );
+
+  // 3. unpaid + placed, older than 30 min → still expires with stock restored (regression)
+  const unpaidOldQty = 4;
+  const unpaidOldId = await placeP2ExpiryOrder("unpaid-old", unpaidOldQty);
+  await admin.from("orders").update({ created_at: minutesAgoIso(31) }).eq("id", unpaidOldId);
+  const { data: stockBeforeUnpaidOld } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { error: expireUnpaidOldError } = await admin.rpc("expire_stale_orders");
+  assert(!expireUnpaidOldError, expireUnpaidOldError?.message ?? "expire_stale_orders failed for unpaid-old.");
+  const { data: unpaidOldRow } = await admin
+    .from("orders")
+    .select("status, payment_status")
+    .eq("id", unpaidOldId)
+    .single();
+  assert(unpaidOldRow?.status === "expired", `unpaid-old should be expired, got ${unpaidOldRow?.status}.`);
+  assert(unpaidOldRow?.payment_status === "unpaid", `unpaid-old payment ${unpaidOldRow?.payment_status}.`);
+  const { data: stockAfterUnpaidOld } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterUnpaidOld.stock === stockBeforeUnpaidOld.stock + unpaidOldQty,
+    `unpaid-old stock should rise by ${unpaidOldQty}, was ${stockBeforeUnpaidOld.stock}, now ${stockAfterUnpaidOld.stock}.`,
+  );
+
+  // 4. paid + placed, older than 30 min → never touched
+  const paidOldQty = 2;
+  const paidOldId = await placeP2ExpiryOrder("paid-old", paidOldQty);
+  await admin
+    .from("orders")
+    .update({ payment_status: "paid", created_at: minutesAgoIso(45) })
+    .eq("id", paidOldId);
+  const { data: stockBeforePaidOld } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { error: expirePaidOldError } = await admin.rpc("expire_stale_orders");
+  assert(!expirePaidOldError, expirePaidOldError?.message ?? "expire_stale_orders failed for paid-old.");
+  const { data: paidOldRow } = await admin
+    .from("orders")
+    .select("status, payment_status, expired_at")
+    .eq("id", paidOldId)
+    .single();
+  assert(paidOldRow?.status === "placed", `paid-old should stay placed, got ${paidOldRow?.status}.`);
+  assert(paidOldRow?.payment_status === "paid", `paid-old payment ${paidOldRow?.payment_status}.`);
+  assert(paidOldRow?.expired_at == null, "paid-old must not set expired_at.");
+  const { data: stockAfterPaidOld } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterPaidOld.stock === stockBeforePaidOld.stock,
+    `paid-old stock changed from ${stockBeforePaidOld.stock} to ${stockAfterPaidOld.stock}.`,
+  );
+
+  // 5. failed → captured while still placed and under 30 min → paid, not expired later; shipment enqueue still happens
+  const retryQty = 2;
+  const retryId = await placeP2ExpiryOrder("failed-then-paid", retryQty);
+  const retryRazorpayOrderId = `order_p2pr3_retry_${stamp}`;
+  await admin
+    .from("orders")
+    .update({
+      payment_status: "failed",
+      razorpay_order_id: retryRazorpayOrderId,
+      created_at: minutesAgoIso(5),
+    })
+    .eq("id", retryId);
+  // Same predicates as app/api/razorpay/webhook/route.ts capture update.
+  const { data: captureRow, error: captureError } = await admin
+    .from("orders")
+    .update({ payment_status: "paid", razorpay_payment_id: `pay_p2pr3_retry_${stamp}` })
+    .eq("razorpay_order_id", retryRazorpayOrderId)
+    .neq("payment_status", "paid")
+    .eq("status", "placed")
+    .select("id")
+    .maybeSingle();
+  assert(!captureError && captureRow?.id === retryId, captureError?.message ?? "failed→paid capture update failed.");
+  // Smallest enqueue unit used by the webhook after capture.
+  const { error: shipmentUpsertError } = await admin.from("shipments").upsert(
+    {
+      order_id: retryId,
+      provider: "shiprocket",
+      status: "queued",
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "order_id" },
+  );
+  assert(!shipmentUpsertError, shipmentUpsertError?.message ?? "shipment upsert after capture failed.");
+  const { error: enqueueJobError } = await admin.rpc("enqueue_ops_job", {
+    p_kind: "book_shipment",
+    p_payload: { orderId: retryId },
+  });
+  assert(!enqueueJobError, enqueueJobError?.message ?? "enqueue_ops_job after capture failed.");
+  await admin.from("orders").update({ created_at: minutesAgoIso(45) }).eq("id", retryId);
+  const { data: stockBeforeRetryExpire } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { error: expireRetryError } = await admin.rpc("expire_stale_orders");
+  assert(!expireRetryError, expireRetryError?.message ?? "expire_stale_orders failed for failed-then-paid.");
+  const { data: retryRow } = await admin
+    .from("orders")
+    .select("status, payment_status, expired_at")
+    .eq("id", retryId)
+    .single();
+  assert(retryRow?.status === "placed", `failed-then-paid should stay placed, got ${retryRow?.status}.`);
+  assert(retryRow?.payment_status === "paid", `failed-then-paid payment ${retryRow?.payment_status}.`);
+  assert(retryRow?.expired_at == null, "failed-then-paid must not expire after capture.");
+  const { data: stockAfterRetryExpire } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterRetryExpire.stock === stockBeforeRetryExpire.stock,
+    `failed-then-paid expire changed stock from ${stockBeforeRetryExpire.stock} to ${stockAfterRetryExpire.stock}.`,
+  );
+  const { data: retryShipment } = await admin
+    .from("shipments")
+    .select("status")
+    .eq("order_id", retryId)
+    .single();
+  assert(retryShipment?.status === "queued", `capture should leave shipment queued, got ${retryShipment?.status}.`);
+  const { data: retryJobs, error: retryJobsError } = await admin
+    .from("ops_jobs")
+    .select("id, kind, payload")
+    .eq("kind", "book_shipment")
+    .contains("payload", { orderId: retryId });
+  assert(!retryJobsError, retryJobsError?.message ?? "ops_jobs lookup after capture failed.");
+  assert((retryJobs ?? []).length >= 1, "capture path should enqueue book_shipment.");
+
+  // 6. race: already paid cannot be expired even if backdated
+  const raceQty = 2;
+  const raceId = await placeP2ExpiryOrder("race-paid", raceQty);
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", raceId);
+  await admin.from("orders").update({ created_at: minutesAgoIso(60) }).eq("id", raceId);
+  const { data: stockBeforeRace } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { data: raceBefore } = await admin
+    .from("orders")
+    .select("status, payment_status, expired_at")
+    .eq("id", raceId)
+    .single();
+  const { error: expireRaceError } = await admin.rpc("expire_stale_orders");
+  assert(!expireRaceError, expireRaceError?.message ?? "expire_stale_orders failed for race-paid.");
+  const { data: raceAfter } = await admin
+    .from("orders")
+    .select("status, payment_status, expired_at")
+    .eq("id", raceId)
+    .single();
+  assert(raceAfter?.status === "placed", `race-paid status changed to ${raceAfter?.status}.`);
+  assert(raceAfter?.payment_status === "paid", `race-paid payment ${raceAfter?.payment_status}.`);
+  assert(raceAfter?.expired_at == null, "race-paid must not set expired_at.");
+  assert(raceBefore?.status === raceAfter?.status, "race-paid status drifted.");
+  const { data: stockAfterRace } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterRace.stock === stockBeforeRace.stock,
+    `race-paid stock changed from ${stockBeforeRace.stock} to ${stockAfterRace.stock}.`,
+  );
+
+  // 8. expire_stale_orders callable only by service_role
+  const anonExpireClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const anonExpire = await anonExpireClient.rpc("expire_stale_orders");
+  assert(anonExpire.error, "anon must not execute expire_stale_orders.");
+  assert(
+    /permission denied|not granted|403|42501/i.test(String(anonExpire.error.message)),
+    `anon expire error should be permission denied, got: ${anonExpire.error.message}`,
+  );
+  const authExpire = await p2ExpiryBuyer.rpc("expire_stale_orders");
+  assert(authExpire.error, "authenticated must not execute expire_stale_orders.");
+  assert(
+    /permission denied|not granted|403|42501/i.test(String(authExpire.error.message)),
+    `authenticated expire error should be permission denied, got: ${authExpire.error.message}`,
+  );
+  const serviceExpire = await admin.rpc("expire_stale_orders");
+  assert(!serviceExpire.error, serviceExpire.error?.message ?? "service_role expire_stale_orders failed.");
+
+  // Cleanup p2 expiry fixtures (orders cascade; restore stock to starting baseline later in finally).
+  await admin.from("ops_jobs").delete().contains("payload", { orderId: retryId });
+  await admin.from("shipments").delete().eq("order_id", retryId);
+  await admin
+    .from("orders")
+    .delete()
+    .in("id", [failedOldId, failedYoungId, unpaidOldId, paidOldId, retryId, raceId]);
+  await p2ExpiryBuyer.from("cart_items").delete().eq("cart_id", p2ExpiryCart.id);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
 
   console.log(`commerce checks passed (${assertions} assertions)`);
 } finally {
