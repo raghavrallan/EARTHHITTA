@@ -350,8 +350,9 @@ try {
     WHERE proname = 'delete_review'
       AND pronamespace = 'public'::regnamespace
   `) === "1", "Expected exactly one public.delete_review overload.");
+  // psql -tAc prints bare booleans as t/f; boolean::text is true/false.
   assert(pgScalar(`
-    SELECT prosecdef::text
+    SELECT prosecdef
     FROM pg_proc
     WHERE proname = 'delete_review'
       AND pronamespace = 'public'::regnamespace
