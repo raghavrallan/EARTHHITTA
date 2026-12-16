@@ -16,10 +16,10 @@ import {
   orderDeskSearchOr,
   pageRange,
 } from "@/lib/desk-helpers";
-
-const ITEM_NAME_SEARCH_LIMIT = 200;
 import { formatMoney } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
+
+const ITEM_NAME_SEARCH_LIMIT = 200;
 
 interface DeskOrder {
   id: string;
