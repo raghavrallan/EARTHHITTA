@@ -2,7 +2,7 @@
 
 ## 2026-12-16 (Phase 1 open question 9)
 
-- docs: phase 1 — resolved Open question 9: blank `from`/`to` on `/admin/orders` means no date limit (full packing list), not `dashboardRange`’s 30-day default. PR3 scope, acceptance criteria, and expected tests now state that rule.
+- docs: phase 1 — resolved Open question 9: each blank/invalid `from`/`to` end on `/admin/orders` is open on its own side (both blank → full packing list; one-sided → half-open bound; both valid → `windowBounds`), not `dashboardRange`’s 30-day default. PR3 scope, AC, and expected tests cover each case; notes #23 `ordersDateWindow` at `213cf4a` still drops one-sided dates (code gap, not the spec).
 
 ## 2026-12-16 (Design gap map v2)
 
