@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { canQueueShipment } from "@/app/admin/desk";
+import { canQueueShipment, mapQueueShipmentError } from "@/app/admin/desk";
 import { requireAdmin } from "@/lib/auth";
 import { enqueueShipment } from "@/lib/ops/jobs";
 import { createClient } from "@/lib/supabase/server";
@@ -22,7 +22,7 @@ export async function saveWeight(formData: FormData): Promise<void> {
   }
   const supabase = await createClient();
   const { error } = await supabase.from("products").update({ weight_grams: grams }).eq("id", productId);
-  if (error) back(error.message);
+  if (error) back("The weight could not be saved.");
   revalidatePath("/admin/operations");
   back("Weight saved.");
 }
@@ -34,7 +34,8 @@ export async function queueShipment(formData: FormData): Promise<void> {
     phone: formData.get("phone") ?? "",
   });
   if (!parsed.success) {
-    back("Choose an order.");
+    const phoneIssue = parsed.error.issues.find((issue) => issue.path[0] === "phone");
+    back(phoneIssue ? phoneIssue.message : "Choose an order.");
   }
 
   const supabase = await createClient();
@@ -51,12 +52,15 @@ export async function queueShipment(formData: FormData): Promise<void> {
   }
 
   const service = createServiceClient();
-  const { error } = await service.from("orders").update({ phone: parsed.data.phone }).eq("id", parsed.data.orderId);
-  if (error) back(error.message);
+  const phone = parsed.data.phone.trim();
+  if (phone) {
+    const { error } = await service.from("orders").update({ phone }).eq("id", parsed.data.orderId);
+    if (error) back(mapQueueShipmentError(error.message));
+  }
   try {
     await enqueueShipment(parsed.data.orderId);
   } catch (caught) {
-    back(caught instanceof Error ? caught.message : "The shipment was not queued.");
+    back(caught instanceof Error ? mapQueueShipmentError(caught.message) : "The shipment could not be queued.");
   }
   revalidatePath("/admin/operations");
   revalidatePath("/admin/orders");

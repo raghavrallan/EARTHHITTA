@@ -36,7 +36,7 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 | `handle_new_user()` | Auth trigger | Inserts a customer profile and a cart |
 | `cart_quote()` | Signed-in user | Subtotal, shipping, tax, total |
 | `place_order(text × 7)` | Signed-in user | Address plus a phone with at least 10 digits. Writes the order, the phone, and the price snapshot, moves stock, clears the bag, and leaves `payment_status` `unpaid`. Execute is granted to `authenticated` only. The previous 6-argument function is dropped. |
-| `cancel_order(uuid)` | Owner of a placed unpaid order, or admin | Restores stock; refuses paid; allows only non-blocking pre-booking shipments (`queued`/`failed`, null awb) |
+| `cancel_order(uuid)` | Owner of a placed unpaid order, or admin | Restores stock; refuses paid; allows only non-blocking pre-booking shipments (`queued`/`failed`, null awb); marks those pre-booking shipment rows `cancelled` |
 | `fulfill_order(uuid)` | Admin | Moves `placed`+`paid` to `fulfilled` |
 | `submit_review(...)` | Buyer | Inserts one review |
 | `delete_review(uuid)` | Author or admin | Removes a review |
