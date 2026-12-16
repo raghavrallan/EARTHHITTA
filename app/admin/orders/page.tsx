@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { cancelOrderAction, fulfillOrderAction } from "@/app/admin/actions";
-import { matchesQuery, orderStatusParam, withQuery } from "@/app/admin/desk";
+import { orderStatusParam, withQuery } from "@/app/admin/desk";
 import { orderIsPlaced, shownPhone } from "@/lib/account";
 import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote, IncompleteNote } from "@/app/admin/desk-ui";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
@@ -14,9 +14,10 @@ import {
   ilikeContains,
   listIsIncomplete,
   orderDeskSearchOr,
-  orderSearchFields,
   pageRange,
 } from "@/lib/desk-helpers";
+
+const ITEM_NAME_SEARCH_LIMIT = 200;
 import { formatMoney } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 
@@ -69,12 +70,19 @@ async function AdminOrders({
   const supabase = await createClient();
 
   let itemOrderIds: string[] = [];
+  let itemNameSearchCapped = false;
   if (query) {
-    const itemHits = await supabase.from("order_items").select("order_id").ilike("name", ilikeContains(query));
+    const itemHits = await supabase
+      .from("order_items")
+      .select("order_id")
+      .ilike("name", ilikeContains(query))
+      .limit(ITEM_NAME_SEARCH_LIMIT);
     if (itemHits.error) {
       throw new Error(itemHits.error.message);
     }
-    itemOrderIds = [...new Set((itemHits.data ?? []).map((row) => row.order_id as string))];
+    const rows = itemHits.data ?? [];
+    itemNameSearchCapped = rows.length >= ITEM_NAME_SEARCH_LIMIT;
+    itemOrderIds = [...new Set(rows.map((row) => row.order_id as string))];
   }
 
   let request = supabase
@@ -123,8 +131,7 @@ async function AdminOrders({
     awbByOrder.set(shipment.order_id, shipment.awb);
   }
 
-  // In-memory pass keeps item-name hits aligned after server id.in + field filters.
-  const orders = pageOrders.filter((order) => matchesQuery(query, orderSearchFields(order, itemsByOrder.get(order.id) ?? [])));
+  const orders = pageOrders;
   const incomplete = listIsIncomplete(ordersResult.count, pageOrders.length, page);
   const hasMore = (ordersResult.count ?? 0) > page * DESK_PAGE_SIZE;
   const filterActive = Boolean(query || status);
@@ -151,6 +158,11 @@ async function AdminOrders({
           <Link href={withQuery("/admin/orders", { status })} className="text-primary underline-offset-2 hover:underline">
             Clear
           </Link>
+        </p>
+      ) : null}
+      {itemNameSearchCapped ? (
+        <p className="font-body text-body text-on-surface-variant">
+          Product-name matches are capped at {ITEM_NAME_SEARCH_LIMIT} line items. Narrow the name if a row is missing.
         </p>
       ) : null}
       {incomplete ? (
