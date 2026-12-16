@@ -110,13 +110,13 @@ async function AdminJournal({
       {editingExact === "new" ? (
         <DeskPanel id="essay-editor">
           <EditorHeading title="New essay" closeHref={withQuery("/admin/journal", { q: query })} />
-          <EssayForm draft={draft} />
+          <EssayForm draft={draft} restoreStored={Boolean(params.notice)} />
         </DeskPanel>
       ) : null}
       {editingExact && editingExact !== "new" ? (
         <DeskPanel id="essay-editor">
           <EditorHeading title={`Edit ${editingExact.title}`} closeHref={withQuery("/admin/journal", { q: query })} />
-          <EssayForm post={editingExact} draft={draft} />
+          <EssayForm post={editingExact} draft={draft} restoreStored={Boolean(params.notice)} />
         </DeskPanel>
       ) : null}
       {posts.length === 0 ? (

@@ -32,13 +32,22 @@ export interface EssayFormDraft {
   editKey?: string;
 }
 
-export function EssayForm({ post, draft }: { post?: EssayRow; draft?: EssayFormDraft | null }) {
+export function EssayForm({
+  post,
+  draft,
+  restoreStored = false,
+}: {
+  post?: EssayRow;
+  draft?: EssayFormDraft | null;
+  /** True when returning from a failed save (notice present). */
+  restoreStored?: boolean;
+}) {
   const editKey = post?.id ?? "new";
   const [stored, setStored] = useState<EssayFormDraft | null>(null);
   const values = draft ?? stored;
 
   useEffect(() => {
-    if (draft || typeof window === "undefined") {
+    if (!restoreStored || draft || typeof window === "undefined") {
       return;
     }
     try {
@@ -47,7 +56,6 @@ export function EssayForm({ post, draft }: { post?: EssayRow; draft?: EssayFormD
         return;
       }
       const parsed = JSON.parse(raw) as EssayFormDraft;
-      // Only restore when this editor is open for the same failed-save key.
       if (parsed.editKey === editKey) {
         setStored(parsed);
         sessionStorage.removeItem(JOURNAL_DRAFT_STORAGE);
@@ -55,7 +63,7 @@ export function EssayForm({ post, draft }: { post?: EssayRow; draft?: EssayFormD
     } catch {
       /* ignore */
     }
-  }, [draft, editKey]);
+  }, [draft, editKey, restoreStored]);
 
   return (
     <form

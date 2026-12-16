@@ -5,6 +5,12 @@
 - Re-based the design parity backlog from closed #15 onto `shop-on-supabase` after #13/#14: auditor gates, newsletter reuse, announcement sample-offer rule, items G1 (resolved) and 1–8; no G3/G4.
 - Follow-up wording on §6 items (filter-chip / PDP data vs UI labels / ingredients deferrals / journal drops / collections tabs) plus per-item PR links; moved this 2026-12-16 section below `# Changelog`.
 
+## 2026-12-16 (Phase 1 PR2 — auditor fixes on #32)
+
+- Orders desk: generated `orders.id_text` (`20261210180000_orders_id_text.sql`); search uses `orderDeskSearchOr` (id_text + fields + item-name `id.in`); items/shipments scoped with `.in("order_id", pageIds)`.
+- SEO: new rows `insert` with 23505 path message; `deleteSeo` requires a deleted path row.
+- Drafts: match edit key, clear cookie after apply, sessionStorage for oversized bodies; `formulationSaveMessage` exported; units-sold migration stays `20261210130000_product_units_sold.sql`.
+
 ## 2026-12-10 (Phase 1 PR2 — P1 bugs B6–B10)
 
 - Admin SEO: rename updates by `originalPath`; delete with confirm (`deleteSeo`).

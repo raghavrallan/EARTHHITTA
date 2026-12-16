@@ -8,6 +8,9 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 | Formulation and essay failures hid the Zod/DB reason and dropped the typed draft; Archive had no confirm (B7). | First Zod message is returned; slug unique stays specific; other DB errors are generic; draft cookie reopens the editor; Archive confirms. |
 | Make admin was one click with no confirm (B8). | Confirm names the person and role. `set_customer_role` self / last-admin guards unchanged. |
 | Desk lists could silently truncate at `max_rows`; order search missed order id; units sold loaded every line (B9). | Ranged pages + incomplete warning; order id in search; `product_units_sold` admin RPC. |
+| Orders desk search used `id::text` in `.or()` (PostgREST rejects cast filters); items/shipments were unscoped; product-name search was server-side dead. | Generated `orders.id_text`; `orderDeskSearchOr` + item-name `id.in`; related rows `.in("order_id", pageIds)`. |
+| New SEO entry upserted over an existing path; delete reported success with 0 rows. | `insert` + unique-violation message; delete `.select` + not-found notice. |
+| Desk draft cookie could apply to the wrong edit and drop large bodies. | Match `draft.id` to edit key; clear after apply; sessionStorage when cookie is too large. |
 | Desk chrome had no Sign out (B10). | Header uses the existing `signOut` action. |
 | Stitch G1: home sections used 64px/96px vertical padding instead of space-xl (48px). | Added `--spacing-space-xl: 3rem` and switched those sections to `py-space-xl`. |
 | Prices, shipping, and the banner were shown in dollars. | `formatMoney` prints rupees. The formulation and settings fields say rupees. `store_settings.currency` is `INR`. The banner says over ₹75. The integers already stored were not multiplied by an exchange rate. |
