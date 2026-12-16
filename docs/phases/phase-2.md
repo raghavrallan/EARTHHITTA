@@ -1,12 +1,12 @@
 # Phase 2 — Security, customer tracking, stock release, admin pack page, SEO
 
-**Status:** Spec (owner approved). Docs only. Dev builds five PRs against this document. The auditor reviews each PR against it. The test monitor turns the expected-behavior lists into tests.
+**Status:** Draft, pending owner approval. Spec (docs only). Dev builds five PRs against this document after the owner approves. The auditor reviews each PR against it. The test monitor turns the expected-behavior lists into tests. Auditor approval of the draft is **not** owner approval of the four open questions below.
 
 **Base branch:** `shop-on-supabase`
 
-**Source of scope:** Open item in [docs/BUGS.md](../BUGS.md) (Supabase keys / service-role fallback); customer shipment gap vs `shipments_admin` in `supabase/migrations/20261207233000_operations.sql`; failed-payment stock hold vs `expire_stale_orders` in `20261209200000_idempotency_expiry_rate_limit.sql`; [docs/audit/ADMIN_ROADMAP.md](../audit/ADMIN_ROADMAP.md) §2.1 / §3.5 (order pack page + print); missing `app/sitemap.ts` / `app/robots.ts` and root metadata. Current behavior was confirmed against `lib/**`, `proxy.ts`, `app/account/**`, `app/admin/**`, `app/api/razorpay/**`, `app/checkout/**`, `app/layout.tsx`, and `supabase/migrations/**` on `shop-on-supabase`.
+**Source of scope:** Open items in [docs/BUGS.md](../BUGS.md) (anon-key service-role fallback; hosted `SUPABASE_SERVICE_ROLE_KEY` unset); customer shipment gap vs `shipments_admin` in `supabase/migrations/20261207233000_operations.sql`; failed-payment stock hold vs `expire_stale_orders` in `20261209200000_idempotency_expiry_rate_limit.sql`; [docs/audit/ADMIN_ROADMAP.md](../audit/ADMIN_ROADMAP.md) §2.1 / §3.5 (order pack page + print); missing `app/sitemap.ts` / `app/robots.ts` and root metadata. Current behavior was confirmed against `lib/**`, `proxy.ts`, `app/account/**`, `app/admin/**`, `app/api/razorpay/**`, `app/checkout/**`, `app/layout.tsx`, and `supabase/migrations/**` on `shop-on-supabase`.
 
-**Owner ask (approved):** Docs writes `phase-2.md`. Owner approved the draft (PR #39); Dev builds the five PRs listed below into `shop-on-supabase`. Fold the review minors below into each PR before Dev starts that PR.
+**Owner ask (pending approval):** Docs writes `phase-2.md`. After the owner approves this draft (including the open questions), Dev builds the five PRs listed below into `shop-on-supabase`.
 
 ---
 
@@ -99,17 +99,21 @@ Anything not in the five PRs above is out of Phase 2, including:
 
 - `supabaseAnonKey()` must **never** return the service role key. If neither `NEXT_PUBLIC_SUPABASE_ANON_KEY` nor `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` is set, throw a clear config error that names `NEXT_PUBLIC_SUPABASE_ANON_KEY` (publishable remains an accepted alternate when present).
 - **`proxy.ts` (cite line 7 today):** stop the service-role fallback. Accept the public key the **same way as `lib/env.ts`**: `NEXT_PUBLIC_SUPABASE_ANON_KEY` **or** `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (anon first, then publishable). **Fail closed only when** `NEXT_PUBLIC_SUPABASE_URL` is missing **or neither** public key is set—**do not** call `NextResponse.next()` in those cases (today’s missing-key path at `proxy.ts:7`–9). Having only the anon key (no publishable var) is a valid deploy shape and must not fail closed.
+- **Fail-closed UX:** when proxy/env fail closed, the user-facing response is a **generic HTTP 500** (or Next.js error page) with **no stack trace, no env var names, and no key material** in the body. Log the config error **server-side only**.
 - Do not put the service role into any `NEXT_PUBLIC_*` variable.
 - Keep service-role usage only in intentional server modules (`createServiceClient` and ops/webhook paths).
+- **Webhook + missing service-role key (current code):** `app/api/razorpay/webhook/route.ts` calls `createServiceClient()` at lines **18** (`payment.captured`) and **74** (`payment.failed`) with **no** `try/catch` around those calls. When `SUPABASE_SERVICE_ROLE_KEY` is unset, `createServiceClient` throws (`lib/supabase/service.ts:6-8`) and the throw propagates out of `POST` **before** the success path at line **86** (`return NextResponse.json({ ok: true })`). Today that is an unhandled handler error (framework **5xx**), not an explicit `NextResponse` 500 and not a swallowed 2xx. **PR1 must keep this contract:** missing key → **5xx**, never **2xx**, and never catch-and-ack so Razorpay will retry and captured payments can be marked paid once the env **name** is set.
 
 ### Acceptance criteria
 
 - [ ] With only `SUPABASE_SERVICE_ROLE_KEY` set (anon and publishable empty), `supabaseAnonKey()` throws naming `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 - [ ] `proxy.ts` accepts the anon key **or** the publishable key in the same order as `lib/env.ts`, and never constructs a Supabase client with the service role key.
 - [ ] `proxy.ts` fails closed only when the URL is missing or neither public key is set—it does **not** call `NextResponse.next()` in those cases.
-- [ ] With only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` set (no publishable var, no service-role key)—the Vercel prod/preview/development shape—pages load; no fail-closed on deploy.
+- [ ] Fail-closed path returns a generic 500 to the client; server logs hold the detail—no stack/env leakage in the response.
+- [ ] With only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` set (no publishable var)—pages load; no fail-closed on that public-key shape. (Hosted payment/ops still need `SUPABASE_SERVICE_ROLE_KEY`—see Infra / BUGS.)
+- [ ] When `SUPABASE_SERVICE_ROLE_KEY` is missing, the Razorpay webhook route returns **5xx** (never **2xx**) and does **not** swallow the error (no catch that returns `{ ok: true }` or another success status), so Razorpay retries and captured payments can be marked paid once the key is set.
 - [ ] Anonymous storefront requests cannot see unpublished products (RLS + published filter still apply under the anon key).
-- [ ] Docs: mark the Supabase-keys open item fixed in `docs/BUGS.md`; row in `docs/audit/ISSUES_AND_RESOLUTIONS.md`; `docs/audit/CHANGELOG.md`; env narrative in SUPABASE_CONFIGURATION / DEPLOYMENT if they still describe the fallback.
+- [ ] Docs: mark the anon-key fallback open item fixed in `docs/BUGS.md` when PR1 ships; leave the hosted service-role gap open until the env **name** is set; `docs/audit/CHANGELOG.md`; env narrative in SUPABASE_CONFIGURATION / DEPLOYMENT if they still describe the fallback.
 
 ### Expected behavior (tests)
 
@@ -118,6 +122,8 @@ Anything not in the five PRs above is out of Phase 2, including:
 - With only the service role env name set and anon/publishable unset: calling the anon-key helper throws; message includes `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 - With anon (or publishable) set: returns that value; never the service role string.
 - Proxy key resolution: anon alone is enough; publishable alone is accepted; fail closed only when URL missing or both public keys unset (no `NextResponse.next()` on that path).
+- Fail-closed response contract: client-visible body has no stack frames and no env **names** or secret substrings.
+- Webhook missing-service-role contract: with `SUPABASE_SERVICE_ROLE_KEY` unset, a signed `payment.captured` (and `payment.failed`) request to the webhook handler rejects with **5xx** / thrown `createServiceClient` error—**not** HTTP 2xx and **not** `{ ok: true }`—so retries remain possible.
 
 **Integration / storefront**
 
@@ -127,17 +133,29 @@ Anything not in the five PRs above is out of Phase 2, including:
 
 - Auth / client privilege: public reads must use the publishable (anon) key so RLS applies.
 - RLS never weakened.
-- ₹199 minimum / stock / payments: untouched.
+- ₹199 minimum / stock / payments: untouched by the anon-key fix itself.
 
 ### Infra needed
 
-- **DevOps (confirmed):** Vercel sets only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` for **production**, **preview**, and **development**. There is **no** `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` var and **no** `SUPABASE_SERVICE_ROLE_KEY` in Vercel. Env **names** only—never values. Removing the service-role fallback must not break that deploy shape.
-- **Known gap:** because `SUPABASE_SERVICE_ROLE_KEY` is unset in Vercel, `/api/ops/jobs` returns **500** until the owner adds that env **name**. Unrelated to PR1’s anon-key fix; operators must not assume ops jobs work in hosted Vercel until it is set.
+- **DevOps (confirmed for public keys):** Vercel sets `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` for **production**, **preview**, and **development**. There is **no** `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` var today. Env **names** only—never values. Removing the anon→service-role fallback must not break that public-key deploy shape.
+- **Prerequisite (commerce / ops):** `SUPABASE_SERVICE_ROLE_KEY` **must** be set in Vercel **production** and **preview** (env **name** only in docs) before any hosted payment testing. Today it is **unset**. `createServiceClient()` throws when missing (`lib/supabase/service.ts:6-8`). Call sites that then fail:
+  - `app/api/razorpay/webhook/route.ts:18` — `payment.captured` (mark paid + enqueue shipment)
+  - `app/api/razorpay/webhook/route.ts:74` — `payment.failed` (record failed)
+  - `app/checkout/actions.ts:119` — stamp `razorpay_order_id` after creating the Razorpay order
+  - `app/checkout/actions.ts:156` — `markPaymentFailed`
+  - `app/admin/operations/actions.ts:34` — `queueShipment` phone update
+  - `lib/ops/jobs.ts:26` — `bookShipment`
+  - `lib/ops/jobs.ts:116` — `syncTracking`
+  - `lib/ops/jobs.ts:147` — `runOpsJobs` (used by `app/api/ops/jobs/route.ts:31`)
+  - `lib/ops/jobs.ts:182` — `enqueueShipment`
+  - Scripts/tests that read the env **name** directly (not via `createServiceClient`): `scripts/create-admin.mjs`, `scripts/create-superadmin.mjs`, `tests/commerce.mjs` (local/CI only).
+- Open in [BUGS.md](../BUGS.md): hosted Vercel missing `SUPABASE_SERVICE_ROLE_KEY` breaks webhook + checkout stamp + ops jobs. This is **commerce-critical**, not an ops-jobs footnote, and is separate from PR1’s anon-key fail-closed work.
 - No migration. No cron change.
 
 ### Risk / blast radius
 
-- **Medium.** The site fails loudly if the URL is missing or neither public key is set. That is intentional. With only URL + anon key (the confirmed Vercel shape), pages must keep loading.
+- **Medium (PR1 anon fail-closed).** The site fails loudly if the URL is missing or neither public key is set—intentional; generic 500 only. With URL + anon (confirmed), public pages keep loading.
+- **High (hosted commerce without service-role key).** Until `SUPABASE_SERVICE_ROLE_KEY` is set in Vercel, captured payments cannot mark orders paid, failed payments cannot be recorded, Razorpay order ids cannot be stamped, and courier jobs cannot run.
 
 ---
 
@@ -249,7 +267,10 @@ Anything not in the five PRs above is out of Phase 2, including:
 - Reuse the existing 15-minute `pg_cron` job; do not add Vercel cron.
 - Do not change the **19900** paise minimum.
 - Late `payment.captured` on an already-expired order remains refused and flagged for manual refund (existing webhook behavior—add/keep a regression test).
-- Webhook / `markPaymentFailed` may keep only flipping `payment_status`; expiry owns stock release after the age gate (Open question 2 if a retry-payment window is desired instead).
+- **Retry before expiry:** a customer may pay again after `payment.failed`. The capture update (`app/api/razorpay/webhook/route.ts:52-58`: `.neq('payment_status','paid').eq('status','placed')`) can flip **failed → paid** while the order is still `placed` and under 30 minutes. That path must remain valid; such an order must **not** be expired and must still enqueue shipment after capture.
+- **Race with expiry:** the replacement `expire_stale_orders` update must re-check `status = 'placed'` and `payment_status in ('unpaid','failed')` in its own `WHERE` / row lock so a concurrent capture that lands as `paid` cannot be expired afterward.
+- **Webhook error bodies:** stop returning Postgres/`error.message` in JSON (`route.ts:28`, `:62`, `:82` today use `details: …message`). Return a generic error body; log details server-side only (same PR as the expiry work—payment-adjacent).
+- Webhook / `markPaymentFailed` may keep only flipping `payment_status` on the happy path; expiry owns stock release after the age gate (Open question 2 if a retry-payment window is desired instead).
 
 ### Acceptance criteria
 
@@ -259,6 +280,9 @@ Anything not in the five PRs above is out of Phase 2, including:
 - [ ] Paid order never expires under this function.
 - [ ] Second run is idempotent (no double stock restore).
 - [ ] Late `payment.captured` on expired order refused + refund flag path unchanged.
+- [ ] Failed → captured before 30 minutes ends `paid`, is never expired by the function, and still enqueues shipment.
+- [ ] Expiry `WHERE` / lock cannot expire a row that a concurrent capture already marked `paid`.
+- [ ] Webhook 500/error JSON has no raw DB `details` / `error.message`.
 - [ ] New migration uses identical function signature (`create or replace`, no overload), restates fixed `search_path`, and re-asserts revoke-from-public + service_role-only execute.
 - [ ] Minimum order 19900 paise unchanged.
 - [ ] Docs: OPERATIONS, BUSINESS_LOGIC, BUGS if a new open item is filed then closed, CHANGELOG, FEATURE_MAP / TESTING_STRATEGY as needed.
@@ -272,6 +296,8 @@ Anything not in the five PRs above is out of Phase 2, including:
 - **Regression:** unpaid + placed, older than 30 minutes → still expires (existing unpaid path).
 - Paid + placed, older than 30 minutes → unchanged.
 - Webhook-style: capture against expired order → refused / refund required (existing assertion extended if needed).
+- **(a) Retry:** failed + placed, under 30 minutes, then capture update (same predicates as `route.ts:52-58`) → `payment_status = paid`, status stays `placed`, not expired; shipment enqueue path runs for that order id.
+- **(b) Race:** expiry update’s `WHERE` requires `status = 'placed'` and `payment_status in ('unpaid','failed')` under row lock; a row already `paid` is not selected/expired.
 
 ### Business rules touched
 
@@ -462,7 +488,7 @@ Phase 2 does **not** merge to `main` until all of the following are true:
 
 | Gate | Requirement |
 | --- | --- |
-| Owner approval | Spec approved (PR #39 review); review minors folded into this document before Dev starts each PR. |
+| Owner approval | This draft is approved by the **owner** (status leaves “pending owner approval”). Auditor sign-off on the spec text is separate and does not close the open questions. |
 | Hosted migrations | Every Phase 2 migration (PR2 RPC and/or PR3 `expire_stale_orders` replacement) is applied on **hosted** Supabase; **devops confirms**. |
 | Owner yes for prod | Owner explicitly yes’s production cutover / `main` merge. |
 | CI green per PR | Per [TESTING_STRATEGY.md](../TESTING_STRATEGY.md) / `.github/workflows/ci.yml`: `lint`, `typecheck`, `build`, `test-features`, `migrations`, `test-db` (aggregate `status-check`). |
@@ -494,10 +520,12 @@ Do **not** resolve these in this docs-only PR beyond listing them (except the OP
 | Topic | Code today | Docs today |
 | --- | --- | --- |
 | Service-role anon fallback | `lib/env.ts` + `proxy.ts` still fall back (BUGS open) | BUGS correctly open; some setup prose may still describe the home-page “fix” fallback as acceptable |
+| Hosted service-role key | `createServiceClient` throws if unset (`lib/supabase/service.ts:6-8`); Vercel has no `SUPABASE_SERVICE_ROLE_KEY` (devops) | Was understated as ops-jobs-only; this docs PR lists all callers and opens a BUGS row |
 | Unpaid stock hold | `expire_stale_orders` covers **unpaid** only; **failed** still holds stock | BUGS marks the indefinite unpaid-hold item **FIXED**; failed-payment hold is the remaining gap (this phase PR3) |
 | Account Cancel | UI: any `placed`; RPC: refuses paid + any shipment | PAGE_INVENTORY: “Cancel while placed” with no payment/shipment clause |
-| Leaked password protection | N/A (dashboard setting; Pro feature) | OPERATIONS said “Required”; this docs PR changes it to **skipped on the current plan** |
+| Leaked password protection | N/A (dashboard setting; Pro feature) | OPERATIONS said “Required”; this docs PR records skip on current plan with decision trail |
 | `proxy.ts` vs publishable key | `proxy.ts:7` is anon \|\| service role; missing key → `NextResponse.next()` | Env helper accepts anon then publishable; PR1 requires proxy to match that order and fail closed |
+| Webhook DB error leakage | `app/api/razorpay/webhook/route.ts:28`, `:62`, `:82` return `details: error.message` | Folded into Phase 2 PR3 scope (generic body; log server-side) |
 
 ---
 
