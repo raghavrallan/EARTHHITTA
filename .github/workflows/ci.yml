@@ -2,7 +2,6 @@ name: CI
 
 on:
   pull_request:
-    branches: [main, shop-on-supabase, 'dev/**']
   push:
     branches: [shop-on-supabase]
 
@@ -226,8 +225,9 @@ jobs:
           api_url="$(read_status API_URL)"
           anon_key="$(read_status ANON_KEY)"
           service_key="$(read_status SERVICE_ROLE_KEY)"
-          if [ -z "$api_url" ] || [ -z "$anon_key" ] || [ -z "$service_key" ]; then
-            echo "ERROR: supabase status did not return API_URL, ANON_KEY, and SERVICE_ROLE_KEY"
+          db_url="$(read_status DB_URL)"
+          if [ -z "$api_url" ] || [ -z "$anon_key" ] || [ -z "$service_key" ] || [ -z "$db_url" ]; then
+            echo "ERROR: supabase status did not return API_URL, ANON_KEY, SERVICE_ROLE_KEY, and DB_URL"
             exit 1
           fi
           {
@@ -236,6 +236,7 @@ jobs:
             echo "SUPABASE_SERVICE_ROLE_KEY=$service_key"
             echo "NEXT_PUBLIC_SUPABASE_URL=$api_url"
             echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$anon_key"
+            echo "DB_URL=$db_url"
           } >> "$GITHUB_ENV"
       
       - name: Run database tests

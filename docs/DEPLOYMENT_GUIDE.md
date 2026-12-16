@@ -7,12 +7,12 @@ Earthhitta is deployed on Vercel and uses hosted Supabase (project `yagjnglohlhd
 **Continuous Integration**: All changes go through automated testing before merge.
 
 **Workflow**: `.github/workflows/ci.yml`  
-**Triggers**: Pull requests into `main`, `shop-on-supabase`, or `dev/**`; pushes to `shop-on-supabase` only (push triggers are not widened to `dev/**`)  
+**Triggers**: Pull requests into any base branch; pushes to `shop-on-supabase` only  
 **Tests**: Lint, typecheck, build, feature tests, migration tests, and database tests against the local Supabase stack  
 **Status**: [![CI](https://github.com/raghavrallan/EARTHHITTA/actions/workflows/ci.yml/badge.svg)](https://github.com/raghavrallan/EARTHHITTA/actions/workflows/ci.yml)  
 **Details**: See [TESTING_STRATEGY.md](TESTING_STRATEGY.md)
 
-Jobs use checkout, pnpm, and a local Supabase CLI stack only—no repository secrets. Concurrency is keyed on `github.ref` (the PR merge ref), so base-branch shape does not affect cancel-in-progress behavior.
+Jobs use checkout, pnpm, and a local Supabase CLI stack only—no repository secrets. The `test-db` job exports `DB_URL` (plus API URL and keys) from `supabase status -o env` into `$GITHUB_ENV` so `pnpm test:db` can reach the local Postgres. Concurrency is keyed on `github.ref` (the PR merge ref), so base-branch shape does not affect cancel-in-progress behavior.
 
 **Branch protection** (recommended):
 - Require CI passing before merge
