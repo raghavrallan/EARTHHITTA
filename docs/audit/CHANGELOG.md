@@ -2,7 +2,7 @@
 
 ## 2026-12-16 (devops)
 
-- Vercel Ignored Build Step: `vercel.json` `ignoreCommand` runs `bash scripts/vercel-ignore.sh`. Preview builds skip when the latest commit only changes `docs/**`, `*.md` / `**/*.md`, or `tests/**` (Hobby daily deploy limit). Production and non-docs/tests paths still build. Documented in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`.
+- Vercel Ignored Build Step: `vercel.json` `ignoreCommand` runs `bash scripts/vercel-ignore.sh`. Preview builds skip when changes since `VERCEL_GIT_PREVIOUS_SHA` are only under `docs/**`, `**/*.md`, or `tests/**` (Hobby daily deploy limit). Production always builds; empty or unknown previous SHA fails open to a build (no `HEAD^` fallback). Documented in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`.
 
 ## 2026-12-16 (CI test-db DB_URL)
 
