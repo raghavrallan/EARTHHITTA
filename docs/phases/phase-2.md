@@ -1,12 +1,12 @@
 # Phase 2 — Security, customer tracking, stock release, admin pack page, SEO
 
-**Status:** Draft, pending owner approval. Spec (docs only). Dev builds five PRs against this document after the owner approves. The auditor reviews each PR against it. The test monitor turns the expected-behavior lists into tests.
+**Status:** Spec (owner approved). Docs only. Dev builds five PRs against this document. The auditor reviews each PR against it. The test monitor turns the expected-behavior lists into tests.
 
 **Base branch:** `shop-on-supabase`
 
 **Source of scope:** Open item in [docs/BUGS.md](../BUGS.md) (Supabase keys / service-role fallback); customer shipment gap vs `shipments_admin` in `supabase/migrations/20261207233000_operations.sql`; failed-payment stock hold vs `expire_stale_orders` in `20261209200000_idempotency_expiry_rate_limit.sql`; [docs/audit/ADMIN_ROADMAP.md](../audit/ADMIN_ROADMAP.md) §2.1 / §3.5 (order pack page + print); missing `app/sitemap.ts` / `app/robots.ts` and root metadata. Current behavior was confirmed against `lib/**`, `proxy.ts`, `app/account/**`, `app/admin/**`, `app/api/razorpay/**`, `app/checkout/**`, `app/layout.tsx`, and `supabase/migrations/**` on `shop-on-supabase`.
 
-**Owner ask (pending approval):** Docs writes `phase-2.md`. After the owner approves this draft, Dev builds the five PRs listed below into `shop-on-supabase`.
+**Owner ask (approved):** Docs writes `phase-2.md`. Owner approved the draft (PR #39); Dev builds the five PRs listed below into `shop-on-supabase`. Fold the review minors below into each PR before Dev starts that PR.
 
 ---
 
@@ -167,7 +167,7 @@ Anything not in the five PRs above is out of Phase 2, including:
 ### Scope
 
 - Show the signed-in customer **their own** shipment **status**, **courier**, and **awb** on the account order page (and on the card if it fits without clutter).
-- **Recommended default:** a `SECURITY DEFINER` RPC that returns only `status`, `courier`, and `awb` for an order the caller owns; fixed `search_path`; revoke execute from `PUBLIC`; grant only as needed to `authenticated`. Do **not** expose `last_error` or `label_url`. Leave `shipments_admin` unchanged.
+- **Recommended default:** a `SECURITY DEFINER` RPC that returns only `status`, `courier`, and `awb` for an order the caller owns; fixed `search_path`; revoke execute from `PUBLIC`; grant only as needed to `authenticated`. Ownership is checked **inside** the function via `auth.uid()` (join/filter on the order’s `user_id`)—**never** trust a caller-supplied user id. When an order has more than one `shipments` row, return the **latest** by `created_at` (single row, not `SETOF`). Do **not** expose `last_error` or `label_url`. Leave `shipments_admin` unchanged.
 - Alternative (Open question 1): an owner-scoped select policy—rejected as default because RLS cannot limit columns, so `last_error` / `label_url` would become readable.
 - Add **Expired** to both `statusLabel` maps (and extend `AccountOrder.status` to include `expired`)—card and status maps have no Expired yet. **Failed** stays from `paymentLabel` (already on the detail page); surface `paymentLabel` on the order card if it still hides payment state.
 - Show **Cancel** only when the live `cancel_order` rules can succeed (follow Phase 1’s cancel/shipment rule once merged: unpaid / non-paid, placed, and non-blocking shipment definition). Hide Cancel for paid placed orders and for orders with a blocking shipment.
@@ -187,9 +187,9 @@ Anything not in the five PRs above is out of Phase 2, including:
 
 **test:db**
 
-- Owner RPC (or policy): returns status/courier/awb for own order’s shipment.
-- Other authenticated user: no row / permission error.
-- Anon: cannot execute successfully / no data.
+- Owner RPC (or policy): returns status/courier/awb for own order’s shipment (latest `created_at` if multiple).
+- Authenticated non-owner: empty result (no row).
+- Anon: permission denied (execute not granted to anon).
 - Direct select of `shipments` as customer still fails under existing admin-only policy (if RPC path is chosen).
 
 **test:features**
@@ -243,6 +243,7 @@ Anything not in the five PRs above is out of Phase 2, including:
 ### Scope
 
 - New migration **replaces** `expire_stale_orders` so the function also expires **`placed` + `payment_status = 'failed'`** older than **30 minutes** and restores stock **exactly once** (`expired_at` / idempotent update). Keep the existing **unpaid** expiry path (already correct)—do not regress it.
+- Migration shape (auditor-checked): `create or replace function` with the **identical signature** (no overload); re-state `set search_path = public` (or the same fixed path as today); re-assert `revoke execute ... from public` (and anon/authenticated as today) plus **service_role-only** execute grant in the **new** migration file. Never edit old migration files.
 - Only orders still `placed` with `payment_status = 'failed'` are the new stock-hold case this PR closes; unpaid was already handled.
 - **Paid** orders are never touched.
 - Reuse the existing 15-minute `pg_cron` job; do not add Vercel cron.
@@ -258,6 +259,7 @@ Anything not in the five PRs above is out of Phase 2, including:
 - [ ] Paid order never expires under this function.
 - [ ] Second run is idempotent (no double stock restore).
 - [ ] Late `payment.captured` on expired order refused + refund flag path unchanged.
+- [ ] New migration uses identical function signature (`create or replace`, no overload), restates fixed `search_path`, and re-asserts revoke-from-public + service_role-only execute.
 - [ ] Minimum order 19900 paise unchanged.
 - [ ] Docs: OPERATIONS, BUSINESS_LOGIC, BUGS if a new open item is filed then closed, CHANGELOG, FEATURE_MAP / TESTING_STRATEGY as needed.
 
@@ -276,7 +278,7 @@ Anything not in the five PRs above is out of Phase 2, including:
 - Stock reservation: release on expiry for **failed** placed orders after 30 minutes (unpaid already released by current `expire_stale_orders`).
 - Payments: failed does not book courier (unchanged); expired cannot be captured (unchanged).
 - ₹199 minimum unchanged.
-- RLS: function stays security definer / service_role-only execute as today.
+- RLS: function stays security definer; execute remains service_role-only (re-asserted in the new migration).
 
 ### Infra needed
 
@@ -315,14 +317,17 @@ There is no `/admin/orders/[id]` ([ADMIN_ROADMAP](../audit/ADMIN_ROADMAP.md) §2
 
 - Read-only `app/admin/orders/[id]/page.tsx` with: address, items, subtotal, delivery, tax, total, payment status, Razorpay ids, shipment status and awb, plus a **print stylesheet** that hides desk chrome (no PDF library).
 - Link from the orders list and from dashboard recent orders (prefer `/admin/orders/[id]`, not name search).
-- Use `requireAdmin` and existing RLS. No new mutations. Refund notes (roadmap 3.3) **out of scope** (needs schema—Open question 3).
+- Gate with `requireAdmin()`. Load data with the **cookie-session server client** (`createClient` from `lib/supabase/server`) so `is_admin()` RLS is a second layer on top of `requireAdmin()`. **No service-role client** on this page.
+- Validate `[id]` with Zod `z.string().uuid()` **before** querying; malformed id and unknown uuid both go to `notFound()`.
+- No new mutations. Refund notes (roadmap 3.3) **out of scope** (needs schema—Open question 3).
 - No Stitch admin order screen; reuse the account order layout patterns and have Stitch check the new desk page for structural parity with the account pack layout.
 
 ### Acceptance criteria
 
 - [ ] Admin sees the full order detail fields listed above.
 - [ ] Non-admin or signed-out user is redirected (same desk auth behavior as other `/admin` pages).
-- [ ] Bad or unknown id → 404.
+- [ ] Malformed id and unknown uuid both → 404 (uuid validated before query).
+- [ ] Page uses cookie-session client + `requireAdmin()`; no service role.
 - [ ] Print stylesheet hides desk chrome.
 - [ ] List + dashboard link to the detail route.
 - [ ] Docs: PAGE_INVENTORY, APPLICATION_WORKFLOWS, FEATURE_MAP, CHANGELOG.
@@ -332,11 +337,13 @@ There is no `/admin/orders/[id]` ([ADMIN_ROADMAP](../audit/ADMIN_ROADMAP.md) §2
 **test:features** / route helpers if extracted
 
 - Print CSS presence / class contract if tested at unit level.
+- Id helper: non-uuid string → treat as not found; valid uuid format that misses the DB → not found.
 
 **Manual / auditor / auth**
 
 - Admin session: 200 with fields.
 - Customer session and signed-out: redirect away from desk.
+- Malformed id (not a uuid): 404.
 - Unknown uuid: 404.
 
 **Stitch**
@@ -347,7 +354,7 @@ There is no `/admin/orders/[id]` ([ADMIN_ROADMAP](../audit/ADMIN_ROADMAP.md) §2
 
 - Admin-only read of PII and Razorpay ids.
 - No cancel/fulfill/refund behavior changes in this PR (actions may link back to list rules from Phase 1).
-- RLS never weakened.
+- RLS never weakened; cookie session + `is_admin()` policies, not service role.
 
 ### Infra needed
 
@@ -355,7 +362,7 @@ There is no `/admin/orders/[id]` ([ADMIN_ROADMAP](../audit/ADMIN_ROADMAP.md) §2
 
 ### Risk / blast radius
 
-- **Low (Read).** Wrong auth gate would leak PII—keep `requireAdmin` + admin client. No commerce writes.
+- **Low (Read).** Wrong auth gate would leak PII—keep `requireAdmin()` plus the cookie-session server client (RLS as second layer). No service role. No commerce writes.
 
 ---
 
@@ -385,6 +392,8 @@ There is no `app/sitemap.ts` or `app/robots.ts`. Root `layout.tsx` has no `metad
 - Sitemap of **published** products, collections (`app/shop/[slug]` routes), journal posts, and static public pages.
 - `robots`: disallow `/admin`, `/account`, `/cart`, `/checkout`, `/api`; point to the sitemap.
 - Canonical and OG tags on public pages; Product JSON-LD that mirrors the **displayed** price; `noindex` on private pages (`/account`, `/cart`, and other private surfaces as listed).
+- **JSON-LD safety:** serialize with `JSON.stringify(...).replace(/</g, "\\u003c")` before embedding in a `<script type="application/ld+json">` tag (Next.js JSON-LD guide pattern)—DB text must not break out of the script.
+- **Preview hosts:** when the request is on a `VERCEL_URL` preview host (not the production origin), set full `noindex` / robots disallow so preview URLs are not indexed as duplicates.
 - Existing `seo_entries` overrides on paths that already call `getSeo` still win. Whether `app/products/[slug]/page.tsx` and `app/shop/[slug]/page.tsx` should honour `seo_entries` is Open question 4 (default recommendation: yes, path-keyed override wins over row title when present).
 - Absolute URLs / `metadataBase`: default production origin `https://earthhitta.vercel.app` while `NEXT_PUBLIC_SITE_URL` is unset (see Infra). Whether a custom domain replaces that hostname stays Open question 5.
 
@@ -392,8 +401,9 @@ There is no `app/sitemap.ts` or `app/robots.ts`. Root `layout.tsx` has no `metad
 
 - [ ] Sitemap includes published products and excludes unpublished ones.
 - [ ] Robots disallows `/admin` (and the other private prefixes) and references the sitemap.
-- [ ] Product JSON-LD validates and matches displayed price.
+- [ ] Product JSON-LD validates, matches displayed price, and is escaped with the `\\u003c` replace before the script tag.
 - [ ] `/account` and `/cart` are noindex.
+- [ ] Preview (`VERCEL_URL`) hosts are fully noindex / disallow.
 - [ ] Existing `seo_entries` overrides still win where already wired.
 - [ ] Docs: PAGE_INVENTORY / APPLICATION_ARCHITECTURE / DEPLOYMENT if env name added, CHANGELOG, FEATURE_MAP.
 
@@ -403,8 +413,9 @@ There is no `app/sitemap.ts` or `app/robots.ts`. Root `layout.tsx` has no `metad
 
 - Sitemap builder fixture: published in, unpublished out.
 - Robots output contains `Disallow: /admin` (and siblings) and sitemap URL.
-- JSON-LD object price equals formatted/displayed cents for a fixture product.
+- JSON-LD object price equals formatted/displayed cents for a fixture product; serializer escapes `<` to `\\u003c`.
 - Metadata helper: private paths set `robots: { index: false }` (or equivalent).
+- Preview-host helper: when host is a Vercel preview (`VERCEL_URL`), robots/metadata are noindex/disallow.
 
 ### Business rules touched
 
@@ -451,7 +462,7 @@ Phase 2 does **not** merge to `main` until all of the following are true:
 
 | Gate | Requirement |
 | --- | --- |
-| Owner approval | This draft is approved (status leaves “pending owner approval”). |
+| Owner approval | Spec approved (PR #39 review); review minors folded into this document before Dev starts each PR. |
 | Hosted migrations | Every Phase 2 migration (PR2 RPC and/or PR3 `expire_stale_orders` replacement) is applied on **hosted** Supabase; **devops confirms**. |
 | Owner yes for prod | Owner explicitly yes’s production cutover / `main` merge. |
 | CI green per PR | Per [TESTING_STRATEGY.md](../TESTING_STRATEGY.md) / `.github/workflows/ci.yml`: `lint`, `typecheck`, `build`, `test-features`, `migrations`, `test-db` (aggregate `status-check`). |

@@ -6,6 +6,7 @@
 - docs: OPERATIONS — leaked password protection marked skipped on the current plan (Supabase Pro feature), not required.
 - docs: phase 2 devops facts — PR1 Vercel anon/URL confirmed (service-role key gap on `/api/ops/jobs`); PR3 reuses `earthhitta-expire-stale-orders`; PR5 default origin `earthhitta.vercel.app` / `VERCEL_URL` previews; CI trigger note (PRs into `main` or `shop-on-supabase` only).
 - docs: phase 2 drift alignment — PR3 scopes only `placed`+`failed` stock hold (unpaid already fixed); PR1 `proxy.ts` accepts anon or publishable like `lib/env.ts`, fail-closed only when URL missing or neither key set (Vercel has URL+anon only); collection route `app/shop/[slug]`; Failed via `paymentLabel` / no Expired on card+status maps; PR5 origin `https://earthhitta.vercel.app`.
+- docs: phase 2 owner-review minors — PR2 RPC latest shipment + `auth.uid()` ownership / empty vs anon deny; PR3 identical signature + search_path + revoke/grant; PR4 cookie-session client + uuid `notFound`; PR5 JSON-LD `\\u003c` escape + preview noindex; status owner approved.
 
 ## 2026-12-10 (Design source of truth)
 
