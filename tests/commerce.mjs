@@ -329,8 +329,13 @@ try {
   const adminSignIn = await other.auth.signInWithPassword({ email: otherEmail, password });
   assert(!adminSignIn.error, adminSignIn.error?.message ?? "Desk account could not sign in after promote.");
 
+  // Earlier rate-limit orders leave stock too low for another bag of 7; top up for the pack RLS check.
+  const { error: stockTopUpError } = await admin.from("products").update({ stock: startingStock + 20 }).eq("id", productId);
+  assert(!stockTopUpError, stockTopUpError?.message ?? "Could not restore stock for the pack RLS order.");
+
   await buyer.from("cart_items").delete().eq("cart_id", cart.id);
-  await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 7 });
+  const packCart = await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 7 });
+  assert(!packCart.error, packCart.error?.message ?? "Could not refill the bag for the pack RLS order.");
   if (buyerUser) {
     await admin.from("order_attempts").delete().eq("user_id", buyerUser.id);
   }
