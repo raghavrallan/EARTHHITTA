@@ -61,12 +61,20 @@ begin
   where i.order_id = p_order
     and i.product_id = p.id;
 
+  -- Hygiene: clear pre-booking rows so a cancelled order is not left "queued".
+  update public.shipments
+  set status = 'cancelled',
+      updated_at = timezone('utc', now())
+  where order_id = p_order
+    and awb is null
+    and status in ('queued', 'failed');
+
   update public.orders set status = 'cancelled' where id = p_order;
 end;
 $$;
 
 comment on function public.cancel_order(uuid) is
-  'Cancel a placed unpaid order. Allows a single pre-booking shipment (queued/failed, null awb). Restores stock. Owner or admin.';
+  'Cancel a placed unpaid order. Allows a pre-booking shipment (queued/failed, null awb), marks it cancelled, restores stock. Owner or admin.';
 
 revoke all on function public.cancel_order(uuid) from public;
 revoke all on function public.cancel_order(uuid) from anon;
