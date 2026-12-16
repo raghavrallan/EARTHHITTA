@@ -29,6 +29,22 @@
 - Re-based the design parity backlog from closed #15 onto `shop-on-supabase` after #13/#14: auditor gates, newsletter reuse, announcement sample-offer rule, items G1 (resolved) and 1–8; no G3/G4.
 - Follow-up wording on §6 items (filter-chip / PDP data vs UI labels / ingredients deferrals / journal drops / collections tabs) plus per-item PR links; moved this 2026-12-16 section below `# Changelog`.
 
+## 2026-12-16 (Phase 1 PR1 — auditor follow-ups)
+
+- Dashboard date params use `isCalendarDate` / `dayParam` (real UTC calendar days only); invalid `from`/`to` fall back to the default window so `/admin` never 500s.
+- `cancel_order` marks unpaid pre-booking `queued`/`failed` (null awb) shipment rows `cancelled` when the order cancels.
+- Operations `queueShipment` maps errors to short desk sentences; phone reuses the checkout 10-digit rule (blank keeps the stored phone).
+- `resolveDbUrl` CI `DB_URL` throw is owned by the test monitor (`tests/commerce.mjs`): throw when `CI` is set and `supabase status` did not provide a URL; local runs still fall back to the local Supabase default.
+
+## 2026-12-10 (Phase 1 PR1 — P0 B1–B5)
+
+- Admin orders list shows email and packing address; shipment column shows status when awb is null (B1).
+- Fulfill/Cancel visibility matches `fulfill_order` / `cancel_order`; confirms name the customer; RPC errors map to short desk sentences; success revalidates the list (B2).
+- Queue shipment only for placed+paid with confirm. New migration `20261210120000_cancel_order_nonblocking_shipment.sql` (B3 option b): unpaid cancel allowed past queued/failed null-awb shipments; paid remains non-cancellable. Hosted still needs the owner/supabase bot to apply the migration.
+- Dashboard/customer/units-sold money figures are paid-only; checkout counts stay non-cancelled; awaiting-payment card and clear labels (B4).
+- Journal `published_at` set only on first publish; edits keep the prior timestamp; unpublish clears it (B5).
+- Phase 1 open questions 1–9 recorded as decided in `docs/phases/phase-1.md`. OWNER_DECISIONS unpaid stock hold marked resolved (`expire_stale_orders` + `pg_cron`).
+
 ## 2026-12-10 (Design source of truth)
 
 - Added `docs/design.md`: Stitch project as storefront UI source of truth, business-logic-over-design rule, verified design tokens with code citations, screen-to-route map, and first parity audit (0 of 14 screens → 13 in scope after `/journal` pick). Owner exceptions later recorded; open decisions cleared.
