@@ -65,9 +65,9 @@ assertion: The harvest form stores a lowercased email and treats a duplicate as 
 ```feature
 id: journal
 status: tested
-code: app/journal/page.tsx, app/journal/[slug]/page.tsx, app/admin/journal/page.tsx, app/admin/actions.ts, lib/validation.ts
+code: app/journal/page.tsx, app/journal/[slug]/page.tsx, app/admin/journal/page.tsx, app/admin/actions.ts, app/admin/desk.ts, lib/validation.ts
 test: tests/features/journal.test.ts
-assertion: An essay needs a lowercase slug, a body of at least 20 characters, and a read time from 1 to 60 minutes; desk helpers keep published_at stable on re-save of a published essay.
+assertion: An essay needs a lowercase slug, a body of at least 20 characters, and a read time from 1 to 60 minutes; first publish sets published_at, a published re-save keeps it, and unpublish clears it.
 ```
 
 ```feature
@@ -99,7 +99,7 @@ id: admin-desk
 status: tested
 code: app/admin/layout.tsx, app/admin/page.tsx, app/admin/desk-chrome.tsx, app/admin/desk.ts, app/admin/desk-ui.tsx, app/admin/customers/page.tsx, app/admin/orders/page.tsx, app/admin/products/page.tsx, app/admin/journal/page.tsx, app/admin/seo/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, lib/validation.ts
 test: tests/features/admin-desk.test.ts
-assertion: Desk search is case-insensitive; revenue, average, units sold, and paid spend count paid non-cancelled only while checkout counts stay non-cancelled; cancel visibility follows unpaid + non-blocking shipment rules; journal published_at is set only on first publish; the date window defaults to thirty days ending today; stock at the threshold is low; and a search path must start with a slash.
+assertion: Desk search matches packing address and email; revenue, units sold, and spend count a paid/unpaid/cancelled triad as paid-only while order counts stay non-cancelled; cancel visibility blocks in_transit delivered returned cancelled shipments; date helpers cover from-only to-only both inclusive edges and invalid days; stock at the threshold is low; and a search path must start with a slash.
 ```
 
 ```feature
