@@ -488,7 +488,7 @@ Phase 2 does **not** merge to `main` until all of the following are true:
 
 | Gate | Requirement |
 | --- | --- |
-| Owner approval | This draft is approved by the **owner** (status leaves “pending owner approval”). Auditor sign-off on the spec text is separate and does not close the open questions. |
+| Owner approval | Status leaves “draft, pending owner approval” only after Raghav signs off on the draft and open questions. Auditor sign-off on the spec text is separate and does not close those questions. |
 | Hosted migrations | Every Phase 2 migration (PR2 RPC and/or PR3 `expire_stale_orders` replacement) is applied on **hosted** Supabase; **devops confirms**. |
 | Owner yes for prod | Owner explicitly yes’s production cutover / `main` merge. |
 | CI green per PR | Per [TESTING_STRATEGY.md](../TESTING_STRATEGY.md) / `.github/workflows/ci.yml`: `lint`, `typecheck`, `build`, `test-features`, `migrations`, `test-db` (aggregate `status-check`). |
