@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { journalPublishedAt } from "../../app/admin/desk.ts";
+import { buildJournalIndex, parseJournalCategory } from "../../lib/journal.ts";
 import { journalFormSchema } from "../../lib/validation.ts";
 
 const essay = {
@@ -15,6 +16,13 @@ const essay = {
   imageAlt: "Tin of tea",
   published: false,
 };
+
+const posts = [
+  { slug: "a", category: "Daily Dinacharya", title: "A" },
+  { slug: "b", category: "Tea Rituals", title: "B" },
+  { slug: "c", category: "Daily Dinacharya", title: "C" },
+  { slug: "d", category: "Formulation Science", title: "D" },
+];
 
 test("an essay needs a lowercase slug, a body of at least 20 characters, and a read time from 1 to 60 minutes", () => {
   const parsed = journalFormSchema.safeParse(essay);
@@ -31,6 +39,56 @@ test("an essay needs a lowercase slug, a body of at least 20 characters, and a r
   assert.equal(journalFormSchema.safeParse({ ...essay, readMinutes: 60 }).success, true);
   assert.equal(journalFormSchema.safeParse({ ...essay, readMinutes: 0 }).success, false);
   assert.equal(journalFormSchema.safeParse({ ...essay, readMinutes: 61 }).success, false);
+});
+
+test("parseJournalCategory accepts string or string[] and never throws", () => {
+  assert.equal(parseJournalCategory("Tea Rituals"), "Tea Rituals");
+  assert.equal(parseJournalCategory(["Daily Dinacharya", "Tea Rituals"]), "Daily Dinacharya");
+  assert.equal(parseJournalCategory("  Tea Rituals  "), "Tea Rituals");
+  assert.equal(parseJournalCategory(undefined), undefined);
+  assert.equal(parseJournalCategory(""), undefined);
+  assert.equal(parseJournalCategory("all"), undefined);
+  assert.equal(parseJournalCategory("   "), undefined);
+  assert.equal(parseJournalCategory([]), undefined);
+  assert.equal(parseJournalCategory({ weird: true }), undefined);
+  assert.equal(parseJournalCategory(null), undefined);
+  assert.equal(parseJournalCategory("x".repeat(81)), undefined);
+});
+
+test("buildJournalIndex derives categories, filters, and splits featured/rest", () => {
+  const none = buildJournalIndex(posts, undefined);
+  assert.deepEqual(none.categories, ["Daily Dinacharya", "Formulation Science", "Tea Rituals"]);
+  assert.equal(none.selectedCategory, "all");
+  assert.equal(none.filtered.length, 4);
+  assert.equal(none.featured?.slug, "a");
+  assert.deepEqual(
+    none.rest.map((post) => post.slug),
+    ["b", "c", "d"],
+  );
+
+  const known = buildJournalIndex(posts, "Daily Dinacharya");
+  assert.equal(known.selectedCategory, "Daily Dinacharya");
+  assert.equal(known.filtered.length, 2);
+  assert.equal(known.featured?.slug, "a");
+  assert.deepEqual(
+    known.rest.map((post) => post.slug),
+    ["c"],
+  );
+
+  const whitespace = buildJournalIndex(posts, "  Tea Rituals  ");
+  assert.equal(whitespace.selectedCategory, "Tea Rituals");
+  assert.equal(whitespace.featured?.slug, "b");
+  assert.equal(whitespace.rest.length, 0);
+
+  const arrayParam = buildJournalIndex(posts, ["Formulation Science", "Tea Rituals"]);
+  assert.equal(arrayParam.selectedCategory, "Formulation Science");
+  assert.equal(arrayParam.featured?.slug, "d");
+
+  const unknown = buildJournalIndex(posts, "Unknown");
+  assert.equal(unknown.selectedCategory, "Unknown");
+  assert.equal(unknown.filtered.length, 0);
+  assert.equal(unknown.featured, undefined);
+  assert.equal(unknown.rest.length, 0);
 });
 
 test("B5: first publish sets published_at; re-save keeps it; unpublish clears it", () => {
