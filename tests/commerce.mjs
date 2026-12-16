@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 
@@ -26,6 +27,22 @@ function assert(condition, message) {
     throw new Error(message);
   }
   assertions += 1;
+}
+
+/** Local Supabase Postgres only. Used for pg_catalog checks that PostgREST cannot express. */
+function pgScalar(sql) {
+  const dbUrl =
+    process.env.SUPABASE_DB_URL ||
+    process.env.DB_URL ||
+    "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+  try {
+    return execFileSync("psql", [dbUrl, "-v", "ON_ERROR_STOP=1", "-tAc", sql], {
+      encoding: "utf8",
+    }).trim();
+  } catch (err) {
+    const detail = err.stderr?.toString?.() || err.message;
+    throw new Error(`pg catalog query failed: ${detail}`);
+  }
 }
 
 const productId = "b0000000-0000-4000-8000-000000000004";
@@ -326,6 +343,38 @@ try {
   const { data: deletedProbe } = await admin.from("products").select("id").eq("id", probeId).maybeSingle();
   assert(!deletedProbe, "Admin delete left the probe in place.");
 
+  // delete_review: one SECURITY DEFINER overload, fixed search_path, execute revoked from PUBLIC/anon.
+  assert(pgScalar(`
+    SELECT COUNT(*)::text
+    FROM pg_proc
+    WHERE proname = 'delete_review'
+      AND pronamespace = 'public'::regnamespace
+  `) === "1", "Expected exactly one public.delete_review overload.");
+  assert(pgScalar(`
+    SELECT prosecdef::text
+    FROM pg_proc
+    WHERE proname = 'delete_review'
+      AND pronamespace = 'public'::regnamespace
+  `) === "t", "delete_review must be SECURITY DEFINER.");
+  assert(pgScalar(`
+    SELECT COALESCE(array_to_string(proconfig, ','), '')
+    FROM pg_proc
+    WHERE proname = 'delete_review'
+      AND pronamespace = 'public'::regnamespace
+  `).includes("search_path=public"), "delete_review must fix search_path to public.");
+  assert(
+    pgScalar(`SELECT has_function_privilege('public', 'public.delete_review(uuid)', 'EXECUTE')`) === "f",
+    "PUBLIC must not execute delete_review.",
+  );
+  assert(
+    pgScalar(`SELECT has_function_privilege('anon', 'public.delete_review(uuid)', 'EXECUTE')`) === "f",
+    "anon must not execute delete_review.",
+  );
+  assert(
+    pgScalar(`SELECT has_function_privilege('authenticated', 'public.delete_review(uuid)', 'EXECUTE')`) === "t",
+    "authenticated must execute delete_review.",
+  );
+
   // Review moderation: admin may delete via delete_review; another customer may not.
   // submit_review accepts any non-cancelled order (including the earlier expired one).
   const { data: eligibleOrder } = await buyer
@@ -345,6 +394,11 @@ try {
   });
   assert(!submitReviewError && reviewId, submitReviewError?.message ?? "Review was not submitted.");
 
+  const { data: ratingsBefore, error: ratingsBeforeError } = await buyer.rpc("review_rating_rows");
+  assert(!ratingsBeforeError, ratingsBeforeError?.message ?? "review_rating_rows failed before delete.");
+  const ratingCountBefore = (ratingsBefore ?? []).filter((row) => row.product_id === productId).length;
+  assert(ratingCountBefore >= 1, "Storefront rating rows missed the new review.");
+
   const strangerEmail = `stranger.${stamp}@earthhitta.test`;
   const strangerCreated = await admin.auth.admin.createUser({
     email: strangerEmail,
@@ -359,6 +413,25 @@ try {
   assert(!strangerSignIn.error, "Stranger could not sign in.");
   const forbiddenDelete = await stranger.rpc("delete_review", { p_review: reviewId });
   assert(forbiddenDelete.error, "Another customer deleted someone else's review.");
+
+  const guest = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const anonDelete = await guest.rpc("delete_review", { p_review: reviewId });
+  assert(anonDelete.error, "Anonymous visitor executed delete_review.");
+  const { data: stillThereAfterAnon } = await admin.from("product_reviews").select("id").eq("id", reviewId).maybeSingle();
+  assert(stillThereAfterAnon?.id === reviewId, "Anonymous delete_review removed the review row.");
+
+  // Desk list path uses product_reviews select under RLS: admin sees all; others stay as before.
+  const { data: adminDeskList, error: adminDeskError } = await other
+    .from("product_reviews")
+    .select("id, rating, body, user_id")
+    .eq("id", reviewId);
+  assert(!adminDeskError && (adminDeskList ?? []).some((row) => row.id === reviewId), adminDeskError?.message ?? "Admin could not list the review for the desk.");
+  const { data: ownerSeesOwn } = await buyer.from("product_reviews").select("id").eq("id", reviewId);
+  assert((ownerSeesOwn ?? []).some((row) => row.id === reviewId), "Author lost select on their own review.");
+  const { data: strangerHidden } = await stranger.from("product_reviews").select("id").eq("id", reviewId);
+  assert((strangerHidden ?? []).length === 0, "RLS let a non-owner customer read another person's review.");
+  const { data: anonReviews, error: anonReviewsError } = await guest.from("product_reviews").select("id");
+  assert(anonReviewsError || (anonReviews ?? []).length === 0, "Anonymous visitors can select product_reviews.");
 
   const { data: listedBefore } = await buyer.rpc("list_reviews", { p_product: productId, p_limit: 50 });
   assert(
@@ -375,6 +448,14 @@ try {
   );
   const { data: reviewRow } = await admin.from("product_reviews").select("id").eq("id", reviewId).maybeSingle();
   assert(!reviewRow, "delete_review left the review row in place.");
+
+  const { data: ratingsAfter, error: ratingsAfterError } = await buyer.rpc("review_rating_rows");
+  assert(!ratingsAfterError, ratingsAfterError?.message ?? "review_rating_rows failed after delete.");
+  const ratingCountAfter = (ratingsAfter ?? []).filter((row) => row.product_id === productId).length;
+  assert(
+    ratingCountAfter === ratingCountBefore - 1,
+    `Storefront rating aggregate did not drop after delete (before ${ratingCountBefore}, after ${ratingCountAfter}).`,
+  );
 
   // Author path unchanged: after moderation, the buyer can submit again and delete their own review.
   const { data: ownReviewId, error: ownSubmitError } = await buyer.rpc("submit_review", {
