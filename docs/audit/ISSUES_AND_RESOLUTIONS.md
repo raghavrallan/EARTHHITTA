@@ -2,6 +2,12 @@
 
 The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is the fixed set.
 
+## Recorded decisions
+
+| Decision | Date | Notes |
+| --- | --- | --- |
+| Skip Supabase Auth leaked-password protection (HaveIBeenPwned) on the current plan | 2026-12-16 | Pro-only feature. Owner/team decision. Documented in [../OPERATIONS.md](../OPERATIONS.md) Security Configuration. Revisit if the project moves to a plan that includes it. |
+
 | Issue | Resolution |
 | --- | --- |
 | Desk image upload sent bytes through a Server Action (1 MB Next default / 4.5 MB Vercel body caps) so valid ≤5 MB images failed. | Browser-direct signed upload (`createCatalogImageUpload` + `uploadToSignedUrl`); save verifies path prefix and object existence; orphans removed only when the path already passed folder validation; remove errors surface a safe message. |
