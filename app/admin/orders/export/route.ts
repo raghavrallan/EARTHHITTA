@@ -1,7 +1,7 @@
 import {
   applyOrdersDateWindow,
   chunkIds,
-  fetchAllRows,
+  fetchAllCsvRows,
   matchesQuery,
   orderQueryFields,
   ordersCsv,
@@ -50,7 +50,7 @@ export async function GET(request: Request) {
   const dateWindow = ordersDateWindow({ from, to });
   const supabase = await createClient();
 
-  const ordersResult = await fetchAllRows<ExportOrder>((rangeFrom, rangeTo) => {
+  const ordersResult = await fetchAllCsvRows<ExportOrder>((rangeFrom, rangeTo) => {
     let requestBuilder = supabase
       .from("orders")
       .select(
@@ -76,7 +76,7 @@ export async function GET(request: Request) {
 
   for (const ids of chunkIds(candidateIds)) {
     const [itemsResult, shipmentsResult] = await Promise.all([
-      fetchAllRows<ItemRow>((rangeFrom, rangeTo) =>
+      fetchAllCsvRows<ItemRow>((rangeFrom, rangeTo) =>
         supabase
           .from("order_items")
           .select("order_id, name, quantity")

@@ -10,9 +10,10 @@ import {
   windowBounds,
   withQuery,
 } from "@/app/admin/desk";
-import { DeskTable, deskCell, deskHead, EmptyNote, LowMark, MetricCard } from "@/app/admin/desk-ui";
+import { DeskTable, deskCell, deskHead, EmptyNote, IncompleteNote, LowMark, MetricCard } from "@/app/admin/desk-ui";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { requireAdmin } from "@/lib/auth";
+import { DESK_PAGE_SIZE, listIsIncomplete } from "@/lib/desk-helpers";
 import { formatMoney } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 
@@ -85,10 +86,11 @@ async function AdminHome({
     await Promise.all([
       supabase
         .from("orders")
-        .select("id, status, total_cents, created_at, full_name, city, payment_status")
+        .select("id, status, total_cents, created_at, full_name, city, payment_status", { count: "exact" })
         .gte("created_at", start)
         .lte("created_at", end)
-        .order("created_at", { ascending: false }),
+        .order("created_at", { ascending: false })
+        .range(0, DESK_PAGE_SIZE - 1),
       supabase.from("profiles").select("id", { count: "exact", head: true }).gte("created_at", start).lte("created_at", end),
       supabase
         .from("newsletter_subscribers")
@@ -96,15 +98,20 @@ async function AdminHome({
         .gte("created_at", start)
         .lte("created_at", end),
       supabase.from("store_settings").select("low_stock_threshold").eq("id", 1).single(),
-      supabase.from("products").select("id, name, stock, slug, published, collection_id").order("stock"),
+      supabase
+        .from("products")
+        .select("id, name, stock, slug, published, collection_id", { count: "exact" })
+        .order("stock")
+        .range(0, DESK_PAGE_SIZE - 1),
       supabase.from("collections").select("id, name"),
       earlierBounds
         ? supabase
             .from("orders")
-            .select("id, status, total_cents, payment_status")
+            .select("id, status, total_cents, payment_status", { count: "exact" })
             .gte("created_at", earlierBounds.start)
             .lte("created_at", earlierBounds.end)
-        : Promise.resolve({ data: [] as EarlierOrder[], error: null }),
+            .range(0, DESK_PAGE_SIZE - 1)
+        : Promise.resolve({ data: [] as EarlierOrder[], error: null, count: 0 }),
     ]);
 
   const failure =
@@ -120,6 +127,7 @@ async function AdminHome({
   }
 
   const orders = (ordersResult.data ?? []) as RangeOrder[];
+  const ordersIncomplete = listIsIncomplete(ordersResult.count, orders.length, 1);
   const active = orders.filter((order) => order.status !== "cancelled");
   const paid = orders.filter(isPaidRevenueOrder);
   const figures = dashboardFigures(orders);
@@ -129,6 +137,7 @@ async function AdminHome({
   const awaitingPayment = figures.awaitingPayment;
   const threshold = settingsResult.data?.low_stock_threshold ?? 0;
   const products = (productsResult.data ?? []) as StockRow[];
+  const productsIncomplete = listIsIncomplete(productsResult.count, products.length, 1);
   const low = atOrUnderStock(products, threshold);
   const earlierRows = (earlierResult.data ?? []) as EarlierOrder[];
   const showComparison = earlierRows.length > 0;
@@ -167,6 +176,12 @@ async function AdminHome({
 
   return (
     <div className="flex flex-col gap-8">
+      {ordersIncomplete || productsIncomplete ? (
+        <div className="flex flex-col gap-2">
+          {ordersIncomplete ? <IncompleteNote loaded={orders.length} total={ordersResult.count} page={1} /> : null}
+          {productsIncomplete ? <IncompleteNote loaded={products.length} total={productsResult.count} page={1} /> : null}
+        </div>
+      ) : null}
       <form method="get" className="flex w-fit max-w-full flex-wrap items-end gap-3 rounded-full border border-outline-variant bg-surface-low px-4 py-2">
         <label className="font-body text-label-sm uppercase tracking-wider text-primary">
           From
@@ -189,7 +204,7 @@ async function AdminHome({
         <MetricCard
           label="Orders"
           value={String(active.length)}
-          detail="Non-cancelled checkouts"
+          detail="Non-cancelled checkouts (includes unpaid; differs from revenue on purpose)"
           comparison={showComparison ? priorCount(active.length, earlierCount) : undefined}
         />
         <MetricCard

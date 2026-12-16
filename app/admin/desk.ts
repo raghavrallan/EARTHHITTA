@@ -152,10 +152,10 @@ export function applyOrdersDateWindow<T extends CreatedAtFilterQuery<T>>(
   return next;
 }
 
-/** PostgREST page size (config api.max_rows). Desk list/export readers must page past this. */
-export const DESK_PAGE_SIZE = 1000;
+/** PostgREST page size for CSV export readers that must page past api.max_rows. */
+export const CSV_EXPORT_PAGE_SIZE = 1000;
 
-/** Chunk size for `.in("order_id", ids)` filters. */
+/** Chunk size for `.in("order_id", ids)` filters on the CSV export path. */
 export const DESK_ID_CHUNK = 100;
 
 export function chunkIds(ids: string[], size = DESK_ID_CHUNK): string[][] {
@@ -169,23 +169,27 @@ export function chunkIds(ids: string[], size = DESK_ID_CHUNK): string[][] {
   return chunks;
 }
 
-export async function fetchAllRows<T>(
+/**
+ * Page a PostgREST query past max_rows for the orders CSV export only.
+ * Desk list paging uses `lib/desk-helpers` (`DESK_PAGE_SIZE` = 100).
+ */
+export async function fetchAllCsvRows<T>(
   fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
 ): Promise<{ data: T[]; error: { message: string } | null }> {
   const rows: T[] = [];
   let from = 0;
   for (;;) {
-    const to = from + DESK_PAGE_SIZE - 1;
+    const to = from + CSV_EXPORT_PAGE_SIZE - 1;
     const page = await fetchPage(from, to);
     if (page.error) {
       return { data: rows, error: page.error };
     }
     const batch = page.data ?? [];
     rows.push(...batch);
-    if (batch.length < DESK_PAGE_SIZE) {
+    if (batch.length < CSV_EXPORT_PAGE_SIZE) {
       return { data: rows, error: null };
     }
-    from += DESK_PAGE_SIZE;
+    from += CSV_EXPORT_PAGE_SIZE;
   }
 }
 
@@ -336,7 +340,15 @@ export function previousWindow(from: string, to: string): { from: string; to: st
   return { from: prevFrom, to: prevTo };
 }
 
-export function isPaidRevenueOrder(order: { status: string; payment_status?: string | null }): boolean {
+/**
+ * Paid revenue / spend / unitsSold predicate used by the desk.
+ * Requires payment_status = paid (same paid flag as fulfill_order / bookShipment / webhook)
+ * and status <> cancelled (phase-1 B4; matches the desk feature fixtures).
+ */
+export function isPaidRevenueOrder(order: {
+  status?: string;
+  payment_status?: string | null;
+}): boolean {
   return order.status !== "cancelled" && order.payment_status === "paid";
 }
 
