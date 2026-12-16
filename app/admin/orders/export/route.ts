@@ -4,9 +4,9 @@ import {
   matchesQuery,
   orderQueryFields,
   ordersCsv,
+  ordersDateIsoBounds,
   ordersDateWindow,
   parseOrdersDeskQuery,
-  windowBounds,
   type OrdersCsvRow,
 } from "@/app/admin/desk";
 import { requireAdmin } from "@/lib/auth";
@@ -62,8 +62,13 @@ export async function GET(request: Request) {
       requestBuilder = requestBuilder.eq("status", status);
     }
     if (dateWindow) {
-      const { start, end } = windowBounds(dateWindow.from, dateWindow.to);
-      requestBuilder = requestBuilder.gte("created_at", start).lte("created_at", end);
+      const { start, end } = ordersDateIsoBounds(dateWindow);
+      if (start) {
+        requestBuilder = requestBuilder.gte("created_at", start);
+      }
+      if (end) {
+        requestBuilder = requestBuilder.lte("created_at", end);
+      }
     }
     return requestBuilder;
   });

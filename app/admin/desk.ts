@@ -72,18 +72,35 @@ export function parseOrdersDeskQuery(input: {
   };
 }
 
+/** Orders desk date window: each end is optional (blank = open on that side). */
+export type OrdersDateWindow = { from?: string; to?: string };
+
 /**
- * Orders desk date window. Blank or invalid ends are unset.
- * When both ends are valid, returns that window (swaps if from > to).
- * Otherwise no date limit (full packing list — Phase 1 open question 9 / owner decision).
+ * Orders desk date window. Each blank or invalid end is open on that side.
+ * Returns null only when both ends are blank/invalid (no date limit).
+ * When both ends are valid and from > to, the ends are swapped.
  */
-export function ordersDateWindow(params: { from?: string; to?: string }): { from: string; to: string } | null {
+export function ordersDateWindow(params: { from?: string; to?: string }): OrdersDateWindow | null {
   const from = dayParam(params.from);
   const to = dayParam(params.to);
-  if (!from || !to) {
+  if (!from && !to) {
     return null;
   }
-  return from <= to ? { from, to } : { from: to, to: from };
+  if (from && to) {
+    return from <= to ? { from, to } : { from: to, to: from };
+  }
+  return { ...(from ? { from } : {}), ...(to ? { to } : {}) };
+}
+
+/**
+ * Inclusive UTC day bounds for whichever ends the window has.
+ * `from` → start of that day; `to` → end of that day (same semantics as `windowBounds`).
+ */
+export function ordersDateIsoBounds(window: OrdersDateWindow): { start?: string; end?: string } {
+  return {
+    ...(window.from ? { start: new Date(`${window.from}T00:00:00.000Z`).toISOString() } : {}),
+    ...(window.to ? { end: new Date(`${window.to}T23:59:59.999Z`).toISOString() } : {}),
+  };
 }
 
 /** PostgREST page size (config api.max_rows). Desk list/export readers must page past this. */

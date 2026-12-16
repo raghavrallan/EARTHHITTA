@@ -6,9 +6,9 @@ import {
   fetchAllRows,
   matchesQuery,
   orderQueryFields,
+  ordersDateIsoBounds,
   ordersDateWindow,
   parseOrdersDeskQuery,
-  windowBounds,
   withQuery,
 } from "@/app/admin/desk";
 import { orderIsPlaced, shownPhone } from "@/lib/account";
@@ -77,8 +77,13 @@ async function AdminOrders({
       request = request.eq("status", status);
     }
     if (dateWindow) {
-      const { start, end } = windowBounds(dateWindow.from, dateWindow.to);
-      request = request.gte("created_at", start).lte("created_at", end);
+      const { start, end } = ordersDateIsoBounds(dateWindow);
+      if (start) {
+        request = request.gte("created_at", start);
+      }
+      if (end) {
+        request = request.lte("created_at", end);
+      }
     }
     return request;
   });
@@ -165,7 +170,13 @@ async function AdminOrders({
       {filterActive ? (
         <p className="font-body text-body text-on-surface-variant">
           {query ? `Matching “${query}”. ` : null}
-          {dateWindow ? `Dates ${dateWindow.from} to ${dateWindow.to}. ` : null}
+          {dateWindow?.from && dateWindow.to
+            ? `Dates ${dateWindow.from} to ${dateWindow.to}. `
+            : dateWindow?.from
+              ? `On or after ${dateWindow.from}. `
+              : dateWindow?.to
+                ? `Up to and including ${dateWindow.to}. `
+                : null}
           <Link
             href={withQuery("/admin/orders", { status: status || undefined })}
             className="text-primary underline-offset-2 hover:underline"
