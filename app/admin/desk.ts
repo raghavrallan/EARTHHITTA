@@ -98,6 +98,8 @@ export type OrdersDateWindow = { from?: string; to?: string };
  * the other end still applies. Returns null only when both ends are blank/invalid (no date limit).
  * When both ends are valid and from > to, the ends are swapped.
  */
+export function ordersDateWindow(params: { from: string; to: string }): { from: string; to: string } | null;
+export function ordersDateWindow(params: { from?: string; to?: string }): OrdersDateWindow | null;
 export function ordersDateWindow(params: { from?: string; to?: string }): OrdersDateWindow | null {
   const from = dayParam(params.from);
   const to = dayParam(params.to);
@@ -294,10 +296,7 @@ export function ordersCsv(rows: OrdersCsvRow[]): string {
   return `${lines.join("\n")}\n`;
 }
 
-export function windowBounds(from: string | undefined, to: string | undefined): { start: string; end: string } {
-  if (!from || !to) {
-    throw new Error("windowBounds requires both from and to");
-  }
+export function windowBounds(from: string, to: string): { start: string; end: string } {
   return {
     start: new Date(`${from}T00:00:00.000Z`).toISOString(),
     end: new Date(`${to}T23:59:59.999Z`).toISOString(),
