@@ -40,12 +40,30 @@ export function dashboardRange(params: { from?: string; to?: string }, today: Da
   return { from, to };
 }
 
-const daySchema = z.string().regex(dayPattern);
+/**
+ * True only for a real UTC calendar day `YYYY-MM-DD`.
+ * Rejects shape failures and impossible dates (`2026-02-30`, `2026-13-40`).
+ * Shared with PR #30 / dashboardRange — keep this name and signature for a clean merge.
+ */
+export function isCalendarDate(s: string): boolean {
+  if (!dayPattern.test(s)) {
+    return false;
+  }
+  const [yearText, monthText, dayText] = s.split("-");
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
 
-/** Valid YYYY-MM-DD day, or undefined when blank/invalid (treated as unset). */
+/** Valid calendar day, or undefined when blank/invalid (treated as unset). Never throws. */
 export function dayParam(value: string | undefined): string | undefined {
-  const parsed = daySchema.safeParse(value);
-  return parsed.success ? parsed.data : undefined;
+  return value && isCalendarDate(value) ? value : undefined;
 }
 
 const orderStatusSchema = z.enum(["placed", "fulfilled", "cancelled"]);
