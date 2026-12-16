@@ -1,10 +1,33 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { deleteProduct, saveProduct, setProductListed } from "@/app/admin/actions";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { fieldClass, primaryButton, quietButton } from "@/components/ui/forms";
 import { PRODUCT_DRAFT_STORAGE } from "@/lib/desk-helpers";
+
+function subscribeNoop() {
+  return () => {};
+}
+
+function readStoredProductDraft(editKey: string, autoOpen: boolean, hasServerDraft: boolean): string | null {
+  if (!autoOpen || hasServerDraft) {
+    return null;
+  }
+  try {
+    const raw = sessionStorage.getItem(PRODUCT_DRAFT_STORAGE);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as FormulationFormDraft & { editKey?: string };
+    if (parsed.editKey !== editKey) {
+      return null;
+    }
+    return raw;
+  } catch {
+    return null;
+  }
+}
 
 export interface FormulationDraft {
   id: string;
@@ -69,26 +92,25 @@ export function FormulationDialog({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const title = product ? `Edit ${product.name}` : "New formulation";
   const editKey = product?.id ?? "new";
-  const [storedDraft] = useState<FormulationFormDraft | null>(() => {
-    if (!autoOpen || draft || typeof window === "undefined") {
-      return null;
+  const hasServerDraft = Boolean(draft);
+  const storedRaw = useSyncExternalStore(
+    subscribeNoop,
+    () => readStoredProductDraft(editKey, autoOpen, hasServerDraft),
+    () => null,
+  );
+  const storedDraft = storedRaw ? (JSON.parse(storedRaw) as FormulationFormDraft) : null;
+  const values = mergeDraft(product, draft ?? storedDraft);
+
+  useEffect(() => {
+    if (!storedRaw) {
+      return;
     }
     try {
-      const raw = sessionStorage.getItem(PRODUCT_DRAFT_STORAGE);
-      if (!raw) {
-        return null;
-      }
-      const parsed = JSON.parse(raw) as FormulationFormDraft & { editKey?: string };
-      if (parsed.editKey !== editKey) {
-        return null;
-      }
       sessionStorage.removeItem(PRODUCT_DRAFT_STORAGE);
-      return parsed;
     } catch {
-      return null;
+      /* ignore */
     }
-  });
-  const values = mergeDraft(product, draft ?? storedDraft);
+  }, [storedRaw]);
 
   useEffect(() => {
     if (autoOpen) {
