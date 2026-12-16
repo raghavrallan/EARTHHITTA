@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { deleteReviewAction } from "@/app/admin/actions";
-import { matchesQuery, reviewDeleteConfirm, reviewExcerpt } from "@/app/admin/desk";
+import { matchesQuery, reviewDeleteConfirm, reviewExcerpt, reviewsDeskPath } from "@/app/admin/desk";
 import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote } from "@/app/admin/desk-ui";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
@@ -18,24 +18,15 @@ interface DeskReview {
   profiles: { full_name: string } | { full_name: string }[] | null;
 }
 
-function relatedName(
-  value: { name: string } | { name: string }[] | null | undefined,
+function firstRelated<T extends Record<string, string>>(
+  value: T | T[] | null | undefined,
+  key: keyof T,
 ): string {
   if (!value) {
     return "";
   }
   const row = Array.isArray(value) ? value[0] : value;
-  return row?.name ?? "";
-}
-
-function relatedReviewer(
-  value: { full_name: string } | { full_name: string }[] | null | undefined,
-): string {
-  if (!value) {
-    return "";
-  }
-  const row = Array.isArray(value) ? value[0] : value;
-  return row?.full_name ?? "";
+  return row?.[key] ?? "";
 }
 
 export default function AdminReviewsPage({
@@ -58,19 +49,21 @@ async function AdminReviews({
   await requireAdmin();
   const params = await searchParams;
   const query = params.q?.trim() ?? "";
+  const reviewsPath = reviewsDeskPath();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("product_reviews")
     .select("id, rating, body, created_at, products(name), profiles(full_name)")
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .limit(200);
   if (error) {
     throw new Error(error.message);
   }
 
   const reviews = ((data ?? []) as DeskReview[])
     .map((row) => {
-      const productName = relatedName(row.products) || "Formulation";
-      const reviewer = relatedReviewer(row.profiles) || "Customer";
+      const productName = firstRelated(row.products, "name") || "Formulation";
+      const reviewer = firstRelated(row.profiles, "full_name") || "Customer";
       return {
         id: row.id,
         rating: row.rating,
@@ -88,7 +81,7 @@ async function AdminReviews({
       {query ? (
         <p className="font-body text-body text-on-surface-variant">
           Matching “{query}”.{" "}
-          <Link href="/admin/reviews" className="text-primary underline-offset-2 hover:underline">
+          <Link href={reviewsPath} className="text-primary underline-offset-2 hover:underline">
             Clear
           </Link>
         </p>
