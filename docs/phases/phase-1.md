@@ -249,14 +249,14 @@ Low stock is visible on the dashboard then disappears when the operator leaves. 
 ### Scope
 
 - **Low-stock alert (roadmap 3.1 + 2.2):** Badge on Formulations when `atOrUnderStock` is non-empty. Dashboard low-stock links use `/admin/products?stock=low` (or equivalent) filtered with `atOrUnderStock`, not `?q=`.
-- **Order search + CSV (roadmap 3.2):** Ensure id search works (if PR2 already added id to `qFields`, verify and extend). **Required** date filter on `/admin/orders` using `from` / `to` (`YYYY-MM-DD`; dashboard already has dates—ADMIN_ROADMAP 3.2 lists the filter as missing but does **not** define blank-param behavior). When both ends are valid, reuse `windowBounds` and limit `created_at`. Invalid day strings are ignored (treated as unset for that end). **Blank `from`/`to` behavior is Open question 9** (no date limit vs `dashboardRange`’s 30-day default)—do not pick one in this spec. CSV download of the **currently filtered** on-screen rows (status + `q` + date window when set) with pack-relevant columns (date, name, email, phone, address fields, items, total, payment, status, airway bill). Read-only; `requireAdmin()`.
+- **Order search + CSV (roadmap 3.2):** Ensure id search works (if PR2 already added id to `qFields`, verify and extend). **Required** date filter on `/admin/orders` using `from` / `to` (`YYYY-MM-DD`; dashboard already has dates). When both ends are valid, reuse `windowBounds` and limit `created_at`. Invalid day strings are ignored (treated as unset for that end). **Blank `from`/`to` = no date limit** (full packing list)—not `dashboardRange`’s 30-day default (Open question 9, resolved 2026-12-10). Same rule in the UI, CSV export, and tests. CSV download of the **currently filtered** on-screen rows (status + `q` + date window when set) with pack-relevant columns (date, name, email, phone, address fields, items, total, payment, status, airway bill). Read-only; `requireAdmin()`.
 
 ### Acceptance criteria
 
 - [ ] Formulations nav (or section chrome) shows a low-stock badge when any product stock ≤ threshold.
 - [ ] `/admin/products?stock=low` shows only at-or-under-threshold rows.
 - [ ] Orders can be found by id (regression if PR2 shipped first).
-- [ ] Orders page accepts `from` / `to`; when both are valid, limits the list to that created_at window; invalid day strings are treated as unset for that end; blank-param behavior matches Open question 9 (same rule in UI, CSV, and tests).
+- [ ] Orders page accepts `from` / `to`; when both are valid, limits the list to that created_at window; invalid day strings are treated as unset for that end; blank `from`/`to` means no date limit (full packing list)—same rule in UI, CSV, and tests.
 - [ ] CSV export matches the filtered set (including the date window when set) and includes the columns above.
 - [ ] Export and badge remain admin-gated.
 - [ ] Docs: PAGE_INVENTORY, APPLICATION_WORKFLOWS, FEATURE_MAP, CHANGELOG.
@@ -268,7 +268,7 @@ Low stock is visible on the dashboard then disappears when the operator leaves. 
 - `atOrUnderStock` includes stock equal to threshold (already true—keep).
 - Helper that builds CSV rows: given fixture orders, output contains header + escaped fields; unpaid rows appear only if they are in the filtered input set.
 - Query helper: `stock=low` filter predicate.
-- Date window helper: given orders spanning two days and valid `from`/`to` covering one day, only in-window rows remain; invalid day strings behave like unset; blank `from`/`to` asserts whichever rule Open question 9 picks (either keep all rows, or apply `dashboardRange`’s 30-day default)—AC and tests must stay aligned with that choice.
+- Date window helper: given orders spanning two days and valid `from`/`to` covering one day, only in-window rows remain; invalid day strings behave like unset; blank `from`/`to` keeps all rows (no date limit / full packing list)—AC and tests must stay aligned with that choice.
 
 **test:db**
 
@@ -456,7 +456,7 @@ Each of the five PRs is blocked on merge until:
 6. **PR5 local config:** Declare the bucket in `supabase/config.jsonc` `storage.buckets`, in a SQL migration on `storage.buckets`, or both?
 7. **Units-sold aggregate (B9):** Keep client aggregation with pagination warnings, or add a SQL helper/view in the same PR?
 8. **OWNER_DECISIONS.md** still describes unpaid stock hold as open with no expiry, while migrations implement `expire_stale_orders`—should that decision be marked resolved when docs are next edited?
-9. **PR3 blank date params:** ADMIN_ROADMAP 3.2 requires a date filter on `/admin/orders` but does not define blank `from`/`to`. Prefer (i) no date limit (full packing list) or (ii) the dashboard `dashboardRange` 30-day default? AC and tests must follow the chosen rule.
+9. **PR3 blank date params:** ADMIN_ROADMAP 3.2 requires a date filter on `/admin/orders` but does not define blank `from`/`to`. Prefer (i) no date limit (full packing list) or (ii) the dashboard `dashboardRange` 30-day default? AC and tests must follow the chosen rule. **Resolved (2026-12-10):** blank `from`/`to` = no date limit (full packing list), not the dashboard 30-day default.
 
 Schema shape and visual design direction for new screens (reviews table, upload control) are owner/design calls; Dev should reuse `desk-ui` / `ConfirmSubmit` patterns rather than invent a second desk language.
 
