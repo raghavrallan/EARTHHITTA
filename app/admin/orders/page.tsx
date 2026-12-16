@@ -72,6 +72,7 @@ async function AdminOrders({
       .from("orders")
       .select("id, email, full_name, phone, city, status, payment_status, total_cents, created_at")
       .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .range(rangeFrom, rangeTo);
     if (status) {
       request = request.eq("status", status);
@@ -87,14 +88,22 @@ async function AdminOrders({
   const awbByOrder = new Map<string, string | null>();
   for (const ids of chunkIds(ordersResult.data.map((order) => order.id))) {
     const [itemsResult, shipmentsResult] = await Promise.all([
-      supabase.from("order_items").select("order_id, name, quantity").in("order_id", ids),
+      fetchAllRows<ItemRow>((rangeFrom, rangeTo) =>
+        supabase
+          .from("order_items")
+          .select("order_id, name, quantity")
+          .in("order_id", ids)
+          .order("order_id", { ascending: true })
+          .order("id", { ascending: true })
+          .range(rangeFrom, rangeTo),
+      ),
       supabase.from("shipments").select("order_id, awb").in("order_id", ids),
     ]);
     if (itemsResult.error || shipmentsResult.error) {
       console.error(itemsResult.error ?? shipmentsResult.error);
       throw new Error("The orders list could not be loaded.");
     }
-    for (const item of (itemsResult.data ?? []) as ItemRow[]) {
+    for (const item of itemsResult.data) {
       const list = itemsByOrder.get(item.order_id) ?? [];
       list.push(item);
       itemsByOrder.set(item.order_id, list);
