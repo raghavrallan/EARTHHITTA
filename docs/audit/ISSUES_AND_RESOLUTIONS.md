@@ -2,12 +2,19 @@
 
 The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is the fixed set.
 
+## Recorded decisions
+
+| Decision | Date | Notes |
+| --- | --- | --- |
+| Skip Supabase Auth leaked-password protection (HaveIBeenPwned) on the current plan | 2026-12-16 | Pro-only feature. Owner/team decision. Documented in [../OPERATIONS.md](../OPERATIONS.md) Security Configuration. Revisit if the project moves to a plan that includes it. |
+
 | Issue | Resolution |
 | --- | --- |
 | SEO path rename left the old `seo_entries` row; there was no delete (ADMIN_ROADMAP B6). | `saveSeo` updates by `originalPath`. `deleteSeo` removes after confirm. |
 | Formulation and essay failures hid the Zod/DB reason and dropped the typed draft; Archive had no confirm (B7). | First Zod message is returned; slug unique stays specific; other DB errors are generic; draft cookie reopens the editor; Archive confirms. |
 | Make admin was one click with no confirm (B8). | Confirm names the person and role. `set_customer_role` self / last-admin guards unchanged. |
 | Desk lists could silently truncate at `max_rows`; order search missed order id; units sold loaded every line (B9). | Ranged pages + incomplete warning; order id in search; `product_units_sold` admin RPC. |
+| `product_units_sold` / `unitsSold` counted unpaid and failed-payment non-cancelled orders (auditor major). | Same `isPaidRevenueOrder` predicate as revenue and spentCents; migration `20261210130000_product_units_sold.sql` edited in place. |
 | Orders desk search used `id::text` in `.or()` (PostgREST rejects cast filters); items/shipments were unscoped; product-name search was server-side dead. | Generated `orders.id_text`; `orderDeskSearchOr` + item-name `id.in`; related rows `.in("order_id", pageIds)`. |
 | New SEO entry upserted over an existing path; delete reported success with 0 rows. | `insert` + unique-violation message; delete `.select` + not-found notice. |
 | Desk draft cookie could apply to the wrong edit and drop large bodies. | Match `draft.id` to edit key; clear after apply; sessionStorage when cookie is too large. |

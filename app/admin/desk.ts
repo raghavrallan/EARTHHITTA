@@ -45,10 +45,18 @@ export function previousWindow(from: string, to: string): { from: string; to: st
   return { from: prevFrom, to: prevTo };
 }
 
-export function dashboardFigures(orders: { status: string; total_cents: number }[]) {
+/** Same paid set as `product_units_sold`, revenue, and spentCents. */
+export function isPaidRevenueOrder(order: { status: string; payment_status?: string | null }): boolean {
+  return order.status !== "cancelled" && order.payment_status === "paid";
+}
+
+export function dashboardFigures(
+  orders: { status: string; total_cents: number; payment_status?: string | null }[],
+) {
   const active = orders.filter((order) => order.status !== "cancelled");
-  const revenue = active.reduce((sum, order) => sum + order.total_cents, 0);
-  const average = active.length === 0 ? 0 : Math.round(revenue / active.length);
+  const paid = orders.filter(isPaidRevenueOrder);
+  const revenue = paid.reduce((sum, order) => sum + order.total_cents, 0);
+  const average = paid.length === 0 ? 0 : Math.round(revenue / paid.length);
   const placed = orders.filter((order) => order.status === "placed").length;
   return { activeCount: active.length, revenue, average, placed };
 }
@@ -73,14 +81,21 @@ export interface CustomerOrderStats {
 }
 
 export function customerOrderStats(
-  orders: { user_id: string | null; phone: string | null; created_at: string; status: string; total_cents: number }[],
+  orders: {
+    user_id: string | null;
+    phone: string | null;
+    created_at: string;
+    status: string;
+    total_cents: number;
+    payment_status?: string | null;
+  }[],
 ): Map<string, CustomerOrderStats> {
   const map = new Map<string, CustomerOrderStats>();
   const sorted = [...orders].sort((left, right) => right.created_at.localeCompare(left.created_at));
   for (const order of sorted) {
     // Skip orders with NULL user_id (deleted users) - admin-only, not aggregated
     if (!order.user_id) continue;
-    
+
     const current = map.get(order.user_id) ?? {
       hasOrder: false,
       phone: null,
@@ -95,6 +110,8 @@ export function customerOrderStats(
     }
     if (order.status !== "cancelled") {
       current.orderCount += 1;
+    }
+    if (isPaidRevenueOrder(order)) {
       current.spentCents += order.total_cents;
     }
     map.set(order.user_id, current);
@@ -111,13 +128,13 @@ export function customerPhoneLabel(row: CustomerOrderStats | undefined): string 
 }
 
 export function unitsSold(
-  orders: { id: string; status: string }[],
+  orders: { id: string; status: string; payment_status?: string | null }[],
   items: { product_id: string | null; quantity: number; order_id: string }[],
 ): Map<string, number> {
-  const activeOrders = new Set(orders.filter((order) => order.status !== "cancelled").map((order) => order.id));
+  const paidOrders = new Set(orders.filter(isPaidRevenueOrder).map((order) => order.id));
   const sold = new Map<string, number>();
   for (const item of items) {
-    if (!item.product_id || !activeOrders.has(item.order_id)) {
+    if (!item.product_id || !paidOrders.has(item.order_id)) {
       continue;
     }
     sold.set(item.product_id, (sold.get(item.product_id) ?? 0) + item.quantity);

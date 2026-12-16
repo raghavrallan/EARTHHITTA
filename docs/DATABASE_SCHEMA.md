@@ -42,7 +42,7 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 | `delete_review(uuid)` | Author or admin | Removes a review |
 | `list_reviews(...)` | Public | Review text and display name, not email |
 | `set_customer_role(uuid, text)` | Admin | Changes a role, and refuses to demote the last admin |
-| `product_units_sold()` | Admin | Units sold per product on non-cancelled orders (`SECURITY DEFINER`, fixed `search_path`, PUBLIC execute revoked) |
+| `product_units_sold()` | Admin | Units sold per product on paid non-cancelled orders (`payment_status = paid` and `status <> cancelled`; same rule as desk revenue / spentCents; `SECURITY DEFINER`, fixed `search_path`, PUBLIC execute revoked) |
 | `enqueue_ops_job(...)` | Service role | Inserts a queued job |
 | `claim_ops_jobs(integer)` | Service role | Locks due jobs and marks them running |
 

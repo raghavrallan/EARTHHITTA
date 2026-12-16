@@ -25,6 +25,7 @@ interface CustomerOrder {
   created_at: string;
   status: string;
   total_cents: number;
+  payment_status: string;
 }
 
 export default function CustomersPage({
@@ -62,7 +63,7 @@ async function Customers({
     peopleRequest,
     supabase
       .from("orders")
-      .select("user_id, phone, created_at, status, total_cents", { count: "exact" })
+      .select("user_id, phone, created_at, status, total_cents, payment_status", { count: "exact" })
       .order("created_at", { ascending: false })
       .range(0, DESK_PAGE_SIZE - 1),
   ]);
