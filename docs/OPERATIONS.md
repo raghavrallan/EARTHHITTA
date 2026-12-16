@@ -61,9 +61,12 @@ SHIPROCKET_PASSWORD=
 SHIPROCKET_PICKUP_LOCATION=
 JOBS_SECRET=
 CRON_SECRET=
+SUPABASE_SERVICE_ROLE_KEY=
 ```
 
 `JOBS_URL` is optional. The script uses `http://localhost:3000` when it is empty.
+
+**Hosted Vercel prerequisite:** `SUPABASE_SERVICE_ROLE_KEY` must be set (env **name** only in docs—never a value) in production and preview before hosted payment or ops testing. `createServiceClient()` throws when it is missing (`lib/supabase/service.ts`). Without it the Razorpay webhook cannot mark captures paid or record failures, checkout cannot stamp `razorpay_order_id`, and `/api/ops/jobs` / Shiprocket booking fail. See [BUGS.md](BUGS.md) (open item 2026-12-16) and [phases/phase-2.md](phases/phase-2.md) PR1 infra for the full caller list. DevOps has confirmed the public URL and anon key are set; the service-role key is the remaining gap.
 
 ## Order Expiry
 
@@ -85,16 +88,11 @@ If a customer attempts to pay for an expired order, the Razorpay webhook will re
 
 ## Security Configuration
 
-### Leaked Password Protection (Required)
+### Leaked Password Protection (Skipped on current plan)
 
-**Action required**: Enable leaked password protection in Supabase Auth to prevent compromised credentials from being used.
+Leaked password protection (HaveIBeenPwned) is a **Supabase Pro** Auth feature. **Owner decision (2026-12-16):** skip it on the current plan. Recorded in [audit/ISSUES_AND_RESOLUTIONS.md](audit/ISSUES_AND_RESOLUTIONS.md). Do not treat it as a required dashboard action for this project until the plan includes it.
 
-**Steps:**
-1. Go to Supabase Dashboard → Authentication → Policies
-2. Enable "Leaked Password Protection" (uses HaveIBeenPwned database)
-3. Configure action: Recommended to **block** (not just warn) leaked passwords
-
-This prevents users from setting passwords that have appeared in known data breaches.
+If the project later moves to a plan that includes the feature, enable it under Supabase Dashboard → Authentication → Policies and prefer **block** over warn.
 
 ### RLS Auto-Enable Function
 
