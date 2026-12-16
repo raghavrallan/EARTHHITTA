@@ -371,19 +371,20 @@ try {
   assert(!adminInsert.error, `Admin should insert into product-images: ${adminInsert.error?.message}`);
 
   // Admin-only SELECT (migration 20261216193400): desk can list/download. Listing is what
-  // 93245/93400 lock down for anon/customers; the bucket stays public so shoppers read bytes
-  // via /object/public/... (not by listing storage.objects).
-  const adminList = await other.storage.from("product-images").list("products", { limit: 20 });
+  // 93245/93400 lock down for anon/customers. The bucket is public on purpose: objects can be
+  // read by key (public URL / Storage GET) without SELECT; only listing storage.objects is gated.
+  const probeName = `rls-probe-${stamp}.png`;
+  const adminList = await other.storage.from("product-images").list("products", { search: `rls-probe-${stamp}` });
   assert(
-    !adminList.error && (adminList.data ?? []).some((row) => row.name === `rls-probe-${stamp}.png`),
+    !adminList.error && (adminList.data ?? []).some((row) => row.name === probeName),
     `Admin should list product-images keys via Storage API: ${adminList.error?.message ?? "object missing from list"}.`,
   );
   const adminSelect = await other.storage.from("product-images").download(productObjectPath);
   assert(!adminSelect.error && adminSelect.data, `Admin should select/download product-images objects: ${adminSelect.error?.message}`);
 
-  const customerList = await buyer.storage.from("product-images").list("products", { limit: 20 });
+  const customerList = await buyer.storage.from("product-images").list("products", { search: `rls-probe-${stamp}` });
   assert(
-    customerList.error || !(customerList.data ?? []).some((row) => row.name === `rls-probe-${stamp}.png`),
+    customerList.error || !(customerList.data ?? []).some((row) => row.name === probeName),
     "A non-admin customer should not list product-images keys via Storage API.",
   );
 
@@ -397,8 +398,8 @@ try {
   });
   assert(customerPublicRead.ok, `Authenticated non-admin should fetch public product-images URL, got ${customerPublicRead.status}.`);
 
-  const listDenied = await anonVisitor.storage.from("product-images").list("products", { limit: 10 });
-  assert(listDenied.error || !(listDenied.data ?? []).some((row) => row.name === `rls-probe-${stamp}.png`), "Anon should not list product-images keys via Storage API.");
+  const listDenied = await anonVisitor.storage.from("product-images").list("products", { search: `rls-probe-${stamp}` });
+  assert(listDenied.error || !(listDenied.data ?? []).some((row) => row.name === probeName), "Anon should not list product-images keys via Storage API.");
   const customerStorageUpdate = await buyer.storage.from("product-images").update(productObjectPath, tinyPngAlt, {
     contentType: "image/png",
   });
@@ -462,16 +463,32 @@ try {
     upsert: false,
   });
   assert(oversizeUpload.error, "Admin upload over 5 MB should be rejected by the bucket file_size_limit.");
+  {
+    const status = Number(oversizeUpload.error.statusCode ?? oversizeUpload.error.status ?? 0);
+    const message = String(oversizeUpload.error.message ?? "");
+    assert(
+      status === 413 || /size|exceed|payload|large/i.test(message),
+      `Oversize reject should cite size/413, saw status=${status} message=${message}`,
+    );
+  }
   const gifUpload = await other.storage.from("product-images").upload(gifPath, tinyPng, {
     contentType: "image/gif",
     upsert: false,
   });
   assert(gifUpload.error, "Admin upload with image/gif should be rejected by the bucket MIME allow-list.");
+  {
+    const message = String(gifUpload.error.message ?? "");
+    assert(/mime|type|not supported|allowed/i.test(message), `GIF reject should cite MIME/type, saw message=${message}`);
+  }
   const plainUpload = await other.storage.from("product-images").upload(plainPath, Buffer.from("not an image"), {
     contentType: "text/plain",
     upsert: false,
   });
   assert(plainUpload.error, "Admin upload with text/plain should be rejected by the bucket MIME allow-list.");
+  {
+    const message = String(plainUpload.error.message ?? "");
+    assert(/mime|type|not supported|allowed/i.test(message), `text/plain reject should cite MIME/type, saw message=${message}`);
+  }
 
   console.log(`commerce checks passed (${assertions} assertions)`);
 } finally {
