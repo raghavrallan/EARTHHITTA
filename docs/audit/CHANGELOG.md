@@ -5,11 +5,15 @@
 - Re-based the design parity backlog from closed #15 onto `shop-on-supabase` after #13/#14: auditor gates, newsletter reuse, announcement sample-offer rule, items G1 (resolved) and 1–8; no G3/G4.
 - Follow-up wording on §6 items (filter-chip / PDP data vs UI labels / ingredients deferrals / journal drops / collections tabs) plus per-item PR links; moved this 2026-12-16 section below `# Changelog`.
 
+## 2026-12-16 (Phase 1 PR3 — one-sided order dates)
+
+- `/admin/orders` and `/admin/orders/export` treat each blank `from`/`to` end as open on that side (`from` alone = on or after; `to` alone = up to and including; both blank = no date limit). Fixed the bug where a one-sided range was ignored.
+
 ## 2026-12-10 (Phase 1 PR3 — low-stock, order search, CSV)
 
 - Formulations nav shows a low-stock badge when any product is at or under `store_settings.low_stock_threshold`; the badge and dashboard low-stock links open `/admin/products?stock=low`.
 - `/admin/products?stock=low` filters with `atOrUnderStock` (not name search).
-- `/admin/orders` accepts `from` / `to`; both valid days limit `created_at` (reversed ends swap), blank/invalid ends mean no date limit. Order search includes order `id` (zod-capped `q`). Export CSV downloads the filtered set with pack columns (email + address) via admin-gated `/admin/orders/export`; formula-risk cells are prefixed with `'`; list/export page past PostgREST max_rows.
+- `/admin/orders` accepts `from` / `to`; each blank end is open on that side, both blank means no date limit, both set limits `created_at` (reversed ends swap). Order search includes order `id` (zod-capped `q`). Export CSV downloads the filtered set with pack columns (email + address) via admin-gated `/admin/orders/export`; formula-risk cells are prefixed with `'`; list/export page past PostgREST max_rows.
 - Docs: PAGE_INVENTORY, APPLICATION_WORKFLOWS, FEATURE_MAP, API_AND_SERVICE_DOCUMENTATION.
 
 ## 2026-12-10 (Design source of truth)

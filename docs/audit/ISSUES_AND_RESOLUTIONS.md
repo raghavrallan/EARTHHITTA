@@ -22,3 +22,4 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 | `/admin/orders` and the other desk pages threw the Next.js Instant error. `requireAdmin()` called `connection()` outside Suspense. | Each desk page is a sync export. The async read is inside `<Suspense>`. The account pages use the same pattern. |
 | The superadmin script treated another person's order as this user's order. | The check filters by `user_id`. |
 | Admin orders CSV could run spreadsheet formulas when a cell began with `= + - @` tab or CR. | `csvEscape` prefixes those cells with `'` and quotes them. Pack columns (email + address) stay per phase-1 PR3. Zod desk query keeps odd `q` clean. |
+| Admin orders date filter ignored a one-sided `from` or `to` (required both ends). | `ordersDateWindow` returns optional bounds; list and CSV apply only the ends that exist. |
