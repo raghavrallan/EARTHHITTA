@@ -1,12 +1,28 @@
 # Changelog
 
+## 2026-12-16 (Design gap map v2)
+
+- Re-based the design parity backlog from closed #15 onto `shop-on-supabase` after #13/#14: auditor gates, newsletter reuse, announcement sample-offer rule, items G1 (resolved) and 1–8; no G3/G4.
+- Follow-up wording on §6 items (filter-chip / PDP data vs UI labels / ingredients deferrals / journal drops / collections tabs) plus per-item PR links; moved this 2026-12-16 section below `# Changelog`.
+
 ## 2026-12-10 (data: PDP images, variants, ritual/results)
 
 - Added `product_images` and `product_variants` with RLS: public `SELECT`, admin-only `INSERT`/`UPDATE`/`DELETE` via `is_admin()`.
 - Added nullable `products.ritual_steps` and `products.results_panel` jsonb columns. Zod schemas document the shapes; empty or invalid values become `null`.
 - Seeded Kumkumadi gallery, vessel options, ritual steps, and results panel from the Stitch PDP screen. Variant prices are dummy display values.
 - `getProductBySlug` returns `images`, `variants`, `ritualSteps`, and `resultsPanel` without changing cart, checkout, or stock. Wiring variants into commerce is a separate change.
-- Migrations: `20261210120000_product_images.sql`, `20261210120100_product_variants.sql`, `20261210120200_products_ritual_steps.sql`, `20261210120300_products_results_panel.sql` (owner applies to hosted after merge).
+- Migrations: `20261210140000_product_images.sql`, `20261210150000_product_variants.sql`, `20261210160000_products_ritual_steps.sql`, `20261210170000_products_results_panel.sql` (owner applies to hosted after merge). Renamed from `20261210120*` versions to avoid colliding with #30 (`20261210120000_cancel_order_nonblocking_shipment`) and #32 (`20261210130000_product_units_sold`).
+
+## 2026-12-10 (Design source of truth)
+
+- Added `docs/design.md`: Stitch project as storefront UI source of truth, business-logic-over-design rule, verified design tokens with code citations, screen-to-route map, and first parity audit (0 of 14 screens → 13 in scope after `/journal` pick). Owner exceptions later recorded; open decisions cleared.
+- Linked `docs/design.md` from `docs/README.md`.
+- Corrected G2 as a false gap: announcement bar is `text-label-sm` (11px / 500 / `0.1em`) in Stitch and live. Dropped false h1/button tracking gaps: live uses `tracking-tight` (`-0.025em`) and `tracking-wider` (`0.05em`), matching Stitch. G1 section padding resolved via #14.
+
+## 2026-12-10 (Design G1)
+
+- Added Stitch `--spacing-space-xl: 3rem` (48px) to `app/globals.css`. The token was in the Stitch theme but absent from the CSS `@theme`.
+- Storefront home sections (`philosophy`, `collections`, `craft`, `product-grid`, `botanicals`, `testimonials`, `journal`, `sanctuary`) now use `py-space-xl` instead of `py-16` / `lg:py-24`.
 
 ## 2026-12-10 (docs)
 

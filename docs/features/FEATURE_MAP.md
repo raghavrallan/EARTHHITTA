@@ -153,7 +153,7 @@ assertion: A phone needs at least 10 digits and at most 40 characters, a bag lin
 ```feature
 id: pdp-content
 status: tested
-code: lib/queries/catalog.ts, lib/validation.ts, lib/types.ts, supabase/migrations/20261210120000_product_images.sql, supabase/migrations/20261210120100_product_variants.sql, supabase/migrations/20261210120200_products_ritual_steps.sql, supabase/migrations/20261210120300_products_results_panel.sql
+code: lib/queries/catalog.ts, lib/validation.ts, lib/types.ts, supabase/migrations/20261210140000_product_images.sql, supabase/migrations/20261210150000_product_variants.sql, supabase/migrations/20261210160000_products_ritual_steps.sql, supabase/migrations/20261210170000_products_results_panel.sql
 test: tests/features/pdp-content.test.ts
 assertion: Empty ritual_steps and results_panel values become null, and valid Stitch-shaped objects keep their steps and stats for the product page.
 ```
