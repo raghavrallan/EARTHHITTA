@@ -8,6 +8,7 @@ import {
   catalogImageFolder,
   catalogImageObjectPath,
   isProductImageMime,
+  parseCatalogImageUploadMeta,
   publicObjectUrl,
   uploadImageRejection,
 } from "../../lib/storage/product-images.ts";
@@ -113,6 +114,42 @@ test("uploadImageRejection accepts exactly 5 MB and each allowed MIME", () => {
     assert.equal(isProductImageMime(type), true, type);
     assert.equal(uploadImageRejection({ size: PRODUCT_IMAGE_MAX_BYTES, type }), null, type);
     assert.equal(uploadImageRejection({ size: 1, type }), null, type);
+  }
+});
+
+test("parseCatalogImageUploadMeta accepts exactly 5 MB and rejects 5 MB + 1 for signed uploads", () => {
+  const base = { folder: "products" as const, fileName: "leaf.png", type: "image/png" as const };
+  const allowed = parseCatalogImageUploadMeta({ ...base, size: PRODUCT_IMAGE_MAX_BYTES });
+  assert.equal(allowed.ok, true);
+  if (allowed.ok) {
+    assert.equal(allowed.data.size, PRODUCT_IMAGE_MAX_BYTES);
+  }
+  const tooBig = parseCatalogImageUploadMeta({ ...base, size: PRODUCT_IMAGE_MAX_BYTES + 1 });
+  assert.equal(tooBig.ok, false);
+  if (!tooBig.ok) {
+    assert.equal(tooBig.error, "Images must be 5 MB or smaller.");
+  }
+});
+
+test("parseCatalogImageUploadMeta rejects disallowed MIME for the signed upload action", () => {
+  const gif = parseCatalogImageUploadMeta({
+    folder: "products",
+    fileName: "leaf.gif",
+    type: "image/gif",
+    size: 2048,
+  });
+  assert.equal(gif.ok, false);
+  if (!gif.ok) {
+    assert.equal(gif.error, mimeRejection);
+  }
+  for (const type of PRODUCT_IMAGE_MIME_TYPES) {
+    const ok = parseCatalogImageUploadMeta({
+      folder: "journal",
+      fileName: `leaf.${type.split("/")[1]}`,
+      type,
+      size: 12,
+    });
+    assert.equal(ok.ok, true, type);
   }
 });
 
