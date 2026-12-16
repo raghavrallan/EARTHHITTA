@@ -4,6 +4,16 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Journal category searchParams array crash (2026-12-16)
+
+**Fixed**: `/journal?category=a&category=b` arrived as `string[]`, so `rawCategory?.trim()` threw and the page 500’d.
+
+**Fix**: `journalCategoryFromSearchParams` in `lib/journal.ts` parses with Zod (`string | string[]`), takes the first value, trims, and returns a known category or `"all"`. Never throws on bad input. Covered in `tests/features/journal.test.ts`.
+
+**Blast radius**: `/journal` category filter only.
+
+---
+
 ## Stitch Journal Index Mismatch (2026-12-10)
 
 **Fixed**: `/journal` did not match the Google Stitch screen **The Journal (Stories Inspired by Nature)** (`2da4bd456f99403aab4daedaa6cf1565`).

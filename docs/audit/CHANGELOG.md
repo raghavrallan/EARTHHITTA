@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-16 (Journal category searchParams)
+
+- `/journal` category filter uses `journalCategoryFromSearchParams` so repeated `?category=` values (string[]) no longer 500 the page; invalid input falls back to all.
+
 ## 2026-12-16 (Design — Journal index review)
 
 - PR #27 design review on `/journal`: h1 `text-headline-lg` + italic secondary subtitle span; featured category pill and Featured Essay image stamp; `bg-primary` Read Article; larger featured/newsletter h2 at lg; grid category `text-secondary` + “Read Story →”. Author byline still deferred (#29).

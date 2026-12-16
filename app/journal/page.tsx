@@ -6,6 +6,7 @@ import { NewsletterForm } from "@/components/storefront/newsletter-form";
 import { Photo } from "@/components/storefront/photo";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
+import { journalCategoryFromSearchParams } from "@/lib/journal";
 import { listPosts } from "@/lib/queries/content";
 import { getSeo } from "@/lib/queries/home";
 
@@ -17,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default function JournalPage({
   searchParams,
 }: {
-  searchParams: Promise<{ category?: string }>;
+  searchParams: Promise<{ category?: string | string[] }>;
 }) {
   return (
     <Suspense fallback={<RouteLoading />}>
@@ -27,7 +28,7 @@ export default function JournalPage({
 }
 
 function journalHref(category?: string) {
-  if (!category) {
+  if (!category || category === "all") {
     return "/journal";
   }
   return `/journal?category=${encodeURIComponent(category)}`;
@@ -36,17 +37,18 @@ function journalHref(category?: string) {
 async function JournalIndex({
   searchParams,
 }: {
-  searchParams: Promise<{ category?: string }>;
+  searchParams: Promise<{ category?: string | string[] }>;
 }) {
-  const { category: rawCategory } = await searchParams;
-  const selectedCategory = rawCategory?.trim() || "";
+  const params = await searchParams;
   const posts = await listPosts();
   const categories = [...new Set(posts.map((post) => post.category).filter(Boolean))].sort((a, b) =>
     a.localeCompare(b),
   );
-  const filtered = selectedCategory
-    ? posts.filter((post) => post.category === selectedCategory)
-    : posts;
+  const selectedCategory = journalCategoryFromSearchParams(params.category, categories);
+  const filtered =
+    selectedCategory === "all"
+      ? posts
+      : posts.filter((post) => post.category === selectedCategory);
   const [featured, ...rest] = filtered;
 
   return (
@@ -70,7 +72,7 @@ async function JournalIndex({
 
       <section className="mx-auto max-w-7xl px-5 pb-8 md:px-10 lg:px-16" aria-label="Journal categories">
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          <CategoryChip href={journalHref()} active={!selectedCategory} label="All Stories" />
+          <CategoryChip href={journalHref("all")} active={selectedCategory === "all"} label="All Stories" />
           {categories.map((category) => (
             <CategoryChip
               key={category}
