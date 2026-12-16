@@ -58,8 +58,9 @@ async function JournalIndex({
           </p>
           <span className="hidden h-px w-12 bg-tertiary/40 sm:block" aria-hidden="true" />
         </div>
-        <h1 className="mt-2 max-w-4xl font-display text-display tracking-tight text-primary">
-          The Journal (Stories Inspired by Nature)
+        <h1 className="mt-2 max-w-4xl font-display text-headline-lg font-normal tracking-tight text-primary lg:text-[68px] lg:leading-[74px]">
+          The Journal{" "}
+          <span className="italic text-secondary">(Stories Inspired by Nature)</span>
         </h1>
         <p className="mt-4 max-w-2xl font-body text-body-lg text-on-surface-variant">
           Explore thoughtful perspectives on traditional rituals, botanical ingredients, mindful
@@ -105,17 +106,25 @@ async function JournalIndex({
                 <span className="absolute bottom-3 left-3 rounded-[0.125rem] bg-surface/90 px-2.5 py-1 font-body text-label-sm text-primary backdrop-blur-md">
                   {featured.read_minutes} min read
                 </span>
+                <div className="absolute right-3 bottom-3 max-w-[11rem] rounded-[0.125rem] bg-surface p-3 shadow-sm sm:right-4 sm:bottom-4">
+                  <div className="mb-1 flex items-center gap-2">
+                    <span className="h-1.5 w-1.5 rounded-full bg-tertiary" aria-hidden="true" />
+                    <span className="font-body text-label-sm font-bold uppercase tracking-widest text-primary">
+                      Featured Essay
+                    </span>
+                  </div>
+                  <p className="font-body text-xs leading-snug text-on-surface-variant">
+                    Curated by the Botanical Circle for seasonal contemplative living.
+                  </p>
+                </div>
               </div>
             </Link>
             <div className="flex flex-col justify-center gap-4 lg:col-span-5">
-              <span className="inline-flex items-center gap-2 self-start rounded-[0.125rem] bg-secondary-container/60 px-3 py-1 font-body text-label-sm uppercase tracking-wider text-secondary">
+              <span className="inline-flex items-center gap-2 self-start rounded-[0.125rem] bg-secondary-container/60 px-3 py-1 font-body text-label-sm font-semibold uppercase tracking-wider text-secondary">
                 <span className="h-1.5 w-1.5 rounded-full bg-secondary" aria-hidden="true" />
-                Featured Essay
-              </span>
-              <p className="font-body text-label-sm uppercase tracking-wider text-tertiary-container">
                 {featured.category}
-              </p>
-              <h2 className="font-display text-headline-lg tracking-tight text-primary">
+              </span>
+              <h2 className="font-display text-headline-lg tracking-tight text-primary lg:text-[44px] lg:leading-[52px]">
                 <Link href={`/journal/${featured.slug}`} className="hover:text-tertiary-container">
                   {featured.title}
                 </Link>
@@ -124,7 +133,7 @@ async function JournalIndex({
               <div>
                 <Link
                   href={`/journal/${featured.slug}`}
-                  className="inline-flex items-center gap-2 rounded-[0.125rem] bg-primary-container px-6 py-3 font-body text-label uppercase tracking-wider text-on-primary transition hover:bg-primary"
+                  className="inline-flex items-center gap-2 rounded-[0.125rem] bg-primary px-6 py-3 font-body text-label uppercase tracking-wider text-on-primary shadow-sm transition hover:bg-primary-container"
                 >
                   Read Article
                   <Icon name="arrow_forward" className="text-[16px]" />
@@ -147,8 +156,11 @@ async function JournalIndex({
           </div>
           <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
             {rest.map((post) => (
-              <Link key={post.slug} href={`/journal/${post.slug}`} className="group flex flex-col gap-3">
-                <div className="relative h-64 overflow-hidden rounded-[0.125rem] bg-surface-container">
+              <article key={post.slug} className="group flex flex-col gap-3">
+                <Link
+                  href={`/journal/${post.slug}`}
+                  className="relative block h-64 overflow-hidden rounded-[0.125rem] bg-surface-container"
+                >
                   <Photo
                     src={post.image_url}
                     alt={post.image_alt}
@@ -158,13 +170,22 @@ async function JournalIndex({
                   <span className="absolute bottom-3 left-3 rounded-[0.125rem] bg-surface/90 px-2.5 py-1 font-body text-label-sm text-primary backdrop-blur-md">
                     {post.read_minutes} min
                   </span>
-                </div>
-                <p className="font-body text-label-sm uppercase text-tertiary-container">{post.category}</p>
+                </Link>
+                <p className="font-body text-label-sm font-semibold uppercase tracking-wider text-secondary">
+                  {post.category}
+                </p>
                 <h3 className="font-display text-headline-sm text-primary group-hover:text-tertiary-container">
-                  {post.title}
+                  <Link href={`/journal/${post.slug}`}>{post.title}</Link>
                 </h3>
                 <p className="line-clamp-2 font-body text-body text-on-surface-variant">{post.excerpt}</p>
-              </Link>
+                <Link
+                  href={`/journal/${post.slug}`}
+                  className="mt-auto inline-flex items-center gap-1 font-body text-label uppercase tracking-wider text-primary hover:text-tertiary-container"
+                >
+                  Read Story
+                  <span aria-hidden="true">→</span>
+                </Link>
+              </article>
             ))}
           </div>
         </section>
@@ -178,7 +199,7 @@ async function JournalIndex({
           <span className="font-body text-label-sm uppercase tracking-widest text-tertiary">
             Apothecary Correspondence
           </span>
-          <h2 className="mt-2 font-display text-headline-lg tracking-tight text-primary">
+          <h2 className="mt-2 font-display text-headline-lg tracking-tight text-primary lg:text-[48px] lg:leading-[56px]">
             Letters from Nature.
           </h2>
           <p className="mt-3 max-w-xl font-body text-body-lg text-on-surface-variant">
