@@ -2,7 +2,6 @@ name: CI
 
 on:
   pull_request:
-    branches: [main, shop-on-supabase, 'dev/**']
   push:
     branches: [shop-on-supabase]
 
