@@ -157,3 +157,11 @@ code: lib/queries/catalog.ts, lib/validation.ts, lib/types.ts, supabase/migratio
 test: tests/features/pdp-content.test.ts
 assertion: Empty ritual_steps and results_panel values become null, and valid Stitch-shaped objects keep their steps and stats for the product page.
 ```
+
+```feature
+id: pdp-images-variants-rls
+status: tested
+code: supabase/migrations/20261210140000_product_images.sql, supabase/migrations/20261210150000_product_variants.sql
+test: tests/commerce.mjs
+assertion: Anon and customers see images and active variants only for published products, admins also see unpublished and inactive rows, and non-admins cannot insert update or delete either table.
+```
