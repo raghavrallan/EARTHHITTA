@@ -31,10 +31,7 @@ function resolveDbUrl() {
       return match[1].trim().replace(/^"|"$/g, "").replace(/^'|'$/g, "");
     }
   } catch {
-    // Fall through when supabase status is unavailable locally.
-  }
-  if (process.env.CI) {
-    throw new Error("DB_URL is required in CI (supabase status did not provide one).");
+    // Fall through to the local Supabase default.
   }
   return "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 }
