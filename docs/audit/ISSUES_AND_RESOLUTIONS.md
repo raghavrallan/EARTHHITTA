@@ -2,6 +2,12 @@
 
 The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is the fixed set.
 
+## Recorded decisions
+
+| Decision | Date | Notes |
+| --- | --- | --- |
+| Skip Supabase Auth leaked-password protection (HaveIBeenPwned) on the current plan | 2026-12-16 | Pro-only feature. Owner/team decision. Documented in [../OPERATIONS.md](../OPERATIONS.md) Security Configuration. Revisit if the project moves to a plan that includes it. |
+
 | Issue | Resolution |
 | --- | --- |
 | `/journal?category=a&category=b` made `rawCategory?.trim()` throw (string[]) and 500’d the page. | `parseJournalCategory` / `buildJournalIndex` (Zod) accept string \| string[], take the first value, and never throw; unknown categories filter to an empty list. |
