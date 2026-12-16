@@ -25,7 +25,8 @@ export async function POST(request: Request) {
       .maybeSingle();
     
     if (fetchError) {
-      return NextResponse.json({ error: "Database error", details: fetchError.message }, { status: 500 });
+      console.error("[Webhook] Failed to fetch order for capture:", fetchError.message);
+      return NextResponse.json({ error: "Database error" }, { status: 500 });
     }
     
     if (!order) {
@@ -59,7 +60,8 @@ export async function POST(request: Request) {
       .maybeSingle();
       
     if (updateError) {
-      return NextResponse.json({ error: "Failed to update order", details: updateError.message }, { status: 500 });
+      console.error("[Webhook] Failed to update order after capture:", updateError.message);
+      return NextResponse.json({ error: "Failed to update order" }, { status: 500 });
     }
     
     if (data?.id) {
@@ -79,7 +81,8 @@ export async function POST(request: Request) {
       .eq("payment_status", "unpaid");
       
     if (failError) {
-      return NextResponse.json({ error: "Failed to mark payment as failed", details: failError.message }, { status: 500 });
+      console.error("[Webhook] Failed to mark payment as failed:", failError.message);
+      return NextResponse.json({ error: "Failed to mark payment as failed" }, { status: 500 });
     }
   }
 
