@@ -4,6 +4,7 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 
 | Issue | Resolution |
 | --- | --- |
+| Anon could read `product_images` / `product_variants` for unpublished products (and inactive variants). | SELECT policies require a published parent (or admin); variants also require `active` unless admin. |
 | Stitch G1: home sections used 64px/96px vertical padding instead of space-xl (48px). | Added `--spacing-space-xl: 3rem` and switched those sections to `py-space-xl`. |
 | Prices, shipping, and the banner were shown in dollars. | `formatMoney` prints rupees. The formulation and settings fields say rupees. `store_settings.currency` is `INR`. The banner says over ₹75. The integers already stored were not multiplied by an exchange rate. |
 | Number fields drew the browser's up and down arrows outside the box. Delivery inventory could only change grams, and deleting an ordered formulation stopped with a message instead of archiving it. | Number inputs no longer show those arrows. Delivery and Formulations open a dialog to add, edit, archive, or delete. An ordered formulation is archived. |

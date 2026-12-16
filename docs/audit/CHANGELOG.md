@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-16 (data: PDP RLS tighten)
+
+- Scoped `product_images` / `product_variants` SELECT to published parents (admins still see drafts). Inactive variants are admin-only on read.
+- `product_images.url` check matches the Zod host allow-list. Catalog PDP reads treat image/variant errors as empty lists.
+
 ## 2026-12-16 (CI)
 
 - CI `pull_request` triggers now include `dev/**` alongside `main` and `shop-on-supabase`, so stacked test PRs into integration branches run the full suite. Push triggers stay limited to `shop-on-supabase`.

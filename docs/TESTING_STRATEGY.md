@@ -44,7 +44,7 @@ This document describes the testing approach for Earthhitta.
 - Order expiry (30-minute timeout)
 - Rate limiting (5 orders per 10 minutes)
 - RLS: a customer cannot insert, update, or delete a product; an admin can
-- RLS: anon can read `product_images` and `product_variants` and cannot write them; an admin can write them
+- RLS: anon can read `product_images` and active `product_variants` for published products and cannot write them; an admin can write them and can read unpublished / inactive rows
 - Seeded Kumkumadi `ritual_steps` and `results_panel` are readable anonymously
 
 **Environment**: Local Supabase only. `pnpm test:db` reads `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`. A variable already set in the environment wins over `.env.local`, so a hosted project file cannot replace the local stack.

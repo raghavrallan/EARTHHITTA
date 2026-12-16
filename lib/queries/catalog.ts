@@ -167,20 +167,22 @@ export async function getProductBySlug(slug: string) {
     ratingsFor([data.id]),
   ]);
 
+  // Missing tables or query failures must not leak Postgres/PostgREST text to the page.
+  // Empty galleries match "render fine when the new fields are empty" until migrations land.
   if (imagesResult.error) {
-    throw new Error(imagesResult.error.message);
+    console.error("product_images read failed", imagesResult.error.message);
   }
   if (variantsResult.error) {
-    throw new Error(variantsResult.error.message);
+    console.error("product_variants read failed", variantsResult.error.message);
   }
 
-  const images: ProductImage[] = (imagesResult.data ?? []).map((row) => ({
+  const images: ProductImage[] = (imagesResult.error ? [] : (imagesResult.data ?? [])).map((row) => ({
     id: row.id,
     url: row.url,
     alt: row.alt,
     sortOrder: row.sort_order,
   }));
-  const variants: ProductVariant[] = (variantsResult.data ?? []).map((row) => ({
+  const variants: ProductVariant[] = (variantsResult.error ? [] : (variantsResult.data ?? [])).map((row) => ({
     id: row.id,
     label: row.label,
     priceCents: row.price_cents,

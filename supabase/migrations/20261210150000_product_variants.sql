@@ -18,7 +18,15 @@ alter table public.product_variants enable row level security;
 
 create policy product_variants_select on public.product_variants
   for select to anon, authenticated
-  using (true);
+  using (
+    exists (
+      select 1
+      from public.products p
+      where p.id = product_id
+        and (p.published or (select public.is_admin()))
+    )
+    and (active or (select public.is_admin()))
+  );
 
 create policy product_variants_insert on public.product_variants
   for insert to authenticated

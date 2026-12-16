@@ -12,8 +12,8 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 | `store_settings` | Single row `id = 1` | Announcement, shipping, tax, low-stock threshold, currency `INR`, sanctuary and footer copy |
 | `collections` | Tea, face, hair | Public |
 | `products` | Formulations | `published`, `stock`, `price_cents`, `weight_grams` (default 250). Nullable `ritual_steps` and `results_panel` jsonb for the PDP |
-| `product_images` | PDP gallery | `product_id`, https `url`, `alt`, `sort_order`. Public read; admin write |
-| `product_variants` | PDP vessel / size options | `label`, `price_cents`, `sku`, `sort_order`, `active`. Display-only; cart and stock stay on `products` |
+| `product_images` | PDP gallery | `product_id`, https `url` (host allow-list: `lh3.googleusercontent.com` or `*.supabase.co`), `alt`, `sort_order`. Read when the parent product is published (or caller is admin); admin write |
+| `product_variants` | PDP vessel / size options | `label`, `price_cents`, `sku`, `sort_order`, `active`. Read when the parent is published and the row is active (or caller is admin). Display-only; cart and stock stay on `products` |
 | `product_reviews` | One review per user per product | Written only by `submit_review` |
 | `botanicals` | Ingredient cards | Public |
 | `craft_steps` | Home method section | Public |
@@ -47,7 +47,7 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 
 ## Access
 
-Row Level Security is on for every table above. Anon can read published catalog, editorial, journal, and SEO rows, `product_images`, and `product_variants`, and can insert a newsletter address. Customers read and write their own cart and read their own orders. They do not insert or update orders. Admins read and write the catalog (including images, variants, and PDP jsonb fields), journal, SEO, settings, and customer roles, and can read `shipments` and `ops_jobs`. Customers cannot. Stock moves through `place_order` and `cancel_order`, which lock product rows. Authenticated `UPDATE` on `orders` is revoked, so the desk phone correction, `razorpay_order_id`, and `payment_status` are written with the service-role client. `payment_status = paid` is written only by the Razorpay webhook. Only the service role can enqueue or claim jobs.
+Row Level Security is on for every table above. Anon can read published catalog, editorial, journal, and SEO rows, and can insert a newsletter address. Anon can read `product_images` and `product_variants` only for published parent products; inactive variants are hidden from anon. Customers read and write their own cart and read their own orders. They do not insert or update orders. Admins read and write the catalog (including images, variants of unpublished products, inactive variants, and PDP jsonb fields), journal, SEO, settings, and customer roles, and can read `shipments` and `ops_jobs`. Customers cannot. Stock moves through `place_order` and `cancel_order`, which lock product rows. Authenticated `UPDATE` on `orders` is revoked, so the desk phone correction, `razorpay_order_id`, and `payment_status` are written with the service-role client. `payment_status = paid` is written only by the Razorpay webhook. Only the service role can enqueue or claim jobs.
 
 Foreign keys are indexed. `orders(user_id, created_at desc)` supports the account history. `products(slug)` and `journal_posts(slug)` support routes. `product_images(product_id)` and `product_variants(product_id)` support the PDP.
 
