@@ -45,9 +45,9 @@ export function previousWindow(from: string, to: string): { from: string; to: st
   return { from: prevFrom, to: prevTo };
 }
 
-/** Same paid set as `product_units_sold`, revenue, and spentCents. */
-export function isPaidRevenueOrder(order: { status: string; payment_status?: string | null }): boolean {
-  return order.status !== "cancelled" && order.payment_status === "paid";
+/** Same paid check as `product_units_sold`, fulfill_order, bookShipment, and the Razorpay webhook. */
+export function isPaidRevenueOrder(order: { payment_status?: string | null }): boolean {
+  return order.payment_status === "paid";
 }
 
 export function dashboardFigures(
