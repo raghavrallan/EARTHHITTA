@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 
@@ -26,6 +27,22 @@ function assert(condition, message) {
     throw new Error(message);
   }
   assertions += 1;
+}
+
+/** Local Supabase default DB URL; CI may set SUPABASE_DB_URL / DB_URL. */
+function localDbUrl() {
+  return (
+    process.env.SUPABASE_DB_URL ||
+    process.env.DB_URL ||
+    "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+  );
+}
+
+function pgScalar(sql) {
+  const out = execFileSync("psql", [localDbUrl(), "-v", "ON_ERROR_STOP=1", "-tAc", sql], {
+    encoding: "utf8",
+  });
+  return out.trim();
 }
 
 const productId = "b0000000-0000-4000-8000-000000000004";
@@ -360,11 +377,110 @@ try {
   assert(selfRoleError, "Admin must not change their own role.");
   assert(String(selfRoleError.message).includes("own role"), `Self-role message unexpected: ${selfRoleError.message}`);
 
-  const { data: unitsRows, error: unitsError } = await other.rpc("product_units_sold");
-  assert(!unitsError, `product_units_sold should run for admin: ${unitsError?.message}`);
-  assert(Array.isArray(unitsRows), "product_units_sold should return rows.");
+  const { error: nonAdminRoleError } = await buyer.rpc("set_customer_role", {
+    p_user: created[1],
+    p_role: "customer",
+  });
+  assert(nonAdminRoleError, "Non-admin must not call set_customer_role.");
+  assert(
+    String(nonAdminRoleError.message).includes("administrator") || String(nonAdminRoleError.message).toLowerCase().includes("permission"),
+    `Non-admin role message unexpected: ${nonAdminRoleError.message}`,
+  );
+
+  const prosecdef = pgScalar(`
+    SELECT prosecdef::text
+    FROM pg_proc
+    WHERE proname = 'product_units_sold'
+      AND pronamespace = 'public'::regnamespace
+      AND pronargs = 0
+  `);
+  assert(prosecdef === "t" || prosecdef === "true", `product_units_sold must be SECURITY DEFINER, saw '${prosecdef}'.`);
+  const searchPath = pgScalar(`
+    SELECT coalesce(array_to_string(proconfig, ','), '')
+    FROM pg_proc
+    WHERE proname = 'product_units_sold'
+      AND pronamespace = 'public'::regnamespace
+      AND pronargs = 0
+  `);
+  assert(
+    searchPath.toLowerCase().includes("search_path=public") || searchPath.toLowerCase().includes("search_path = public"),
+    `product_units_sold must pin search_path, saw '${searchPath}'.`,
+  );
+  const anonExec = pgScalar(`
+    SELECT has_function_privilege('anon', 'public.product_units_sold()', 'EXECUTE')::text
+  `);
+  assert(anonExec === "f" || anonExec === "false", `anon must not EXECUTE product_units_sold, saw '${anonExec}'.`);
+  const publicExec = pgScalar(`
+    SELECT has_function_privilege('public', 'public.product_units_sold()', 'EXECUTE')::text
+  `);
+  assert(publicExec === "f" || publicExec === "false", `PUBLIC must not EXECUTE product_units_sold, saw '${publicExec}'.`);
+
+  const guest = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { error: anonUnitsError } = await guest.rpc("product_units_sold");
+  assert(anonUnitsError, "Anon must not call product_units_sold.");
+
   const { error: customerUnitsError } = await buyer.rpc("product_units_sold");
   assert(customerUnitsError, "Customer must not call product_units_sold.");
+  assert(
+    String(customerUnitsError.message).includes("administrator") || String(customerUnitsError.message).toLowerCase().includes("permission"),
+    `Customer units message unexpected: ${customerUnitsError.message}`,
+  );
+
+  // Baseline units for Mindful Herbal Tea (non-cancelled only — decision #7 SQL aggregate).
+  await admin.from("order_attempts").delete().eq("user_id", created[0]);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+  await buyer.from("cart_items").delete().eq("cart_id", cart.id);
+
+  const unitsBefore = await other.rpc("product_units_sold");
+  assert(!unitsBefore.error, `product_units_sold should run for admin: ${unitsBefore.error?.message}`);
+  assert(Array.isArray(unitsBefore.data), "product_units_sold should return rows.");
+  const teaUnits = (rows) => {
+    const row = (rows ?? []).find((entry) => entry.product_id === productId);
+    return Number(row?.units ?? 0);
+  };
+  const baselineTea = teaUnits(unitsBefore.data);
+
+  await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 7 });
+  const { data: countedOrderId, error: countedOrderError } = await buyer.rpc("place_order", {
+    ...address,
+    p_phone: "9000000091",
+    p_idempotency_key: `units-active-${stamp}`,
+  });
+  assert(!countedOrderError && countedOrderId, countedOrderError?.message ?? "Units-sold active order was not placed.");
+
+  const unitsActive = await other.rpc("product_units_sold");
+  assert(!unitsActive.error, unitsActive.error?.message ?? "product_units_sold failed after place.");
+  assert(
+    teaUnits(unitsActive.data) === baselineTea + 7,
+    `Active non-cancelled order should add 7 units, baseline ${baselineTea}, saw ${teaUnits(unitsActive.data)}.`,
+  );
+
+  await buyer.from("cart_items").delete().eq("cart_id", cart.id);
+  await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 7 });
+  const { data: cancelledUnitsOrderId, error: cancelledUnitsError } = await buyer.rpc("place_order", {
+    ...address,
+    p_phone: "9000000092",
+    p_idempotency_key: `units-cancel-${stamp}`,
+  });
+  assert(!cancelledUnitsError && cancelledUnitsOrderId, cancelledUnitsError?.message ?? "Units-sold cancel order was not placed.");
+  const { error: cancelUnitsOrder } = await buyer.rpc("cancel_order", { p_order: cancelledUnitsOrderId });
+  assert(!cancelUnitsOrder, cancelUnitsOrder?.message ?? "Could not cancel units-sold probe order.");
+
+  const unitsAfterCancel = await other.rpc("product_units_sold");
+  assert(!unitsAfterCancel.error, unitsAfterCancel.error?.message ?? "product_units_sold failed after cancel.");
+  assert(
+    teaUnits(unitsAfterCancel.data) === baselineTea + 7,
+    `Cancelled order must not add units, expected ${baselineTea + 7}, saw ${teaUnits(unitsAfterCancel.data)}.`,
+  );
+
+  const { error: cancelCounted } = await buyer.rpc("cancel_order", { p_order: countedOrderId });
+  assert(!cancelCounted, cancelCounted?.message ?? "Could not cancel the counted units order.");
+  const unitsRestored = await other.rpc("product_units_sold");
+  assert(!unitsRestored.error, unitsRestored.error?.message ?? "product_units_sold failed after restore.");
+  assert(
+    teaUnits(unitsRestored.data) === baselineTea,
+    `After cancelling the counted order, units should return to ${baselineTea}, saw ${teaUnits(unitsRestored.data)}.`,
+  );
 
   console.log(`commerce checks passed (${assertions} assertions)`);
 } finally {
