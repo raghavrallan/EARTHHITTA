@@ -102,11 +102,14 @@ test("uploadImageRejection refuses oversize and disallowed mimes with a clean er
   assert.equal(uploadImageRejection({ size: 2048, type: "image/gif" }), mimeRejection);
   assert.equal(uploadImageRejection({ size: 2048, type: "image/svg+xml" }), mimeRejection);
   assert.equal(uploadImageRejection({ size: 2048, type: "application/pdf" }), mimeRejection);
-  // Spoofed extension: filename claims .jpg but the reported MIME is not an allow-listed image type.
-  assert.equal(uploadImageRejection({ size: 2048, type: "image/jpg" }), mimeRejection);
-  assert.equal(isProductImageMime("image/jpg"), false);
   assert.equal(isProductImageMime("image/gif"), false);
   assert.equal(isProductImageMime("image/svg+xml"), false);
+});
+
+// Declared MIME only — helpers do not inspect file bytes or filenames.
+test("uploadImageRejection refuses non-allow-listed MIME image/jpg", () => {
+  assert.equal(uploadImageRejection({ size: 2048, type: "image/jpg" }), mimeRejection);
+  assert.equal(isProductImageMime("image/jpg"), false);
 });
 
 test("uploadImageRejection accepts exactly 5 MB and each allowed MIME", () => {
