@@ -46,7 +46,11 @@ export function previousWindow(from: string, to: string): { from: string; to: st
 }
 
 /** Same paid check as `product_units_sold`, fulfill_order, bookShipment, and the Razorpay webhook. */
-export function isPaidRevenueOrder(order: { payment_status?: string | null }): boolean {
+export function isPaidRevenueOrder(order: {
+  payment_status?: string | null;
+  /** Accepted for call-site fixtures; not part of the paid check. */
+  status?: string;
+}): boolean {
   return order.payment_status === "paid";
 }
 
