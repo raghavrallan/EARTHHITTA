@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { deleteProduct, saveProduct, setProductListed } from "@/app/admin/actions";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { fieldClass, primaryButton, quietButton } from "@/components/ui/forms";
+import { PRODUCT_DRAFT_STORAGE } from "@/lib/desk-helpers";
 
 export interface FormulationDraft {
   id: string;
@@ -67,13 +68,34 @@ export function FormulationDialog({
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const title = product ? `Edit ${product.name}` : "New formulation";
-  const values = mergeDraft(product, draft);
+  const editKey = product?.id ?? "new";
+  const [storedDraft, setStoredDraft] = useState<FormulationFormDraft | null>(null);
+  const values = mergeDraft(product, draft ?? storedDraft);
 
   useEffect(() => {
     if (autoOpen) {
       dialogRef.current?.showModal();
     }
   }, [autoOpen]);
+
+  useEffect(() => {
+    if (!autoOpen || draft || typeof window === "undefined") {
+      return;
+    }
+    try {
+      const raw = sessionStorage.getItem(PRODUCT_DRAFT_STORAGE);
+      if (!raw) {
+        return;
+      }
+      const parsed = JSON.parse(raw) as FormulationFormDraft & { editKey?: string };
+      if (parsed.editKey === editKey) {
+        setStoredDraft(parsed);
+        sessionStorage.removeItem(PRODUCT_DRAFT_STORAGE);
+      }
+    } catch {
+      /* ignore bad storage */
+    }
+  }, [autoOpen, draft, editKey]);
 
   return (
     <>
@@ -93,7 +115,39 @@ export function FormulationDialog({
             Close
           </button>
         </div>
-        <form action={saveProduct} className="grid gap-3 md:grid-cols-2">
+        <form
+          action={saveProduct}
+          className="grid gap-3 md:grid-cols-2"
+          onSubmit={(event) => {
+            const form = event.currentTarget;
+            const data = new FormData(form);
+            const payload = {
+              editKey,
+              id: String(data.get("id") ?? ""),
+              collectionId: String(data.get("collectionId") ?? ""),
+              slug: String(data.get("slug") ?? ""),
+              name: String(data.get("name") ?? ""),
+              ritual: String(data.get("ritual") ?? ""),
+              latin: String(data.get("latin") ?? ""),
+              badge: String(data.get("badge") ?? ""),
+              badgeTone: String(data.get("badgeTone") ?? ""),
+              price: String(data.get("price") ?? ""),
+              stock: String(data.get("stock") ?? ""),
+              summary: String(data.get("summary") ?? ""),
+              description: String(data.get("description") ?? ""),
+              imageUrl: String(data.get("imageUrl") ?? ""),
+              imageAlt: String(data.get("imageAlt") ?? ""),
+              published: data.get("published") === "on",
+              sortOrder: String(data.get("sortOrder") ?? "0"),
+              weightGrams: String(data.get("weightGrams") ?? "250"),
+            };
+            try {
+              sessionStorage.setItem(PRODUCT_DRAFT_STORAGE, JSON.stringify(payload));
+            } catch {
+              /* quota */
+            }
+          }}
+        >
           <input type="hidden" name="returnTo" value={returnTo} />
           {product ? <input type="hidden" name="id" value={product.id} /> : null}
           <Field label="Name" name="name" defaultValue={values.name} required />

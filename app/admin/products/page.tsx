@@ -3,10 +3,19 @@ import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { withQuery } from "@/app/admin/desk";
 import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote, IncompleteNote, LowMark } from "@/app/admin/desk-ui";
+import { ClearDeskDraft } from "@/components/admin/clear-desk-draft";
 import { FormulationDialog, type FormulationDraft, type FormulationFormDraft } from "@/components/admin/formulation-dialog";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { requireAdmin } from "@/lib/auth";
-import { DESK_PAGE_SIZE, deskPage, listIsIncomplete, orIlike, pageRange, PRODUCT_DRAFT_COOKIE } from "@/lib/desk-helpers";
+import {
+  DESK_PAGE_SIZE,
+  deskPage,
+  draftMatchesEdit,
+  listIsIncomplete,
+  orIlike,
+  pageRange,
+  PRODUCT_DRAFT_COOKIE,
+} from "@/lib/desk-helpers";
 import { formatMoney } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 
@@ -46,12 +55,12 @@ async function AdminProducts({
   const { from, to } = pageRange(page);
   const jar = await cookies();
   const draftCookie = params.notice ? jar.get(PRODUCT_DRAFT_COOKIE)?.value : undefined;
-  let draft: FormulationFormDraft | null = null;
+  let rawDraft: FormulationFormDraft | null = null;
   if (draftCookie) {
     try {
-      draft = JSON.parse(draftCookie) as FormulationFormDraft;
+      rawDraft = JSON.parse(draftCookie) as FormulationFormDraft;
     } catch {
-      draft = null;
+      rawDraft = null;
     }
   }
 
@@ -91,11 +100,14 @@ async function AdminProducts({
     const { data: edited } = await supabase.from("products").select("*").eq("id", editKey).maybeSingle();
     editingProduct = (edited as ProductRow | null) ?? undefined;
   }
+  const draft =
+    rawDraft && editKey && draftMatchesEdit(rawDraft.id, editKey) ? rawDraft : null;
   const hasMore = (productsResult.count ?? 0) > page * DESK_PAGE_SIZE;
 
   return (
     <div className="flex flex-col gap-6">
       <DeskNotice notice={params.notice} />
+      {draft ? <ClearDeskDraft kind="product" /> : null}
       <div className="flex flex-wrap items-center gap-4">
         <FormulationDialog
           collections={collections}

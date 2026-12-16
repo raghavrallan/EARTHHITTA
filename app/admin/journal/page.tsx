@@ -1,40 +1,26 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
-import { saveJournal } from "@/app/admin/actions";
 import { withQuery } from "@/app/admin/desk";
 import { DeskNotice, DeskPanel, DeskTable, deskCell, deskHead, EmptyNote, IncompleteNote } from "@/app/admin/desk-ui";
+import { ClearDeskDraft } from "@/components/admin/clear-desk-draft";
+import { EssayForm, type EssayFormDraft, type EssayRow } from "@/components/admin/essay-form";
 import { RouteLoading } from "@/components/storefront/route-loading";
-import { fieldClass, primaryButton, quietButton } from "@/components/ui/forms";
+import { quietButton } from "@/components/ui/forms";
 import { requireAdmin } from "@/lib/auth";
-import { DESK_PAGE_SIZE, deskPage, JOURNAL_DRAFT_COOKIE, listIsIncomplete, orIlike, pageRange } from "@/lib/desk-helpers";
+import {
+  DESK_PAGE_SIZE,
+  deskPage,
+  draftMatchesEdit,
+  JOURNAL_DRAFT_COOKIE,
+  listIsIncomplete,
+  orIlike,
+  pageRange,
+} from "@/lib/desk-helpers";
 import { createClient } from "@/lib/supabase/server";
 
-interface Essay {
-  id: string;
-  slug: string;
-  category: string;
-  title: string;
-  excerpt: string;
-  body: string;
-  read_minutes: number;
-  image_url: string;
-  image_alt: string;
-  published: boolean;
-}
-
-interface EssayDraft {
-  id?: string;
-  slug?: string;
-  category?: string;
-  title?: string;
-  excerpt?: string;
-  body?: string;
-  readMinutes?: string;
-  imageUrl?: string;
-  imageAlt?: string;
-  published?: boolean;
-}
+type Essay = EssayRow;
+type EssayDraft = EssayFormDraft;
 
 export default function AdminJournalPage({
   searchParams,
@@ -60,12 +46,12 @@ async function AdminJournal({
   const { from, to } = pageRange(page);
   const jar = await cookies();
   const draftCookie = params.notice ? jar.get(JOURNAL_DRAFT_COOKIE)?.value : undefined;
-  let draft: EssayDraft | null = null;
+  let rawDraft: EssayDraft | null = null;
   if (draftCookie) {
     try {
-      draft = JSON.parse(draftCookie) as EssayDraft;
+      rawDraft = JSON.parse(draftCookie) as EssayDraft;
     } catch {
-      draft = null;
+      rawDraft = null;
     }
   }
 
@@ -89,10 +75,14 @@ async function AdminJournal({
     params.edit && params.edit !== "new" && !editing
       ? ((await supabase.from("journal_posts").select("*").eq("id", params.edit).maybeSingle()).data as Essay | null)
       : editing;
+  const editKey = params.edit?.trim() ?? "";
+  const draft =
+    rawDraft && editKey && draftMatchesEdit(rawDraft.id, editKey) ? rawDraft : null;
 
   return (
     <div className="flex flex-col gap-6">
       <DeskNotice notice={params.notice} />
+      {draft ? <ClearDeskDraft kind="journal" /> : null}
       <div className="flex flex-wrap items-center gap-4">
         <Link href={withQuery("/admin/journal", { q: query, edit: "new" })} className={quietButton}>
           New essay
@@ -178,43 +168,3 @@ function EditorHeading({ title, closeHref }: { title: string; closeHref: string 
   );
 }
 
-function EssayForm({ post, draft }: { post?: Essay; draft?: EssayDraft | null }) {
-  return (
-    <form action={saveJournal} className="grid gap-3">
-      {post ? <input type="hidden" name="id" value={post.id} /> : null}
-      <input name="title" required defaultValue={draft?.title ?? post?.title} placeholder="Title" className={fieldClass} />
-      <input name="slug" required defaultValue={draft?.slug ?? post?.slug} placeholder="slug" className={fieldClass} />
-      <input name="category" required defaultValue={draft?.category ?? post?.category} placeholder="Category" className={fieldClass} />
-      <input
-        name="readMinutes"
-        type="number"
-        min={1}
-        required
-        defaultValue={draft?.readMinutes ?? String(post?.read_minutes ?? 4)}
-        className={fieldClass}
-      />
-      <textarea name="excerpt" required defaultValue={draft?.excerpt ?? post?.excerpt} rows={2} className={fieldClass} />
-      <textarea name="body" required defaultValue={draft?.body ?? post?.body} rows={8} className={fieldClass} />
-      <input
-        name="imageUrl"
-        type="url"
-        required
-        defaultValue={draft?.imageUrl ?? post?.image_url}
-        placeholder="Image URL"
-        className={fieldClass}
-      />
-      <input
-        name="imageAlt"
-        required
-        defaultValue={draft?.imageAlt ?? post?.image_alt}
-        placeholder="Image description"
-        className={fieldClass}
-      />
-      <label className="flex items-center gap-2 font-body text-body">
-        <input type="checkbox" name="published" defaultChecked={draft?.published ?? post?.published ?? false} />
-        Published
-      </label>
-      <button className={primaryButton}>Save</button>
-    </form>
-  );
-}

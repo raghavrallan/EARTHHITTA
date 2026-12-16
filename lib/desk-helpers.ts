@@ -4,6 +4,8 @@ export const DESK_PAGE_SIZE = 100;
 
 export const PRODUCT_DRAFT_COOKIE = "eh_product_draft";
 export const JOURNAL_DRAFT_COOKIE = "eh_journal_draft";
+export const PRODUCT_DRAFT_STORAGE = "eh_product_draft_v1";
+export const JOURNAL_DRAFT_STORAGE = "eh_journal_draft_v1";
 
 export function firstZodMessage(error: ZodError, fallback: string): string {
   return error.issues[0]?.message ?? fallback;
