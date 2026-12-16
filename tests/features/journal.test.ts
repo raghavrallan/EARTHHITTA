@@ -1,6 +1,7 @@
 // feature: journal
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { journalPublishedAt } from "../../app/admin/desk.ts";
 import { journalFormSchema } from "../../lib/validation.ts";
 
 const essay = {
@@ -30,4 +31,30 @@ test("an essay needs a lowercase slug, a body of at least 20 characters, and a r
   assert.equal(journalFormSchema.safeParse({ ...essay, readMinutes: 60 }).success, true);
   assert.equal(journalFormSchema.safeParse({ ...essay, readMinutes: 0 }).success, false);
   assert.equal(journalFormSchema.safeParse({ ...essay, readMinutes: 61 }).success, false);
+});
+
+test("B5: first publish sets published_at; re-save keeps it; unpublish clears it", () => {
+  const first = journalPublishedAt({
+    published: true,
+    wasPublished: false,
+    previousPublishedAt: null,
+    nowIso: "2026-12-10T00:00:00.000Z",
+  });
+  assert.equal(first, "2026-12-10T00:00:00.000Z");
+
+  const kept = journalPublishedAt({
+    published: true,
+    wasPublished: true,
+    previousPublishedAt: "2026-12-06T21:44:45.000Z",
+    nowIso: "2026-12-10T00:00:00.000Z",
+  });
+  assert.equal(kept, "2026-12-06T21:44:45.000Z");
+
+  const cleared = journalPublishedAt({
+    published: false,
+    wasPublished: true,
+    previousPublishedAt: "2026-12-06T21:44:45.000Z",
+    nowIso: "2026-12-10T00:00:00.000Z",
+  });
+  assert.equal(cleared, null);
 });
