@@ -31,7 +31,10 @@ function resolveDbUrl() {
       return match[1].trim().replace(/^"|"$/g, "").replace(/^'|'$/g, "");
     }
   } catch {
-    // Fall through to the local Supabase default.
+    // Fall through when supabase status is unavailable locally.
+  }
+  if (process.env.CI) {
+    throw new Error("DB_URL is required in CI (supabase status did not provide one).");
   }
   return "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 }
@@ -383,7 +386,7 @@ try {
   assert(String(unpaidFulfillAdmin.error.message).includes("paid"), unpaidFulfillAdmin.error.message);
   await buyer.rpc("cancel_order", { p_order: unpaidFulfillId });
 
-  // unpaid + queued + null awb → cancel succeeds, stock restored
+  // unpaid + queued + null awb → cancel succeeds; order+shipment cancelled; stock restored
   const queuedCancelId = await placeTestOrder("queued-cancel");
   const { data: stockBeforeQueued } = await admin.from("products").select("stock").eq("id", productId).single();
   await admin.from("shipments").upsert({
@@ -397,10 +400,17 @@ try {
   assert(!queuedCancelError, queuedCancelError?.message ?? "Unpaid queued cancel failed.");
   const { data: queuedCancelled } = await buyer.from("orders").select("status").eq("id", queuedCancelId).single();
   assert(queuedCancelled?.status === "cancelled", `Expected cancelled, got ${queuedCancelled?.status}.`);
+  const { data: queuedShipment } = await admin
+    .from("shipments")
+    .select("status, awb")
+    .eq("order_id", queuedCancelId)
+    .single();
+  assert(queuedShipment?.status === "cancelled", `Expected shipment cancelled, got ${queuedShipment?.status}.`);
+  assert(queuedShipment?.awb == null, "Queued cancel should leave awb null.");
   const { data: stockAfterQueued } = await admin.from("products").select("stock").eq("id", productId).single();
   assert(stockAfterQueued.stock === stockBeforeQueued.stock + 7, "Queued cancel did not restore stock.");
 
-  // unpaid + failed + null awb → cancel succeeds
+  // unpaid + failed + null awb → cancel succeeds; order+shipment cancelled; stock restored
   const failedCancelId = await placeTestOrder("failed-cancel");
   const { data: stockBeforeFailed } = await admin.from("products").select("stock").eq("id", productId).single();
   await admin.from("shipments").upsert({
@@ -412,6 +422,15 @@ try {
   });
   const { error: failedCancelError } = await buyer.rpc("cancel_order", { p_order: failedCancelId });
   assert(!failedCancelError, failedCancelError?.message ?? "Unpaid failed cancel failed.");
+  const { data: failedCancelled } = await buyer.from("orders").select("status").eq("id", failedCancelId).single();
+  assert(failedCancelled?.status === "cancelled", `Expected cancelled, got ${failedCancelled?.status}.`);
+  const { data: failedShipment } = await admin
+    .from("shipments")
+    .select("status, awb")
+    .eq("order_id", failedCancelId)
+    .single();
+  assert(failedShipment?.status === "cancelled", `Expected shipment cancelled, got ${failedShipment?.status}.`);
+  assert(failedShipment?.awb == null, "Failed cancel should leave awb null.");
   const { data: stockAfterFailed } = await admin.from("products").select("stock").eq("id", productId).single();
   assert(stockAfterFailed.stock === stockBeforeFailed.stock + 7, "Failed cancel did not restore stock.");
 
@@ -433,7 +452,7 @@ try {
   await admin.from("orders").update({ status: "cancelled" }).eq("id", bookedCancelId);
   await admin.from("products").update({ stock: stockBeforeBooked.stock + 7 }).eq("id", productId);
 
-  // unpaid + non-null awb → cancel refused
+  // unpaid + non-null awb → cancel refused; order and shipment unchanged
   const awbCancelId = await placeTestOrder("awb-cancel");
   const { data: stockBeforeAwb } = await admin.from("products").select("stock").eq("id", productId).single();
   await admin.from("shipments").upsert({
@@ -445,12 +464,22 @@ try {
   });
   const awbCancel = await buyer.rpc("cancel_order", { p_order: awbCancelId });
   assert(awbCancel.error, "AWB shipment cancel should fail.");
+  assert(String(awbCancel.error.message).includes("shipment"), awbCancel.error.message);
+  const { data: awbOrder } = await admin.from("orders").select("status").eq("id", awbCancelId).single();
+  assert(awbOrder?.status === "placed", `AWB refuse left order ${awbOrder?.status}.`);
+  const { data: awbShipment } = await admin
+    .from("shipments")
+    .select("status, awb")
+    .eq("order_id", awbCancelId)
+    .single();
+  assert(awbShipment?.status === "queued", `AWB refuse left shipment ${awbShipment?.status}.`);
+  assert(awbShipment?.awb === "TESTAWB1", `AWB refuse changed awb to ${awbShipment?.awb}.`);
   const { data: stockAfterAwb } = await admin.from("products").select("stock").eq("id", productId).single();
   assert(stockAfterAwb.stock === stockBeforeAwb.stock, "AWB cancel changed stock.");
   await admin.from("orders").update({ status: "cancelled" }).eq("id", awbCancelId);
   await admin.from("products").update({ stock: stockBeforeAwb.stock + 7 }).eq("id", productId);
 
-  // paid + queued + null awb → still refused
+  // paid + queued + null awb → still refused; order and shipment unchanged
   const paidQueuedId = await placeTestOrder("paid-queued");
   const { data: stockBeforePaidQueued } = await admin.from("products").select("stock").eq("id", productId).single();
   await admin.from("orders").update({ payment_status: "paid" }).eq("id", paidQueuedId);
@@ -464,10 +493,20 @@ try {
   const paidQueuedCancel = await buyer.rpc("cancel_order", { p_order: paidQueuedId });
   assert(paidQueuedCancel.error, "Paid queued cancel should fail.");
   assert(String(paidQueuedCancel.error.message).includes("paid"), paidQueuedCancel.error.message);
+  const { data: paidQueuedOrder } = await admin.from("orders").select("status, payment_status").eq("id", paidQueuedId).single();
+  assert(paidQueuedOrder?.status === "placed", `Paid refuse left order ${paidQueuedOrder?.status}.`);
+  assert(paidQueuedOrder?.payment_status === "paid", `Paid refuse left payment ${paidQueuedOrder?.payment_status}.`);
+  const { data: paidQueuedShipment } = await admin
+    .from("shipments")
+    .select("status, awb")
+    .eq("order_id", paidQueuedId)
+    .single();
+  assert(paidQueuedShipment?.status === "queued", `Paid refuse left shipment ${paidQueuedShipment?.status}.`);
+  assert(paidQueuedShipment?.awb == null, "Paid refuse should leave awb null.");
   const { data: stockAfterPaidQueued } = await admin.from("products").select("stock").eq("id", productId).single();
   assert(stockAfterPaidQueued.stock === stockBeforePaidQueued.stock, "Paid queued cancel changed stock.");
 
-  // paid + failed + null awb → still refused
+  // paid + failed + null awb → still refused; order and shipment unchanged
   const paidFailedId = await placeTestOrder("paid-failed");
   const { data: stockBeforePaidFailed } = await admin.from("products").select("stock").eq("id", productId).single();
   await admin.from("orders").update({ payment_status: "paid" }).eq("id", paidFailedId);
@@ -481,6 +520,16 @@ try {
   const paidFailedCancel = await buyer.rpc("cancel_order", { p_order: paidFailedId });
   assert(paidFailedCancel.error, "Paid failed cancel should fail.");
   assert(String(paidFailedCancel.error.message).includes("paid"), paidFailedCancel.error.message);
+  const { data: paidFailedOrder } = await admin.from("orders").select("status, payment_status").eq("id", paidFailedId).single();
+  assert(paidFailedOrder?.status === "placed", `Paid failed refuse left order ${paidFailedOrder?.status}.`);
+  assert(paidFailedOrder?.payment_status === "paid", `Paid failed refuse left payment ${paidFailedOrder?.payment_status}.`);
+  const { data: paidFailedShipment } = await admin
+    .from("shipments")
+    .select("status, awb")
+    .eq("order_id", paidFailedId)
+    .single();
+  assert(paidFailedShipment?.status === "failed", `Paid failed refuse left shipment ${paidFailedShipment?.status}.`);
+  assert(paidFailedShipment?.awb == null, "Paid failed refuse should leave awb null.");
   const { data: stockAfterPaidFailed } = await admin.from("products").select("stock").eq("id", productId).single();
   assert(stockAfterPaidFailed.stock === stockBeforePaidFailed.stock, "Paid failed cancel changed stock.");
 
