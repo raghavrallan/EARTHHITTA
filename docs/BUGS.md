@@ -12,6 +12,8 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 **Fix**: Rebuilt `app/journal/page.tsx` for that layout. Category filter uses `?category=` (no schema change). Newsletter reuses existing `NewsletterForm` (`banner` variant → `subscribeToSanctuary`). Live header kept via `StoreFrame`.
 
+**Design review (PR #27)**: h1 uses `text-headline-lg` with `lg:text-[68px]` and an italic `text-secondary` span for `(Stories Inspired by Nature)`; featured pill shows the category; “Featured Essay” sits on the image stamp; Read Article uses `bg-primary`; featured and newsletter h2s use the Stitch large lg sizes; grid cards use `text-secondary` category + a “Read Story →” row. Author byline stays deferred (waits on #29).
+
 **Blast radius**: Visual / layout on `/journal` only. No commerce, auth, or schema changes.
 
 ---

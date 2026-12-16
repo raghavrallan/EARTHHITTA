@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-16 (Design — Journal index review)
+
+- PR #27 design review on `/journal`: h1 `text-headline-lg` + italic secondary subtitle span; featured category pill and Featured Essay image stamp; `bg-primary` Read Article; larger featured/newsletter h2 at lg; grid category `text-secondary` + “Read Story →”. Author byline still deferred (#29).
+
 ## 2026-12-10 (Design — Journal index)
 
 - `/journal` matches Stitch **The Journal (Stories Inspired by Nature)**: new h1, featured hero for the first published post, category chips from existing post categories (`?category=`), remaining posts in a grid, and an Apothecary Correspondence block using `NewsletterForm` (`banner` / `subscribeToSanctuary`).
