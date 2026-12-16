@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-16 (Phase 1 open question 9)
+
+- docs: phase 1 — resolved Open question 9: blank `from`/`to` on `/admin/orders` means no date limit (full packing list), not `dashboardRange`’s 30-day default. PR3 scope, acceptance criteria, and expected tests now state that rule.
+
 ## 2026-12-16 (Design gap map v2)
 
 - Re-based the design parity backlog from closed #15 onto `shop-on-supabase` after #13/#14: auditor gates, newsletter reuse, announcement sample-offer rule, items G1 (resolved) and 1–8; no G3/G4.
