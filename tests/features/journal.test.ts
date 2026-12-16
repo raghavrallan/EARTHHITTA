@@ -1,11 +1,7 @@
 // feature: journal
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  buildJournalIndex,
-  journalCategoryFromSearchParams,
-  splitJournalFeaturedRest,
-} from "../../lib/journal.ts";
+import { buildJournalIndex, parseJournalCategory } from "../../lib/journal.ts";
 import { journalFormSchema } from "../../lib/validation.ts";
 
 const essay = {
@@ -19,8 +15,6 @@ const essay = {
   imageAlt: "Tin of tea",
   published: false,
 };
-
-const known = ["Daily Dinacharya", "Tea Rituals", "Formulation Science"] as const;
 
 const posts = [
   { slug: "a", category: "Daily Dinacharya", title: "A" },
@@ -46,49 +40,52 @@ test("an essay needs a lowercase slug, a body of at least 20 characters, and a r
   assert.equal(journalFormSchema.safeParse({ ...essay, readMinutes: 61 }).success, false);
 });
 
-test("journalCategoryFromSearchParams: no param, known, unknown, whitespace, string[]", () => {
-  assert.equal(journalCategoryFromSearchParams(undefined, known), "all");
-  assert.equal(journalCategoryFromSearchParams("Tea Rituals", known), "Tea Rituals");
-  assert.equal(journalCategoryFromSearchParams("Unknown", known), "all");
-  assert.equal(journalCategoryFromSearchParams("  Tea Rituals  ", known), "Tea Rituals");
-  assert.equal(
-    journalCategoryFromSearchParams(["Daily Dinacharya", "Tea Rituals"], known),
-    "Daily Dinacharya",
-  );
+test("parseJournalCategory accepts string or string[] and never throws", () => {
+  assert.equal(parseJournalCategory("Tea Rituals"), "Tea Rituals");
+  assert.equal(parseJournalCategory(["Daily Dinacharya", "Tea Rituals"]), "Daily Dinacharya");
+  assert.equal(parseJournalCategory("  Tea Rituals  "), "Tea Rituals");
+  assert.equal(parseJournalCategory(undefined), undefined);
+  assert.equal(parseJournalCategory(""), undefined);
+  assert.equal(parseJournalCategory("all"), undefined);
+  assert.equal(parseJournalCategory("   "), undefined);
+  assert.equal(parseJournalCategory([]), undefined);
+  assert.equal(parseJournalCategory({ weird: true }), undefined);
+  assert.equal(parseJournalCategory(null), undefined);
+  assert.equal(parseJournalCategory("x".repeat(81)), undefined);
 });
 
-test("splitJournalFeaturedRest: first is featured, rest excludes it, empty and single", () => {
-  const many = splitJournalFeaturedRest(posts);
-  assert.equal(many.featured?.slug, "a");
+test("buildJournalIndex derives categories, filters, and splits featured/rest", () => {
+  const none = buildJournalIndex(posts, undefined);
+  assert.deepEqual(none.categories, ["Daily Dinacharya", "Formulation Science", "Tea Rituals"]);
+  assert.equal(none.selectedCategory, "all");
+  assert.equal(none.filtered.length, 4);
+  assert.equal(none.featured?.slug, "a");
   assert.deepEqual(
-    many.rest.map((post) => post.slug),
+    none.rest.map((post) => post.slug),
     ["b", "c", "d"],
   );
 
-  const empty = splitJournalFeaturedRest([]);
-  assert.equal(empty.featured, undefined);
-  assert.deepEqual(empty.rest, []);
-
-  const single = splitJournalFeaturedRest([posts[0]]);
-  assert.equal(single.featured?.slug, "a");
-  assert.deepEqual(single.rest, []);
-});
-
-test("buildJournalIndex wires category filter with featured/rest split", () => {
-  const none = buildJournalIndex(posts, undefined);
-  assert.equal(none.selectedCategory, "all");
-  assert.equal(none.featured?.slug, "a");
-  assert.equal(none.rest.length, 3);
-
-  const knownCategory = buildJournalIndex(posts, "Daily Dinacharya");
-  assert.equal(knownCategory.selectedCategory, "Daily Dinacharya");
-  assert.equal(knownCategory.featured?.slug, "a");
+  const known = buildJournalIndex(posts, "Daily Dinacharya");
+  assert.equal(known.selectedCategory, "Daily Dinacharya");
+  assert.equal(known.filtered.length, 2);
+  assert.equal(known.featured?.slug, "a");
   assert.deepEqual(
-    knownCategory.rest.map((post) => post.slug),
+    known.rest.map((post) => post.slug),
     ["c"],
   );
 
+  const whitespace = buildJournalIndex(posts, "  Tea Rituals  ");
+  assert.equal(whitespace.selectedCategory, "Tea Rituals");
+  assert.equal(whitespace.featured?.slug, "b");
+  assert.equal(whitespace.rest.length, 0);
+
+  const arrayParam = buildJournalIndex(posts, ["Formulation Science", "Tea Rituals"]);
+  assert.equal(arrayParam.selectedCategory, "Formulation Science");
+  assert.equal(arrayParam.featured?.slug, "d");
+
   const unknown = buildJournalIndex(posts, "Unknown");
-  assert.equal(unknown.selectedCategory, "all");
-  assert.equal(unknown.filtered.length, 4);
+  assert.equal(unknown.selectedCategory, "Unknown");
+  assert.equal(unknown.filtered.length, 0);
+  assert.equal(unknown.featured, undefined);
+  assert.equal(unknown.rest.length, 0);
 });

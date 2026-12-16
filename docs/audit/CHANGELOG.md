@@ -2,7 +2,7 @@
 
 ## 2026-12-16 (Journal category searchParams)
 
-- `/journal` category filter uses `journalCategoryFromSearchParams` / `splitJournalFeaturedRest` / `buildJournalIndex` so repeated `?category=` values (string[]) no longer 500 the page; invented Botanical Circle / fortnightly cadence copy removed from the index.
+- `/journal` category filter uses `parseJournalCategory` / `buildJournalIndex` so repeated `?category=` values (string[]) no longer 500 the page; invented Botanical Circle / fortnightly cadence copy removed from the index.
 
 ## 2026-12-16 (Design — Journal index review)
 

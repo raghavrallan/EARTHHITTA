@@ -4,7 +4,7 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 
 | Issue | Resolution |
 | --- | --- |
-| `/journal?category=a&category=b` made `rawCategory?.trim()` throw (string[]) and 500’d the page. | `journalCategoryFromSearchParams` (Zod) accepts string \| string[], takes the first value, and falls back to `"all"` for unknown/bad input without throwing. |
+| `/journal?category=a&category=b` made `rawCategory?.trim()` throw (string[]) and 500’d the page. | `parseJournalCategory` / `buildJournalIndex` (Zod) accept string \| string[], take the first value, and never throw; unknown categories filter to an empty list. |
 | `/journal` used “Readings on rhythmic living” and a flat essay grid instead of the Stitch Journal screen. | Title is **The Journal (Stories Inspired by Nature)** with Stitch h1 sizing/italic subtitle. First post is a featured hero (category pill + Featured Essay stamp); remaining posts stay a grid with “Read Story →”. Category chips filter via `?category=`. Newsletter reuses `NewsletterForm` banner → `subscribeToSanctuary`. |
 | Stitch G1: home sections used 64px/96px vertical padding instead of space-xl (48px). | Added `--spacing-space-xl: 3rem` and switched those sections to `py-space-xl`. |
 | Prices, shipping, and the banner were shown in dollars. | `formatMoney` prints rupees. The formulation and settings fields say rupees. `store_settings.currency` is `INR`. The banner says over ₹75. The integers already stored were not multiplied by an exchange rate. |
