@@ -33,9 +33,9 @@ assertion: A new account receives a bag, Mindful Herbal Tea can be added to it, 
 ```feature
 id: checkout
 status: tested
-code: app/checkout/page.tsx, app/checkout/actions.ts, components/storefront/checkout-form.tsx, components/storefront/bag-quote.tsx, lib/queries/commerce.ts, supabase/migrations/20261208013000_place_order_phone.sql
+code: app/checkout/page.tsx, app/checkout/actions.ts, components/storefront/checkout-form.tsx, components/storefront/bag-quote.tsx, lib/queries/commerce.ts, supabase/migrations/20261208013000_place_order_phone.sql, supabase/migrations/20261210120000_cancel_order_nonblocking_shipment.sql
 test: tests/commerce.mjs
-assertion: place_order rejects a phone with fewer than 10 digits, stores a valid phone, reduces stock, hides the order from another customer, ships free at ₹75, and charges ₹8 below that.
+assertion: place_order rejects a phone with fewer than 10 digits, stores a valid phone, reduces stock, hides the order from another customer, ships free at ₹75, and charges ₹8 below that; unpaid cancel past a single queued or failed null-awb shipment marks that shipment cancelled and restores stock, while an AWB or a paid order leaves order and shipment unchanged.
 ```
 
 ```feature
@@ -65,9 +65,9 @@ assertion: The harvest form stores a lowercased email and treats a duplicate as 
 ```feature
 id: journal
 status: tested
-code: app/journal/page.tsx, app/journal/[slug]/page.tsx, app/admin/journal/page.tsx, app/admin/actions.ts, lib/validation.ts
+code: app/journal/page.tsx, app/journal/[slug]/page.tsx, app/admin/journal/page.tsx, app/admin/actions.ts, app/admin/desk.ts, lib/validation.ts
 test: tests/features/journal.test.ts
-assertion: An essay needs a lowercase slug, a body of at least 20 characters, and a read time from 1 to 60 minutes.
+assertion: An essay needs a lowercase slug, a body of at least 20 characters, and a read time from 1 to 60 minutes; first publish sets published_at, a published re-save keeps it, and unpublish clears it.
 ```
 
 ```feature
@@ -99,7 +99,7 @@ id: admin-desk
 status: tested
 code: app/admin/layout.tsx, app/admin/page.tsx, app/admin/desk-chrome.tsx, app/admin/desk.ts, app/admin/desk-ui.tsx, app/admin/customers/page.tsx, app/admin/orders/page.tsx, app/admin/products/page.tsx, app/admin/journal/page.tsx, app/admin/seo/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, lib/validation.ts, lib/desk-helpers.ts
 test: tests/features/admin-desk.test.ts
-assertion: Desk search helpers cover order id_text fragments plus name email city phone and item-name order ids via orderDeskSearchOr, odd search input does not throw, DESK_PAGE_SIZE is 100 with incomplete-list warnings, isPaidRevenueOrder and revenue unitsSold spentCents require payment_status paid and status not cancelled matching product_units_sold (unpaid failed and cancelled add 0), SEO 23505 maps via seoSaveMessage to That path already exists without raw errors, formulationSaveMessage keeps the slug sentence, the date window defaults to thirty days ending today, stock at the threshold is low, a search path must start with a slash, and roleChangeAllowed is false for self.
+assertion: Desk search helpers cover order id_text fragments plus name email city phone packing address and item-name order ids via orderDeskSearchOr, odd search input does not throw, DESK_PAGE_SIZE is 100 with incomplete-list warnings, isPaidRevenueOrder and revenue unitsSold spentCents require payment_status paid and status not cancelled matching product_units_sold (unpaid failed and cancelled add 0) while order counts stay non-cancelled, cancel visibility blocks in_transit delivered returned cancelled shipments, SEO 23505 maps via seoSaveMessage to That path already exists without raw errors, formulationSaveMessage keeps the slug sentence, date helpers cover from-only to-only both inclusive edges and reject impossible calendar days via isCalendarDate (direct cases plus dashboardRange fallback, no throw), the date window defaults to thirty days ending today, stock at the threshold is low, a search path must start with a slash, and roleChangeAllowed is false for self.
 ```
 
 ```feature
@@ -164,4 +164,12 @@ status: tested
 code: lib/validation.ts
 test: tests/features/validation.test.ts
 assertion: A phone needs at least 10 digits and at most 40 characters, a bag line stays between 1 and 10, the product price is a trimmed string, and the product form rejects a bad slug, name, stock, or weight.
+```
+
+```feature
+id: vercel-ignore-script
+status: tested
+code: scripts/vercel-ignore.sh, vercel.json
+test: tests/features/vercel-ignore-script.test.ts
+assertion: Preview builds skip when the range since VERCEL_GIT_PREVIOUS_SHA is only docs, markdown, or tests; app or mixed ranges, missing or unknown previous SHA, and production always build.
 ```

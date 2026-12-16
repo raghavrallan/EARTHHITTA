@@ -24,8 +24,8 @@ interface CustomerOrder {
   phone: string | null;
   created_at: string;
   status: string;
-  total_cents: number;
   payment_status: string;
+  total_cents: number;
 }
 
 export default function CustomersPage({
@@ -112,8 +112,8 @@ async function Customers({
               <th scope="col" className={deskHead}>Name</th>
               <th scope="col" className={deskHead}>Email</th>
               <th scope="col" className={deskHead}>Phone</th>
-              <th scope="col" className={deskHead}>Orders</th>
-              <th scope="col" className={deskHead}>Spent</th>
+              <th scope="col" className={deskHead}>Checkouts</th>
+              <th scope="col" className={deskHead}>Paid spend</th>
               <th scope="col" className={deskHead}>Last order</th>
               <th scope="col" className={deskHead}>Role</th>
             </tr>

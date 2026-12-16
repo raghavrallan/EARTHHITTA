@@ -134,6 +134,7 @@ async function AdminHome({
   const revenue = figures.revenue;
   const average = figures.average;
   const placed = figures.placed;
+  const awaitingPayment = figures.awaitingPayment;
   const threshold = settingsResult.data?.low_stock_threshold ?? 0;
   const products = (productsResult.data ?? []) as StockRow[];
   const productsIncomplete = listIsIncomplete(productsResult.count, products.length, 1);
@@ -214,6 +215,11 @@ async function AdminHome({
         />
         <MetricCard label="New accounts" value={String(customersResult.count ?? 0)} detail="Created in this range" />
         <MetricCard label="Still placed" value={String(placed)} detail="Placed in this range" />
+        <MetricCard
+          label="Awaiting payment"
+          value={String(awaitingPayment)}
+          detail="Placed and not paid"
+        />
         <MetricCard label="Low stock" value={String(low.length)} detail={`At or under ${threshold}`} />
       </dl>
       <p className="font-body text-body text-on-surface-variant">
@@ -234,7 +240,7 @@ async function AdminHome({
           <h2 className="font-display text-headline-sm text-primary">By collection</h2>
           <p className="mt-1 font-body text-body text-on-surface-variant">Paid line totals, before delivery and tax.</p>
           {collections.length === 0 ? (
-            <EmptyNote className="mt-3">No line revenue in this range.</EmptyNote>
+            <EmptyNote className="mt-3">No paid line revenue in this range.</EmptyNote>
           ) : (
             <BarList rows={collections.map(([name, cents]) => ({ key: name, label: name, cents }))} />
           )}

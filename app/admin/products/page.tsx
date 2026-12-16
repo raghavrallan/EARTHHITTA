@@ -145,7 +145,7 @@ async function AdminProducts({
               <th scope="col" className={deskHead}>Price</th>
               <th scope="col" className={deskHead}>Stock</th>
               <th scope="col" className={deskHead}>Published</th>
-              <th scope="col" className={deskHead}>Units sold</th>
+              <th scope="col" className={deskHead}>Units sold (paid)</th>
               <th scope="col" className={deskHead}>
                 <span className="sr-only">Edit</span>
               </th>

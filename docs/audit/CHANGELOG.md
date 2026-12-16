@@ -8,6 +8,10 @@
 - Orders desk: item-name pre-query `.limit(200)` with cap note; drop redundant in-memory `matchesQuery`.
 - Dashboard Orders card notes it includes unpaid on purpose (differs from revenue).
 
+## 2026-12-16 (devops)
+
+- Vercel Ignored Build Step: `vercel.json` `ignoreCommand` runs `bash scripts/vercel-ignore.sh`. Preview builds skip when changes since `VERCEL_GIT_PREVIOUS_SHA` are only under `docs/**`, `**/*.md`, or `tests/**` (Hobby daily deploy limit). Production always builds; empty or unknown previous SHA fails open to a build (no `HEAD^` fallback). Documented in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`.
+
 ## 2026-12-16 (CI test-db DB_URL)
 
 - CI `test-db` exports `DB_URL` from `supabase status -o env` into `$GITHUB_ENV` (with the API URL and keys), so `pnpm test:db` / `tests/commerce.mjs` can resolve the local Postgres URL in CI.
@@ -39,6 +43,13 @@
 - SEO: new rows `insert` with 23505 path message; `deleteSeo` requires a deleted path row.
 - Drafts: match edit key, clear cookie after apply, sessionStorage for oversized bodies; `formulationSaveMessage` exported; units-sold migration stays `20261210130000_product_units_sold.sql`.
 
+## 2026-12-16 (Phase 1 PR1 — auditor follow-ups)
+
+- Dashboard date params use `isCalendarDate` / `dayParam` (real UTC calendar days only); invalid `from`/`to` fall back to the default window so `/admin` never 500s.
+- `cancel_order` marks unpaid pre-booking `queued`/`failed` (null awb) shipment rows `cancelled` when the order cancels.
+- Operations `queueShipment` maps errors to short desk sentences; phone reuses the checkout 10-digit rule (blank keeps the stored phone).
+- `resolveDbUrl` CI `DB_URL` throw is owned by the test monitor (`tests/commerce.mjs`): throw when `CI` is set and `supabase status` did not provide a URL; local runs still fall back to the local Supabase default.
+
 ## 2026-12-10 (Phase 1 PR2 — P1 bugs B6–B10)
 
 - Admin SEO: rename updates by `originalPath`; delete with confirm (`deleteSeo`).
@@ -47,6 +58,15 @@
 - Desk lists: ranged pages + incomplete warning; order search includes order id; `product_units_sold` SECURITY DEFINER RPC (admin check, fixed `search_path`, PUBLIC execute revoked).
 - Desk chrome: Sign out via existing `signOut`.
 - Migration added (apply on hosted separately): `20261210130000_product_units_sold.sql` (renamed from `20261210120000` to avoid clashing with PR1 `cancel_order_nonblocking_shipment`).
+
+## 2026-12-10 (Phase 1 PR1 — P0 B1–B5)
+
+- Admin orders list shows email and packing address; shipment column shows status when awb is null (B1).
+- Fulfill/Cancel visibility matches `fulfill_order` / `cancel_order`; confirms name the customer; RPC errors map to short desk sentences; success revalidates the list (B2).
+- Queue shipment only for placed+paid with confirm. New migration `20261210120000_cancel_order_nonblocking_shipment.sql` (B3 option b): unpaid cancel allowed past queued/failed null-awb shipments; paid remains non-cancellable. Hosted still needs the owner/supabase bot to apply the migration.
+- Dashboard/customer/units-sold money figures are paid-only; checkout counts stay non-cancelled; awaiting-payment card and clear labels (B4).
+- Journal `published_at` set only on first publish; edits keep the prior timestamp; unpublish clears it (B5).
+- Phase 1 open questions 1–9 recorded as decided in `docs/phases/phase-1.md`. OWNER_DECISIONS unpaid stock hold marked resolved (`expire_stale_orders` + `pg_cron`).
 
 ## 2026-12-10 (Design source of truth)
 

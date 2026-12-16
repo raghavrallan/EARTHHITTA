@@ -79,13 +79,16 @@ export function orderSearchFields(order: {
   return [order.id, order.full_name, order.email, order.city, order.phone, ...items.map((item) => item.name)];
 }
 
-/** PostgREST `.or()` for the orders desk: id_text + address fields + optional item-name hits. */
+/** PostgREST `.or()` for the orders desk: id_text + packing address fields + optional item-name hits. */
 export function orderDeskSearchOr(query: string, itemOrderIds: string[]): string {
   const parts = [
     orIlike("id_text", query),
     orIlike("full_name", query),
     orIlike("email", query),
+    orIlike("line1", query),
     orIlike("city", query),
+    orIlike("region", query),
+    orIlike("postal_code", query),
     orIlike("phone", query),
   ];
   const uniqueIds = [...new Set(itemOrderIds.filter(Boolean))];
