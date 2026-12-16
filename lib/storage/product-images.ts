@@ -75,19 +75,6 @@ export function isCatalogImagePathForFolder(folder: CatalogImageFolder, objectPa
   return Boolean(ext && EXT_TO_MIME[ext]);
 }
 
-export function catalogObjectPathFromPublicUrl(supabaseBaseUrl: string, url: string): string | null {
-  const base = supabaseBaseUrl.replace(/\/$/, "");
-  const prefix = `${base}/storage/v1/object/public/${PRODUCT_IMAGES_BUCKET}/`;
-  if (!url.startsWith(prefix)) {
-    return null;
-  }
-  const objectPath = decodeURIComponent(url.slice(prefix.length));
-  if (!CATALOG_OBJECT_PATH.test(objectPath)) {
-    return null;
-  }
-  return objectPath;
-}
-
 export function uploadImageRejection(file: { size: number; type: string } | null | undefined): string | null {
   if (!file) {
     return "Choose an image to upload.";

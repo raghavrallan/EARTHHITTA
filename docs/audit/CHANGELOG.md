@@ -11,8 +11,8 @@
 
 ## 2026-12-10 (Phase 1 PR5 — product image upload)
 
-- Admin formulation dialog and journal editor upload JPEG/PNG/WebP/AVIF (max 5 MB) into Storage bucket `product-images` via browser-direct signed upload (`createCatalogImageUpload` + `uploadToSignedUrl`). Save confirms `imageStoragePath` under the folder prefix and that the object exists, then stores the public HTTPS URL (`validateImageUrl`). Failed saves remove orphaned uploads.
-- Migration `20261210100000_product_images_bucket.sql` creates the public bucket (SQL on `storage.buckets`, not `config.jsonc`) with admin-only insert/update/delete RLS. `20261216193000_product_images_drop_list_select.sql` narrows Storage SELECT to admins; public HTTPS URLs still serve objects. Journal and formulations share the bucket.
+- Admin formulation dialog and journal editor upload JPEG/PNG/WebP/AVIF (max 5 MB) into Storage bucket `product-images` via browser-direct signed upload (`createCatalogImageUpload` + `uploadToSignedUrl`). Save confirms `imageStoragePath` under the folder prefix and that the object exists, then stores the public HTTPS URL (`validateImageUrl`). Failed saves remove only validated orphan paths (never a raw client path that failed the prefix check); remove errors surface a safe message.
+- Migration `20261210100000_product_images_bucket.sql` creates the public bucket (SQL on `storage.buckets`, not `config.jsonc`) with admin-only insert/update/delete RLS. Follow-up `20261216193000_product_images_drop_list_select.sql` replaces the open SELECT with admin-only SELECT (`is_admin()`); public HTTPS URLs still serve objects. Migrations stay append-only — do not fold the SELECT change into `20261210100000` (hosted may already have applied it). Journal and formulations share the bucket.
 - Docs: APPLICATION_ARCHITECTURE, SUPABASE_CONFIGURATION, DEPLOYMENT_GUIDE, PAGE_INVENTORY, APPLICATION_WORKFLOWS, API_AND_SERVICE_DOCUMENTATION, DATABASE_SCHEMA, FEATURE_MAP, BUGS.
 
 ## 2026-12-10 (Design source of truth)

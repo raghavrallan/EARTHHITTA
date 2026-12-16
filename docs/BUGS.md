@@ -8,9 +8,19 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 **Fixed**: Desk image upload sent file bytes through a Server Action, so Next’s default **1 MB** `bodySizeLimit` and Vercel’s **4.5 MB** function request body cap rejected valid images under the documented 5 MB product-images limit.
 
-**Fix**: Browser-direct upload. `createCatalogImageUpload` (`requireAdmin`) validates name/MIME/size with zod and returns `createSignedUploadUrl` data; the client uploads with `uploadToSignedUrl`. `saveProduct` / `saveJournal` take `imageStoragePath`, confirm the path under `products/` or `journal/` and that the object exists, then store the public URL. Failed saves remove the orphaned object. Storage RLS was not weakened.
+**Fix**: Browser-direct upload. `createCatalogImageUpload` (`requireAdmin`) validates name/MIME/size with zod and returns `createSignedUploadUrl` data; the client uploads with `uploadToSignedUrl`. `saveProduct` / `saveJournal` take `imageStoragePath`, confirm the path under `products/` or `journal/` and that the object exists, then store the public URL. Failed saves remove only validated orphan paths (never a raw client path that failed the prefix check); remove errors surface a safe message. Storage RLS was not weakened.
 
 **Blast radius**: Admin image upload UI and save path only.
+
+---
+
+## product-images Storage SELECT dropped too far (2026-12-16)
+
+**Fixed**: Migration `20261216193000` initially dropped `product_images_select` with no replacement. Storage update/delete need SELECT under RLS, so admin update and orphan cleanup failed in Database Tests (run `49884865989`: “new row violates row-level security policy”).
+
+**Fix**: Same migration now creates an admin-only SELECT (`bucket_id = 'product-images' and is_admin()`). Public shop reads stay on public object URLs. Migrations stay append-only (do not fold into `20261210100000`).
+
+**Blast radius**: Storage RLS for `product-images` only.
 
 ---
 

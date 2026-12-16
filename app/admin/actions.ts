@@ -43,12 +43,23 @@ async function catalogImageObjectExists(publicUrl: string): Promise<boolean> {
   }
 }
 
-async function removeCatalogImageObject(objectPath: string | undefined): Promise<void> {
+/** Remove only paths that already passed folder validation. Never delete a raw client path. */
+async function removeValidatedCatalogImage(
+  folder: CatalogImageFolder,
+  objectPath: string | undefined,
+): Promise<string | null> {
   if (!objectPath) {
-    return;
+    return null;
+  }
+  if (!isCatalogImagePathForFolder(folder, objectPath)) {
+    return null;
   }
   const supabase = await createClient();
-  await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([objectPath]);
+  const { error } = await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([objectPath]);
+  if (error) {
+    return "The uploaded image could not be cleaned up.";
+  }
+  return null;
 }
 
 /**
@@ -117,7 +128,7 @@ export async function saveProduct(formData: FormData): Promise<void> {
   const back = deskReturn(formData);
   const image = await resolveImageUrlForSave(formData, "products");
   if ("error" in image) {
-    await removeCatalogImageObject(String(formData.get("imageStoragePath") ?? "").trim() || undefined);
+    // Do not delete the client-sent path: it failed validation or is missing.
     notice(back, image.error);
   }
 
@@ -142,12 +153,12 @@ export async function saveProduct(formData: FormData): Promise<void> {
     weightGrams: formData.get("weightGrams") || 250,
   });
   if (!parsed.success) {
-    await removeCatalogImageObject(image.storagePath);
-    notice(back, "Check the formulation fields.");
+    const cleanupError = await removeValidatedCatalogImage("products", image.storagePath);
+    notice(back, cleanupError ?? "Check the formulation fields.");
   }
   if (price === null) {
-    await removeCatalogImageObject(image.storagePath);
-    notice(back, "Enter a price above zero.");
+    const cleanupError = await removeValidatedCatalogImage("products", image.storagePath);
+    notice(back, cleanupError ?? "Enter a price above zero.");
   }
 
   const row = {
@@ -175,8 +186,8 @@ export async function saveProduct(formData: FormData): Promise<void> {
     : await supabase.from("products").insert(row);
 
   if (write.error) {
-    await removeCatalogImageObject(image.storagePath);
-    notice(back, "The formulation could not be saved. The slug may already exist.");
+    const cleanupError = await removeValidatedCatalogImage("products", image.storagePath);
+    notice(back, cleanupError ?? "The formulation could not be saved. The slug may already exist.");
   }
 
   revalidatePath("/", "layout");
@@ -226,7 +237,7 @@ export async function saveJournal(formData: FormData): Promise<void> {
   await requireAdmin();
   const image = await resolveImageUrlForSave(formData, "journal");
   if ("error" in image) {
-    await removeCatalogImageObject(String(formData.get("imageStoragePath") ?? "").trim() || undefined);
+    // Do not delete the client-sent path: it failed validation or is missing.
     notice("/admin/journal", image.error);
   }
 
@@ -243,8 +254,8 @@ export async function saveJournal(formData: FormData): Promise<void> {
     published: formData.get("published") === "on",
   });
   if (!parsed.success) {
-    await removeCatalogImageObject(image.storagePath);
-    notice("/admin/journal", "Check the essay fields.");
+    const cleanupError = await removeValidatedCatalogImage("journal", image.storagePath);
+    notice("/admin/journal", cleanupError ?? "Check the essay fields.");
   }
 
   const row = {
@@ -265,8 +276,8 @@ export async function saveJournal(formData: FormData): Promise<void> {
     ? await supabase.from("journal_posts").update(row).eq("id", parsed.data.id)
     : await supabase.from("journal_posts").insert(row);
   if (write.error) {
-    await removeCatalogImageObject(image.storagePath);
-    notice("/admin/journal", "The essay could not be saved.");
+    const cleanupError = await removeValidatedCatalogImage("journal", image.storagePath);
+    notice("/admin/journal", cleanupError ?? "The essay could not be saved.");
   }
   revalidatePath("/", "layout");
   notice("/admin/journal", "Essay saved.");
