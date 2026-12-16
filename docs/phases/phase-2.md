@@ -1,12 +1,12 @@
 # Phase 2 — Security, customer tracking, stock release, admin pack page, SEO
 
-**Status:** Approved for PR1; PR2–PR5 calls use the recommended defaults, pending owner confirmation. Spec (docs only). Dev builds five PRs against this document (PR1 may proceed; PR2–PR5 follow the recommended defaults below until the owner confirms). The auditor reviews each PR against it. The test monitor turns the expected-behavior lists into tests. Auditor approval of the draft text is separate from owner confirmation of the PR2–PR5 calls.
+**Status:** Approved (owner sign-off 2026-12-17) for all five PRs. Spec (docs only). Dev builds the five PRs against this document. The auditor reviews each PR against it. The test monitor turns the expected-behavior lists into tests. Auditor approval of the spec text is separate from this owner sign-off.
 
 **Base branch:** `shop-on-supabase`
 
 **Source of scope:** Open items in [docs/BUGS.md](../BUGS.md) (anon-key service-role fallback; hosted `SUPABASE_SERVICE_ROLE_KEY` unset); customer shipment gap vs `shipments_admin` in `supabase/migrations/20261207233000_operations.sql`; failed-payment stock hold vs `expire_stale_orders` in `20261209200000_idempotency_expiry_rate_limit.sql`; [docs/audit/ADMIN_ROADMAP.md](../audit/ADMIN_ROADMAP.md) §2.1 / §3.5 (order pack page + print); missing `app/sitemap.ts` / `app/robots.ts` and root metadata. Current behavior was confirmed against `lib/**`, `proxy.ts`, `app/account/**`, `app/admin/**`, `app/api/razorpay/**`, `app/checkout/**`, `app/layout.tsx`, and `supabase/migrations/**` on `shop-on-supabase`.
 
-**Owner ask:** Docs wrote `phase-2.md`. PR1 is approved to build. PR2–PR5 use the recommended defaults recorded under [Owner decisions](#owner-decisions-recommended-defaults) until the owner confirms; each Dev PR branches off `shop-on-supabase` as `dev/p2-prN-...`.
+**Owner ask:** Docs wrote `phase-2.md`. Owner signed off 2026-12-17 (Raghav Rallan, chat “approved” at 02:55 IST) for all five PRs and the [Owner decisions](#owner-decisions). Each Dev PR branches off `shop-on-supabase` as `dev/p2-prN-...`.
 
 ---
 
@@ -188,7 +188,7 @@ Anything not in the five PRs above is out of Phase 2, including:
 ### Scope
 
 - Show the signed-in customer **their own** shipment **status**, **courier**, and **awb** on the account order page (and on the card if it fits without clutter).
-- **Recommended default (pending owner confirmation):** a `SECURITY DEFINER` RPC that returns only `status`, `courier`, and `awb` for an order the caller owns; fixed `search_path`; revoke execute from `PUBLIC`; grant only as needed to `authenticated`. Ownership is checked **inside** the function via `auth.uid()` (join/filter on the order’s `user_id`)—**never** trust a caller-supplied user id. When an order has more than one `shipments` row, return the **latest** by `created_at` (single row, not `SETOF`). Do **not** expose `last_error` or `label_url`. Leave `shipments_admin` unchanged. Not an owner-scoped RLS select policy (RLS cannot hide `last_error` / `label_url`). See [Owner decisions](#owner-decisions-recommended-defaults).
+- **Approved by owner 2026-12-17:** a `SECURITY DEFINER` RPC that returns only `status`, `courier`, and tracking number (`awb`) for an order the caller owns; fixed `search_path`; revoke execute from `PUBLIC`; grant only as needed to `authenticated`. Ownership is checked **inside** the function via `auth.uid()` (join/filter on the order’s `user_id`)—**never** trust a caller-supplied user id. When an order has more than one `shipments` row, return the **latest** by `created_at` (single row, not `SETOF`). Do **not** expose `last_error` or `label_url`. Leave `shipments_admin` unchanged. Not an owner-scoped RLS select policy (RLS cannot hide `last_error` / `label_url`). See [Owner decisions](#owner-decisions).
 - Add **Expired** to both `statusLabel` maps (and extend `AccountOrder.status` to include `expired`)—card and status maps have no Expired yet. **Failed** stays from `paymentLabel` (already on the detail page); surface `paymentLabel` on the order card if it still hides payment state.
 - Show **Cancel** only when the live `cancel_order` rules can succeed (follow Phase 1’s cancel/shipment rule once merged: unpaid / non-paid, placed, and non-blocking shipment definition). Hide Cancel for paid placed orders and for orders with a blocking shipment.
 - Stitch checks parity on the account order page after UI changes.
@@ -210,7 +210,7 @@ Anything not in the five PRs above is out of Phase 2, including:
 - Owner RPC: returns status/courier/awb for own order’s shipment (latest `created_at` if multiple).
 - Authenticated non-owner: empty result (no row).
 - Anon: permission denied (execute not granted to anon).
-- Direct select of `shipments` as customer still fails under existing admin-only policy (RPC path; recommended default, pending owner confirmation).
+- Direct select of `shipments` as customer still fails under existing admin-only policy (RPC path; approved by owner 2026-12-17).
 
 **test:features**
 
@@ -230,7 +230,7 @@ Anything not in the five PRs above is out of Phase 2, including:
 
 ### Infra needed
 
-- **1 new migration** (RPC + grants/revokes—recommended default, pending owner confirmation; not an owner-scoped select policy). Never edit old migration files.
+- **1 new migration** (RPC + grants/revokes—approved by owner 2026-12-17; not an owner-scoped select policy). Never edit old migration files.
 - No new env vars. Cron unchanged.
 
 ### Risk / blast radius
@@ -272,7 +272,7 @@ Anything not in the five PRs above is out of Phase 2, including:
 - **Retry before expiry:** a customer may pay again after `payment.failed`. The capture update (`app/api/razorpay/webhook/route.ts:52-58`: `.neq('payment_status','paid').eq('status','placed')`) can flip **failed → paid** while the order is still `placed` and under 30 minutes. That path must remain valid; such an order must **not** be expired and must still enqueue shipment after capture.
 - **Race with expiry:** the replacement `expire_stale_orders` update must re-check `status = 'placed'` and `payment_status in ('unpaid','failed')` in its own `WHERE` / row lock so a concurrent capture that lands as `paid` cannot be expired afterward.
 - **Webhook error bodies:** stop returning Postgres/`error.message` in JSON (`route.ts:28`, `:62`, `:82` today use `details: …message`). Return a generic error body; log details server-side only (same PR as the expiry work—payment-adjacent).
-- Webhook / `markPaymentFailed` may keep only flipping `payment_status` on the happy path; expiry owns stock release after the 30-minute age gate on the existing `earthhitta-expire-stale-orders` cron (recommended default, pending owner confirmation—no separate retry-payment window). See [Owner decisions](#owner-decisions-recommended-defaults).
+- Webhook / `markPaymentFailed` may keep only flipping `payment_status` on the happy path; expiry owns stock release after the 30-minute age gate on the existing `earthhitta-expire-stale-orders` cron (approved by owner 2026-12-17—no separate retry-payment window). See [Owner decisions](#owner-decisions).
 
 ### Acceptance criteria
 
@@ -347,7 +347,7 @@ There is no `/admin/orders/[id]` ([ADMIN_ROADMAP](../audit/ADMIN_ROADMAP.md) §2
 - Link from the orders list and from dashboard recent orders (prefer `/admin/orders/[id]`, not name search).
 - Gate with `requireAdmin()`. Load data with the **cookie-session server client** (`createClient` from `lib/supabase/server`) so `is_admin()` RLS is a second layer on top of `requireAdmin()`. **No service-role client** on this page.
 - Validate `[id]` with Zod `z.string().uuid()` **before** querying; malformed id and unknown uuid both go to `notFound()`.
-- No new mutations. Refund notes (roadmap 3.3) **out of scope** for this phase (recommended default, pending owner confirmation—needs schema). See [Owner decisions](#owner-decisions-recommended-defaults).
+- No new mutations. Refund notes (roadmap 3.3) **out of scope** for this phase (approved by owner 2026-12-17—needs schema). See [Owner decisions](#owner-decisions).
 - No Stitch admin order screen; reuse the account order layout patterns and have Stitch check the new desk page for structural parity with the account pack layout.
 
 ### Acceptance criteria
@@ -422,8 +422,8 @@ There is no `app/sitemap.ts` or `app/robots.ts`. Root `layout.tsx` has no `metad
 - Canonical and OG tags on public pages; Product JSON-LD that mirrors the **displayed** price; `noindex` on private pages (`/account`, `/cart`, and other private surfaces as listed).
 - **JSON-LD safety:** serialize with `JSON.stringify(...).replace(/</g, "\\u003c")` before embedding in a `<script type="application/ld+json">` tag (Next.js JSON-LD guide pattern)—DB text must not break out of the script.
 - **Preview hosts:** key noindex / robots disallow off `VERCEL_ENV !== "production"` (or origin ≠ production origin)—do **not** key off the `VERCEL_URL` hostname alone (branch aliases and custom preview domains differ from `VERCEL_URL`). Production keeps normal indexing.
-- Existing `seo_entries` overrides on paths that already call `getSeo` still win. **Recommended default (pending owner confirmation):** `app/products/[slug]/page.tsx` and `app/shop/[slug]/page.tsx` honour `seo_entries` (path-keyed override wins over row title when present). See [Owner decisions](#owner-decisions-recommended-defaults).
-- Absolute URLs / `metadataBase`: production origin / `NEXT_PUBLIC_SITE_URL` default is `https://earthhitta.vercel.app` (recommended default, pending owner confirmation; see Infra). No custom domain in this phase.
+- Existing `seo_entries` overrides on paths that already call `getSeo` still win. **Approved by owner 2026-12-17:** `app/products/[slug]/page.tsx` and `app/shop/[slug]/page.tsx` honour `seo_entries` (path-keyed override wins over row title when present). See [Owner decisions](#owner-decisions).
+- Absolute URLs / `metadataBase`: production origin / `NEXT_PUBLIC_SITE_URL` default is `https://earthhitta.vercel.app` (approved by owner 2026-12-17; see Infra). No custom domain in this phase.
 
 ### Acceptance criteria
 
@@ -432,8 +432,8 @@ There is no `app/sitemap.ts` or `app/robots.ts`. Root `layout.tsx` has no `metad
 - [ ] Product JSON-LD validates, matches displayed price, and is escaped with the `\\u003c` replace before the script tag.
 - [ ] `/account` and `/cart` are noindex.
 - [ ] Non-production (`VERCEL_ENV !== "production"`, or origin ≠ production origin) is fully noindex / disallow.
-- [ ] Existing `seo_entries` overrides still win where already wired; product and collection pages honour `seo_entries` (recommended default, pending owner confirmation).
-- [ ] Production `metadataBase` / sitemap origin defaults to `https://earthhitta.vercel.app` while `NEXT_PUBLIC_SITE_URL` is unset (recommended default, pending owner confirmation).
+- [ ] Existing `seo_entries` overrides still win where already wired; product and collection pages honour `seo_entries` (approved by owner 2026-12-17).
+- [ ] Production `metadataBase` / sitemap origin defaults to `https://earthhitta.vercel.app` while `NEXT_PUBLIC_SITE_URL` is unset (approved by owner 2026-12-17).
 - [ ] Docs: PAGE_INVENTORY / APPLICATION_ARCHITECTURE / DEPLOYMENT if env name added, CHANGELOG, FEATURE_MAP.
 
 ### Expected behavior (tests)
@@ -461,7 +461,7 @@ There is no `app/sitemap.ts` or `app/robots.ts`. Root `layout.tsx` has no `metad
 
 ### Risk / blast radius
 
-- **Low.** Wrong sitemap could omit pages or include drafts—filter on `published`. Canonicals use `https://earthhitta.vercel.app` until the owner confirms a different production origin.
+- **Low.** Wrong sitemap could omit pages or include drafts—filter on `published`. Canonicals use `https://earthhitta.vercel.app` (approved by owner 2026-12-17).
 
 ---
 
@@ -469,12 +469,12 @@ There is no `app/sitemap.ts` or `app/robots.ts`. Root `layout.tsx` has no `metad
 
 Build (and merge into `shop-on-supabase`) in this order:
 
-1. **PR1** (P0 keys) — approved; unblocks honest RLS on public reads; devops already confirmed anon key + URL on Vercel prod/preview/development.
+1. **PR1** (P0 keys) — approved; open as [#56](https://github.com/raghavrallan/EARTHHITTA/pull/56) (tests in [#57](https://github.com/raghavrallan/EARTHHITTA/pull/57)); unblocks honest RLS on public reads; devops already confirmed anon key + URL on Vercel prod/preview/development. On `dev/p2-pr1-no-service-role-fallback`, checkout creates the service client **before** `createRazorpayOrder`, so a missing `SUPABASE_SERVICE_ROLE_KEY` returns a plain error and leaves **no** unlinked Razorpay order.
 2. **PR3** (failed-payment expiry) — commerce; after PR1 so misconfigured keys are not compounding stock bugs in QA; hosted migration before `main`.
-3. **PR5** (SEO) — default origin `https://earthhitta.vercel.app`; PR2–PR5 recommended defaults pending owner confirmation.
+3. **PR5** (SEO) — origin `https://earthhitta.vercel.app` (approved by owner 2026-12-17).
 4. **PR2** (customer tracking) — shipments RPC migration; Cancel UI depends on Phase 1 cancel rules if those already merged.
 
-**PR4** (admin order detail) waits until Phase 1 PR [#23](https://github.com/raghavrallan/EARTHHITTA/pull/23) merges—both touch the orders desk and `app/admin/desk.ts`. Each Phase 2 PR branches off `shop-on-supabase` as `dev/p2-prN-...`.
+**PR4** (admin order detail) waits until Phase 1 PR [#23](https://github.com/raghavrallan/EARTHHITTA/pull/23) merges—both touch the orders desk and `app/admin/desk.ts`. PR4 may start early as a draft that stays out of `app/admin/desk.ts` and syncs after #23 merges. Each Phase 2 PR branches off `shop-on-supabase` as `dev/p2-prN-...`.
 
 Do not open parallel merges that edit the same account query helpers or `expire_stale_orders` without rebasing onto the previous merged PR.
 
@@ -492,7 +492,7 @@ Phase 2 does **not** merge to `main` until all of the following are true:
 
 | Gate | Requirement |
 | --- | --- |
-| Owner approval | Status is “approved for PR1; PR2–PR5 calls use the recommended defaults, pending owner confirmation.” PR1 may ship under that status; PR2–PR5 ship on the recommended defaults until the owner confirms (or changes) those calls. Auditor sign-off on the spec text is separate. |
+| Owner approval | Status is **Approved (owner sign-off 2026-12-17)** for all five PRs; Owner decisions below are approved by owner 2026-12-17. Auditor sign-off on the spec text is separate. |
 | Hosted migrations | Every Phase 2 migration (PR2 RPC and/or PR3 `expire_stale_orders` replacement) is applied on **hosted** Supabase; **devops confirms**. |
 | Owner yes for prod | Owner explicitly yes’s production cutover / `main` merge. |
 | CI green per PR | Per [TESTING_STRATEGY.md](../TESTING_STRATEGY.md) / `.github/workflows/ci.yml`: `lint`, `typecheck`, `build`, `test-features`, `migrations`, `test-db` (aggregate `status-check`). |
@@ -505,14 +505,14 @@ Each of the five PRs is also blocked on merge into `shop-on-supabase` until CI i
 
 ---
 
-## Owner decisions (recommended defaults)
+## Owner decisions
 
-Recorded 2026-12-17 ~02:41 IST as the recommended defaults for the former open owner calls. Each answer below is a **recommended default, pending owner confirmation**—not a closed owner sign-off. There is no open-questions list left in this doc; update these rows when the owner confirms or changes a call.
+Owner sign-off 2026-12-17: Raghav Rallan replied “approved” in chat at 02:55 IST (locking the former recommended defaults from ~02:41 IST). Each call below is **approved by owner 2026-12-17**. There is no open-questions list left in this doc.
 
-1. **PR2 — Customer shipment access:** **SECURITY DEFINER** RPC (status, courier, awb only; fixed `search_path`; `PUBLIC` execute revoked)—**not** an owner-scoped RLS select policy. *Recommended default, pending owner confirmation.*
-2. **PR3 — Failed-payment window:** Orders still `placed` with `payment_status = 'failed'` expire after **30 minutes** and held stock is released. Runs on the existing `earthhitta-expire-stale-orders` `pg_cron` job (every 15 min); **no new schedule**. *Recommended default, pending owner confirmation.*
-3. **PR4 — Refund notes (roadmap 3.3):** **No refund notes** in this phase (defer schema + desk field). *Recommended default, pending owner confirmation.*
-4. **PR5 — SEO:** Product and collection pages honour `seo_entries` (path override wins). Prod domain / `NEXT_PUBLIC_SITE_URL` default is `https://earthhitta.vercel.app`. *Recommended default, pending owner confirmation.*
+1. **PR2 — Customer shipment access:** **SECURITY DEFINER** RPC that returns only `status`, `courier`, and tracking number (`awb`); fixed `search_path`; `PUBLIC` execute revoked—**not** an owner-scoped RLS select policy. *Approved by owner 2026-12-17.*
+2. **PR3 — Failed-payment window:** Orders still `placed` with `payment_status = 'failed'` expire after **30 minutes** and held stock is released. Runs on the existing `earthhitta-expire-stale-orders` `pg_cron` job (every 15 min); **no new schedule**. *Approved by owner 2026-12-17.*
+3. **PR4 — Refund notes (roadmap 3.3):** **No refund notes** in this phase (defer schema + desk field). *Approved by owner 2026-12-17.*
+4. **PR5 — SEO:** Product and collection pages honour `seo_entries` (path override wins). Prod domain / `NEXT_PUBLIC_SITE_URL` default is `https://earthhitta.vercel.app`. *Approved by owner 2026-12-17.*
 
 Schema shape for refund notes (later phase) and visual polish for new admin detail chrome remain owner/design calls; Dev should reuse desk-ui / account order patterns rather than invent a second language.
 
