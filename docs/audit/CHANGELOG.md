@@ -9,6 +9,10 @@
 - Re-based the design parity backlog from closed #15 onto `shop-on-supabase` after #13/#14: auditor gates, newsletter reuse, announcement sample-offer rule, items G1 (resolved) and 1–8; no G3/G4.
 - Follow-up wording on §6 items (filter-chip / PDP data vs UI labels / ingredients deferrals / journal drops / collections tabs) plus per-item PR links; moved this 2026-12-16 section below `# Changelog`.
 
+## 2026-12-16 (Phase 1 PR3 — paging minors)
+
+- Orders list and CSV export order by `created_at` then `id` so `range()` pages are stable. Order-item reads for each id chunk use `fetchAllRows` ordered by `order_id, id`. Restored `windowBounds(from: string, to: string)` (no optional/throw) for a cleaner merge with PR1.
+
 ## 2026-12-16 (Phase 1 PR3 — one-sided order dates)
 
 - `/admin/orders` and `/admin/orders/export` treat each blank or invalid `from`/`to` end as open on that side (`from` alone = on or after; `to` alone = up to and including; both blank = no date limit). Shared exported `isCalendarDate` rejects impossible days (`2026-02-30`, `2026-13-40`); list and CSV share `applyOrdersDateWindow`. Fixed the bug where a one-sided range was ignored.
