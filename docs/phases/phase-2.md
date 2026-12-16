@@ -469,7 +469,7 @@ There is no `app/sitemap.ts` or `app/robots.ts`. Root `layout.tsx` has no `metad
 
 Build (and merge into `shop-on-supabase`) in this order:
 
-1. **PR1** (P0 keys) — approved; open as [#56](https://github.com/raghavrallan/EARTHHITTA/pull/56) (tests in [#57](https://github.com/raghavrallan/EARTHHITTA/pull/57)); unblocks honest RLS on public reads; devops already confirmed anon key + URL on Vercel prod/preview/development. On `dev/p2-pr1-no-service-role-fallback`, checkout creates the service client **before** `createRazorpayOrder`, so a missing `SUPABASE_SERVICE_ROLE_KEY` returns a plain error and leaves **no** unlinked Razorpay order.
+1. **PR1** (P0 keys) — approved; open as [#56](https://github.com/raghavrallan/EARTHHITTA/pull/56) (tests in [#57](https://github.com/raghavrallan/EARTHHITTA/pull/57)); unblocks honest RLS on public reads; devops already confirmed anon key + URL on Vercel prod/preview/development. Checkout / missing-key behavior for that PR lives on #56 (and later FEATURE_MAP when it merges)—not restated here.
 2. **PR3** (failed-payment expiry) — commerce; after PR1 so misconfigured keys are not compounding stock bugs in QA; hosted migration before `main`.
 3. **PR5** (SEO) — origin `https://earthhitta.vercel.app` (approved by owner 2026-12-17).
 4. **PR2** (customer tracking) — shipments RPC migration; Cancel UI depends on Phase 1 cancel rules if those already merged.
