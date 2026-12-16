@@ -249,7 +249,10 @@ export function ordersCsv(rows: OrdersCsvRow[]): string {
   return `${lines.join("\n")}\n`;
 }
 
-export function windowBounds(from: string, to: string): { start: string; end: string } {
+export function windowBounds(from: string | undefined, to: string | undefined): { start: string; end: string } {
+  if (!from || !to) {
+    throw new Error("windowBounds requires both from and to");
+  }
   return {
     start: new Date(`${from}T00:00:00.000Z`).toISOString(),
     end: new Date(`${to}T23:59:59.999Z`).toISOString(),
