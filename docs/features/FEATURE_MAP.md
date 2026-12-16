@@ -33,9 +33,9 @@ assertion: A new account receives a bag, Mindful Herbal Tea can be added to it, 
 ```feature
 id: checkout
 status: tested
-code: app/checkout/page.tsx, app/checkout/actions.ts, components/storefront/checkout-form.tsx, components/storefront/bag-quote.tsx, lib/queries/commerce.ts, supabase/migrations/20261208013000_place_order_phone.sql
+code: app/checkout/page.tsx, app/checkout/actions.ts, components/storefront/checkout-form.tsx, components/storefront/bag-quote.tsx, lib/queries/commerce.ts, supabase/migrations/20261208013000_place_order_phone.sql, supabase/migrations/20261210120000_cancel_order_nonblocking_shipment.sql
 test: tests/commerce.mjs
-assertion: place_order rejects a phone with fewer than 10 digits, stores a valid phone, reduces stock, hides the order from another customer, ships free at ₹75, and charges ₹8 below that.
+assertion: place_order rejects a phone with fewer than 10 digits, stores a valid phone, reduces stock, hides the order from another customer, ships free at ₹75, and charges ₹8 below that; unpaid cancel past a single queued or failed null-awb shipment marks that shipment cancelled and restores stock, while an AWB or a paid order leaves order and shipment unchanged.
 ```
 
 ```feature
