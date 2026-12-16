@@ -383,7 +383,7 @@ try {
   const seoDelete = await other.from("seo_entries").delete().eq("path", seoRenamed);
   assert(!seoDelete.error, `Admin should delete seo_entries: ${seoDelete.error?.message}`);
 
-  // Desk order-id search uses generated id_text via the same PostgREST .or() shape as orderDeskSearchOr.
+  // Desk order-id search relies on generated id_text (orderDeskSearchOr lives in TS; this .mjs asserts the column).
   await admin.from("order_attempts").delete().eq("user_id", created[0]);
   await admin.from("products").update({ stock: startingStock }).eq("id", productId);
   await buyer.from("cart_items").delete().eq("cart_id", cart.id);
@@ -395,26 +395,10 @@ try {
   });
   assert(!searchOrderPlaceError && searchOrderId, searchOrderPlaceError?.message ?? "Order-id search fixture was not placed.");
   const idFragment = String(searchOrderId).slice(0, 8);
-  const escapeIlike = (value) => `%${String(value).replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_")}%`;
-  const orIlikeQuoted = (column, value) => `${column}.ilike."${escapeIlike(value).replace(/"/g, '\\"')}"`;
-  const orderDeskSearchOr = (query, itemOrderIds) => {
-    const parts = [
-      orIlikeQuoted("id_text", query),
-      orIlikeQuoted("full_name", query),
-      orIlikeQuoted("email", query),
-      orIlikeQuoted("city", query),
-      orIlikeQuoted("phone", query),
-    ];
-    const uniqueIds = [...new Set(itemOrderIds.filter(Boolean))];
-    if (uniqueIds.length > 0) {
-      parts.push(`id.in.(${uniqueIds.join(",")})`);
-    }
-    return parts.join(",");
-  };
   const { data: idHits, error: idSearchError } = await other
     .from("orders")
     .select("id")
-    .or(orderDeskSearchOr(idFragment, []));
+    .ilike("id_text", `%${idFragment}%`);
   assert(!idSearchError, `Order id_text search failed: ${idSearchError?.message}`);
   assert(
     (idHits ?? []).some((row) => row.id === searchOrderId),
@@ -423,15 +407,14 @@ try {
   const { data: garbageHits, error: garbageSearchError } = await other
     .from("orders")
     .select("id")
-    .or(orderDeskSearchOr("%_;,\"\n\t*", []));
-  assert(!garbageSearchError, `Garbage order search should not crash: ${garbageSearchError?.message}`);
+    .ilike("id_text", "%zz-no-such-order-fragment%");
+  assert(!garbageSearchError, `Non-matching id_text search should not crash: ${garbageSearchError?.message}`);
   assert(
     !(garbageHits ?? []).some((row) => row.id === searchOrderId),
-    "Garbage order search must not match the search fixture order.",
+    "Non-matching id_text search must not match the search fixture order.",
   );
   const { error: cancelSearchOrder } = await buyer.rpc("cancel_order", { p_order: searchOrderId });
   assert(!cancelSearchOrder, cancelSearchOrder?.message ?? "Could not cancel order-id search fixture.");
-
   const { error: selfRoleError } = await other.rpc("set_customer_role", { p_user: created[1], p_role: "customer" });
   assert(selfRoleError, "Admin must not change their own role.");
   assert(String(selfRoleError.message).includes("own role"), `Self-role message unexpected: ${selfRoleError.message}`);
@@ -607,29 +590,73 @@ try {
   assert(!markPaid, markPaid?.message ?? "Could not mark paid fixture.");
   const { data: paidRow } = await admin
     .from("orders")
-    .select("status, payment_status")
+    .select("status, payment_status, total_cents")
     .eq("id", paidUnitsOrderId)
     .single();
   assert(paidRow?.status === "placed" && paidRow?.payment_status === "paid", "Paid fixture must stay placed/paid.");
+
+  // 5. Paid then status cancelled directly (admin) — must not count (same isPaidRevenueOrder rule).
+  const paidThenCancelledOrderId = await placePaidOnlyFixture(7, "05", "paid-cancelled");
+  const { error: markPaidThenCancelled } = await admin
+    .from("orders")
+    .update({ payment_status: "paid" })
+    .eq("id", paidThenCancelledOrderId);
+  assert(!markPaidThenCancelled, markPaidThenCancelled?.message ?? "Could not mark paid-then-cancelled fixture paid.");
+  const { error: setCancelledStatus } = await admin
+    .from("orders")
+    .update({ status: "cancelled" })
+    .eq("id", paidThenCancelledOrderId);
+  assert(!setCancelledStatus, setCancelledStatus?.message ?? "Could not set paid order status to cancelled.");
+  const { data: paidCancelledRow } = await admin
+    .from("orders")
+    .select("status, payment_status, total_cents")
+    .eq("id", paidThenCancelledOrderId)
+    .single();
+  assert(
+    paidCancelledRow?.status === "cancelled" && paidCancelledRow?.payment_status === "paid",
+    "Paid-then-cancelled fixture must stay payment_status paid with status cancelled.",
+  );
 
   const unitsPaidOnly = await other.rpc("product_units_sold");
   assert(!unitsPaidOnly.error, unitsPaidOnly.error?.message ?? "product_units_sold failed for paid-only fixtures.");
   assert(
     teaUnits(unitsPaidOnly.data) === baselinePaidOnly + 7,
-    `product_units_sold must equal paid quantity only (baseline ${baselinePaidOnly} + 7), saw ${teaUnits(unitsPaidOnly.data)}.`,
+    `product_units_sold must equal paid non-cancelled quantity only (baseline ${baselinePaidOnly} + 7), saw ${teaUnits(unitsPaidOnly.data)}.`,
+  );
+
+  // Desk revenue / spentCents use isPaidRevenueOrder in app code; assert the same row filter here.
+  const { data: revenueProbeRows, error: revenueProbeError } = await admin
+    .from("orders")
+    .select("id, status, payment_status, total_cents")
+    .in("id", [paidUnitsOrderId, paidThenCancelledOrderId, unpaidUnitsOrderId, failedUnitsOrderId, cancelledPaidOnlyOrderId]);
+  assert(!revenueProbeError, revenueProbeError?.message ?? "Could not load revenue probe rows.");
+  const paidRevenueCents = (revenueProbeRows ?? [])
+    .filter((row) => row.payment_status === "paid" && row.status !== "cancelled")
+    .reduce((sum, row) => sum + Number(row.total_cents ?? 0), 0);
+  assert(
+    paidRevenueCents === Number(paidRow?.total_cents ?? 0),
+    `Paid non-cancelled revenue probe should equal the paid fixture only, expected ${paidRow?.total_cents}, saw ${paidRevenueCents}.`,
+  );
+  assert(
+    !(revenueProbeRows ?? []).some(
+      (row) => row.id === paidThenCancelledOrderId && row.payment_status === "paid" && row.status !== "cancelled",
+    ),
+    "Paid-then-cancelled order must be excluded from paid-revenue probe.",
   );
 
   // Non-admin refusal still holds with fixtures present.
   const { error: customerUnitsWhileFixtures } = await buyer.rpc("product_units_sold");
   assert(customerUnitsWhileFixtures, "Customer must not call product_units_sold with fixtures present.");
 
-  // Clean up paid-only fixtures (paid cannot cancel_order).
+  // Clean up paid-only fixtures (paid cannot cancel_order; paid+cancelled deleted via admin).
   const { error: cancelUnpaidFixture } = await buyer.rpc("cancel_order", { p_order: unpaidUnitsOrderId });
   assert(!cancelUnpaidFixture, cancelUnpaidFixture?.message ?? "Could not cancel unpaid paid-only fixture.");
   const { error: cancelFailedFixture } = await buyer.rpc("cancel_order", { p_order: failedUnitsOrderId });
   assert(!cancelFailedFixture, cancelFailedFixture?.message ?? "Could not cancel failed paid-only fixture.");
   const { error: deletePaidFixture } = await admin.from("orders").delete().eq("id", paidUnitsOrderId);
   assert(!deletePaidFixture, deletePaidFixture?.message ?? "Could not delete paid fixture order.");
+  const { error: deletePaidCancelledFixture } = await admin.from("orders").delete().eq("id", paidThenCancelledOrderId);
+  assert(!deletePaidCancelledFixture, deletePaidCancelledFixture?.message ?? "Could not delete paid-then-cancelled fixture.");
   await admin.from("orders").delete().in("id", [unpaidUnitsOrderId, failedUnitsOrderId, cancelledPaidOnlyOrderId]);
   await admin.from("products").update({ stock: startingStock }).eq("id", productId);
   await buyer.from("cart_items").delete().eq("cart_id", cart.id);

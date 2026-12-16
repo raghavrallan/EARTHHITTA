@@ -115,7 +115,7 @@ id: product-units-sold
 status: tested
 code: supabase/migrations/20261210130000_product_units_sold.sql, app/admin/products/page.tsx
 test: tests/commerce.mjs
-assertion: product_units_sold counts payment_status paid only; unpaid failed and cancelled contribute 0; non-admins are refused.
+assertion: product_units_sold counts payment_status paid and status not cancelled only; unpaid failed cancelled and paid-then-cancelled contribute 0; non-admins are refused.
 ```
 
 ```feature
