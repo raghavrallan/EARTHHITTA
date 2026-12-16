@@ -12,6 +12,10 @@ export function siteOrigin(): string {
   if (configured) {
     return configured;
   }
+  // Production default is the storefront hostname, not the ephemeral VERCEL_URL.
+  if (process.env.VERCEL_ENV === "production") {
+    return PRODUCTION_SITE_ORIGIN;
+  }
   const vercelHost = process.env.VERCEL_URL?.trim().replace(/\/$/, "");
   if (vercelHost) {
     return vercelHost.startsWith("http://") || vercelHost.startsWith("https://")

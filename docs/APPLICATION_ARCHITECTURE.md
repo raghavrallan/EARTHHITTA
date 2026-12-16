@@ -47,7 +47,7 @@ Tailwind 4 tokens live in `app/globals.css` under `@theme inline`. Stitch spacin
 ## SEO
 
 - `app/sitemap.ts` and `app/robots.ts` build `/sitemap.xml` and `/robots.txt` from `lib/seo.ts`.
-- Absolute URLs use `NEXT_PUBLIC_SITE_URL` when set, otherwise `VERCEL_URL` on Vercel previews, otherwise `https://earthhitta.vercel.app`.
+- Absolute URLs use `NEXT_PUBLIC_SITE_URL` when set; otherwise production uses `https://earthhitta.vercel.app`, and non-production Vercel previews use `VERCEL_URL`.
 - Production indexing runs only when `VERCEL_ENV` is `production` and the resolved origin matches that production site. Preview and non-production hosts are fully noindex / disallow.
 - Sitemap lists static public pages, every collection, published products, and published journal posts. Catalog reads go through `createPublicClient()` (anon key + RLS); unpublished products stay out.
 - Robots disallow `/admin`, `/account`, `/cart`, `/checkout`, and `/api`, and point at the sitemap.
