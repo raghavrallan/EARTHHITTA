@@ -4,6 +4,7 @@
 
 - docs: phase 2 spec (draft) — added `docs/phases/phase-2.md` (five PRs into `shop-on-supabase`: no service-role anon fallback, customer shipment tracking, failed-payment stock expiry, admin order detail + print, SEO foundations), indexed from `docs/README.md` and `docs/phases/README.md`. Spec only; no app code. Status: draft, pending owner approval.
 - docs: OPERATIONS — leaked password protection marked skipped on the current plan (Supabase Pro feature), not required.
+- docs: phase 2 devops facts — PR1 Vercel anon/URL confirmed (service-role key gap on `/api/ops/jobs`); PR3 reuses `earthhitta-expire-stale-orders`; PR5 default origin `earthhitta.vercel.app` / `VERCEL_URL` previews; CI trigger note (PRs into `main` or `shop-on-supabase` only).
 
 ## 2026-12-10 (Design source of truth)
 

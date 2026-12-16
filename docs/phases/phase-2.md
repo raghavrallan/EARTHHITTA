@@ -70,7 +70,7 @@ Anything not in the five PRs above is out of Phase 2, including:
 | SEO root | `app/layout.tsx` metadata: title + description only. No `metadataBase`, canonical, or Open Graph. |
 | Sitemap / robots | No `app/sitemap.ts`, no `app/robots.ts`. No `robots` / `noindex` / JSON-LD usage under `app/`. |
 | `seo_entries` | `getSeo(path)` in `lib/queries/home.ts`. Used by home, shop index, story, ingredients, journal index, search, cart, checkout. **Not** used by `app/products/[slug]/page.tsx`, `app/shop/[slug]/page.tsx` (collections), or `app/journal/[slug]/page.tsx`—those build title/description from the row. |
-| Site URL env | No `NEXT_PUBLIC_SITE_URL` (or similar) in the repo today. |
+| Site URL env | `NEXT_PUBLIC_SITE_URL` is **unset** in Vercel. The only prod hostname today is `earthhitta.vercel.app` (devops). |
 | Minimum order | **19900** paise default; enforced in `place_order`. |
 
 ---
@@ -128,12 +128,13 @@ Anything not in the five PRs above is out of Phase 2, including:
 
 ### Infra needed
 
-- DevOps confirms `NEXT_PUBLIC_SUPABASE_ANON_KEY` (or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`) is set in Vercel **production** and **preview** before this ships. Env **names** only in docs—never values.
+- **DevOps (confirmed):** `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC_SUPABASE_URL` are set in Vercel for **production**, **preview**, and **development**, so removing the service-role fallback will not break those builds. Env **names** only—never values.
+- **Known gap:** `SUPABASE_SERVICE_ROLE_KEY` is **not** set in Vercel. `/api/ops/jobs` returns **500** until the owner adds that env **name** (value stays out of docs and git). Unrelated to PR1’s anon-key fix, but operators must not assume ops jobs work in hosted Vercel until it is set.
 - No migration. No cron change.
 
 ### Risk / blast radius
 
-- **Medium.** The site fails loudly if the public key is unset. That is intentional. Preview and prod must have the key before merge, or every public page that builds a Supabase client will error.
+- **Medium.** The site fails loudly if the public key is unset. That is intentional. DevOps already confirmed the anon key and URL are present on prod/preview/development, so the fail-closed path should not fire on those environments.
 
 ---
 
@@ -275,8 +276,8 @@ Anything not in the five PRs above is out of Phase 2, including:
 ### Infra needed
 
 - **1 new migration** replacing `expire_stale_orders`.
-- Existing `pg_cron` job reused—no schedule change required unless devops wants a rename (not required).
-- Hosted: apply migration on hosted Supabase before Phase 2 merges to `main` (see Merge gate).
+- **DevOps (confirmed):** reuses the existing 15-minute `pg_cron` job `earthhitta-expire-stale-orders`—**no new schedule**.
+- The replacement migration **must** be applied on **hosted** Supabase before the phase merges to `main` (see Merge gate; devops confirms).
 
 ### Risk / blast radius
 
@@ -380,7 +381,7 @@ There is no `app/sitemap.ts` or `app/robots.ts`. Root `layout.tsx` has no `metad
 - `robots`: disallow `/admin`, `/account`, `/cart`, `/checkout`, `/api`; point to the sitemap.
 - Canonical and OG tags on public pages; Product JSON-LD that mirrors the **displayed** price; `noindex` on private pages (`/account`, `/cart`, and other private surfaces as listed).
 - Existing `seo_entries` overrides on paths that already call `getSeo` still win. Whether product/collection pages should honour `seo_entries` is Open question 4 (default recommendation: yes, path-keyed override wins over row title when present).
-- Optional env **name** `NEXT_PUBLIC_SITE_URL` for absolute URLs / `metadataBase` (Open question 5 for prod domain).
+- Absolute URLs / `metadataBase`: use the devops defaults in Infra below. Whether a custom domain replaces the Vercel hostname stays Open question 5.
 
 ### Acceptance criteria
 
@@ -408,12 +409,14 @@ There is no `app/sitemap.ts` or `app/robots.ts`. Root `layout.tsx` has no `metad
 
 ### Infra needed
 
-- Optional `NEXT_PUBLIC_SITE_URL` (name only in docs). DevOps sets the prod value when known.
+- **DevOps (confirmed):** the only production domain today is `earthhitta.vercel.app`. `NEXT_PUBLIC_SITE_URL` is **unset**.
+- **Default for this PR:** production `metadataBase` / sitemap origin = `https://earthhitta.vercel.app`. Preview deployments fall back to the platform `VERCEL_URL` env **name** (no `NEXT_PUBLIC_SITE_URL` required to ship).
+- Optional later: set `NEXT_PUBLIC_SITE_URL` if the owner wants an override without a code change.
 - No migration. No cron.
 
 ### Risk / blast radius
 
-- **Low.** Wrong sitemap could omit pages or include drafts—filter on `published`. Wrong absolute URL without `metadataBase` yields bad canonicals—coordinate Open question 5.
+- **Low.** Wrong sitemap could omit pages or include drafts—filter on `published`. Canonicals use the devops default above until a custom domain is chosen (Open question 5).
 
 ---
 
@@ -421,13 +424,19 @@ There is no `app/sitemap.ts` or `app/robots.ts`. Root `layout.tsx` has no `metad
 
 Merge into `shop-on-supabase` strictly in order:
 
-1. **PR1** (P0 keys) — unblocks honest RLS on public reads; do not ship without Vercel key confirmation.
+1. **PR1** (P0 keys) — unblocks honest RLS on public reads; devops already confirmed anon key + URL on Vercel prod/preview/development.
 2. **PR2** (customer tracking) — may ship the shipments RPC migration; Cancel UI depends on Phase 1 cancel rules if those already merged.
-3. **PR3** (failed-payment expiry) — commerce; after PR1 so misconfigured keys are not compounding stock bugs in QA.
+3. **PR3** (failed-payment expiry) — commerce; after PR1 so misconfigured keys are not compounding stock bugs in QA; hosted migration before `main`.
 4. **PR4** (admin order detail) — independent Read work; can rebase freely but merge after P0.
-5. **PR5** (SEO) — last; needs site URL decision for absolute links.
+5. **PR5** (SEO) — last; default origin `https://earthhitta.vercel.app` (custom domain still an open question).
 
 Do not open parallel merges that edit the same account query helpers or `expire_stale_orders` without rebasing onto the previous merged PR.
+
+---
+
+## Testing note (CI triggers)
+
+`.github/workflows/ci.yml` runs on pull requests into **`main`** or **`shop-on-supabase`** only (`pull_request.branches: [main, shop-on-supabase]`). Until devops widens that trigger, **test commits go straight onto Dev’s PR branch** (the five `dev/p2-pr*` branches targeting `shop-on-supabase`) so the full suite—including `pnpm test:db`—runs on those commits. Do not rely on CI for pushes that never open (or update) a PR into those two bases.
 
 ---
 
@@ -456,7 +465,7 @@ Each of the five PRs is also blocked on merge into `shop-on-supabase` until CI i
 2. **Failed-payment window (PR3):** Expire failed/unpaid placed orders at **30 minutes** (default, matches today’s unpaid expiry), or add a **retry-payment window** (does not exist today)?
 3. **Refund notes (roadmap 3.3):** Defer entirely to a later phase (default), or schedule a schema + desk field once PR4 exists?
 4. **seo_entries on product/collection (PR5):** Should `app/products/[slug]` and `app/shop/[slug]` honour `seo_entries` (path override wins), or keep row-derived titles only?
-5. **Prod domain (PR5):** What absolute origin should `metadataBase` / sitemap use, and should it be `NEXT_PUBLIC_SITE_URL`?
+5. **Custom domain? (PR5):** DevOps default for production is `https://earthhitta.vercel.app` (`NEXT_PUBLIC_SITE_URL` unset; previews use `VERCEL_URL`). Does the owner want a **custom domain** instead, and if so should it be wired via `NEXT_PUBLIC_SITE_URL`?
 
 Schema shape for refund notes and visual polish for new admin detail chrome are owner/design calls; Dev should reuse desk-ui / account order patterns rather than invent a second language.
 
