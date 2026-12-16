@@ -110,6 +110,7 @@ alter table public.orders alter column user_id drop not null;
 
 | Found | Where | What is wrong |
 | --- | --- | --- |
+| 2026-12-10 | `product_units_sold` | Units sold counts non-cancelled orders (including unpaid and failed) instead of paid-only (`payment_status = 'paid'`, same check as revenue / spentCents). Fix in progress on [#32](https://github.com/raghavrallan/EARTHHITTA/pull/32) (migration `20261210130000` edited in place on `dev/p1-pr2-p1-bugs`). `tests/commerce.mjs` encodes the paid-only cases. |
 | 2026-12-09 | Admin desk | Product and UX bugs from a full local walk of the desk. Open P0 items (B1–B5) remain: orders list address fields; Fulfill/Cancel visibility; Queue shipment vs cancel; paid-only revenue; journal `published_at`. Ranked list in [audit/ADMIN_ROADMAP.md](audit/ADMIN_ROADMAP.md). **B6–B10 fixed** in Phase 1 PR2 (SEO rename/delete, formulation/essay error + draft restore, role confirm, list paging + order id search + `product_units_sold`, desk Sign out). |
 | 2026-12-06 | Supabase keys | `NEXT_PUBLIC_SUPABASE_ANON_KEY` is empty. `lib/env.ts` and `proxy.ts` fall back to the secret key on the server. A request with no user session then bypasses row level security. Catalog reads have to keep `.eq("published", true)`. The publishable key is the right value for the public env var. |
 | 2026-12-06 | Hosted Auth URLs | The hosted dashboard still needs Site URL `http://localhost:3000` and the callback URLs in `docs/SUPABASE_CONFIGURATION.md`. Those values are not in the repo. `supabase/config.jsonc` is the local Docker stack only. |
