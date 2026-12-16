@@ -7,6 +7,22 @@ Each feature is one `feature` block. The fields and the checker are documented i
 `tested` means the test file on that block exists. `built` means the behavior is in the app and no feature test covers it. `partial` means part of the behavior is still missing. `external` means the feature calls Razorpay or Shiprocket and those keys are unset, so the block is not marked tested.
 
 ```feature
+id: no-service-role-fallback
+status: tested
+code: lib/env.ts, proxy.ts, lib/supabase/service.ts, app/api/razorpay/webhook/route.ts, app/checkout/actions.ts, app/admin/operations/actions.ts
+test: tests/features/no-service-role-fallback.test.ts
+assertion: Public clients never use the service-role key; proxy fails closed with a generic 500; missing service-role yields webhook throw/5xx and plain checkout/desk errors without env names.
+```
+
+```feature
+id: catalog-anon-published-only
+status: tested
+code: lib/queries/catalog.ts, lib/supabase/public.ts, lib/env.ts
+test: tests/commerce.mjs
+assertion: An anonymous client cannot read an unpublished product row (RLS published gate under the anon key).
+```
+
+```feature
 id: catalog-home
 status: tested
 code: app/page.tsx, components/storefront/home-screen.tsx, components/storefront/product-grid.tsx, lib/queries/home.ts, lib/catalog.ts, app/api/home/route.ts
