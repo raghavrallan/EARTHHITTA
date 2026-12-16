@@ -1,10 +1,7 @@
 // feature: no-service-role-fallback
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { afterEach, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { supabaseAnonKey } from "../../lib/env.ts";
 
 type FeatureTestState = {
@@ -14,22 +11,26 @@ type FeatureTestState = {
   calls?: string[];
 };
 
+type FeatureStubControl = {
+  enable: () => Promise<void>;
+  disable: () => Promise<void>;
+};
+
 declare global {
   var __featureTest: FeatureTestState | undefined;
+  var __featureStubControl: FeatureStubControl | undefined;
 }
 
-const stubFlag = join(dirname(fileURLToPath(import.meta.url)), "../stubs/.enabled");
-
-function enableStubs() {
-  mkdirSync(dirname(stubFlag), { recursive: true });
-  writeFileSync(stubFlag, "1\n");
+async function enableStubs() {
+  const control = globalThis.__featureStubControl;
+  assert.ok(control, "feature stub control missing; load tests/loaders/register.mjs");
+  await control.enable();
 }
 
-function disableStubs() {
-  try {
-    unlinkSync(stubFlag);
-  } catch {
-    // absent is fine
+async function disableStubs() {
+  const control = globalThis.__featureStubControl;
+  if (control) {
+    await control.disable();
   }
 }
 
@@ -67,7 +68,6 @@ function restoreEnv() {
     }
   }
   delete globalThis.__featureTest;
-  disableStubs();
 }
 
 function clearPublicKeys() {
@@ -176,16 +176,17 @@ let queueShipment: typeof import("../../app/admin/operations/actions.ts").queueS
 let NextRequest: typeof import("next/server.js").NextRequest;
 
 before(async () => {
-  disableStubs();
+  await disableStubs();
   ({ proxy } = await import("../../proxy.ts"));
   ({ createServiceClient } = await import("../../lib/supabase/service.ts"));
-  ({ POST: webhookPost } = await import("../../app/api/razorpay/webhook/route.ts"));
   ({ NextRequest } = await import("next/server.js"));
 
-  enableStubs();
+  // Enable stubs before checkout/webhook so createRazorpayOrder is the tracking stub.
+  await enableStubs();
   ({ placeOrder, markPaymentFailed } = await import("../../app/checkout/actions.ts"));
   ({ queueShipment } = await import("../../app/admin/operations/actions.ts"));
-  disableStubs();
+  ({ POST: webhookPost } = await import("../../app/api/razorpay/webhook/route.ts"));
+  await disableStubs();
 });
 
 test("supabaseAnonKey throws when only the service-role key is set", () => {
@@ -344,6 +345,8 @@ test("checkout stamp path and markPaymentFailed return plain CheckoutState error
   assertNoLeak(placed.message ?? "");
   assert.equal(placed.orderId, ORDER_ID);
   assert.equal(globalThis.__featureTest.calls?.includes("orders.update"), false);
+  // Service client is resolved before createRazorpayOrder (463bb2e); missing key must not create a Razorpay order.
+  assert.equal(globalThis.__featureTest.calls?.includes("createRazorpayOrder"), false);
 
   const failed = await markPaymentFailed(ORDER_ID);
   assert.equal(failed.status, "error");

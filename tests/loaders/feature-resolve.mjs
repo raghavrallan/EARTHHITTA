@@ -1,18 +1,21 @@
 // Resolves `@/` to the repo root and Next ESM entrypoints so feature tests can
 // import app modules under `--experimental-strip-types`.
-// When tests/stubs/.enabled exists, selected modules resolve to tests/stubs/*.
+// Stubs are per-process: MessageChannel toggle from register.mjs, or
+// EARTHHITTA_FEATURE_STUBS=1 set before the process starts (no shared file flag).
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const stubsDir = path.join(root, "tests", "stubs");
-const stubFlag = path.join(stubsDir, ".enabled");
+
+let stubsEnabled = process.env.EARTHHITTA_FEATURE_STUBS === "1";
 
 const stubSpecifiers = new Map([
   ["@/lib/auth", path.join(stubsDir, "lib-auth.mjs")],
   ["@/lib/supabase/server", path.join(stubsDir, "lib-supabase-server.mjs")],
   ["@/lib/payments/checkout", path.join(stubsDir, "lib-payments-checkout.mjs")],
+  ["@/lib/payments/razorpay", path.join(stubsDir, "lib-payments-razorpay.mjs")],
   ["next/cache", path.join(stubsDir, "next-cache.mjs")],
 ]);
 
@@ -42,8 +45,27 @@ function resolveAtPath(relPath) {
   return pathToFileURL(base).href;
 }
 
+export async function initialize({ port } = {}) {
+  if (!port) {
+    return;
+  }
+  port.on("message", (cmd) => {
+    if (cmd === "enable") {
+      stubsEnabled = true;
+      port.postMessage({ ok: true, cmd: "enable" });
+      return;
+    }
+    if (cmd === "disable") {
+      stubsEnabled = false;
+      port.postMessage({ ok: true, cmd: "disable" });
+      return;
+    }
+    port.postMessage({ ok: false, error: `unknown stub command: ${cmd}` });
+  });
+}
+
 export async function resolve(specifier, context, nextResolve) {
-  if (existsSync(stubFlag)) {
+  if (stubsEnabled) {
     const stub = stubSpecifiers.get(specifier);
     if (stub) {
       return { shortCircuit: true, url: pathToFileURL(stub).href };

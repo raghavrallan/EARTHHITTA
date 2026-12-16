@@ -42,5 +42,3 @@ next-env.d.ts
 
 # local newsletter signups
 /data/subscribers.json
-
-tests/stubs/.enabled
