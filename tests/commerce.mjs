@@ -370,7 +370,9 @@ try {
   });
   assert(!adminInsert.error, `Admin should insert into product-images: ${adminInsert.error?.message}`);
 
-  // Admin-only SELECT (migration 20261216193400): desk can list/download; anon and customers cannot.
+  // Admin-only SELECT (migration 20261216193400): desk can list/download. Listing is what
+  // 93245/93400 lock down for anon/customers; the bucket stays public so shoppers read bytes
+  // via /object/public/... (not by listing storage.objects).
   const adminList = await other.storage.from("product-images").list("products", { limit: 20 });
   assert(
     !adminList.error && (adminList.data ?? []).some((row) => row.name === `rls-probe-${stamp}.png`),
@@ -384,8 +386,6 @@ try {
     customerList.error || !(customerList.data ?? []).some((row) => row.name === `rls-probe-${stamp}.png`),
     "A non-admin customer should not list product-images keys via Storage API.",
   );
-  const customerSelect = await buyer.storage.from("product-images").download(productObjectPath);
-  assert(customerSelect.error, "A non-admin customer should not download product-images via Storage API.");
 
   // Public bucket URLs work without a world-readable storage.objects SELECT policy.
   const publicProductUrl = `${url.replace(/\/$/, "")}/storage/v1/object/public/product-images/${productObjectPath}`;
@@ -399,8 +399,6 @@ try {
 
   const listDenied = await anonVisitor.storage.from("product-images").list("products", { limit: 10 });
   assert(listDenied.error || !(listDenied.data ?? []).some((row) => row.name === `rls-probe-${stamp}.png`), "Anon should not list product-images keys via Storage API.");
-  const anonSelect = await anonVisitor.storage.from("product-images").download(productObjectPath);
-  assert(anonSelect.error, "Anonymous visitors should not download product-images via Storage API.");
   const customerStorageUpdate = await buyer.storage.from("product-images").update(productObjectPath, tinyPngAlt, {
     contentType: "image/png",
   });
