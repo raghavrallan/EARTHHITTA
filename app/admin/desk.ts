@@ -2,6 +2,31 @@ const dayPattern = /^\d{4}-\d{2}-\d{2}$/;
 
 const NON_BLOCKING_SHIPMENT_STATUSES = new Set(["queued", "failed"]);
 
+/**
+ * True only for a real UTC calendar day `YYYY-MM-DD` (rejects `2026-13-40`, `2026-02-30`).
+ * Shared for dashboard and orders desk date filters (#23 / PR3 can reuse).
+ */
+export function isCalendarDay(value: string | undefined): value is string {
+  if (!value || !dayPattern.test(value)) {
+    return false;
+  }
+  const [yearText, monthText, dayText] = value.split("-");
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+/** Valid calendar day, or undefined when blank/invalid (treated as unset). */
+export function dayParam(value: string | undefined): string | undefined {
+  return isCalendarDay(value) ? value : undefined;
+}
+
 export function matchesQuery(q: string | undefined, fields: Array<string | null | undefined>): boolean {
   const needle = (q ?? "").trim().toLowerCase();
   if (!needle) {
@@ -22,9 +47,10 @@ export function withQuery(path: string, query: Record<string, string | undefined
 }
 
 export function dashboardRange(params: { from?: string; to?: string }, today: Date): { from: string; to: string } {
-  const to = params.to && dayPattern.test(params.to) ? params.to : today.toISOString().slice(0, 10);
+  const toDefault = today.toISOString().slice(0, 10);
   const startDefault = new Date(today.getTime() - 29 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const from = params.from && dayPattern.test(params.from) ? params.from : startDefault;
+  const to = dayParam(params.to) ?? toDefault;
+  const from = dayParam(params.from) ?? startDefault;
   return { from, to };
 }
 
@@ -36,7 +62,7 @@ export function windowBounds(from: string, to: string): { start: string; end: st
 }
 
 export function previousWindow(from: string, to: string): { from: string; to: string } | null {
-  if (!dayPattern.test(from) || !dayPattern.test(to) || from > to) {
+  if (!isCalendarDay(from) || !isCalendarDay(to) || from > to) {
     return null;
   }
   const fromMs = new Date(`${from}T00:00:00.000Z`).getTime();
@@ -241,6 +267,23 @@ export function mapOrderActionError(message: string): string {
     return "Only an administrator can fulfill an order.";
   }
   return "The order could not be updated.";
+}
+
+export function mapQueueShipmentError(message: string): string {
+  const text = message.trim();
+  if (/phone/i.test(text) && /digit|invalid|length|long/i.test(text)) {
+    return "Enter a phone number with at least 10 digits.";
+  }
+  if (/not found|no rows|pgrst116/i.test(text)) {
+    return "That order was not found.";
+  }
+  if (/permission|rls|policy|jwt|unauthorized/i.test(text)) {
+    return "The shipment could not be queued.";
+  }
+  if (/already|duplicate|unique/i.test(text)) {
+    return "A shipment is already queued for this order.";
+  }
+  return "The shipment could not be queued.";
 }
 
 export function journalPublishedAt(input: {
