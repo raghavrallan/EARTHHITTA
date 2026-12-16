@@ -6,7 +6,7 @@ import { NewsletterForm } from "@/components/storefront/newsletter-form";
 import { Photo } from "@/components/storefront/photo";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
-import { journalCategoryFromSearchParams } from "@/lib/journal";
+import { buildJournalIndex } from "@/lib/journal";
 import { listPosts } from "@/lib/queries/content";
 import { getSeo } from "@/lib/queries/home";
 
@@ -41,15 +41,10 @@ async function JournalIndex({
 }) {
   const params = await searchParams;
   const posts = await listPosts();
-  const categories = [...new Set(posts.map((post) => post.category).filter(Boolean))].sort((a, b) =>
-    a.localeCompare(b),
+  const { categories, selectedCategory, filtered, featured, rest } = buildJournalIndex(
+    posts,
+    params.category,
   );
-  const selectedCategory = journalCategoryFromSearchParams(params.category, categories);
-  const filtered =
-    selectedCategory === "all"
-      ? posts
-      : posts.filter((post) => post.category === selectedCategory);
-  const [featured, ...rest] = filtered;
 
   return (
     <StoreFrame>
@@ -108,16 +103,13 @@ async function JournalIndex({
                 <span className="absolute bottom-3 left-3 rounded-[0.125rem] bg-surface/90 px-2.5 py-1 font-body text-label-sm text-primary backdrop-blur-md">
                   {featured.read_minutes} min read
                 </span>
-                <div className="absolute right-3 bottom-3 max-w-[11rem] rounded-[0.125rem] bg-surface p-3 shadow-sm sm:right-4 sm:bottom-4">
-                  <div className="mb-1 flex items-center gap-2">
+                <div className="absolute right-3 bottom-3 rounded-[0.125rem] bg-surface px-3 py-2 shadow-sm sm:right-4 sm:bottom-4">
+                  <div className="flex items-center gap-2">
                     <span className="h-1.5 w-1.5 rounded-full bg-tertiary" aria-hidden="true" />
                     <span className="font-body text-label-sm font-bold uppercase tracking-widest text-primary">
                       Featured Essay
                     </span>
                   </div>
-                  <p className="font-body text-xs leading-snug text-on-surface-variant">
-                    Curated by the Botanical Circle for seasonal contemplative living.
-                  </p>
                 </div>
               </div>
             </Link>
@@ -210,8 +202,7 @@ async function JournalIndex({
           </p>
           <NewsletterForm variant="banner" submitLabel="Join Journal Circle" />
           <p className="mt-3 max-w-md font-body text-label-sm uppercase tracking-wider text-on-surface-variant/80">
-            Delivered fortnightly at sunrise. No promotions or noise—only botanical wisdom and seasonal
-            harvest dispatches.
+            No promotions or noise—only botanical wisdom and seasonal harvest dispatches.
           </p>
         </div>
       </section>
