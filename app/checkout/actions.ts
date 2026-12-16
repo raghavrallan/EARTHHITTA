@@ -109,6 +109,13 @@ export async function placeOrder(_state: CheckoutState, formData: FormData): Pro
     return recordedWithoutCharge(orderId);
   }
 
+  let service;
+  try {
+    service = createServiceClient();
+  } catch {
+    return recordedWithoutCharge(orderId, "Payment could not be prepared.");
+  }
+
   let razorpayOrderId: string;
   try {
     razorpayOrderId = await createRazorpayOrder(row.total_cents, row.id);
@@ -116,12 +123,6 @@ export async function placeOrder(_state: CheckoutState, formData: FormData): Pro
     return recordedWithoutCharge(orderId, razorpayStartError(caught));
   }
 
-  let service;
-  try {
-    service = createServiceClient();
-  } catch {
-    return recordedWithoutCharge(orderId, "Payment could not be prepared.");
-  }
   const stamped = await service
     .from("orders")
     .update({ razorpay_order_id: razorpayOrderId })

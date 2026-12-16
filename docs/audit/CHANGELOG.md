@@ -5,6 +5,7 @@
 - `supabaseAnonKey()` never returns `SUPABASE_SERVICE_ROLE_KEY`; missing anon and publishable throws naming `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 - `proxy.ts` resolves the public key the same way (anon, then publishable) and fails closed with a generic HTTP 500 when the URL is missing or neither public key is set (no `NextResponse.next()` skip).
 - Checkout `placeOrder` (razorpay stamp) and `markPaymentFailed`, plus desk `queueShipment`, catch a missing service-role key and return plain user-facing errors (no env names / stack). Razorpay webhook still throws → 5xx so Razorpay retries.
+- Auditor minor: `placeOrder` resolves `createServiceClient()` before `createRazorpayOrder()`, so a missing service-role key fails fast without creating an unlinked Razorpay order.
 - Docs: BUGS open anon-fallback row closed; hosted `SUPABASE_SERVICE_ROLE_KEY` gap left open; architecture / auth / Supabase config / deployment narratives updated.
 
 ## 2026-12-16 (Phase 1 PR2 — auditor minors + paid units)
