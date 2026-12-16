@@ -20,6 +20,15 @@ function loadEnv() {
   }
 }
 
+let assertions = 0;
+
+function assert(condition, message) {
+  if (!condition) {
+    throw new Error(message);
+  }
+  assertions += 1;
+}
+
 function resolveDbUrl() {
   if (process.env.DB_URL) {
     return process.env.DB_URL.replace(/^"|"$/g, "");
@@ -39,14 +48,13 @@ function resolveDbUrl() {
   return "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 }
 
-let assertions = 0;
-
-function assert(condition, message) {
-  if (!condition) {
-    throw new Error(message);
-  }
-  assertions += 1;
+function pgScalar(sql) {
+  const out = execFileSync("psql", [resolveDbUrl(), "-v", "ON_ERROR_STOP=1", "-tAc", sql], {
+    encoding: "utf8",
+  });
+  return out.trim();
 }
+
 
 const productId = "b0000000-0000-4000-8000-000000000004";
 
@@ -355,6 +363,358 @@ try {
   const { data: deletedProbe } = await admin.from("products").select("id").eq("id", probeId).maybeSingle();
   assert(!deletedProbe, "Admin delete left the probe in place.");
 
+  const seoPath = `/commerce-seo-${stamp}`;
+  const seoRenamed = `${seoPath}-renamed`;
+  const seoInsert = await other.from("seo_entries").insert({
+    path: seoPath,
+    title: "Commerce SEO",
+    description: "Used by the commerce desk checks.",
+  });
+  assert(!seoInsert.error, `Admin should insert seo_entries: ${seoInsert.error?.message}`);
+  const seoDuplicate = await other.from("seo_entries").insert({
+    path: seoPath,
+    title: "Commerce SEO duplicate",
+    description: "Second insert of the same path must hit unique violation.",
+  });
+  assert(seoDuplicate.error, "Duplicate SEO path should fail.");
+  assert(
+    seoDuplicate.error.code === "23505",
+    `Duplicate SEO path should be 23505, saw ${seoDuplicate.error.code}: ${seoDuplicate.error.message}`,
+  );
+  const seoRename = await other
+    .from("seo_entries")
+    .update({
+      path: seoRenamed,
+      title: "Commerce SEO renamed",
+      description: "Used by the commerce desk checks.",
+      updated_at: new Date().toISOString(),
+    })
+    .eq("path", seoPath)
+    .select("path");
+  assert(!seoRename.error && (seoRename.data ?? []).length === 1, seoRename.error?.message ?? "SEO rename failed.");
+  const { data: oldSeo } = await admin.from("seo_entries").select("path").eq("path", seoPath).maybeSingle();
+  assert(!oldSeo, "SEO rename left the original path.");
+  const customerSeo = await buyer.from("seo_entries").insert({
+    path: `/customer-seo-${stamp}`,
+    title: "Nope",
+    description: "Customers must not write SEO rows.",
+  });
+  assert(customerSeo.error, "Customer should not insert seo_entries.");
+  const seoDelete = await other.from("seo_entries").delete().eq("path", seoRenamed);
+  assert(!seoDelete.error, `Admin should delete seo_entries: ${seoDelete.error?.message}`);
+
+  // Fresh buyer for every place_order after the rate-limit probe (buyer already used 5 attempts).
+  const fixtureEmail = `fixture.${stamp}@earthhitta.test`;
+  const { data: fixtureAuth, error: fixtureCreateError } = await admin.auth.admin.createUser({
+    email: fixtureEmail,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: "Fixture Buyer" },
+  });
+  assert(!fixtureCreateError && fixtureAuth?.user, fixtureCreateError?.message ?? "Could not create fixture buyer.");
+  created.push(fixtureAuth.user.id);
+  const fixtureBuyer = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const fixtureSignIn = await fixtureBuyer.auth.signInWithPassword({ email: fixtureEmail, password });
+  assert(!fixtureSignIn.error, fixtureSignIn.error?.message ?? "Fixture buyer could not sign in.");
+  const { data: fixtureCart, error: fixtureCartError } = await fixtureBuyer.from("carts").select("id").single();
+  assert(!fixtureCartError && fixtureCart, "Fixture buyer did not receive a bag.");
+  const fixtureAddress = {
+    ...address,
+    p_full_name: "Fixture Buyer",
+  };
+
+  // Desk order-id search relies on generated id_text (orderDeskSearchOr lives in TS; this .mjs asserts the column).
+  await admin.from("order_attempts").delete().eq("user_id", fixtureAuth.user.id);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+  await fixtureBuyer.from("cart_items").delete().eq("cart_id", fixtureCart.id);
+  await fixtureBuyer.from("cart_items").insert({ cart_id: fixtureCart.id, product_id: productId, quantity: 7 });
+  const { data: searchOrderId, error: searchOrderPlaceError } = await fixtureBuyer.rpc("place_order", {
+    ...fixtureAddress,
+    p_phone: "9000000093",
+    p_idempotency_key: `units-search-${stamp}`,
+  });
+  assert(!searchOrderPlaceError && searchOrderId, searchOrderPlaceError?.message ?? "Order-id search fixture was not placed.");
+  const idFragment = String(searchOrderId).slice(0, 8);
+  const { data: idHits, error: idSearchError } = await other
+    .from("orders")
+    .select("id")
+    .ilike("id_text", `%${idFragment}%`);
+  assert(!idSearchError, `Order id_text search failed: ${idSearchError?.message}`);
+  assert(
+    (idHits ?? []).some((row) => row.id === searchOrderId),
+    `Order id fragment ${idFragment} should find ${searchOrderId}.`,
+  );
+  const { data: garbageHits, error: garbageSearchError } = await other
+    .from("orders")
+    .select("id")
+    .ilike("id_text", "%zz-no-such-order-fragment%");
+  assert(!garbageSearchError, `Non-matching id_text search should not crash: ${garbageSearchError?.message}`);
+  assert(
+    !(garbageHits ?? []).some((row) => row.id === searchOrderId),
+    "Non-matching id_text search must not match the search fixture order.",
+  );
+  const { error: cancelSearchOrder } = await fixtureBuyer.rpc("cancel_order", { p_order: searchOrderId });
+  assert(!cancelSearchOrder, cancelSearchOrder?.message ?? "Could not cancel order-id search fixture.");
+  const { error: selfRoleError } = await other.rpc("set_customer_role", { p_user: created[1], p_role: "customer" });
+  assert(selfRoleError, "Admin must not change their own role.");
+  assert(String(selfRoleError.message).includes("own role"), `Self-role message unexpected: ${selfRoleError.message}`);
+
+  const { error: nonAdminRoleError } = await buyer.rpc("set_customer_role", {
+    p_user: created[1],
+    p_role: "customer",
+  });
+  assert(nonAdminRoleError, "Non-admin must not call set_customer_role.");
+  assert(
+    String(nonAdminRoleError.message).includes("administrator") || String(nonAdminRoleError.message).toLowerCase().includes("permission"),
+    `Non-admin role message unexpected: ${nonAdminRoleError.message}`,
+  );
+
+  const prosecdef = pgScalar(`
+    SELECT prosecdef::text
+    FROM pg_proc
+    WHERE proname = 'product_units_sold'
+      AND pronamespace = 'public'::regnamespace
+      AND pronargs = 0
+  `);
+  assert(prosecdef === "t" || prosecdef === "true", `product_units_sold must be SECURITY DEFINER, saw '${prosecdef}'.`);
+  const searchPath = pgScalar(`
+    SELECT coalesce(array_to_string(proconfig, ','), '')
+    FROM pg_proc
+    WHERE proname = 'product_units_sold'
+      AND pronamespace = 'public'::regnamespace
+      AND pronargs = 0
+  `);
+  assert(
+    searchPath.toLowerCase().includes("search_path=public") || searchPath.toLowerCase().includes("search_path = public"),
+    `product_units_sold must pin search_path, saw '${searchPath}'.`,
+  );
+  const anonExec = pgScalar(`
+    SELECT has_function_privilege('anon', 'public.product_units_sold()', 'EXECUTE')::text
+  `);
+  assert(anonExec === "f" || anonExec === "false", `anon must not EXECUTE product_units_sold, saw '${anonExec}'.`);
+  const publicExec = pgScalar(`
+    SELECT has_function_privilege('public', 'public.product_units_sold()', 'EXECUTE')::text
+  `);
+  assert(publicExec === "f" || publicExec === "false", `PUBLIC must not EXECUTE product_units_sold, saw '${publicExec}'.`);
+
+  const guest = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { error: anonUnitsError } = await guest.rpc("product_units_sold");
+  assert(anonUnitsError, "Anon must not call product_units_sold.");
+
+  const { error: customerUnitsError } = await buyer.rpc("product_units_sold");
+  assert(customerUnitsError, "Customer must not call product_units_sold.");
+  assert(
+    String(customerUnitsError.message).includes("administrator") || String(customerUnitsError.message).toLowerCase().includes("permission"),
+    `Customer units message unexpected: ${customerUnitsError.message}`,
+  );
+
+  // Baseline units for Mindful Herbal Tea (paid-only — ADMIN_ROADMAP B4 / payment_status = paid).
+  await admin.from("order_attempts").delete().eq("user_id", fixtureAuth.user.id);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+  await fixtureBuyer.from("cart_items").delete().eq("cart_id", fixtureCart.id);
+
+  const unitsBefore = await other.rpc("product_units_sold");
+  assert(!unitsBefore.error, `product_units_sold should run for admin: ${unitsBefore.error?.message}`);
+  assert(Array.isArray(unitsBefore.data), "product_units_sold should return rows.");
+  const teaUnits = (rows) => {
+    const row = (rows ?? []).find((entry) => entry.product_id === productId);
+    return Number(row?.units ?? 0);
+  };
+  const baselineTea = teaUnits(unitsBefore.data);
+
+  await fixtureBuyer.from("cart_items").insert({ cart_id: fixtureCart.id, product_id: productId, quantity: 7 });
+  const { data: countedOrderId, error: countedOrderError } = await fixtureBuyer.rpc("place_order", {
+    ...fixtureAddress,
+    p_phone: "9000000091",
+    p_idempotency_key: `units-active-${stamp}`,
+  });
+  assert(!countedOrderError && countedOrderId, countedOrderError?.message ?? "Units-sold active order was not placed.");
+
+  // Paid-only rule: mark the counted order paid before asserting +7 (cancel_order refuses paid).
+  const { error: markCountedPaid } = await admin
+    .from("orders")
+    .update({ payment_status: "paid" })
+    .eq("id", countedOrderId);
+  assert(!markCountedPaid, markCountedPaid?.message ?? "Could not mark counted units order paid.");
+
+  const unitsActive = await other.rpc("product_units_sold");
+  assert(!unitsActive.error, unitsActive.error?.message ?? "product_units_sold failed after place.");
+  assert(
+    teaUnits(unitsActive.data) === baselineTea + 7,
+    `Paid order should add 7 units, baseline ${baselineTea}, saw ${teaUnits(unitsActive.data)}.`,
+  );
+
+  await fixtureBuyer.from("cart_items").delete().eq("cart_id", fixtureCart.id);
+  await fixtureBuyer.from("cart_items").insert({ cart_id: fixtureCart.id, product_id: productId, quantity: 7 });
+  const { data: cancelledUnitsOrderId, error: cancelledUnitsError } = await fixtureBuyer.rpc("place_order", {
+    ...fixtureAddress,
+    p_phone: "9000000092",
+    p_idempotency_key: `units-cancel-${stamp}`,
+  });
+  assert(!cancelledUnitsError && cancelledUnitsOrderId, cancelledUnitsError?.message ?? "Units-sold cancel order was not placed.");
+  const { error: cancelUnitsOrder } = await fixtureBuyer.rpc("cancel_order", { p_order: cancelledUnitsOrderId });
+  assert(!cancelUnitsOrder, cancelUnitsOrder?.message ?? "Could not cancel units-sold probe order.");
+
+  const unitsAfterCancel = await other.rpc("product_units_sold");
+  assert(!unitsAfterCancel.error, unitsAfterCancel.error?.message ?? "product_units_sold failed after cancel.");
+  assert(
+    teaUnits(unitsAfterCancel.data) === baselineTea + 7,
+    `Cancelled order must not add units, expected ${baselineTea + 7}, saw ${teaUnits(unitsAfterCancel.data)}.`,
+  );
+
+  const { error: deleteCounted } = await admin.from("orders").delete().eq("id", countedOrderId);
+  assert(!deleteCounted, deleteCounted?.message ?? "Could not delete the paid counted units order.");
+  const unitsRestored = await other.rpc("product_units_sold");
+  assert(!unitsRestored.error, unitsRestored.error?.message ?? "product_units_sold failed after restore.");
+  assert(
+    teaUnits(unitsRestored.data) === baselineTea,
+    `After deleting the paid counted order, units should return to ${baselineTea}, saw ${teaUnits(unitsRestored.data)}.`,
+  );
+
+  // Paid-only units sold (owner Dec 10 / B4): same check as revenue and spentCents intend —
+  // payment_status = 'paid' (mirror fulfill_order / bookShipment / webhook writer).
+  await admin.from("order_attempts").delete().eq("user_id", fixtureAuth.user.id);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+  await fixtureBuyer.from("cart_items").delete().eq("cart_id", fixtureCart.id);
+
+  const unitsPaidBaseline = await other.rpc("product_units_sold");
+  assert(!unitsPaidBaseline.error, `product_units_sold baseline for paid-only: ${unitsPaidBaseline.error?.message}`);
+  const baselinePaidOnly = teaUnits(unitsPaidBaseline.data);
+
+  const placePaidOnlyFixture = async (quantity, phoneSuffix, keySuffix) => {
+    await fixtureBuyer.from("cart_items").delete().eq("cart_id", fixtureCart.id);
+    await fixtureBuyer.from("cart_items").insert({ cart_id: fixtureCart.id, product_id: productId, quantity });
+    const { data: fixtureOrderId, error: fixtureError } = await fixtureBuyer.rpc("place_order", {
+      ...fixtureAddress,
+      p_phone: `90000001${phoneSuffix}`,
+      p_idempotency_key: `units-paid-only-${keySuffix}-${stamp}`,
+    });
+    assert(!fixtureError && fixtureOrderId, fixtureError?.message ?? `Paid-only fixture ${keySuffix} was not placed.`);
+    return fixtureOrderId;
+  };
+
+  // 1. Pending (unpaid) placed order — must not count.
+  const unpaidUnitsOrderId = await placePaidOnlyFixture(7, "01", "unpaid");
+  const { data: unpaidRow } = await admin
+    .from("orders")
+    .select("status, payment_status")
+    .eq("id", unpaidUnitsOrderId)
+    .single();
+  assert(unpaidRow?.status === "placed" && unpaidRow?.payment_status === "unpaid", "Unpaid fixture must stay placed/unpaid.");
+
+  // 2. Failed payment, still placed (not cancelled) — must not count.
+  const failedUnitsOrderId = await placePaidOnlyFixture(7, "02", "failed");
+  const { error: markFailed } = await admin
+    .from("orders")
+    .update({ payment_status: "failed" })
+    .eq("id", failedUnitsOrderId);
+  assert(!markFailed, markFailed?.message ?? "Could not mark failed-payment fixture.");
+  const { data: failedRow } = await admin
+    .from("orders")
+    .select("status, payment_status")
+    .eq("id", failedUnitsOrderId)
+    .single();
+  assert(failedRow?.status === "placed" && failedRow?.payment_status === "failed", "Failed fixture must stay placed/failed.");
+
+  // 3. Cancelled unpaid order — must not count.
+  const cancelledUnpaidOrderId = await placePaidOnlyFixture(7, "03", "cancelled-unpaid");
+  const { error: cancelUnpaidOnlyFixture } = await fixtureBuyer.rpc("cancel_order", { p_order: cancelledUnpaidOrderId });
+  assert(!cancelUnpaidOnlyFixture, cancelUnpaidOnlyFixture?.message ?? "Could not cancel unpaid cancel fixture.");
+
+  // 4. Paid placed order — counts its quantity only.
+  const paidUnitsOrderId = await placePaidOnlyFixture(7, "04", "paid");
+  const { error: markPaid } = await admin
+    .from("orders")
+    .update({ payment_status: "paid" })
+    .eq("id", paidUnitsOrderId);
+  assert(!markPaid, markPaid?.message ?? "Could not mark paid fixture.");
+  const { data: paidRow } = await admin
+    .from("orders")
+    .select("status, payment_status, total_cents")
+    .eq("id", paidUnitsOrderId)
+    .single();
+  assert(paidRow?.status === "placed" && paidRow?.payment_status === "paid", "Paid fixture must stay placed/paid.");
+
+  // 5. Paid then status cancelled in two admin updates — must not count (same isPaidRevenueOrder rule).
+  // Kept instead of a one-shot cancelled-paid insert so this block stays within place_order's 5/10min rate limit.
+  const paidThenCancelledOrderId = await placePaidOnlyFixture(7, "05", "paid-cancelled");
+  const { error: markPaidThenCancelled } = await admin
+    .from("orders")
+    .update({ payment_status: "paid" })
+    .eq("id", paidThenCancelledOrderId);
+  assert(!markPaidThenCancelled, markPaidThenCancelled?.message ?? "Could not mark paid-then-cancelled fixture paid.");
+  const { error: setCancelledStatus } = await admin
+    .from("orders")
+    .update({ status: "cancelled" })
+    .eq("id", paidThenCancelledOrderId);
+  assert(!setCancelledStatus, setCancelledStatus?.message ?? "Could not set paid order status to cancelled.");
+  const { data: paidCancelledRow } = await admin
+    .from("orders")
+    .select("status, payment_status, total_cents")
+    .eq("id", paidThenCancelledOrderId)
+    .single();
+  assert(
+    paidCancelledRow?.status === "cancelled" && paidCancelledRow?.payment_status === "paid",
+    "Paid-then-cancelled fixture must stay payment_status paid with status cancelled.",
+  );
+
+  const unitsPaidOnly = await other.rpc("product_units_sold");
+  assert(!unitsPaidOnly.error, unitsPaidOnly.error?.message ?? "product_units_sold failed for paid-only fixtures.");
+  assert(
+    teaUnits(unitsPaidOnly.data) === baselinePaidOnly + 7,
+    `product_units_sold must equal paid non-cancelled quantity only (baseline ${baselinePaidOnly} + 7), saw ${teaUnits(unitsPaidOnly.data)}.`,
+  );
+
+  // Desk revenue / spentCents use isPaidRevenueOrder in app code; assert the same row filter here.
+  const { data: revenueProbeRows, error: revenueProbeError } = await admin
+    .from("orders")
+    .select("id, status, payment_status, total_cents")
+    .in("id", [
+      paidUnitsOrderId,
+      paidThenCancelledOrderId,
+      unpaidUnitsOrderId,
+      failedUnitsOrderId,
+      cancelledUnpaidOrderId,
+    ]);
+  assert(!revenueProbeError, revenueProbeError?.message ?? "Could not load revenue probe rows.");
+  const paidRevenueCents = (revenueProbeRows ?? [])
+    .filter((row) => row.payment_status === "paid" && row.status !== "cancelled")
+    .reduce((sum, row) => sum + Number(row.total_cents ?? 0), 0);
+  assert(
+    paidRevenueCents === Number(paidRow?.total_cents ?? 0),
+    `Paid non-cancelled revenue probe should equal the paid fixture only, expected ${paidRow?.total_cents}, saw ${paidRevenueCents}.`,
+  );
+  assert(
+    !(revenueProbeRows ?? []).some(
+      (row) => row.id === paidThenCancelledOrderId && row.payment_status === "paid" && row.status !== "cancelled",
+    ),
+    "Paid-then-cancelled order must be excluded from paid-revenue probe.",
+  );
+
+  // Non-admin refusal still holds with fixtures present.
+  const { error: customerUnitsWhileFixtures } = await buyer.rpc("product_units_sold");
+  assert(customerUnitsWhileFixtures, "Customer must not call product_units_sold with fixtures present.");
+
+  // Clean up paid-only fixtures (paid cannot cancel_order; paid+cancelled deleted via admin).
+  const { error: cancelUnpaidFixture } = await fixtureBuyer.rpc("cancel_order", { p_order: unpaidUnitsOrderId });
+  assert(!cancelUnpaidFixture, cancelUnpaidFixture?.message ?? "Could not cancel unpaid paid-only fixture.");
+  const { error: cancelFailedFixture } = await fixtureBuyer.rpc("cancel_order", { p_order: failedUnitsOrderId });
+  assert(!cancelFailedFixture, cancelFailedFixture?.message ?? "Could not cancel failed paid-only fixture.");
+  const { error: deletePaidFixture } = await admin.from("orders").delete().eq("id", paidUnitsOrderId);
+  assert(!deletePaidFixture, deletePaidFixture?.message ?? "Could not delete paid fixture order.");
+  const { error: deletePaidCancelledFixture } = await admin.from("orders").delete().eq("id", paidThenCancelledOrderId);
+  assert(!deletePaidCancelledFixture, deletePaidCancelledFixture?.message ?? "Could not delete paid-then-cancelled fixture.");
+  await admin.from("orders").delete().in("id", [unpaidUnitsOrderId, failedUnitsOrderId, cancelledUnpaidOrderId]);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+  await fixtureBuyer.from("cart_items").delete().eq("cart_id", fixtureCart.id);
+
+  const unitsAfterPaidOnlyCleanup = await other.rpc("product_units_sold");
+  assert(!unitsAfterPaidOnlyCleanup.error, unitsAfterPaidOnlyCleanup.error?.message ?? "product_units_sold failed after paid-only cleanup.");
+  assert(
+    teaUnits(unitsAfterPaidOnlyCleanup.data) === baselinePaidOnly,
+    `After paid-only fixture cleanup, units should return to ${baselinePaidOnly}, saw ${teaUnits(unitsAfterPaidOnlyCleanup.data)}.`,
+  );
+
   // Phase 1 PR1 B3 option (b): cancel_order shipment rules
   await buyer.from("cart_items").delete().eq("cart_id", cart.id);
   await admin.from("products").update({ stock: startingStock }).eq("id", productId);
@@ -622,6 +982,8 @@ try {
 
   console.log(`commerce checks passed (${assertions} assertions)`);
 } finally {
+  await admin.from("seo_entries").delete().like("path", `/commerce-seo-${stamp}%`);
+  await admin.from("seo_entries").delete().eq("path", `/customer-seo-${stamp}`);
   await admin.from("products").delete().eq("slug", "hacked-product");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999999");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999998");

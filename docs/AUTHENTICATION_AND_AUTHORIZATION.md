@@ -22,7 +22,7 @@ Forgot-password sends a recovery link to `/auth/callback?next=/reset-password`. 
 | Customer | Everything a visitor can do, plus a bag, checkout, own orders, and a review after a purchase. |
 | Admin | The customer actions, plus the desk: orders, formulations, customers, journal, and search entries. |
 
-`/admin` redirects anyone who is not an admin to `/account`. Server actions call `requireAdmin()` again. Row Level Security is the third check.
+`/admin` redirects anyone who is not an admin to `/account`. Server actions call `requireAdmin()` again. Row Level Security is the third check. The desk header Sign out control calls the same `signOut` action as the shop account menu and clears the session cookies the same way.
 
 ## What is not signed in
 

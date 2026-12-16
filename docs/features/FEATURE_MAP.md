@@ -97,17 +97,33 @@ assertion: The ingredients page only reads the editorial and the botanical rows 
 ```feature
 id: admin-desk
 status: tested
-code: app/admin/layout.tsx, app/admin/page.tsx, app/admin/desk-chrome.tsx, app/admin/desk.ts, app/admin/desk-ui.tsx, app/admin/customers/page.tsx, app/admin/orders/page.tsx, app/admin/products/page.tsx, app/admin/journal/page.tsx, app/admin/seo/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, lib/validation.ts
+code: app/admin/layout.tsx, app/admin/page.tsx, app/admin/desk-chrome.tsx, app/admin/desk.ts, app/admin/desk-ui.tsx, app/admin/customers/page.tsx, app/admin/orders/page.tsx, app/admin/products/page.tsx, app/admin/journal/page.tsx, app/admin/seo/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, lib/validation.ts, lib/desk-helpers.ts
 test: tests/features/admin-desk.test.ts
-assertion: Desk search matches packing address and email; revenue, units sold, and spend count a paid/unpaid/cancelled triad as paid-only while order counts stay non-cancelled; cancel visibility blocks in_transit delivered returned cancelled shipments; date helpers cover from-only to-only both inclusive edges and reject impossible calendar days via isCalendarDate (direct cases plus dashboardRange fallback, no throw); stock at the threshold is low; and a search path must start with a slash.
+assertion: Desk search helpers cover order id_text fragments plus name email city phone packing address and item-name order ids via orderDeskSearchOr, odd search input does not throw, DESK_PAGE_SIZE is 100 with incomplete-list warnings, isPaidRevenueOrder and revenue unitsSold spentCents require payment_status paid and status not cancelled matching product_units_sold (unpaid failed and cancelled add 0) while order counts stay non-cancelled, cancel visibility blocks in_transit delivered returned cancelled shipments, SEO 23505 maps via seoSaveMessage to That path already exists without raw errors, formulationSaveMessage keeps the slug sentence, date helpers cover from-only to-only both inclusive edges and reject impossible calendar days via isCalendarDate (direct cases plus dashboardRange fallback, no throw), the date window defaults to thirty days ending today, stock at the threshold is low, a search path must start with a slash, and roleChangeAllowed is false for self.
 ```
 
 ```feature
 id: formulations-dialog
 status: tested
-code: components/admin/formulation-dialog.tsx, app/admin/actions.ts, app/admin/products/page.tsx, app/admin/operations/page.tsx, lib/errors.ts
+code: components/admin/formulation-dialog.tsx, components/admin/essay-form.tsx, components/admin/clear-desk-draft.tsx, app/admin/actions.ts, app/admin/products/page.tsx, app/admin/operations/page.tsx, lib/errors.ts, lib/desk-helpers.ts
 test: tests/features/formulations-dialog.test.ts
-assertion: The dialog archives a formulation when the delete hits a foreign key, deletes it otherwise, and the slug stays lowercase.
+assertion: The dialog archives a formulation when the delete hits a foreign key, deletes it otherwise, the slug stays lowercase, the first Zod image-host message is surfaced for a bad image URL, formulationSaveMessage maps Zod and unique-violation without raw codes, and draftMatchesEdit / deskDraftFitsCookie gate cookie restore.
+```
+
+```feature
+id: session-draft-snapshot
+status: tested
+code: lib/session-draft-snapshot.ts, components/admin/formulation-dialog.tsx, components/admin/essay-form.tsx
+test: tests/features/session-draft-snapshot.test.ts
+assertion: After a matching draft is read once, getSessionDraftSnapshot still returns that same restored draft (stable reference) when the sessionStorage key is removed, and a missing key or invalid JSON returns null without throwing.
+```
+
+```feature
+id: product-units-sold
+status: tested
+code: supabase/migrations/20261210130000_product_units_sold.sql, app/admin/products/page.tsx
+test: tests/commerce.mjs
+assertion: product_units_sold counts payment_status paid and status not cancelled only; unpaid failed cancelled-unpaid and paid-then-cancelled contribute 0; non-admins are refused.
 ```
 
 ```feature

@@ -31,4 +31,4 @@ The buyer or an admin can cancel a `placed` unpaid order. Stock goes back. Cance
 
 ## Stock
 
-Each seeded formulation starts at 40, the batch cap named on the flagship screen. That number is inventory, not a sold-unit count. Dashboard revenue, average order value, units sold, and customer paid spend count only orders with `payment_status = paid` and status not `cancelled` in the selected dates. Dashboard order count and customer checkout count still mean non-cancelled checkouts (including unpaid and expired).
+Each seeded formulation starts at 40, the batch cap named on the flagship screen. That number is inventory, not a sold-unit count. Dashboard revenue, average order value, customer spentCents, and units sold (`product_units_sold` / `unitsSold`) count only orders with `payment_status = paid` and `status <> cancelled` (`isPaidRevenueOrder`). A paid order that is later cancelled counts 0. Dashboard order count and customer checkout count still mean non-cancelled checkouts (including unpaid and expired), on purpose.
