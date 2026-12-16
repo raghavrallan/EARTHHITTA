@@ -99,7 +99,7 @@ id: admin-desk
 status: tested
 code: app/admin/layout.tsx, app/admin/page.tsx, app/admin/desk-chrome.tsx, app/admin/desk.ts, app/admin/desk-ui.tsx, app/admin/customers/page.tsx, app/admin/orders/page.tsx, app/admin/products/page.tsx, app/admin/journal/page.tsx, app/admin/seo/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, lib/validation.ts, lib/desk-helpers.ts
 test: tests/features/admin-desk.test.ts
-assertion: Desk search helpers cover order id_text fragments plus name email city phone and item-name order ids via orderDeskSearchOr, odd search input does not throw, DESK_PAGE_SIZE is 100 with incomplete-list warnings, revenue unitsSold and spentCents use isPaidRevenueOrder (payment_status paid and status not cancelled) matching product_units_sold, the date window defaults to thirty days ending today, stock at the threshold is low, a search path must start with a slash, unique-violation keeps the slug sentence, and roleChangeAllowed is false for self.
+assertion: Desk search helpers cover order id_text fragments plus name email city phone and item-name order ids via orderDeskSearchOr, odd search input does not throw, DESK_PAGE_SIZE is 100 with incomplete-list warnings, isPaidRevenueOrder and revenue unitsSold spentCents count payment_status paid only (unpaid failed and cancelled add 0), SEO 23505 maps to That path already exists without raw errors, formulationSaveMessage keeps the slug sentence, the date window defaults to thirty days ending today, stock at the threshold is low, a search path must start with a slash, and roleChangeAllowed is false for self.
 ```
 
 ```feature
@@ -107,7 +107,15 @@ id: formulations-dialog
 status: tested
 code: components/admin/formulation-dialog.tsx, components/admin/essay-form.tsx, components/admin/clear-desk-draft.tsx, app/admin/actions.ts, app/admin/products/page.tsx, app/admin/operations/page.tsx, lib/errors.ts, lib/desk-helpers.ts
 test: tests/features/formulations-dialog.test.ts
-assertion: The dialog archives a formulation when the delete hits a foreign key, deletes it otherwise, the slug stays lowercase, the first Zod image-host message is surfaced for a bad image URL, unique-violation keeps the slug sentence, formulationSaveMessage maps Zod and DB failures, and draftMatchesEdit / deskDraftFitsCookie gate cookie restore.
+assertion: The dialog archives a formulation when the delete hits a foreign key, deletes it otherwise, the slug stays lowercase, the first Zod image-host message is surfaced for a bad image URL, formulationSaveMessage maps Zod and unique-violation without raw codes, and draftMatchesEdit / deskDraftFitsCookie gate cookie restore.
+```
+
+```feature
+id: product-units-sold
+status: tested
+code: supabase/migrations/20261210130000_product_units_sold.sql, app/admin/products/page.tsx
+test: tests/commerce.mjs
+assertion: product_units_sold counts payment_status paid only; unpaid failed and cancelled contribute 0; non-admins are refused.
 ```
 
 ```feature
