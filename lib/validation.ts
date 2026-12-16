@@ -62,9 +62,19 @@ export const adminOrderIdSchema = z.object({
   orderId: z.uuid(),
 });
 
+/** Desk phone: blank keeps the stored value; otherwise same rule as checkout. */
+export const optionalDeskPhoneSchema = z
+  .string()
+  .trim()
+  .max(40, "That phone number is too long.")
+  .refine(
+    (value) => value === "" || value.replace(/\D/g, "").length >= 10,
+    "Enter a phone number with at least 10 digits.",
+  );
+
 export const queueShipmentSchema = z.object({
   orderId: z.uuid(),
-  phone: z.string().trim().max(40).optional().default(""),
+  phone: optionalDeskPhoneSchema.optional().default(""),
 });
 
 export function nextLineQuantity(current: number, add: number): number | null {
