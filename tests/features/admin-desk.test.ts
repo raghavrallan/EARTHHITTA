@@ -10,6 +10,7 @@ import {
   customerPhoneLabel,
   dashboardFigures,
   dashboardRange,
+  isCalendarDate,
   journalPublishedAt,
   mapOrderActionError,
   matchesQuery,
@@ -26,6 +27,17 @@ import {
 import { seoFormSchema } from "../../lib/validation.ts";
 
 const today = new Date("2026-12-08T15:00:00.000Z");
+
+test("isCalendarDate accepts real UTC days and rejects impossible or malformed strings", () => {
+  assert.equal(isCalendarDate("2026-02-28"), true);
+  assert.equal(isCalendarDate("2024-02-29"), true);
+  assert.equal(isCalendarDate("2026-13-40"), false);
+  assert.equal(isCalendarDate("2026-02-30"), false);
+  assert.equal(isCalendarDate("2025-02-29"), false);
+  assert.equal(isCalendarDate(""), false);
+  assert.equal(isCalendarDate("2026-2-3"), false);
+  assert.equal(isCalendarDate("abc"), false);
+});
 
 test("desk search is case-insensitive, and blank search matches every row", () => {
   assert.equal(matchesQuery(undefined, ["Mindful Herbal Tea"]), true);
@@ -172,6 +184,11 @@ test("desk date window: from-only, to-only, both, inclusive edges, invalid input
   assert.deepEqual(dashboardRange({ from: "2026-13-40", to: "2026-12-01" }, today), {
     from: defaultRange.from,
     to: "2026-12-01",
+  });
+  // valid from + impossible to: from kept, to falls back to today
+  assert.deepEqual(dashboardRange({ from: "2026-12-01", to: "2026-13-40" }, today), {
+    from: "2026-12-01",
+    to: defaultRange.to,
   });
   assert.deepEqual(dashboardRange({ from: "2026-13-40" }, today), defaultRange);
   assert.deepEqual(dashboardRange({ to: "2026-13-40" }, today), defaultRange);
