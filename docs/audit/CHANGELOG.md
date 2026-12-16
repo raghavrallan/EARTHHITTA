@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-16 (Design gap map v2)
+
+- Re-based the design parity backlog from closed #15 onto `shop-on-supabase` after #13/#14: auditor gates, newsletter reuse, announcement sample-offer rule, items G1 (resolved) and 1–8; no G3/G4.
+- Follow-up wording on §6 items (filter-chip / PDP data vs UI labels / ingredients deferrals / journal drops / collections tabs) plus per-item PR links; moved this 2026-12-16 section below `# Changelog`.
+
 ## 2026-12-10 (Phase 1 PR5 — product image upload)
 
 - Admin formulation dialog and journal editor can upload JPEG/PNG/WebP/AVIF (max 5 MB) into Storage bucket `product-images` via `uploadCatalogImage` (`requireAdmin()`); the public HTTPS URL fills `image_url` and must still pass `validateImageUrl`. Server Actions `bodySizeLimit` is `6mb`. Follow-up migration drops broad Storage SELECT so reads go through public URLs only.
