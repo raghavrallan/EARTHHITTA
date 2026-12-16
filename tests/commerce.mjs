@@ -374,7 +374,7 @@ try {
   // 93245/93400 lock down for anon/customers. The bucket is public on purpose: objects can be
   // read by key (public URL / Storage GET) without SELECT; only listing storage.objects is gated.
   const probeName = `rls-probe-${stamp}.png`;
-  const adminList = await other.storage.from("product-images").list("products", { search: `rls-probe-${stamp}` });
+  const adminList = await other.storage.from("product-images").list("products", { search: probeName });
   assert(
     !adminList.error && (adminList.data ?? []).some((row) => row.name === probeName),
     `Admin should list product-images keys via Storage API: ${adminList.error?.message ?? "object missing from list"}.`,
@@ -382,11 +382,29 @@ try {
   const adminSelect = await other.storage.from("product-images").download(productObjectPath);
   assert(!adminSelect.error && adminSelect.data, `Admin should select/download product-images objects: ${adminSelect.error?.message}`);
 
-  const customerList = await buyer.storage.from("product-images").list("products", { search: `rls-probe-${stamp}` });
+  const customerList = await buyer.storage.from("product-images").list("products", { search: probeName });
   assert(
     customerList.error || !(customerList.data ?? []).some((row) => row.name === probeName),
     "A non-admin customer should not list product-images keys via Storage API.",
   );
+
+  // Public-bucket design: customer and anon can download by key (same bytes as upload). Listing stays denied.
+  const customerDownload = await buyer.storage.from("product-images").download(productObjectPath);
+  assert(!customerDownload.error && customerDownload.data, `Customer should download public product-images by key: ${customerDownload.error?.message}`);
+  {
+    const bytes = Buffer.from(await customerDownload.data.arrayBuffer());
+    assert(bytes.equals(tinyPng), `Customer download bytes should match the uploaded PNG (${bytes.length} vs ${tinyPng.length}).`);
+    const type = customerDownload.data.type;
+    assert(!type || type === "image/png" || type === "application/octet-stream", `Customer download content-type unexpected: ${type}`);
+  }
+  const anonDownload = await anonVisitor.storage.from("product-images").download(productObjectPath);
+  assert(!anonDownload.error && anonDownload.data, `Anon should download public product-images by key: ${anonDownload.error?.message}`);
+  {
+    const bytes = Buffer.from(await anonDownload.data.arrayBuffer());
+    assert(bytes.equals(tinyPng), `Anon download bytes should match the uploaded PNG (${bytes.length} vs ${tinyPng.length}).`);
+    const type = anonDownload.data.type;
+    assert(!type || type === "image/png" || type === "application/octet-stream", `Anon download content-type unexpected: ${type}`);
+  }
 
   // Public bucket URLs work without a world-readable storage.objects SELECT policy.
   const publicProductUrl = `${url.replace(/\/$/, "")}/storage/v1/object/public/product-images/${productObjectPath}`;
@@ -398,7 +416,7 @@ try {
   });
   assert(customerPublicRead.ok, `Authenticated non-admin should fetch public product-images URL, got ${customerPublicRead.status}.`);
 
-  const listDenied = await anonVisitor.storage.from("product-images").list("products", { search: `rls-probe-${stamp}` });
+  const listDenied = await anonVisitor.storage.from("product-images").list("products", { search: probeName });
   assert(listDenied.error || !(listDenied.data ?? []).some((row) => row.name === probeName), "Anon should not list product-images keys via Storage API.");
   const customerStorageUpdate = await buyer.storage.from("product-images").update(productObjectPath, tinyPngAlt, {
     contentType: "image/png",
