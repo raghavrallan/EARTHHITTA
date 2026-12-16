@@ -56,6 +56,9 @@
   --text-label-sm--line-height: 0.875rem;
   --text-label-sm--letter-spacing: 0.1em;
   --text-label-sm--font-weight: 500;
+
+  /* Stitch spacing.space-xl — 3rem / 48px. Was absent from this theme before G1. */
+  --spacing-space-xl: 3rem;
 }
 
 body {

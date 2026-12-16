@@ -7,7 +7,7 @@ interface SanctuaryProps {
 
 export function Sanctuary({ sanctuary }: SanctuaryProps) {
   return (
-    <section id="sanctuary" className="relative overflow-hidden bg-primary px-5 py-16 text-on-primary md:px-10 lg:px-16 lg:py-24">
+    <section id="sanctuary" className="relative overflow-hidden bg-primary px-5 py-space-xl text-on-primary md:px-10 lg:px-16">
       <div className="pointer-events-none absolute -right-20 -bottom-20 h-96 w-96 text-on-primary opacity-5">
         <svg className="h-full w-full" fill="currentColor" viewBox="0 0 200 200" aria-hidden="true">
           <path d="M100 0 C120 50 150 80 200 100 C150 120 120 150 100 200 C80 150 50 120 0 100 C50 80 80 50 100 0 Z" />
