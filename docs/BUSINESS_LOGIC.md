@@ -31,4 +31,4 @@ The buyer or an admin can cancel a `placed` order. Stock goes back. An admin can
 
 ## Stock
 
-Each seeded formulation starts at 40, the batch cap named on the flagship screen. That number is inventory, not a sold-unit count. Dashboard revenue, customer spentCents, and units sold (`product_units_sold` / `unitsSold`) count only paid non-cancelled orders (`payment_status = paid` and `status <> cancelled`).
+Each seeded formulation starts at 40, the batch cap named on the flagship screen. That number is inventory, not a sold-unit count. Dashboard revenue, customer spentCents, and units sold (`product_units_sold` / `unitsSold`) count only orders with `payment_status = paid` (same paid check as `fulfill_order`, bookShipment, and the Razorpay webhook). The dashboard Orders card still counts non-cancelled checkouts, including unpaid, on purpose.

@@ -203,7 +203,7 @@ async function AdminHome({
         <MetricCard
           label="Orders"
           value={String(active.length)}
-          detail="Non-cancelled checkouts"
+          detail="Non-cancelled checkouts (includes unpaid; differs from revenue on purpose)"
           comparison={showComparison ? priorCount(active.length, earlierCount) : undefined}
         />
         <MetricCard

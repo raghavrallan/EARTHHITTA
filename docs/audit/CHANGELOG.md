@@ -1,9 +1,11 @@
 # Changelog
 
-## 2026-12-16 (Phase 1 PR2 — units sold paid-only)
+## 2026-12-16 (Phase 1 PR2 — auditor minors + paid units)
 
-- `product_units_sold` now filters `payment_status = 'paid'` and `status is distinct from 'cancelled'` (edited `20261210130000_product_units_sold.sql` in place; not on hosted).
-- Desk `isPaidRevenueOrder` shared by revenue, spentCents, and `unitsSold` so the three cannot disagree; dashboard charts/labels and customer spend select follow the same paid set.
+- `product_units_sold` filters `payment_status = 'paid'` only (edited `20261210130000_product_units_sold.sql` in place; not on hosted); desk `isPaidRevenueOrder` matches that check for revenue / spentCents / `unitsSold`.
+- Draft restore: essay and formulation editors use `useSyncExternalStore` (server snapshot null) for sessionStorage.
+- Orders desk: item-name pre-query `.limit(200)` with cap note; drop redundant in-memory `matchesQuery`.
+- Dashboard Orders card notes it includes unpaid on purpose (differs from revenue).
 
 ## 2026-12-16 (docs)
 
