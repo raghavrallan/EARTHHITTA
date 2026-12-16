@@ -3,7 +3,15 @@
 ## 2026-12-16 (Phase 2 PR5 — SEO foundations)
 
 - `app/sitemap.ts` / `app/robots.ts` plus `lib/seo.ts`: published catalog + journal sitemap via anon client; robots disallow private prefixes; preview (`VERCEL_ENV !== production`) fully noindex.
-- Site origin: `NEXT_PUBLIC_SITE_URL`, then `VERCEL_URL`, else `https://earthhitta.vercel.app`. Root `metadataBase` + default OG; public pages get canonical/OG; Product JSON-LD with `\\u003c` escape; product/collection honour `seo_entries`; account, bag, checkout, admin, and auth are `noindex`.
+- Site origin: `NEXT_PUBLIC_SITE_URL`, else production default `https://earthhitta.vercel.app` when `VERCEL_ENV=production`, else `VERCEL_URL` on previews, else that same default. Root `metadataBase` + default OG; public pages get canonical/OG; Product JSON-LD with `\\u003c` escape; product/collection honour `seo_entries`; account, bag, checkout, admin, and auth are `noindex`.
+
+## 2026-12-16 (Phase 2 PR1 — no service-role anon fallback)
+
+- `supabaseAnonKey()` never returns `SUPABASE_SERVICE_ROLE_KEY`; missing anon and publishable throws naming `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+- `proxy.ts` resolves the public key the same way (anon, then publishable) and fails closed with a generic HTTP 500 when the URL is missing or neither public key is set (no `NextResponse.next()` skip).
+- Checkout `placeOrder` (razorpay stamp) and `markPaymentFailed`, plus desk `queueShipment`, catch a missing service-role key and return plain user-facing errors (no env names / stack). Razorpay webhook still throws → 5xx so Razorpay retries.
+- Auditor minor: `placeOrder` resolves `createServiceClient()` before `createRazorpayOrder()`, so a missing service-role key fails fast without creating an unlinked Razorpay order.
+- Docs: BUGS open anon-fallback row closed; hosted `SUPABASE_SERVICE_ROLE_KEY` gap left open; architecture / auth / Supabase config / deployment narratives updated.
 
 ## 2026-12-16 (Phase 1 PR2 — auditor minors + paid units)
 
