@@ -10,6 +10,7 @@ import {
   customerPhoneLabel,
   dashboardFigures,
   dashboardRange,
+  isCalendarDate,
   journalPublishedAt,
   mapOrderActionError,
   matchesQuery,
@@ -26,6 +27,17 @@ import {
 import { seoFormSchema } from "../../lib/validation.ts";
 
 const today = new Date("2026-12-08T15:00:00.000Z");
+
+test("isCalendarDate accepts real UTC days and rejects impossible or malformed strings", () => {
+  assert.equal(isCalendarDate("2026-02-28"), true);
+  assert.equal(isCalendarDate("2024-02-29"), true);
+  assert.equal(isCalendarDate("2026-13-40"), false);
+  assert.equal(isCalendarDate("2026-02-30"), false);
+  assert.equal(isCalendarDate("2025-02-29"), false);
+  assert.equal(isCalendarDate(""), false);
+  assert.equal(isCalendarDate("2026-2-3"), false);
+  assert.equal(isCalendarDate("abc"), false);
+});
 
 test("desk search is case-insensitive, and blank search matches every row", () => {
   assert.equal(matchesQuery(undefined, ["Mindful Herbal Tea"]), true);
@@ -167,10 +179,41 @@ test("desk date window: from-only, to-only, both, inclusive edges, invalid input
     from: "2026-11-09",
     to: "2026-12-08",
   });
-  // YYYY-MM-DD shape is accepted by the helper even when the calendar day is nonsense
+  // Impossible calendar days (YYYY-MM-DD shape but not a real day) fall back to the default range
+  const defaultRange = dashboardRange({}, today);
   assert.deepEqual(dashboardRange({ from: "2026-13-40", to: "2026-12-01" }, today), {
-    from: "2026-13-40",
+    from: defaultRange.from,
     to: "2026-12-01",
+  });
+  // valid from + impossible to: from kept, to falls back to today
+  assert.deepEqual(dashboardRange({ from: "2026-12-01", to: "2026-13-40" }, today), {
+    from: "2026-12-01",
+    to: defaultRange.to,
+  });
+  assert.deepEqual(dashboardRange({ from: "2026-13-40" }, today), defaultRange);
+  assert.deepEqual(dashboardRange({ to: "2026-13-40" }, today), defaultRange);
+  assert.deepEqual(dashboardRange({ from: "2026-02-30" }, today), defaultRange);
+  assert.deepEqual(dashboardRange({ to: "2026-02-30" }, today), defaultRange);
+  assert.doesNotThrow(() => {
+    const range = dashboardRange({ from: "2026-13-40" }, today);
+    windowBounds(range.from, range.to);
+  });
+  assert.doesNotThrow(() => {
+    const range = dashboardRange({ from: "2026-02-30" }, today);
+    windowBounds(range.from, range.to);
+  });
+  assert.doesNotThrow(() => {
+    const range = dashboardRange({ to: "2026-13-40" }, today);
+    windowBounds(range.from, range.to);
+  });
+  assert.doesNotThrow(() => {
+    const range = dashboardRange({ to: "2026-02-30" }, today);
+    windowBounds(range.from, range.to);
+  });
+  // A real calendar day is kept as given
+  assert.deepEqual(dashboardRange({ from: "2026-02-28", to: "2026-02-28" }, today), {
+    from: "2026-02-28",
+    to: "2026-02-28",
   });
   assert.equal(previousWindow("bad", "2026-12-01"), null);
   assert.equal(previousWindow("2026-12-01", "nope"), null);

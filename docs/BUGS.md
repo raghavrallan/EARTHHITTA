@@ -124,7 +124,7 @@ alter table public.orders alter column user_id drop not null;
 
 | Fixed | Where | What broke | Change |
 | --- | --- | --- | --- |
-| 2026-12-16 | Admin dashboard | `dashboardRange` accepted `YYYY-MM-DD` shape only, so `/admin?from=2026-13-40` made `windowBounds` throw a RangeError and return 500. | `isCalendarDate` / `dayParam` require a real UTC calendar day (round-trip year/month/day); nonsense days fall back to the default 30-day window and never throw. |
+| 2026-12-16 | Admin dashboard | `dashboardRange` accepted `YYYY-MM-DD` shape only, so `/admin?from=2026-13-40` made `windowBounds` throw a RangeError and return 500. | `isCalendarDate` / `dayParam` require a real UTC calendar day (round-trip year/month/day); nonsense days fall back to the default 30-day window and never throw. Fix #30; lock in `tests/features/admin-desk.test.ts` (isCalendarDate + dashboardRange cases ~170–220). |
 | 2026-12-10 | Admin orders (B1) | Packing list had no street, region, postal code, or email; a queued shipment showed airway bill None. | `/admin/orders` shows email and a compact address; shipment column shows status when awb is null. |
 | 2026-12-10 | Admin orders (B2) | Fulfill and Cancel on every placed order; raw Postgres errors; stale Placed row after a successful fulfill. | Buttons match `fulfill_order` / `cancel_order`; confirms name the customer; RPC errors map to desk sentences; revalidate + notice after success. |
 | 2026-12-10 | Admin operations (B3) | Queue shipment on any of the latest 12 orders; unpaid queued rows blocked cancel. | Queue only for placed+paid with confirm. Migration `20261210120000_cancel_order_nonblocking_shipment.sql` lets unpaid cancel past queued/failed null-awb shipments (and marks those rows `cancelled`); paid stays blocked. |
