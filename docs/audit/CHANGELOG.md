@@ -5,6 +5,13 @@
 - Re-based the design parity backlog from closed #15 onto `shop-on-supabase` after #13/#14: auditor gates, newsletter reuse, announcement sample-offer rule, items G1 (resolved) and 1–8; no G3/G4.
 - Follow-up wording on §6 items (filter-chip / PDP data vs UI labels / ingredients deferrals / journal drops / collections tabs) plus per-item PR links; moved this 2026-12-16 section below `# Changelog`.
 
+## 2026-12-16 (Phase 1 PR1 — auditor follow-ups)
+
+- Dashboard date params use `isCalendarDay` / `dayParam` (real UTC calendar days only); invalid `from`/`to` fall back to the default window so `/admin` never 500s.
+- `cancel_order` marks unpaid pre-booking `queued`/`failed` (null awb) shipment rows `cancelled` when the order cancels.
+- Operations `queueShipment` maps errors to short desk sentences; phone reuses the checkout 10-digit rule (blank keeps the stored phone).
+- `tests/commerce.mjs` `resolveDbUrl` throws in CI when `DB_URL` cannot be resolved.
+
 ## 2026-12-10 (Phase 1 PR1 — P0 B1–B5)
 
 - Admin orders list shows email and packing address; shipment column shows status when awb is null (B1).
