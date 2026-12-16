@@ -1,7 +1,14 @@
 // feature: formulations-dialog
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { firstZodMessage, isUniqueViolation } from "../../lib/desk-helpers.ts";
+import {
+  DESK_DRAFT_COOKIE_MAX,
+  deskDraftFitsCookie,
+  draftMatchesEdit,
+  firstZodMessage,
+  formulationSaveMessage,
+  isUniqueViolation,
+} from "../../lib/desk-helpers.ts";
 import { formulationRemoval, formulationReturn, publishedFlag } from "../../lib/errors.ts";
 import { productFormSchema } from "../../lib/validation.ts";
 
@@ -50,19 +57,32 @@ test("formulation validation surfaces the first Zod message and maps unique viol
     const message = firstZodMessage(badImage.error, "Check the formulation fields.");
     assert.match(message, /allowed host/i);
     assert.notEqual(message, "Check the formulation fields.");
+    assert.equal(formulationSaveMessage(badImage.error), message);
   }
   assert.equal(isUniqueViolation({ code: "23505" }), true);
   assert.equal(isUniqueViolation({ code: "42501" }), false);
   assert.equal(
-    isUniqueViolation({ code: "23505" })
-      ? "The formulation could not be saved. The slug may already exist."
-      : "The formulation could not be saved.",
+    formulationSaveMessage({ code: "23505" }),
     "The formulation could not be saved. The slug may already exist.",
   );
-  assert.equal(
-    isUniqueViolation({ code: "42501" })
-      ? "The formulation could not be saved. The slug may already exist."
-      : "The formulation could not be saved.",
-    "The formulation could not be saved.",
-  );
+  assert.equal(formulationSaveMessage({ code: "42501" }), "The formulation could not be saved.");
+  assert.doesNotMatch(formulationSaveMessage({ code: "23505" }), /constraint|stack|23505/i);
+});
+
+test("draftMatchesEdit and deskDraftFitsCookie gate cookie restore", () => {
+  assert.equal(draftMatchesEdit(undefined, "new"), true);
+  assert.equal(draftMatchesEdit(null, "new"), true);
+  assert.equal(draftMatchesEdit("", "new"), true);
+  assert.equal(draftMatchesEdit("row-1", "new"), false);
+  assert.equal(draftMatchesEdit("row-1", "row-1"), true);
+  assert.equal(draftMatchesEdit("row-1", "row-2"), false);
+  assert.equal(draftMatchesEdit(undefined, "row-1"), false);
+
+  assert.equal(deskDraftFitsCookie({ id: "row-1", name: "Tea" }), true);
+  assert.equal(deskDraftFitsCookie({ id: "row-1", body: "x".repeat(DESK_DRAFT_COOKIE_MAX) }), false);
+  assert.equal(DESK_DRAFT_COOKIE_MAX, 3500);
+
+  const circular: { self?: unknown } = {};
+  circular.self = circular;
+  assert.equal(deskDraftFitsCookie(circular), false);
 });
