@@ -1,9 +1,12 @@
 # Changelog
 
-## 2026-12-16 (CI any PR base + test-db DB_URL)
+## 2026-12-16 (CI test-db DB_URL)
+
+- CI `test-db` exports `DB_URL` from `supabase status -o env` into `$GITHUB_ENV` (with the API URL and keys), so `pnpm test:db` / `tests/commerce.mjs` can resolve the local Postgres URL in CI.
+
+## 2026-12-16 (CI any PR base)
 
 - CI `pull_request` no longer filters by base branch, so PRs into any base (including `data/*`, `tests/*`, and other non-`dev/**` bases) run the full suite. Push triggers stay limited to `shop-on-supabase`.
-- CI `test-db` exports `DB_URL` from `supabase status -o env` into `$GITHUB_ENV` (with the API URL and keys), so `pnpm test:db` / `tests/commerce.mjs` can resolve the local Postgres URL in CI.
 
 ## 2026-12-16 (docs)
 
