@@ -6,6 +6,7 @@ import {
   reviewExcerpt,
   reviewsDeskPath,
 } from "../../app/admin/desk.ts";
+import { averageRating } from "../../lib/catalog.ts";
 import { reviewAllowed, reviewDeleteSchema, reviewSchema } from "../../lib/validation.ts";
 
 const productId = "11111111-1111-4111-8111-111111111111";
@@ -67,4 +68,12 @@ test("desk review helpers name the product and reviewer, and point at /admin/rev
   assert.equal(reviewExcerpt("short"), "short");
   assert.equal(reviewExcerpt("x".repeat(121)).endsWith("…"), true);
   assert.equal(reviewExcerpt("x".repeat(121)).length, 121);
+});
+
+test("storefront average rating drops when a moderated review is removed from the rating rows", () => {
+  const before = [{ rating: 5 }, { rating: 3 }];
+  assert.equal(averageRating(before), 4);
+  const afterDelete = before.filter((_, index) => index !== 0);
+  assert.equal(averageRating(afterDelete), 3);
+  assert.equal(averageRating([]), null);
 });
