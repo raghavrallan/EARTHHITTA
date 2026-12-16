@@ -383,13 +383,33 @@ try {
   const seoDelete = await other.from("seo_entries").delete().eq("path", seoRenamed);
   assert(!seoDelete.error, `Admin should delete seo_entries: ${seoDelete.error?.message}`);
 
-  // Desk order-id search relies on generated id_text (orderDeskSearchOr lives in TS; this .mjs asserts the column).
-  await admin.from("order_attempts").delete().eq("user_id", created[0]);
-  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
-  await buyer.from("cart_items").delete().eq("cart_id", cart.id);
-  await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 7 });
-  const { data: searchOrderId, error: searchOrderPlaceError } = await buyer.rpc("place_order", {
+  // Fresh buyer for every place_order after the rate-limit probe (buyer already used 5 attempts).
+  const fixtureEmail = `fixture.${stamp}@earthhitta.test`;
+  const { data: fixtureAuth, error: fixtureCreateError } = await admin.auth.admin.createUser({
+    email: fixtureEmail,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: "Fixture Buyer" },
+  });
+  assert(!fixtureCreateError && fixtureAuth?.user, fixtureCreateError?.message ?? "Could not create fixture buyer.");
+  created.push(fixtureAuth.user.id);
+  const fixtureBuyer = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const fixtureSignIn = await fixtureBuyer.auth.signInWithPassword({ email: fixtureEmail, password });
+  assert(!fixtureSignIn.error, fixtureSignIn.error?.message ?? "Fixture buyer could not sign in.");
+  const { data: fixtureCart, error: fixtureCartError } = await fixtureBuyer.from("carts").select("id").single();
+  assert(!fixtureCartError && fixtureCart, "Fixture buyer did not receive a bag.");
+  const fixtureAddress = {
     ...address,
+    p_full_name: "Fixture Buyer",
+  };
+
+  // Desk order-id search relies on generated id_text (orderDeskSearchOr lives in TS; this .mjs asserts the column).
+  await admin.from("order_attempts").delete().eq("user_id", fixtureAuth.user.id);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+  await fixtureBuyer.from("cart_items").delete().eq("cart_id", fixtureCart.id);
+  await fixtureBuyer.from("cart_items").insert({ cart_id: fixtureCart.id, product_id: productId, quantity: 7 });
+  const { data: searchOrderId, error: searchOrderPlaceError } = await fixtureBuyer.rpc("place_order", {
+    ...fixtureAddress,
     p_phone: "9000000093",
     p_idempotency_key: `units-search-${stamp}`,
   });
@@ -413,7 +433,7 @@ try {
     !(garbageHits ?? []).some((row) => row.id === searchOrderId),
     "Non-matching id_text search must not match the search fixture order.",
   );
-  const { error: cancelSearchOrder } = await buyer.rpc("cancel_order", { p_order: searchOrderId });
+  const { error: cancelSearchOrder } = await fixtureBuyer.rpc("cancel_order", { p_order: searchOrderId });
   assert(!cancelSearchOrder, cancelSearchOrder?.message ?? "Could not cancel order-id search fixture.");
   const { error: selfRoleError } = await other.rpc("set_customer_role", { p_user: created[1], p_role: "customer" });
   assert(selfRoleError, "Admin must not change their own role.");
@@ -469,9 +489,9 @@ try {
   );
 
   // Baseline units for Mindful Herbal Tea (paid-only — ADMIN_ROADMAP B4 / payment_status = paid).
-  await admin.from("order_attempts").delete().eq("user_id", created[0]);
+  await admin.from("order_attempts").delete().eq("user_id", fixtureAuth.user.id);
   await admin.from("products").update({ stock: startingStock }).eq("id", productId);
-  await buyer.from("cart_items").delete().eq("cart_id", cart.id);
+  await fixtureBuyer.from("cart_items").delete().eq("cart_id", fixtureCart.id);
 
   const unitsBefore = await other.rpc("product_units_sold");
   assert(!unitsBefore.error, `product_units_sold should run for admin: ${unitsBefore.error?.message}`);
@@ -482,9 +502,9 @@ try {
   };
   const baselineTea = teaUnits(unitsBefore.data);
 
-  await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 7 });
-  const { data: countedOrderId, error: countedOrderError } = await buyer.rpc("place_order", {
-    ...address,
+  await fixtureBuyer.from("cart_items").insert({ cart_id: fixtureCart.id, product_id: productId, quantity: 7 });
+  const { data: countedOrderId, error: countedOrderError } = await fixtureBuyer.rpc("place_order", {
+    ...fixtureAddress,
     p_phone: "9000000091",
     p_idempotency_key: `units-active-${stamp}`,
   });
@@ -504,15 +524,15 @@ try {
     `Paid order should add 7 units, baseline ${baselineTea}, saw ${teaUnits(unitsActive.data)}.`,
   );
 
-  await buyer.from("cart_items").delete().eq("cart_id", cart.id);
-  await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 7 });
-  const { data: cancelledUnitsOrderId, error: cancelledUnitsError } = await buyer.rpc("place_order", {
-    ...address,
+  await fixtureBuyer.from("cart_items").delete().eq("cart_id", fixtureCart.id);
+  await fixtureBuyer.from("cart_items").insert({ cart_id: fixtureCart.id, product_id: productId, quantity: 7 });
+  const { data: cancelledUnitsOrderId, error: cancelledUnitsError } = await fixtureBuyer.rpc("place_order", {
+    ...fixtureAddress,
     p_phone: "9000000092",
     p_idempotency_key: `units-cancel-${stamp}`,
   });
   assert(!cancelledUnitsError && cancelledUnitsOrderId, cancelledUnitsError?.message ?? "Units-sold cancel order was not placed.");
-  const { error: cancelUnitsOrder } = await buyer.rpc("cancel_order", { p_order: cancelledUnitsOrderId });
+  const { error: cancelUnitsOrder } = await fixtureBuyer.rpc("cancel_order", { p_order: cancelledUnitsOrderId });
   assert(!cancelUnitsOrder, cancelUnitsOrder?.message ?? "Could not cancel units-sold probe order.");
 
   const unitsAfterCancel = await other.rpc("product_units_sold");
@@ -533,19 +553,19 @@ try {
 
   // Paid-only units sold (owner Dec 10 / B4): same check as revenue and spentCents intend —
   // payment_status = 'paid' (mirror fulfill_order / bookShipment / webhook writer).
-  await admin.from("order_attempts").delete().eq("user_id", created[0]);
+  await admin.from("order_attempts").delete().eq("user_id", fixtureAuth.user.id);
   await admin.from("products").update({ stock: startingStock }).eq("id", productId);
-  await buyer.from("cart_items").delete().eq("cart_id", cart.id);
+  await fixtureBuyer.from("cart_items").delete().eq("cart_id", fixtureCart.id);
 
   const unitsPaidBaseline = await other.rpc("product_units_sold");
   assert(!unitsPaidBaseline.error, `product_units_sold baseline for paid-only: ${unitsPaidBaseline.error?.message}`);
   const baselinePaidOnly = teaUnits(unitsPaidBaseline.data);
 
   const placePaidOnlyFixture = async (quantity, phoneSuffix, keySuffix) => {
-    await buyer.from("cart_items").delete().eq("cart_id", cart.id);
-    await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity });
-    const { data: fixtureOrderId, error: fixtureError } = await buyer.rpc("place_order", {
-      ...address,
+    await fixtureBuyer.from("cart_items").delete().eq("cart_id", fixtureCart.id);
+    await fixtureBuyer.from("cart_items").insert({ cart_id: fixtureCart.id, product_id: productId, quantity });
+    const { data: fixtureOrderId, error: fixtureError } = await fixtureBuyer.rpc("place_order", {
+      ...fixtureAddress,
       p_phone: `90000001${phoneSuffix}`,
       p_idempotency_key: `units-paid-only-${keySuffix}-${stamp}`,
     });
@@ -578,7 +598,7 @@ try {
 
   // 3. Cancelled unpaid order — must not count.
   const cancelledUnpaidOrderId = await placePaidOnlyFixture(7, "03", "cancelled-unpaid");
-  const { error: cancelUnpaidOnlyFixture } = await buyer.rpc("cancel_order", { p_order: cancelledUnpaidOrderId });
+  const { error: cancelUnpaidOnlyFixture } = await fixtureBuyer.rpc("cancel_order", { p_order: cancelledUnpaidOrderId });
   assert(!cancelUnpaidOnlyFixture, cancelUnpaidOnlyFixture?.message ?? "Could not cancel unpaid cancel fixture.");
 
   // 4. Paid placed order — counts its quantity only.
@@ -656,9 +676,9 @@ try {
   assert(customerUnitsWhileFixtures, "Customer must not call product_units_sold with fixtures present.");
 
   // Clean up paid-only fixtures (paid cannot cancel_order; paid+cancelled deleted via admin).
-  const { error: cancelUnpaidFixture } = await buyer.rpc("cancel_order", { p_order: unpaidUnitsOrderId });
+  const { error: cancelUnpaidFixture } = await fixtureBuyer.rpc("cancel_order", { p_order: unpaidUnitsOrderId });
   assert(!cancelUnpaidFixture, cancelUnpaidFixture?.message ?? "Could not cancel unpaid paid-only fixture.");
-  const { error: cancelFailedFixture } = await buyer.rpc("cancel_order", { p_order: failedUnitsOrderId });
+  const { error: cancelFailedFixture } = await fixtureBuyer.rpc("cancel_order", { p_order: failedUnitsOrderId });
   assert(!cancelFailedFixture, cancelFailedFixture?.message ?? "Could not cancel failed paid-only fixture.");
   const { error: deletePaidFixture } = await admin.from("orders").delete().eq("id", paidUnitsOrderId);
   assert(!deletePaidFixture, deletePaidFixture?.message ?? "Could not delete paid fixture order.");
@@ -666,7 +686,7 @@ try {
   assert(!deletePaidCancelledFixture, deletePaidCancelledFixture?.message ?? "Could not delete paid-then-cancelled fixture.");
   await admin.from("orders").delete().in("id", [unpaidUnitsOrderId, failedUnitsOrderId, cancelledUnpaidOrderId]);
   await admin.from("products").update({ stock: startingStock }).eq("id", productId);
-  await buyer.from("cart_items").delete().eq("cart_id", cart.id);
+  await fixtureBuyer.from("cart_items").delete().eq("cart_id", fixtureCart.id);
 
   const unitsAfterPaidOnlyCleanup = await other.rpc("product_units_sold");
   assert(!unitsAfterPaidOnlyCleanup.error, unitsAfterPaidOnlyCleanup.error?.message ?? "product_units_sold failed after paid-only cleanup.");
