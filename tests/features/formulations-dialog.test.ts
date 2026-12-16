@@ -60,7 +60,7 @@ test("formulation validation surfaces the first Zod message and maps unique viol
     "The formulation could not be saved. The slug may already exist.",
   );
   assert.equal(
-    isUniqueViolation({ message: "permission denied", code: "42501" })
+    isUniqueViolation({ code: "42501" })
       ? "The formulation could not be saved. The slug may already exist."
       : "The formulation could not be saved.",
     "The formulation could not be saved.",
