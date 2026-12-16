@@ -29,12 +29,17 @@ function deskReturn(formData: FormData): "/admin/products" | "/admin/operations"
 
 async function catalogImageObjectExists(publicUrl: string): Promise<boolean> {
   try {
-    const head = await fetch(publicUrl, { method: "HEAD" });
+    const signal = AbortSignal.timeout(5000);
+    const head = await fetch(publicUrl, { method: "HEAD", signal });
     if (head.ok) {
       return true;
     }
     if (head.status === 405 || head.status === 501) {
-      const ranged = await fetch(publicUrl, { method: "GET", headers: { Range: "bytes=0-0" } });
+      const ranged = await fetch(publicUrl, {
+        method: "GET",
+        headers: { Range: "bytes=0-0" },
+        signal,
+      });
       return ranged.ok || ranged.status === 206;
     }
     return false;
