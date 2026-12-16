@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-16 (Phase 2 PR5 — SEO foundations)
+
+- `app/sitemap.ts` / `app/robots.ts` plus `lib/seo.ts`: published catalog + journal sitemap via anon client; robots disallow private prefixes; preview (`VERCEL_ENV !== production`) fully noindex.
+- Site origin: `NEXT_PUBLIC_SITE_URL`, then `VERCEL_URL`, else `https://earthhitta.vercel.app`. Root `metadataBase` + default OG; public pages get canonical/OG; Product JSON-LD with `\\u003c` escape; product/collection honour `seo_entries`; account, bag, checkout, admin, and auth are `noindex`.
+
 ## 2026-12-16 (Phase 1 PR2 — auditor minors + paid units)
 
 - `product_units_sold` and desk `isPaidRevenueOrder` require `payment_status = 'paid'` and `status <> 'cancelled'` (edited `20261210130000_product_units_sold.sql` in place; not on hosted); revenue / spentCents / `unitsSold` share that helper so a later cancel counts 0.
