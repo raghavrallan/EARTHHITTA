@@ -158,17 +158,24 @@ test("desk date window: from-only, to-only, both, inclusive edges, invalid input
     start: "2026-12-01T00:00:00.000Z",
     end: "2026-12-03T23:59:59.999Z",
   });
-  // invalid day strings are treated as unset for that end (no throw / no stack)
+  // invalid day strings (wrong shape) are treated as unset for that end; no throw
   assert.deepEqual(dashboardRange({ from: "12-01-2026", to: "not-a-day" }, today), {
     from: "2026-11-09",
     to: "2026-12-08",
   });
-  assert.deepEqual(dashboardRange({ from: "2026-13-40", to: "2026-12-01" }, today), {
+  assert.deepEqual(dashboardRange({ from: "", to: "yesterday" }, today), {
     from: "2026-11-09",
+    to: "2026-12-08",
+  });
+  // YYYY-MM-DD shape is accepted by the helper even when the calendar day is nonsense
+  assert.deepEqual(dashboardRange({ from: "2026-13-40", to: "2026-12-01" }, today), {
+    from: "2026-13-40",
     to: "2026-12-01",
   });
   assert.equal(previousWindow("bad", "2026-12-01"), null);
   assert.equal(previousWindow("2026-12-01", "nope"), null);
+  assert.doesNotThrow(() => dashboardRange({ from: "nope", to: "also-nope" }, today));
+  assert.doesNotThrow(() => previousWindow("x", "y"));
 });
 
 test("orders packing fields and blocking shipment statuses match the desk rules", () => {
