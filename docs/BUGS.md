@@ -16,9 +16,9 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ## product-images Storage SELECT dropped too far (2026-12-16)
 
-**Fixed**: Migration `20261216193000` initially dropped `product_images_select` with no replacement. Storage update/delete need SELECT under RLS, so admin update and orphan cleanup failed in Database Tests (run `49884865989`: “new row violates row-level security policy”).
+**Fixed**: Hosted migration `20261216193245` dropped `product_images_select` with no replacement. Storage update/delete need SELECT under RLS, so admin update and orphan cleanup failed in Database Tests (run `49884865989`: “new row violates row-level security policy”).
 
-**Fix**: Same migration now creates an admin-only SELECT (`bucket_id = 'product-images' and is_admin()`). Public shop reads stay on public object URLs. Migrations stay append-only (do not fold into `20261210100000`).
+**Fix**: Hosted follow-up `20261216193400_product_images_admin_select.sql` creates an admin-only SELECT (`bucket_id = 'product-images' and is_admin()`). Repo filenames match hosted (`93240` / `93245` / `93400`); do not fold them. Public shop reads stay on public object URLs.
 
 **Blast radius**: Storage RLS for `product-images` only.
 

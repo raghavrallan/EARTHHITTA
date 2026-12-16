@@ -105,7 +105,7 @@ The app is configured to serve images from:
 - `lh3.googleusercontent.com` — Stitch design images
 - `yagjnglohlhdazcabxvv.supabase.co/storage/v1/object/public/**` — Supabase Storage (bucket `product-images` for desk uploads; public read)
 
-Ensure migration `20261210100000_product_images_bucket.sql` is applied on hosted before relying on desk image upload. Additional hosts can be added in `next.config.ts` → `images.remotePatterns` only when the allow-list in `validateImageUrl` is updated to match.
+Ensure migrations `20261216193240_product_images_bucket.sql`, `20261216193245_product_images_drop_list_select.sql`, and `20261216193400_product_images_admin_select.sql` are applied on hosted before relying on desk image upload. Additional hosts can be added in `next.config.ts` → `images.remotePatterns` only when the allow-list in `validateImageUrl` is updated to match.
 
 ## Order Expiry & Jobs Strategy (pg_cron)
 
