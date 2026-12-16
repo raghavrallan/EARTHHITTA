@@ -52,7 +52,6 @@ test("account, checkout, cart, and the desk require a session, and only an admin
   assert.equal(adminEntry(null), "/login?next=/admin");
   assert.equal(adminEntry({ role: "customer" }), "/account");
   assert.equal(adminEntry({ role: "admin" }), null);
-  assert.equal(adminEntry({ role: "customer" }), "/account", "non-admin is refused the reviews desk");
   assert.equal(roleMayEnterDesk("admin"), true);
   assert.equal(roleMayEnterDesk("customer"), false);
   assert.equal(roleMayEnterDesk(undefined), false);

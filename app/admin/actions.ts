@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { reviewsDeskPath } from "@/app/admin/desk";
 import { requireAdmin } from "@/lib/auth";
 import { formulationRemoval, formulationReturn, publishedFlag } from "@/lib/errors";
 import { parseMoneyCents, rupeesToPaise } from "@/lib/money";
@@ -276,18 +277,19 @@ export async function cancelOrderAction(formData: FormData): Promise<void> {
 
 export async function deleteReviewAction(formData: FormData): Promise<void> {
   await requireAdmin();
+  const back = reviewsDeskPath();
   const parsed = reviewDeleteSchema.safeParse({
     reviewId: formData.get("reviewId"),
   });
   if (!parsed.success) {
-    notice("/admin/reviews", "Choose a review to remove.");
+    notice(back, "Choose a review to remove.");
   }
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("delete_review", { p_review: parsed.data.reviewId });
   if (error) {
-    notice("/admin/reviews", "The review could not be removed.");
+    notice(back, "The review could not be removed.");
   }
   revalidatePath("/", "layout");
-  notice("/admin/reviews", "Review removed.");
+  notice(back, "Review removed.");
 }
