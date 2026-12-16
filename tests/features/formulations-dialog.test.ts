@@ -47,8 +47,22 @@ test("formulation validation surfaces the first Zod message and maps unique viol
   const badImage = productFormSchema.safeParse({ ...product, imageUrl: "https://example.com/x.jpg" });
   assert.equal(badImage.success, false);
   if (!badImage.success) {
-    assert.match(firstZodMessage(badImage.error, "Check the formulation fields."), /allowed host/i);
+    const message = firstZodMessage(badImage.error, "Check the formulation fields.");
+    assert.match(message, /allowed host/i);
+    assert.notEqual(message, "Check the formulation fields.");
   }
   assert.equal(isUniqueViolation({ code: "23505" }), true);
   assert.equal(isUniqueViolation({ code: "42501" }), false);
+  assert.equal(
+    isUniqueViolation({ code: "23505" })
+      ? "The formulation could not be saved. The slug may already exist."
+      : "The formulation could not be saved.",
+    "The formulation could not be saved. The slug may already exist.",
+  );
+  assert.equal(
+    isUniqueViolation({ message: "permission denied", code: "42501" })
+      ? "The formulation could not be saved. The slug may already exist."
+      : "The formulation could not be saved.",
+    "The formulation could not be saved.",
+  );
 });

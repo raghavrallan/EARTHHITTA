@@ -16,11 +16,13 @@ import {
   withQuery,
 } from "../../app/admin/desk.ts";
 import {
+  DESK_PAGE_SIZE,
   deskPage,
   firstZodMessage,
   isUniqueViolation,
   listIsIncomplete,
   orderSearchFields,
+  orIlike,
   pageRange,
 } from "../../lib/desk-helpers.ts";
 import { seoFormSchema } from "../../lib/validation.ts";
@@ -44,9 +46,10 @@ test("desk search is case-insensitive, and blank search matches every row", () =
   assert.equal(roleChangeAllowed("admin-id", "customer-id"), true);
   assert.equal(roleChangeAllowed("admin-id", "admin-id"), false);
 
+  const orderId = "11111111-1111-4111-8111-111111111111";
   const orderFields = orderSearchFields(
     {
-      id: "11111111-1111-4111-8111-111111111111",
+      id: orderId,
       full_name: "Buyer",
       email: "buyer@example.com",
       city: "Kochi",
@@ -54,13 +57,30 @@ test("desk search is case-insensitive, and blank search matches every row", () =
     },
     [{ name: "Mindful Herbal Tea" }],
   );
+  assert.equal(matchesQuery(orderId, orderFields), true);
   assert.equal(matchesQuery("11111111-1111", orderFields), true);
   assert.equal(matchesQuery("Mindful", orderFields), true);
+  assert.equal(matchesQuery("buyer@example.com", orderFields), true);
+  assert.equal(matchesQuery("Kochi", orderFields), true);
+  assert.equal(matchesQuery("9000000001", orderFields), true);
+  assert.equal(matchesQuery("Buyer", orderFields), true);
+  assert.doesNotThrow(() => matchesQuery("", orderFields));
+  assert.doesNotThrow(() => matchesQuery("   ", orderFields));
+  assert.doesNotThrow(() => matchesQuery("%_;,\"\n\t*", orderFields));
+  assert.doesNotThrow(() => orIlike("id::text", "%_;,\""));
+  assert.equal(matchesQuery("%_;,\"\n\t*", orderFields), false);
   assert.equal(deskPage(undefined), 1);
   assert.equal(deskPage("3"), 3);
+  assert.equal(DESK_PAGE_SIZE, 100);
+  assert.deepEqual(pageRange(1), { from: 0, to: 99 });
   assert.deepEqual(pageRange(2, 100), { from: 100, to: 199 });
   assert.equal(listIsIncomplete(250, 100, 1, 100), true);
   assert.equal(listIsIncomplete(50, 50, 1, 100), false);
+  assert.equal(listIsIncomplete(null, 100, 1), true);
+  assert.equal(listIsIncomplete(null, 99, 1), false);
+  assert.equal(listIsIncomplete(150, 50, 2), true);
+  assert.equal(listIsIncomplete(100, 100, 1), false);
+  assert.equal(listIsIncomplete(101, 100, 1), true);
 });
 
 test("the dashboard counts non-cancelled orders inside the selected dates", () => {
@@ -164,4 +184,16 @@ test("low stock includes the threshold, cancelled orders do not count as sold, a
   }
   assert.equal(isUniqueViolation({ code: "23505" }), true);
   assert.equal(isUniqueViolation({ code: "23503" }), false);
+  assert.equal(
+    isUniqueViolation({ code: "23505" })
+      ? "The formulation could not be saved. The slug may already exist."
+      : "The formulation could not be saved.",
+    "The formulation could not be saved. The slug may already exist.",
+  );
+  assert.equal(
+    isUniqueViolation({ code: "42501" })
+      ? "The formulation could not be saved. The slug may already exist."
+      : "The formulation could not be saved.",
+    "The formulation could not be saved.",
+  );
 });
