@@ -15,7 +15,6 @@ type FeatureTestState = {
 };
 
 declare global {
-  // eslint-disable-next-line no-var
   var __featureTest: FeatureTestState | undefined;
 }
 
