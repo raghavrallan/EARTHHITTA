@@ -3,7 +3,7 @@
 ## 2026-12-16 (Phase 1 PR2 — auditor minors + paid units)
 
 - `product_units_sold` and desk `isPaidRevenueOrder` require `payment_status = 'paid'` and `status <> 'cancelled'` (edited `20261210130000_product_units_sold.sql` in place; not on hosted); revenue / spentCents / `unitsSold` share that helper so a later cancel counts 0.
-- Draft restore: essay and formulation editors use `useSyncExternalStore` with a module-level snapshot cache (`lib/session-draft-snapshot.ts`) so clearing sessionStorage after read does not drop the restored draft.
+- Draft restore: essay and formulation editors use `useSyncExternalStore` with a module-level snapshot cache (`lib/session-draft-snapshot.ts`) so clearing sessionStorage after read does not drop the restored draft; save and intentional clear call `forgetSessionDraftSnapshot` / `forgetSessionDraftStorage` so a later reopen of the same row cannot restore a stale module-level entry.
 - SEO duplicate path uses exported `seoSaveMessage` in `lib/desk-helpers.ts` (imported by actions; no sync export from `"use server"`).
 - Orders desk: item-name pre-query `.limit(200)` with cap note; drop redundant in-memory `matchesQuery`.
 - Dashboard Orders card notes it includes unpaid on purpose (differs from revenue).

@@ -7,6 +7,7 @@ import { fieldClass, primaryButton, quietButton } from "@/components/ui/forms";
 import { PRODUCT_DRAFT_STORAGE } from "@/lib/desk-helpers";
 import {
   clearSessionDraftStorage,
+  forgetSessionDraftSnapshot,
   getServerSessionDraftSnapshot,
   getSessionDraftSnapshot,
   subscribeSessionDraftNoop,
@@ -147,6 +148,7 @@ export function FormulationDialog({
             } catch {
               /* quota */
             }
+            forgetSessionDraftSnapshot(PRODUCT_DRAFT_STORAGE, editKey);
           }}
         >
           <input type="hidden" name="returnTo" value={returnTo} />

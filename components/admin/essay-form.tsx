@@ -6,6 +6,7 @@ import { fieldClass, primaryButton } from "@/components/ui/forms";
 import { JOURNAL_DRAFT_STORAGE } from "@/lib/desk-helpers";
 import {
   clearSessionDraftStorage,
+  forgetSessionDraftSnapshot,
   getServerSessionDraftSnapshot,
   getSessionDraftSnapshot,
   subscribeSessionDraftNoop,
@@ -92,6 +93,7 @@ export function EssayForm({
         } catch {
           /* quota */
         }
+        forgetSessionDraftSnapshot(JOURNAL_DRAFT_STORAGE, editKey);
       }}
     >
       {post ? <input type="hidden" name="id" value={post.id} /> : null}

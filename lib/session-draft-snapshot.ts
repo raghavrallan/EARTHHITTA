@@ -1,7 +1,10 @@
 /**
  * Client-only helpers for restoring oversized desk drafts from sessionStorage
  * via useSyncExternalStore. Snapshots are cached per storage+edit key so
- * getSnapshot keeps returning the same string reference after the key is removed.
+ * getSnapshot keeps returning the same string reference after the key is
+ * removed during the same mount. The cache outlives a single form open —
+ * forget the entry when the draft is saved or intentionally cleared so a
+ * later reopen of the same row cannot restore a stale snapshot.
  */
 
 const snapshotCache = new Map<string, string | null>();
@@ -20,7 +23,8 @@ function cacheKey(storageKey: string, editKey: string): string {
 
 /**
  * Read (or reuse) a stable sessionStorage snapshot for this edit key.
- * Live storage wins when present; after removeItem, the cached string remains.
+ * Live storage wins when present; after removeItem, the cached string remains
+ * until forgetSessionDraftSnapshot (or forgetSessionDraftStorage) runs.
  * Repeated calls with unchanged data return the same string reference.
  */
 export function getSessionDraftSnapshot(storageKey: string, editKey: string, enabled: boolean): string | null {
@@ -57,5 +61,20 @@ export function clearSessionDraftStorage(storageKey: string): void {
     sessionStorage.removeItem(storageKey);
   } catch {
     /* ignore */
+  }
+}
+
+/** Drop one cached snapshot so a later form open cannot restore it. */
+export function forgetSessionDraftSnapshot(storageKey: string, editKey: string): void {
+  snapshotCache.delete(cacheKey(storageKey, editKey));
+}
+
+/** Drop every cached snapshot for a storage key (e.g. ClearDeskDraft). */
+export function forgetSessionDraftStorage(storageKey: string): void {
+  const prefix = `${storageKey}\0`;
+  for (const key of snapshotCache.keys()) {
+    if (key.startsWith(prefix)) {
+      snapshotCache.delete(key);
+    }
   }
 }
