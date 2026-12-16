@@ -4,6 +4,14 @@
 
 - Vercel Ignored Build Step: `vercel.json` `ignoreCommand` runs `bash scripts/vercel-ignore.sh`. Preview builds skip when the latest commit only changes `docs/**`, `*.md` / `**/*.md`, or `tests/**` (Hobby daily deploy limit). Production and non-docs/tests paths still build. Documented in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`.
 
+## 2026-12-16 (CI test-db DB_URL)
+
+- CI `test-db` exports `DB_URL` from `supabase status -o env` into `$GITHUB_ENV` (with the API URL and keys), so `pnpm test:db` / `tests/commerce.mjs` can resolve the local Postgres URL in CI.
+
+## 2026-12-16 (CI any PR base)
+
+- CI `pull_request` no longer filters by base branch, so PRs into any base (including `data/*`, `tests/*`, and other non-`dev/**` bases) run the full suite. Push triggers stay limited to `shop-on-supabase`.
+
 ## 2026-12-16 (docs)
 
 - docs: phase 2 spec (draft) — added `docs/phases/phase-2.md` (five PRs into `shop-on-supabase`: no service-role anon fallback, customer shipment tracking, failed-payment stock expiry, admin order detail + print, SEO foundations), indexed from `docs/README.md` and `docs/phases/README.md`. Spec only; no app code. Status: draft, pending owner approval.
