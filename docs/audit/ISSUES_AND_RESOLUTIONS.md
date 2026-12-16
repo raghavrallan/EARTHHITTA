@@ -2,6 +2,12 @@
 
 The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is the fixed set.
 
+## Recorded decisions
+
+| Decision | Date | Notes |
+| --- | --- | --- |
+| Skip Supabase Auth leaked-password protection (HaveIBeenPwned) on the current plan | 2026-12-16 | Pro-only feature. Owner/team decision. Documented in [../OPERATIONS.md](../OPERATIONS.md) Security Configuration. Revisit if the project moves to a plan that includes it. |
+
 | Issue | Resolution |
 | --- | --- |
 | Anon could read `product_images` / `product_variants` for unpublished products (and inactive variants). | SELECT policies require a published parent (or admin); variants also require `active` unless admin. |
