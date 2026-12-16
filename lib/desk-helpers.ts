@@ -17,6 +17,8 @@ export function isUniqueViolation(error: { code?: string } | null | undefined): 
 
 const FORMULATION_SLUG_SAVE_MESSAGE = "The formulation could not be saved. The slug may already exist.";
 const FORMULATION_GENERIC_SAVE_MESSAGE = "The formulation could not be saved.";
+const SEO_PATH_EXISTS_MESSAGE = "That path already exists.";
+const SEO_GENERIC_SAVE_MESSAGE = "The search entry could not be saved.";
 
 /** Desk copy for a failed formulation save: first Zod issue, slug unique-violation, or generic DB failure. */
 export function formulationSaveMessage(error: ZodError | { code?: string } | null | undefined): string {
@@ -27,6 +29,14 @@ export function formulationSaveMessage(error: ZodError | { code?: string } | nul
     return FORMULATION_SLUG_SAVE_MESSAGE;
   }
   return FORMULATION_GENERIC_SAVE_MESSAGE;
+}
+
+/** Desk copy for a failed SEO save: unique path violation or generic DB failure. */
+export function seoSaveMessage(error: { code?: string } | null | undefined): string {
+  if (isUniqueViolation(error)) {
+    return SEO_PATH_EXISTS_MESSAGE;
+  }
+  return SEO_GENERIC_SAVE_MESSAGE;
 }
 
 export function deskPage(value: string | undefined): number {

@@ -9,9 +9,9 @@ import {
   deskDraftFitsCookie,
   firstZodMessage,
   formulationSaveMessage,
-  isUniqueViolation,
   JOURNAL_DRAFT_COOKIE,
   PRODUCT_DRAFT_COOKIE,
+  seoSaveMessage,
 } from "@/lib/desk-helpers";
 import { formulationRemoval, formulationReturn, publishedFlag } from "@/lib/errors";
 import { parseMoneyCents, rupeesToPaise } from "@/lib/money";
@@ -274,7 +274,7 @@ export async function saveSeo(formData: FormData): Promise<void> {
   if (originalPath && originalPath !== parsed.data.path) {
     const { data, error } = await supabase.from("seo_entries").update(stamp).eq("path", originalPath).select("path");
     if (error) {
-      notice("/admin/seo", isUniqueViolation(error) ? "That path already exists." : "The search entry could not be saved.", {
+      notice("/admin/seo", seoSaveMessage(error), {
         edit: originalPath,
       });
     }
@@ -297,11 +297,7 @@ export async function saveSeo(formData: FormData): Promise<void> {
   } else {
     const { error } = await supabase.from("seo_entries").insert(stamp);
     if (error) {
-      notice(
-        "/admin/seo",
-        isUniqueViolation(error) ? "That path already exists." : "The search entry could not be saved.",
-        { edit: "new" },
-      );
+      notice("/admin/seo", seoSaveMessage(error), { edit: "new" });
     }
   }
 
