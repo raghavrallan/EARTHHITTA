@@ -593,12 +593,29 @@ try {
     .single();
   assert(failedRow?.status === "placed" && failedRow?.payment_status === "failed", "Failed fixture must stay placed/failed.");
 
-  // 3. Cancelled order — must not count.
-  const cancelledPaidOnlyOrderId = await placePaidOnlyFixture(7, "03", "cancelled");
-  const { error: cancelPaidOnlyFixture } = await buyer.rpc("cancel_order", { p_order: cancelledPaidOnlyOrderId });
-  assert(!cancelPaidOnlyFixture, cancelPaidOnlyFixture?.message ?? "Could not cancel paid-only cancel fixture.");
+  // 3. Cancelled unpaid order — must not count.
+  const cancelledUnpaidOrderId = await placePaidOnlyFixture(7, "03", "cancelled-unpaid");
+  const { error: cancelUnpaidOnlyFixture } = await buyer.rpc("cancel_order", { p_order: cancelledUnpaidOrderId });
+  assert(!cancelUnpaidOnlyFixture, cancelUnpaidOnlyFixture?.message ?? "Could not cancel unpaid cancel fixture.");
 
-  // 4. Paid order — counts its quantity only.
+  // 4. Cancelled paid order (admin status flip; cancel_order refuses paid) — must not count.
+  const cancelledPaidOrderId = await placePaidOnlyFixture(7, "05", "cancelled-paid");
+  const { error: markCancelledPaid } = await admin
+    .from("orders")
+    .update({ payment_status: "paid", status: "cancelled" })
+    .eq("id", cancelledPaidOrderId);
+  assert(!markCancelledPaid, markCancelledPaid?.message ?? "Could not mark cancelled-paid fixture.");
+  const { data: cancelledPaidRow } = await admin
+    .from("orders")
+    .select("status, payment_status")
+    .eq("id", cancelledPaidOrderId)
+    .single();
+  assert(
+    cancelledPaidRow?.status === "cancelled" && cancelledPaidRow?.payment_status === "paid",
+    "Cancelled-paid fixture must be cancelled/paid.",
+  );
+
+  // 5. Paid placed order — counts its quantity only.
   const paidUnitsOrderId = await placePaidOnlyFixture(7, "04", "paid");
   const { error: markPaid } = await admin
     .from("orders")
@@ -616,7 +633,7 @@ try {
   assert(!unitsPaidOnly.error, unitsPaidOnly.error?.message ?? "product_units_sold failed for paid-only fixtures.");
   assert(
     teaUnits(unitsPaidOnly.data) === baselinePaidOnly + 7,
-    `product_units_sold must equal paid quantity only (baseline ${baselinePaidOnly} + 7), saw ${teaUnits(unitsPaidOnly.data)}.`,
+    `product_units_sold must equal paid non-cancelled quantity only (baseline ${baselinePaidOnly} + 7), saw ${teaUnits(unitsPaidOnly.data)}.`,
   );
 
   // Non-admin refusal still holds with fixtures present.
@@ -630,7 +647,10 @@ try {
   assert(!cancelFailedFixture, cancelFailedFixture?.message ?? "Could not cancel failed paid-only fixture.");
   const { error: deletePaidFixture } = await admin.from("orders").delete().eq("id", paidUnitsOrderId);
   assert(!deletePaidFixture, deletePaidFixture?.message ?? "Could not delete paid fixture order.");
-  await admin.from("orders").delete().in("id", [unpaidUnitsOrderId, failedUnitsOrderId, cancelledPaidOnlyOrderId]);
+  await admin
+    .from("orders")
+    .delete()
+    .in("id", [unpaidUnitsOrderId, failedUnitsOrderId, cancelledUnpaidOrderId, cancelledPaidOrderId]);
   await admin.from("products").update({ stock: startingStock }).eq("id", productId);
   await buyer.from("cart_items").delete().eq("cart_id", cart.id);
 
