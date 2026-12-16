@@ -419,7 +419,7 @@ There is no `app/sitemap.ts` or `app/robots.ts`. Root `layout.tsx` has no `metad
 - `robots`: disallow `/admin`, `/account`, `/cart`, `/checkout`, `/api`; point to the sitemap.
 - Canonical and OG tags on public pages; Product JSON-LD that mirrors the **displayed** price; `noindex` on private pages (`/account`, `/cart`, and other private surfaces as listed).
 - **JSON-LD safety:** serialize with `JSON.stringify(...).replace(/</g, "\\u003c")` before embedding in a `<script type="application/ld+json">` tag (Next.js JSON-LD guide pattern)—DB text must not break out of the script.
-- **Preview hosts:** when the request is on a `VERCEL_URL` preview host (not the production origin), set full `noindex` / robots disallow so preview URLs are not indexed as duplicates.
+- **Preview hosts:** key noindex / robots disallow off `VERCEL_ENV !== "production"` (or origin ≠ production origin)—do **not** key off the `VERCEL_URL` hostname alone (branch aliases and custom preview domains differ from `VERCEL_URL`). Production keeps normal indexing.
 - Existing `seo_entries` overrides on paths that already call `getSeo` still win. Whether `app/products/[slug]/page.tsx` and `app/shop/[slug]/page.tsx` should honour `seo_entries` is Open question 4 (default recommendation: yes, path-keyed override wins over row title when present).
 - Absolute URLs / `metadataBase`: default production origin `https://earthhitta.vercel.app` while `NEXT_PUBLIC_SITE_URL` is unset (see Infra). Whether a custom domain replaces that hostname stays Open question 5.
 
@@ -429,7 +429,7 @@ There is no `app/sitemap.ts` or `app/robots.ts`. Root `layout.tsx` has no `metad
 - [ ] Robots disallows `/admin` (and the other private prefixes) and references the sitemap.
 - [ ] Product JSON-LD validates, matches displayed price, and is escaped with the `\\u003c` replace before the script tag.
 - [ ] `/account` and `/cart` are noindex.
-- [ ] Preview (`VERCEL_URL`) hosts are fully noindex / disallow.
+- [ ] Non-production (`VERCEL_ENV !== "production"`, or origin ≠ production origin) is fully noindex / disallow.
 - [ ] Existing `seo_entries` overrides still win where already wired.
 - [ ] Docs: PAGE_INVENTORY / APPLICATION_ARCHITECTURE / DEPLOYMENT if env name added, CHANGELOG, FEATURE_MAP.
 
@@ -441,7 +441,7 @@ There is no `app/sitemap.ts` or `app/robots.ts`. Root `layout.tsx` has no `metad
 - Robots output contains `Disallow: /admin` (and siblings) and sitemap URL.
 - JSON-LD object price equals formatted/displayed cents for a fixture product; serializer escapes `<` to `\\u003c`.
 - Metadata helper: private paths set `robots: { index: false }` (or equivalent).
-- Preview-host helper: when host is a Vercel preview (`VERCEL_URL`), robots/metadata are noindex/disallow.
+- Preview-host helper: `VERCEL_ENV !== "production"` (and/or origin ≠ production origin) → noindex/disallow; production env → indexable public pages as designed.
 
 ### Business rules touched
 
