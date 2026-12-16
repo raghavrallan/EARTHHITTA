@@ -102,3 +102,13 @@ test("weight grams are a whole number from 1 to 20000", () => {
   assert.equal(validWeightGrams(1.5), false);
   assert.equal(validWeightGrams(20001), false);
 });
+
+test("product image URLs must be https on an allow-listed host", () => {
+  const badHost = productFormSchema.safeParse({ ...product, imageUrl: "https://example.com/tea.jpg" });
+  assert.equal(badHost.success, false);
+  if (!badHost.success) {
+    assert.match(badHost.error.issues[0]?.message ?? "", /allowed host/i);
+  }
+  assert.equal(productFormSchema.safeParse({ ...product, imageUrl: "http://lh3.googleusercontent.com/tea.jpg" }).success, false);
+  assert.equal(productFormSchema.safeParse(product).success, true);
+});

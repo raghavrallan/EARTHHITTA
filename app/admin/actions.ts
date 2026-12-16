@@ -1,9 +1,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { journalPublishedAt, mapOrderActionError, orderActionNotice } from "@/app/admin/desk";
+import { journalPublishedAt, mapOrderActionError, orderActionNotice, withQuery } from "@/app/admin/desk";
 import { requireAdmin } from "@/lib/auth";
+import {
+  deskDraftFitsCookie,
+  firstZodMessage,
+  formulationSaveMessage,
+  JOURNAL_DRAFT_COOKIE,
+  PRODUCT_DRAFT_COOKIE,
+  seoSaveMessage,
+} from "@/lib/desk-helpers";
 import { formulationRemoval, formulationReturn, publishedFlag } from "@/lib/errors";
 import { parseMoneyCents, rupeesToPaise } from "@/lib/money";
 import { assignedRole } from "@/lib/navigation";
@@ -17,12 +26,82 @@ import {
   settingsWrite,
 } from "@/lib/validation";
 
-function notice(path: string, message: string): never {
-  redirect(`${path}?notice=${encodeURIComponent(message)}`);
+function notice(path: string, message: string, query: Record<string, string | undefined> = {}): never {
+  redirect(withQuery(path, { ...query, notice: message }));
 }
 
 function deskReturn(formData: FormData): "/admin/products" | "/admin/operations" {
   return formulationReturn(formData.get("returnTo"));
+}
+
+function productDraftPayload(formData: FormData) {
+  return {
+    id: String(formData.get("id") ?? ""),
+    collectionId: String(formData.get("collectionId") ?? ""),
+    slug: String(formData.get("slug") ?? ""),
+    name: String(formData.get("name") ?? ""),
+    ritual: String(formData.get("ritual") ?? ""),
+    latin: String(formData.get("latin") ?? ""),
+    badge: String(formData.get("badge") ?? ""),
+    badgeTone: String(formData.get("badgeTone") ?? ""),
+    price: String(formData.get("price") ?? ""),
+    stock: String(formData.get("stock") ?? ""),
+    summary: String(formData.get("summary") ?? ""),
+    description: String(formData.get("description") ?? ""),
+    imageUrl: String(formData.get("imageUrl") ?? ""),
+    imageAlt: String(formData.get("imageAlt") ?? ""),
+    published: formData.get("published") === "on",
+    sortOrder: String(formData.get("sortOrder") ?? "0"),
+    weightGrams: String(formData.get("weightGrams") ?? "250"),
+  };
+}
+
+function journalDraftPayload(formData: FormData) {
+  return {
+    id: String(formData.get("id") ?? ""),
+    slug: String(formData.get("slug") ?? ""),
+    category: String(formData.get("category") ?? ""),
+    title: String(formData.get("title") ?? ""),
+    excerpt: String(formData.get("excerpt") ?? ""),
+    body: String(formData.get("body") ?? ""),
+    readMinutes: String(formData.get("readMinutes") ?? ""),
+    imageUrl: String(formData.get("imageUrl") ?? ""),
+    imageAlt: String(formData.get("imageAlt") ?? ""),
+    published: formData.get("published") === "on",
+  };
+}
+
+async function storeDraft(name: string, value: unknown): Promise<boolean> {
+  if (!deskDraftFitsCookie(value)) {
+    return false;
+  }
+  const jar = await cookies();
+  jar.set(name, JSON.stringify(value), {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 30,
+  });
+  return true;
+}
+
+function draftNotice(message: string, stored: boolean): string {
+  if (stored) {
+    return message;
+  }
+  return `${message} The draft was too large to keep in the browser; re-enter long fields.`;
+}
+
+export async function clearProductDraft(): Promise<void> {
+  await requireAdmin();
+  const jar = await cookies();
+  jar.delete(PRODUCT_DRAFT_COOKIE);
+}
+
+export async function clearJournalDraft(): Promise<void> {
+  await requireAdmin();
+  const jar = await cookies();
+  jar.delete(JOURNAL_DRAFT_COOKIE);
 }
 
 export async function saveProduct(formData: FormData): Promise<void> {
@@ -48,11 +127,14 @@ export async function saveProduct(formData: FormData): Promise<void> {
     weightGrams: formData.get("weightGrams") || 250,
   });
   const back = deskReturn(formData);
+  const edit = String(formData.get("id") || "new");
   if (!parsed.success) {
-    notice(back, "Check the formulation fields.");
+    const stored = await storeDraft(PRODUCT_DRAFT_COOKIE, productDraftPayload(formData));
+    notice(back, draftNotice(formulationSaveMessage(parsed.error), stored), { edit });
   }
   if (price === null) {
-    notice(back, "Enter a price above zero.");
+    const stored = await storeDraft(PRODUCT_DRAFT_COOKIE, productDraftPayload(formData));
+    notice(back, draftNotice("Enter a price above zero.", stored), { edit });
   }
 
   const row = {
@@ -80,9 +162,12 @@ export async function saveProduct(formData: FormData): Promise<void> {
     : await supabase.from("products").insert(row);
 
   if (write.error) {
-    notice(back, "The formulation could not be saved. The slug may already exist.");
+    const stored = await storeDraft(PRODUCT_DRAFT_COOKIE, productDraftPayload(formData));
+    notice(back, draftNotice(formulationSaveMessage(write.error), stored), { edit });
   }
 
+  const jar = await cookies();
+  jar.delete(PRODUCT_DRAFT_COOKIE);
   revalidatePath("/", "layout");
   notice(back, "Formulation saved.");
 }
@@ -140,8 +225,10 @@ export async function saveJournal(formData: FormData): Promise<void> {
     imageAlt: formData.get("imageAlt"),
     published: formData.get("published") === "on",
   });
+  const edit = String(formData.get("id") || "new");
   if (!parsed.success) {
-    notice("/admin/journal", "Check the essay fields.");
+    const stored = await storeDraft(JOURNAL_DRAFT_COOKIE, journalDraftPayload(formData));
+    notice("/admin/journal", draftNotice(firstZodMessage(parsed.error, "Check the essay fields."), stored), { edit });
   }
 
   const supabase = await createClient();
@@ -182,35 +269,85 @@ export async function saveJournal(formData: FormData): Promise<void> {
     ? await supabase.from("journal_posts").update(row).eq("id", parsed.data.id)
     : await supabase.from("journal_posts").insert(row);
   if (write.error) {
-    notice("/admin/journal", "The essay could not be saved.");
+    const stored = await storeDraft(JOURNAL_DRAFT_COOKIE, journalDraftPayload(formData));
+    notice("/admin/journal", draftNotice("The essay could not be saved.", stored), { edit });
   }
+  const jar = await cookies();
+  jar.delete(JOURNAL_DRAFT_COOKIE);
   revalidatePath("/", "layout");
   notice("/admin/journal", "Essay saved.");
 }
 
 export async function saveSeo(formData: FormData): Promise<void> {
   await requireAdmin();
+  const originalPath = String(formData.get("originalPath") ?? "").trim();
   const parsed = seoFormSchema.safeParse({
     path: formData.get("path"),
     title: formData.get("title"),
     description: formData.get("description"),
   });
   if (!parsed.success) {
-    notice("/admin/seo", "Check the path, title, and description.");
+    notice("/admin/seo", "Check the path, title, and description.", originalPath ? { edit: originalPath } : { edit: "new" });
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.from("seo_entries").upsert({
+  const stamp = {
     path: parsed.data.path,
     title: parsed.data.title,
     description: parsed.data.description,
     updated_at: new Date().toISOString(),
-  });
-  if (error) {
-    notice("/admin/seo", "The search entry could not be saved.");
+  };
+
+  if (originalPath && originalPath !== parsed.data.path) {
+    const { data, error } = await supabase.from("seo_entries").update(stamp).eq("path", originalPath).select("path");
+    if (error) {
+      notice("/admin/seo", seoSaveMessage(error), {
+        edit: originalPath,
+      });
+    }
+    if (!data?.length) {
+      notice("/admin/seo", "The search entry could not be saved.", { edit: originalPath });
+    }
+  } else if (originalPath) {
+    const { data, error } = await supabase
+      .from("seo_entries")
+      .update({
+        title: stamp.title,
+        description: stamp.description,
+        updated_at: stamp.updated_at,
+      })
+      .eq("path", originalPath)
+      .select("path");
+    if (error || !data?.length) {
+      notice("/admin/seo", "The search entry could not be saved.", { edit: originalPath });
+    }
+  } else {
+    const { error } = await supabase.from("seo_entries").insert(stamp);
+    if (error) {
+      notice("/admin/seo", seoSaveMessage(error), { edit: "new" });
+    }
   }
+
   revalidatePath("/", "layout");
   notice("/admin/seo", "Search entry saved.");
+}
+
+export async function deleteSeo(formData: FormData): Promise<void> {
+  await requireAdmin();
+  const path = String(formData.get("path") ?? "").trim();
+  if (!path.startsWith("/")) {
+    notice("/admin/seo", "Choose a search path to delete.");
+  }
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("seo_entries").delete().eq("path", path).select("path");
+  if (error) {
+    notice("/admin/seo", "The search entry could not be deleted.", { edit: path });
+  }
+  if (!data?.length) {
+    notice("/admin/seo", "That search entry was not found.", { edit: path });
+  }
+  revalidatePath("/", "layout");
+  notice("/admin/seo", "Search entry deleted.");
 }
 
 export async function saveSettings(formData: FormData): Promise<void> {

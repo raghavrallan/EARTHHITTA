@@ -6,23 +6,29 @@ import {
   applyOrdersDateWindow,
   canCancelOrder,
   canFulfillOrder,
-  chunkIds,
-  fetchAllRows,
-  matchesQuery,
-  orderQueryFields,
   ordersDateWindow,
   parseOrdersDeskQuery,
   shipmentDeskLabel,
   withQuery,
 } from "@/app/admin/desk";
 import { shownPhone } from "@/lib/account";
-import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote } from "@/app/admin/desk-ui";
+import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote, IncompleteNote } from "@/app/admin/desk-ui";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { quietButton } from "@/components/ui/forms";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { requireAdmin } from "@/lib/auth";
+import {
+  DESK_PAGE_SIZE,
+  deskPage,
+  ilikeContains,
+  listIsIncomplete,
+  orderDeskSearchOr,
+  pageRange,
+} from "@/lib/desk-helpers";
 import { formatMoney } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
+
+const ITEM_NAME_SEARCH_LIMIT = 200;
 
 interface DeskOrder {
   id: string;
@@ -54,7 +60,7 @@ interface ShipmentRow {
 export default function AdminOrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; status?: string; q?: string; from?: string; to?: string }>;
+  searchParams: Promise<{ notice?: string; status?: string; q?: string; from?: string; to?: string; page?: string }>;
 }) {
   return (
     <Suspense fallback={<RouteLoading />}>
@@ -66,7 +72,7 @@ export default function AdminOrdersPage({
 async function AdminOrders({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; status?: string; q?: string; from?: string; to?: string }>;
+  searchParams: Promise<{ notice?: string; status?: string; q?: string; from?: string; to?: string; page?: string }>;
 }) {
   await connection();
   await requireAdmin();
@@ -75,71 +81,91 @@ async function AdminOrders({
   const dateWindow = ordersDateWindow({ from, to });
   const fromInput = dateWindow?.from ?? from ?? "";
   const toInput = dateWindow?.to ?? to ?? "";
+  const page = deskPage(params.page);
+  const { from: rangeFrom, to: rangeTo } = pageRange(page);
   const supabase = await createClient();
-  const ordersResult = await fetchAllRows<DeskOrder>((rangeFrom, rangeTo) => {
-    let request = supabase
-      .from("orders")
-      .select(
-        "id, email, full_name, phone, line1, city, region, postal_code, status, payment_status, total_cents, created_at",
-      )
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: false })
-      .range(rangeFrom, rangeTo);
-    if (status) {
-      request = request.eq("status", status);
+
+  let itemOrderIds: string[] = [];
+  let itemNameSearchCapped = false;
+  if (query) {
+    const itemHits = await supabase
+      .from("order_items")
+      .select("order_id")
+      .ilike("name", ilikeContains(query))
+      .limit(ITEM_NAME_SEARCH_LIMIT);
+    if (itemHits.error) {
+      console.error(itemHits.error);
+      throw new Error("The orders list could not be loaded.");
     }
-    return applyOrdersDateWindow(request, dateWindow);
-  });
+    const rows = itemHits.data ?? [];
+    itemNameSearchCapped = rows.length >= ITEM_NAME_SEARCH_LIMIT;
+    itemOrderIds = [...new Set(rows.map((row) => row.order_id as string))];
+  }
+
+  let request = supabase
+    .from("orders")
+    .select(
+      "id, email, full_name, phone, line1, city, region, postal_code, status, payment_status, total_cents, created_at",
+      { count: "exact" },
+    )
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range(rangeFrom, rangeTo);
+  if (status) {
+    request = request.eq("status", status);
+  }
+  if (query) {
+    request = request.or(orderDeskSearchOr(query, itemOrderIds));
+  }
+  request = applyOrdersDateWindow(request, dateWindow);
+
+  const ordersResult = await request;
   if (ordersResult.error) {
     console.error(ordersResult.error);
     throw new Error("The orders list could not be loaded.");
   }
 
-  const itemsByOrder = new Map<string, ItemRow[]>();
-  const shipmentByOrder = new Map<string, ShipmentRow>();
-  for (const ids of chunkIds(ordersResult.data.map((order) => order.id))) {
-    const [itemsResult, shipmentsResult] = await Promise.all([
-      fetchAllRows<ItemRow>((rangeFrom, rangeTo) =>
-        supabase
-          .from("order_items")
-          .select("order_id, name, quantity")
-          .in("order_id", ids)
-          .order("order_id", { ascending: true })
-          .order("id", { ascending: true })
-          .range(rangeFrom, rangeTo),
-      ),
-      supabase.from("shipments").select("order_id, awb, status").in("order_id", ids),
-    ]);
-    if (itemsResult.error || shipmentsResult.error) {
-      console.error(itemsResult.error ?? shipmentsResult.error);
-      throw new Error("The orders list could not be loaded.");
-    }
-    for (const item of itemsResult.data) {
-      const list = itemsByOrder.get(item.order_id) ?? [];
-      list.push(item);
-      itemsByOrder.set(item.order_id, list);
-    }
-    for (const shipment of (shipmentsResult.data ?? []) as ShipmentRow[]) {
-      shipmentByOrder.set(shipment.order_id, shipment);
-    }
+  const pageOrders = (ordersResult.data ?? []) as DeskOrder[];
+  const pageIds = pageOrders.map((order) => order.id);
+
+  const [itemsResult, shipmentsResult] =
+    pageIds.length === 0
+      ? [
+          { data: [] as ItemRow[], error: null },
+          { data: [] as ShipmentRow[], error: null },
+        ]
+      : await Promise.all([
+          supabase.from("order_items").select("order_id, name, quantity").in("order_id", pageIds),
+          supabase.from("shipments").select("order_id, awb, status").in("order_id", pageIds),
+        ]);
+  const relatedFailure = itemsResult.error ?? shipmentsResult.error;
+  if (relatedFailure) {
+    console.error(relatedFailure);
+    throw new Error("The orders list could not be loaded.");
   }
 
-  const orders = ordersResult.data.filter((order) =>
-    matchesQuery(
-      query,
-      orderQueryFields(
-        order,
-        (itemsByOrder.get(order.id) ?? []).map((item) => item.name),
-      ),
-    ),
-  );
+  const itemsByOrder = new Map<string, ItemRow[]>();
+  for (const item of (itemsResult.data ?? []) as ItemRow[]) {
+    const list = itemsByOrder.get(item.order_id) ?? [];
+    list.push(item);
+    itemsByOrder.set(item.order_id, list);
+  }
+  const shipmentByOrder = new Map<string, ShipmentRow>();
+  for (const shipment of (shipmentsResult.data ?? []) as ShipmentRow[]) {
+    shipmentByOrder.set(shipment.order_id, shipment);
+  }
+
+  const orders = pageOrders;
+  const incomplete = listIsIncomplete(ordersResult.count, pageOrders.length, page);
+  const hasMore = (ordersResult.count ?? 0) > page * DESK_PAGE_SIZE;
   const filterActive = Boolean(query) || Boolean(status) || Boolean(dateWindow);
-  const exportHref = withQuery("/admin/orders/export", {
+  const pageQuery = {
     status: status || undefined,
     q: query || undefined,
     from: dateWindow?.from,
     to: dateWindow?.to,
-  });
+  };
+  const exportHref = withQuery("/admin/orders/export", pageQuery);
 
   return (
     <div className="flex flex-col gap-6">
@@ -195,6 +221,20 @@ async function AdminOrders({
             Clear search and dates
           </Link>
         </p>
+      ) : null}
+      {itemNameSearchCapped ? (
+        <p className="font-body text-body text-on-surface-variant">
+          Product-name matches are capped at {ITEM_NAME_SEARCH_LIMIT} line items. Narrow the name if a row is missing.
+        </p>
+      ) : null}
+      {incomplete ? (
+        <IncompleteNote
+          loaded={pageOrders.length}
+          total={ordersResult.count}
+          page={page}
+          prevHref={page > 1 ? withQuery("/admin/orders", { ...pageQuery, page: String(page - 1) }) : undefined}
+          nextHref={hasMore ? withQuery("/admin/orders", { ...pageQuery, page: String(page + 1) }) : undefined}
+        />
       ) : null}
       {orders.length === 0 ? (
         <EmptyNote>{filterActive ? "No orders match that filter." : "No orders."}</EmptyNote>

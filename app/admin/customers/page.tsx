@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { setRole } from "@/app/admin/actions";
-import { customerOrderStats, customerPhoneLabel, matchesQuery, roleChangeAllowed } from "@/app/admin/desk";
-import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote } from "@/app/admin/desk-ui";
+import { customerOrderStats, customerPhoneLabel, roleChangeAllowed, withQuery } from "@/app/admin/desk";
+import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote, IncompleteNote } from "@/app/admin/desk-ui";
+import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { quietButton } from "@/components/ui/forms";
 import { requireAdmin } from "@/lib/auth";
+import { DESK_PAGE_SIZE, deskPage, listIsIncomplete, orIlike, pageRange } from "@/lib/desk-helpers";
 import { formatMoney } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 
@@ -29,7 +31,7 @@ interface CustomerOrder {
 export default function CustomersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; q?: string }>;
+  searchParams: Promise<{ notice?: string; q?: string; page?: string }>;
 }) {
   return (
     <Suspense fallback={<RouteLoading />}>
@@ -41,17 +43,29 @@ export default function CustomersPage({
 async function Customers({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; q?: string }>;
+  searchParams: Promise<{ notice?: string; q?: string; page?: string }>;
 }) {
   const admin = await requireAdmin();
-  const { notice, q } = await searchParams;
+  const { notice, q, page: pageParam } = await searchParams;
+  const query = q?.trim() ?? "";
+  const page = deskPage(pageParam);
+  const { from, to } = pageRange(page);
   const supabase = await createClient();
+  let peopleRequest = supabase
+    .from("profiles")
+    .select("id, email, full_name, role, created_at", { count: "exact" })
+    .order("created_at", { ascending: false })
+    .range(from, to);
+  if (query) {
+    peopleRequest = peopleRequest.or([orIlike("full_name", query), orIlike("email", query)].join(","));
+  }
   const [peopleResult, ordersResult] = await Promise.all([
-    supabase.from("profiles").select("id, email, full_name, role, created_at").order("created_at", { ascending: false }),
+    peopleRequest,
     supabase
       .from("orders")
-      .select("user_id, phone, created_at, status, payment_status, total_cents")
-      .order("created_at", { ascending: false }),
+      .select("user_id, phone, created_at, status, total_cents, payment_status", { count: "exact" })
+      .order("created_at", { ascending: false })
+      .range(0, DESK_PAGE_SIZE - 1),
   ]);
   if (peopleResult.error) {
     throw new Error(peopleResult.error.message);
@@ -61,10 +75,10 @@ async function Customers({
   }
 
   const stats = customerOrderStats((ordersResult.data ?? []) as CustomerOrder[]);
-  const people = ((peopleResult.data ?? []) as Person[]).filter((person) =>
-    matchesQuery(q, [person.full_name, person.email]),
-  );
-  const query = q?.trim() ?? "";
+  const people = (peopleResult.data ?? []) as Person[];
+  const incompletePeople = listIsIncomplete(peopleResult.count, people.length, page);
+  const hasMorePeople = (peopleResult.count ?? 0) > page * DESK_PAGE_SIZE;
+  const incompleteOrders = listIsIncomplete(ordersResult.count, (ordersResult.data ?? []).length, 1);
 
   return (
     <div className="flex flex-col gap-6">
@@ -77,8 +91,20 @@ async function Customers({
           </Link>
         </p>
       ) : null}
+      {incompletePeople ? (
+        <IncompleteNote
+          loaded={people.length}
+          total={peopleResult.count}
+          page={page}
+          prevHref={page > 1 ? withQuery("/admin/customers", { q: query, page: String(page - 1) }) : undefined}
+          nextHref={hasMorePeople ? withQuery("/admin/customers", { q: query, page: String(page + 1) }) : undefined}
+        />
+      ) : null}
+      {incompleteOrders ? (
+        <IncompleteNote loaded={(ordersResult.data ?? []).length} total={ordersResult.count} page={1} />
+      ) : null}
       {people.length === 0 ? (
-        <EmptyNote>{query ? "No accounts match that search." : "No accounts yet."}</EmptyNote>
+        <EmptyNote>{query ? "No accounts match that search. A filter or search is active." : "No accounts yet."}</EmptyNote>
       ) : (
         <DeskTable className="min-w-[56rem]">
           <thead>
@@ -110,7 +136,15 @@ async function Customers({
                         <form action={setRole}>
                           <input type="hidden" name="userId" value={person.id} />
                           <input type="hidden" name="role" value={person.role === "admin" ? "customer" : "admin"} />
-                          <button className={quietButton}>{person.role === "admin" ? "Make customer" : "Make admin"}</button>
+                          <ConfirmSubmit
+                            label={person.role === "admin" ? "Make customer" : "Make admin"}
+                            message={
+                              person.role === "admin"
+                                ? `Make ${person.full_name || person.email} a customer? They will lose desk access.`
+                                : `Make ${person.full_name || person.email} an admin? They will be able to change the catalog, orders, and roles.`
+                            }
+                            className={quietButton}
+                          />
                         </form>
                       ) : null}
                     </div>
