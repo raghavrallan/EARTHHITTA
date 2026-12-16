@@ -107,7 +107,7 @@ This document describes the testing approach for Earthhitta.
 **Workflow**: `.github/workflows/ci.yml`
 
 **Triggers**:
-- Pull requests to `main` or `shop-on-supabase`
+- Pull requests to `main`, `shop-on-supabase`, or `dev/**` (stacked test PRs into integration branches)
 - Pushes to `shop-on-supabase`
 
 **Concurrency**: Cancel in-progress runs on new pushes to same ref

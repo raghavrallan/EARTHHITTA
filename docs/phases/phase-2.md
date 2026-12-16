@@ -452,7 +452,7 @@ Do not open parallel merges that edit the same account query helpers or `expire_
 
 ## Testing note (CI triggers)
 
-`.github/workflows/ci.yml` runs on pull requests into **`main`** or **`shop-on-supabase`** only (`pull_request.branches: [main, shop-on-supabase]`). Until devops widens that trigger, **test commits go straight onto Dev’s PR branch** (the five `dev/p2-pr*` branches targeting `shop-on-supabase`) so the full suite—including `pnpm test:db`—runs on those commits. Do not rely on CI for pushes that never open (or update) a PR into those two bases.
+`.github/workflows/ci.yml` runs on pull requests into **`main`**, **`shop-on-supabase`**, or **`dev/**`** (`pull_request.branches` widened in #38). Push triggers stay limited to `shop-on-supabase`. Phase 2 Dev PRs should target `shop-on-supabase` (or a `dev/**` integration branch) so the full suite—including `pnpm test:db`—runs on each synchronize. Do not rely on CI for pushes that never open (or update) a PR into those bases.
 
 ---
 

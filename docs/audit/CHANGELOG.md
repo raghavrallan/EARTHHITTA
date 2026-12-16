@@ -2,11 +2,20 @@
 
 ## 2026-12-16 (docs)
 
-- docs: phase 2 spec (draft) — added `docs/phases/phase-2.md` (five PRs into `shop-on-supabase`: no service-role anon fallback, customer shipment tracking, failed-payment stock expiry, admin order detail + print, SEO foundations), indexed from `docs/README.md` and `docs/phases/README.md`. Spec only; no app code. Status: draft, pending owner approval.
+- docs: phase 2 spec (draft) — added `docs/phases/phase-2.md` (five PRs into `shop-on-supabase`: no service-role anon fallback, customer shipment tracking, failed-payment stock expiry, admin order detail + print, SEO foundations), indexed from `docs/README.md` and `docs/phases/README.md`. Spec only; no app code. Status later owner approved (PR #39).
 - docs: OPERATIONS — leaked password protection marked skipped on the current plan (Supabase Pro feature), not required.
-- docs: phase 2 devops facts — PR1 Vercel anon/URL confirmed (service-role key gap on `/api/ops/jobs`); PR3 reuses `earthhitta-expire-stale-orders`; PR5 default origin `earthhitta.vercel.app` / `VERCEL_URL` previews; CI trigger note (PRs into `main` or `shop-on-supabase` only).
+- docs: phase 2 devops facts — PR1 Vercel anon/URL confirmed (service-role key gap on `/api/ops/jobs`); PR3 reuses `earthhitta-expire-stale-orders`; PR5 default origin `earthhitta.vercel.app` / `VERCEL_URL` previews; CI trigger note updated after `dev/**` widen (#38).
 - docs: phase 2 drift alignment — PR3 scopes only `placed`+`failed` stock hold (unpaid already fixed); PR1 `proxy.ts` accepts anon or publishable like `lib/env.ts`, fail-closed only when URL missing or neither key set (Vercel has URL+anon only); collection route `app/shop/[slug]`; Failed via `paymentLabel` / no Expired on card+status maps; PR5 origin `https://earthhitta.vercel.app`.
 - docs: phase 2 owner-review minors — PR2 RPC latest shipment + `auth.uid()` ownership / empty vs anon deny; PR3 identical signature + search_path + revoke/grant; PR4 cookie-session client + uuid `notFound`; PR5 JSON-LD `\\u003c` escape + preview noindex; status owner approved.
+
+## 2026-12-16 (CI)
+
+- CI `pull_request` triggers now include `dev/**` alongside `main` and `shop-on-supabase`, so stacked test PRs into integration branches run the full suite. Push triggers stay limited to `shop-on-supabase`.
+
+## 2026-12-16 (Design gap map v2)
+
+- Re-based the design parity backlog from closed #15 onto `shop-on-supabase` after #13/#14: auditor gates, newsletter reuse, announcement sample-offer rule, items G1 (resolved) and 1–8; no G3/G4.
+- Follow-up wording on §6 items (filter-chip / PDP data vs UI labels / ingredients deferrals / journal drops / collections tabs) plus per-item PR links; moved this 2026-12-16 section below `# Changelog`.
 
 ## 2026-12-10 (Design source of truth)
 
