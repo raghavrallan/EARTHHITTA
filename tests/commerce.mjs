@@ -482,6 +482,99 @@ try {
     `After cancelling the counted order, units should return to ${baselineTea}, saw ${teaUnits(unitsRestored.data)}.`,
   );
 
+  // Paid-only units sold (owner Dec 10 / B4): same check as revenue and spentCents intend —
+  // payment_status = 'paid' (mirror fulfill_order / bookShipment / webhook writer).
+  await admin.from("order_attempts").delete().eq("user_id", created[0]);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+  await buyer.from("cart_items").delete().eq("cart_id", cart.id);
+
+  const unitsPaidBaseline = await other.rpc("product_units_sold");
+  assert(!unitsPaidBaseline.error, `product_units_sold baseline for paid-only: ${unitsPaidBaseline.error?.message}`);
+  const baselinePaidOnly = teaUnits(unitsPaidBaseline.data);
+
+  const placePaidOnlyFixture = async (quantity, phoneSuffix, keySuffix) => {
+    await buyer.from("cart_items").delete().eq("cart_id", cart.id);
+    await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity });
+    const { data: fixtureOrderId, error: fixtureError } = await buyer.rpc("place_order", {
+      ...address,
+      p_phone: `90000001${phoneSuffix}`,
+      p_idempotency_key: `units-paid-only-${keySuffix}-${stamp}`,
+    });
+    assert(!fixtureError && fixtureOrderId, fixtureError?.message ?? `Paid-only fixture ${keySuffix} was not placed.`);
+    return fixtureOrderId;
+  };
+
+  // 1. Pending (unpaid) placed order — must not count.
+  const unpaidUnitsOrderId = await placePaidOnlyFixture(7, "01", "unpaid");
+  const { data: unpaidRow } = await admin
+    .from("orders")
+    .select("status, payment_status")
+    .eq("id", unpaidUnitsOrderId)
+    .single();
+  assert(unpaidRow?.status === "placed" && unpaidRow?.payment_status === "unpaid", "Unpaid fixture must stay placed/unpaid.");
+
+  // 2. Failed payment, still placed (not cancelled) — must not count.
+  const failedUnitsOrderId = await placePaidOnlyFixture(7, "02", "failed");
+  const { error: markFailed } = await admin
+    .from("orders")
+    .update({ payment_status: "failed" })
+    .eq("id", failedUnitsOrderId);
+  assert(!markFailed, markFailed?.message ?? "Could not mark failed-payment fixture.");
+  const { data: failedRow } = await admin
+    .from("orders")
+    .select("status, payment_status")
+    .eq("id", failedUnitsOrderId)
+    .single();
+  assert(failedRow?.status === "placed" && failedRow?.payment_status === "failed", "Failed fixture must stay placed/failed.");
+
+  // 3. Cancelled order — must not count.
+  const cancelledPaidOnlyOrderId = await placePaidOnlyFixture(7, "03", "cancelled");
+  const { error: cancelPaidOnlyFixture } = await buyer.rpc("cancel_order", { p_order: cancelledPaidOnlyOrderId });
+  assert(!cancelPaidOnlyFixture, cancelPaidOnlyFixture?.message ?? "Could not cancel paid-only cancel fixture.");
+
+  // 4. Paid order — counts its quantity only.
+  const paidUnitsOrderId = await placePaidOnlyFixture(7, "04", "paid");
+  const { error: markPaid } = await admin
+    .from("orders")
+    .update({ payment_status: "paid" })
+    .eq("id", paidUnitsOrderId);
+  assert(!markPaid, markPaid?.message ?? "Could not mark paid fixture.");
+  const { data: paidRow } = await admin
+    .from("orders")
+    .select("status, payment_status")
+    .eq("id", paidUnitsOrderId)
+    .single();
+  assert(paidRow?.status === "placed" && paidRow?.payment_status === "paid", "Paid fixture must stay placed/paid.");
+
+  const unitsPaidOnly = await other.rpc("product_units_sold");
+  assert(!unitsPaidOnly.error, unitsPaidOnly.error?.message ?? "product_units_sold failed for paid-only fixtures.");
+  assert(
+    teaUnits(unitsPaidOnly.data) === baselinePaidOnly + 7,
+    `product_units_sold must equal paid quantity only (baseline ${baselinePaidOnly} + 7), saw ${teaUnits(unitsPaidOnly.data)}.`,
+  );
+
+  // Non-admin refusal still holds with fixtures present.
+  const { error: customerUnitsWhileFixtures } = await buyer.rpc("product_units_sold");
+  assert(customerUnitsWhileFixtures, "Customer must not call product_units_sold with fixtures present.");
+
+  // Clean up paid-only fixtures (paid cannot cancel_order).
+  const { error: cancelUnpaidFixture } = await buyer.rpc("cancel_order", { p_order: unpaidUnitsOrderId });
+  assert(!cancelUnpaidFixture, cancelUnpaidFixture?.message ?? "Could not cancel unpaid paid-only fixture.");
+  const { error: cancelFailedFixture } = await buyer.rpc("cancel_order", { p_order: failedUnitsOrderId });
+  assert(!cancelFailedFixture, cancelFailedFixture?.message ?? "Could not cancel failed paid-only fixture.");
+  const { error: deletePaidFixture } = await admin.from("orders").delete().eq("id", paidUnitsOrderId);
+  assert(!deletePaidFixture, deletePaidFixture?.message ?? "Could not delete paid fixture order.");
+  await admin.from("orders").delete().in("id", [unpaidUnitsOrderId, failedUnitsOrderId, cancelledPaidOnlyOrderId]);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+  await buyer.from("cart_items").delete().eq("cart_id", cart.id);
+
+  const unitsAfterPaidOnlyCleanup = await other.rpc("product_units_sold");
+  assert(!unitsAfterPaidOnlyCleanup.error, unitsAfterPaidOnlyCleanup.error?.message ?? "product_units_sold failed after paid-only cleanup.");
+  assert(
+    teaUnits(unitsAfterPaidOnlyCleanup.data) === baselinePaidOnly,
+    `After paid-only fixture cleanup, units should return to ${baselinePaidOnly}, saw ${teaUnits(unitsAfterPaidOnlyCleanup.data)}.`,
+  );
+
   console.log(`commerce checks passed (${assertions} assertions)`);
 } finally {
   await admin.from("seo_entries").delete().like("path", `/commerce-seo-${stamp}%`);
