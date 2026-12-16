@@ -2,11 +2,11 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { cancelOrderAction, fulfillOrderAction } from "@/app/admin/actions";
 import {
+  applyOrdersDateWindow,
   chunkIds,
   fetchAllRows,
   matchesQuery,
   orderQueryFields,
-  ordersDateIsoBounds,
   ordersDateWindow,
   parseOrdersDeskQuery,
   withQuery,
@@ -76,16 +76,7 @@ async function AdminOrders({
     if (status) {
       request = request.eq("status", status);
     }
-    if (dateWindow) {
-      const { start, end } = ordersDateIsoBounds(dateWindow);
-      if (start) {
-        request = request.gte("created_at", start);
-      }
-      if (end) {
-        request = request.lte("created_at", end);
-      }
-    }
-    return request;
+    return applyOrdersDateWindow(request, dateWindow);
   });
   if (ordersResult.error) {
     console.error(ordersResult.error);

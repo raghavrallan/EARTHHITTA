@@ -1,10 +1,10 @@
 import {
+  applyOrdersDateWindow,
   chunkIds,
   fetchAllRows,
   matchesQuery,
   orderQueryFields,
   ordersCsv,
-  ordersDateIsoBounds,
   ordersDateWindow,
   parseOrdersDeskQuery,
   type OrdersCsvRow,
@@ -61,16 +61,7 @@ export async function GET(request: Request) {
     if (status) {
       requestBuilder = requestBuilder.eq("status", status);
     }
-    if (dateWindow) {
-      const { start, end } = ordersDateIsoBounds(dateWindow);
-      if (start) {
-        requestBuilder = requestBuilder.gte("created_at", start);
-      }
-      if (end) {
-        requestBuilder = requestBuilder.lte("created_at", end);
-      }
-    }
-    return requestBuilder;
+    return applyOrdersDateWindow(requestBuilder, dateWindow);
   });
   if (ordersResult.error) {
     return new Response("The orders export could not be built.", { status: 500 });

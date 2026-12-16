@@ -76,8 +76,8 @@ export function parseOrdersDeskQuery(input: {
 export type OrdersDateWindow = { from?: string; to?: string };
 
 /**
- * Orders desk date window. Each blank or invalid end is open on that side.
- * Returns null only when both ends are blank/invalid (no date limit).
+ * Orders desk date window. An invalid or unparseable day counts as blank for that end only;
+ * the other end still applies. Returns null only when both ends are blank/invalid (no date limit).
  * When both ends are valid and from > to, the ends are swapped.
  */
 export function ordersDateWindow(params: { from?: string; to?: string }): OrdersDateWindow | null {
@@ -101,6 +101,33 @@ export function ordersDateIsoBounds(window: OrdersDateWindow): { start?: string;
     ...(window.from ? { start: new Date(`${window.from}T00:00:00.000Z`).toISOString() } : {}),
     ...(window.to ? { end: new Date(`${window.to}T23:59:59.999Z`).toISOString() } : {}),
   };
+}
+
+type CreatedAtFilterQuery<T> = {
+  gte: (column: "created_at", value: string) => T;
+  lte: (column: "created_at", value: string) => T;
+};
+
+/**
+ * Apply the orders date window to a PostgREST query. Shared by the orders page and CSV export
+ * so the list and download cannot drift. Null / empty window leaves the query unchanged.
+ */
+export function applyOrdersDateWindow<T extends CreatedAtFilterQuery<T>>(
+  request: T,
+  window: OrdersDateWindow | null,
+): T {
+  if (!window) {
+    return request;
+  }
+  const { start, end } = ordersDateIsoBounds(window);
+  let next = request;
+  if (start) {
+    next = next.gte("created_at", start);
+  }
+  if (end) {
+    next = next.lte("created_at", end);
+  }
+  return next;
 }
 
 /** PostgREST page size (config api.max_rows). Desk list/export readers must page past this. */

@@ -7,7 +7,7 @@
 
 ## 2026-12-16 (Phase 1 PR3 — one-sided order dates)
 
-- `/admin/orders` and `/admin/orders/export` treat each blank `from`/`to` end as open on that side (`from` alone = on or after; `to` alone = up to and including; both blank = no date limit). Fixed the bug where a one-sided range was ignored.
+- `/admin/orders` and `/admin/orders/export` treat each blank or invalid `from`/`to` end as open on that side (`from` alone = on or after; `to` alone = up to and including; both blank = no date limit). List and CSV share `applyOrdersDateWindow`. Fixed the bug where a one-sided range was ignored.
 
 ## 2026-12-10 (Phase 1 PR3 — low-stock, order search, CSV)
 
