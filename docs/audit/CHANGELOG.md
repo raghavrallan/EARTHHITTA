@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-17 (docs — phase 2 status)
+
+- docs: `phases/phase-2.md` — status set to **approved for PR1**; PR2–PR5 former open owner calls recorded as recommended defaults pending owner confirmation (PR2 SECURITY DEFINER RPC; PR3 failed placed orders expire at 30 minutes on existing `earthhitta-expire-stale-orders`; PR4 no refund notes; PR5 honour `seo_entries` + origin `https://earthhitta.vercel.app`). Build order: PR1 → PR3 → PR5 → PR2; PR4 waits on Phase 1 PR #23 (`app/admin/desk.ts`). Indexed status updated in `phases/README.md`. Spec only; no app code.
+
 ## 2026-12-16 (Phase 1 PR2 — auditor minors + paid units)
 
 - `product_units_sold` and desk `isPaidRevenueOrder` require `payment_status = 'paid'` and `status <> 'cancelled'` (edited `20261210130000_product_units_sold.sql` in place; not on hosted); revenue / spentCents / `unitsSold` share that helper so a later cancel counts 0.
