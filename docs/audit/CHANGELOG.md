@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-16 (Phase 1 PR2 — units sold paid-only)
+
+- `product_units_sold` now filters `payment_status = 'paid'` and `status is distinct from 'cancelled'` (edited `20261210130000_product_units_sold.sql` in place; not on hosted).
+- Desk `isPaidRevenueOrder` shared by revenue, spentCents, and `unitsSold` so the three cannot disagree; dashboard charts/labels and customer spend select follow the same paid set.
+
 ## 2026-12-16 (CI)
 
 - CI `pull_request` triggers now include `dev/**` alongside `main` and `shop-on-supabase`, so stacked test PRs into integration branches run the full suite. Push triggers stay limited to `shop-on-supabase`.

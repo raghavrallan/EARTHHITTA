@@ -1,7 +1,15 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { atOrUnderStock, dashboardFigures, dashboardRange, previousWindow, windowBounds, withQuery } from "@/app/admin/desk";
+import {
+  atOrUnderStock,
+  dashboardFigures,
+  dashboardRange,
+  isPaidRevenueOrder,
+  previousWindow,
+  windowBounds,
+  withQuery,
+} from "@/app/admin/desk";
 import { DeskTable, deskCell, deskHead, EmptyNote, IncompleteNote, LowMark, MetricCard } from "@/app/admin/desk-ui";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { requireAdmin } from "@/lib/auth";
@@ -23,6 +31,7 @@ interface EarlierOrder {
   id: string;
   status: string;
   total_cents: number;
+  payment_status: string;
 }
 
 interface StockRow {
@@ -98,7 +107,7 @@ async function AdminHome({
       earlierBounds
         ? supabase
             .from("orders")
-            .select("id, status, total_cents", { count: "exact" })
+            .select("id, status, total_cents, payment_status", { count: "exact" })
             .gte("created_at", earlierBounds.start)
             .lte("created_at", earlierBounds.end)
             .range(0, DESK_PAGE_SIZE - 1)
@@ -120,6 +129,7 @@ async function AdminHome({
   const orders = (ordersResult.data ?? []) as RangeOrder[];
   const ordersIncomplete = listIsIncomplete(ordersResult.count, orders.length, 1);
   const active = orders.filter((order) => order.status !== "cancelled");
+  const paid = orders.filter(isPaidRevenueOrder);
   const figures = dashboardFigures(orders);
   const revenue = figures.revenue;
   const average = figures.average;
@@ -136,7 +146,7 @@ async function AdminHome({
   const earlierAverage = earlierFigures.average;
 
   const byDay = new Map<string, number>();
-  for (const order of active) {
+  for (const order of paid) {
     const day = order.created_at.slice(0, 10);
     byDay.set(day, (byDay.get(day) ?? 0) + order.total_cents);
   }
@@ -145,13 +155,13 @@ async function AdminHome({
   const collectionName = new Map((collectionsResult.data as CollectionRow[] | null)?.map((row) => [row.id, row.name]) ?? []);
   const collectionByProduct = new Map(products.map((product) => [product.id, collectionName.get(product.collection_id) ?? "No collection"]));
   const byCollection = new Map<string, number>();
-  if (active.length > 0) {
+  if (paid.length > 0) {
     const itemsResult = await supabase
       .from("order_items")
       .select("order_id, quantity, unit_price_cents, product_id")
       .in(
         "order_id",
-        active.map((order) => order.id),
+        paid.map((order) => order.id),
       );
     if (itemsResult.error) {
       throw new Error(itemsResult.error.message);
@@ -187,18 +197,19 @@ async function AdminHome({
         <MetricCard
           label="Revenue"
           value={formatMoney(revenue)}
-          detail="Excludes cancelled"
+          detail="Paid orders only"
           comparison={showComparison ? priorMoney(revenue, earlierRevenue) : undefined}
         />
         <MetricCard
           label="Orders"
           value={String(active.length)}
-          detail="Excludes cancelled"
+          detail="Non-cancelled checkouts"
           comparison={showComparison ? priorCount(active.length, earlierCount) : undefined}
         />
         <MetricCard
           label="Average order"
           value={formatMoney(average)}
+          detail="Paid orders only"
           comparison={showComparison ? priorMoney(average, earlierAverage) : undefined}
         />
         <MetricCard label="New accounts" value={String(customersResult.count ?? 0)} detail="Created in this range" />
@@ -212,15 +223,16 @@ async function AdminHome({
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-2xl border border-outline-variant/70 bg-surface-low p-5">
           <h2 className="font-display text-headline-sm text-primary">Revenue by day</h2>
+          <p className="mt-1 font-body text-body text-on-surface-variant">Paid orders only.</p>
           {days.length === 0 ? (
-            <EmptyNote className="mt-3">No orders in this range.</EmptyNote>
+            <EmptyNote className="mt-3">No paid orders in this range.</EmptyNote>
           ) : (
             <BarList rows={days.map(([day, cents]) => ({ key: day, label: day, cents }))} />
           )}
         </section>
         <section className="rounded-2xl border border-outline-variant/70 bg-surface-low p-5">
           <h2 className="font-display text-headline-sm text-primary">By collection</h2>
-          <p className="mt-1 font-body text-body text-on-surface-variant">Line totals from these orders, before delivery and tax.</p>
+          <p className="mt-1 font-body text-body text-on-surface-variant">Paid line totals, before delivery and tax.</p>
           {collections.length === 0 ? (
             <EmptyNote className="mt-3">No line revenue in this range.</EmptyNote>
           ) : (
