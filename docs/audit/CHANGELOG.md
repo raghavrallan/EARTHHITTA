@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-16 (CI any PR base)
+
+- CI `pull_request` no longer filters by base branch, so PRs into any base (including `data/*`, `tests/*`, and other non-`dev/**` bases) run the full suite. Push triggers stay limited to `shop-on-supabase`.
+
 ## 2026-12-16 (CI)
 
 - CI `pull_request` triggers now include `dev/**` alongside `main` and `shop-on-supabase`, so stacked test PRs into integration branches run the full suite. Push triggers stay limited to `shop-on-supabase`.

@@ -7,7 +7,7 @@ Earthhitta is deployed on Vercel and uses hosted Supabase (project `yagjnglohlhd
 **Continuous Integration**: All changes go through automated testing before merge.
 
 **Workflow**: `.github/workflows/ci.yml`  
-**Triggers**: Pull requests into `main`, `shop-on-supabase`, or `dev/**`; pushes to `shop-on-supabase` only (push triggers are not widened to `dev/**`)  
+**Triggers**: Pull requests into any base branch; pushes to `shop-on-supabase` only  
 **Tests**: Lint, typecheck, build, feature tests, migration tests, and database tests against the local Supabase stack  
 **Status**: [![CI](https://github.com/raghavrallan/EARTHHITTA/actions/workflows/ci.yml/badge.svg)](https://github.com/raghavrallan/EARTHHITTA/actions/workflows/ci.yml)  
 **Details**: See [TESTING_STRATEGY.md](TESTING_STRATEGY.md)
