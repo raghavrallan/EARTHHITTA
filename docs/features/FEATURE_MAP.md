@@ -43,15 +43,15 @@ id: auth-account
 status: tested
 code: app/login/page.tsx, app/register/page.tsx, app/forgot-password/page.tsx, app/reset-password/page.tsx, app/auth/actions.ts, app/auth/callback/route.ts, app/account/page.tsx, app/account/profile/page.tsx, app/account/orders/page.tsx, app/account/orders/[id]/page.tsx, app/account/actions.ts, lib/auth.ts, lib/queries/account.ts, lib/account.ts, lib/navigation.ts, lib/validation.ts, proxy.ts
 test: tests/features/auth-account.test.ts
-assertion: Sign-in stays on an in-app next path, account checkout cart and the desk require a session, only an admin enters the desk, and cancelled orders are left out of the amount spent.
+assertion: Sign-in stays on an in-app next path, account checkout cart and the desk require a session, only an admin enters the desk including /admin/reviews, and cancelled orders are left out of the amount spent.
 ```
 
 ```feature
 id: reviews
 status: tested
-code: components/storefront/review-form.tsx, app/products/[slug]/page.tsx, app/checkout/actions.ts, app/admin/reviews/page.tsx, app/admin/actions.ts, app/admin/desk.ts, lib/validation.ts
+code: components/storefront/review-form.tsx, app/products/[slug]/page.tsx, app/checkout/actions.ts, app/admin/reviews/page.tsx, app/admin/actions.ts, app/admin/desk.ts, lib/validation.ts, lib/catalog.ts
 test: tests/features/reviews.test.ts
-assertion: A review needs a rating from 1 to 5 and at least 20 characters, it opens only after that formulation was ordered and only once, and desk delete requires a review id with confirm copy that names the product and reviewer.
+assertion: A review needs a rating from 1 to 5 and at least 20 characters, it opens only after that formulation was ordered and only once, desk delete requires a review id with confirm copy that names the product and reviewer, and the storefront average drops when a moderated rating row is removed.
 ```
 
 ```feature
