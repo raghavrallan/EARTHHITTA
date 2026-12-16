@@ -144,10 +144,10 @@ assertion: Checkout opens Razorpay only when the currency is INR and both keys a
 
 ```feature
 id: order-expiry
-status: tested
+status: built
 code: supabase/migrations/20261217100000_expire_failed_payment_orders.sql, supabase/migrations/20261210050000_schedule_ops_crons.sql
-test: tests/commerce.mjs
-assertion: expire_stale_orders expires placed+unpaid and placed+failed older than 30 minutes and restores stock once; a second run is a no-op; paid placed orders are never expired; younger failed orders stay placed with stock held; cron job earthhitta-expire-stale-orders every 15 minutes calls the same function (no new schedule).
+test:
+assertion: expire_stale_orders expires placed+unpaid and placed+failed older than 30 minutes and restores stock once (including when multiple expired orders share a product_id); a second run is a no-op; paid placed orders are never expired; younger failed orders stay placed with stock held; cron job earthhitta-expire-stale-orders every 15 minutes calls the same function (no new schedule). Test monitor owns commerce.mjs coverage before this block becomes tested.
 ```
 
 ```feature
