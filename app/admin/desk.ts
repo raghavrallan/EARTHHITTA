@@ -74,16 +74,53 @@ export function parseOrdersDeskQuery(input: {
 
 /**
  * Orders desk date window. Blank or invalid ends are unset.
- * When both ends are valid and from ≤ to, returns that window; otherwise no date limit
- * (full packing list — Phase 1 open question 9 / owner decision).
+ * When both ends are valid, returns that window (swaps if from > to).
+ * Otherwise no date limit (full packing list — Phase 1 open question 9 / owner decision).
  */
 export function ordersDateWindow(params: { from?: string; to?: string }): { from: string; to: string } | null {
   const from = dayParam(params.from);
   const to = dayParam(params.to);
-  if (!from || !to || from > to) {
+  if (!from || !to) {
     return null;
   }
-  return { from, to };
+  return from <= to ? { from, to } : { from: to, to: from };
+}
+
+/** PostgREST page size (config api.max_rows). Desk list/export readers must page past this. */
+export const DESK_PAGE_SIZE = 1000;
+
+/** Chunk size for `.in("order_id", ids)` filters. */
+export const DESK_ID_CHUNK = 100;
+
+export function chunkIds(ids: string[], size = DESK_ID_CHUNK): string[][] {
+  if (ids.length === 0) {
+    return [];
+  }
+  const chunks: string[][] = [];
+  for (let index = 0; index < ids.length; index += size) {
+    chunks.push(ids.slice(index, index + size));
+  }
+  return chunks;
+}
+
+export async function fetchAllRows<T>(
+  fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<{ data: T[]; error: { message: string } | null }> {
+  const rows: T[] = [];
+  let from = 0;
+  for (;;) {
+    const to = from + DESK_PAGE_SIZE - 1;
+    const page = await fetchPage(from, to);
+    if (page.error) {
+      return { data: rows, error: page.error };
+    }
+    const batch = page.data ?? [];
+    rows.push(...batch);
+    if (batch.length < DESK_PAGE_SIZE) {
+      return { data: rows, error: null };
+    }
+    from += DESK_PAGE_SIZE;
+  }
 }
 
 export function stockFilterParam(stock: string | undefined): "" | "low" {
@@ -113,12 +150,16 @@ export function orderQueryFields(
   return [order.id, order.full_name, order.email, order.city, order.phone, ...itemNames];
 }
 
-/** Same columns as the on-screen orders desk list (no extra PII). */
+/** Pack-relevant CSV columns (phase-1 PR3): date, name, email, phone, address, items, total, payment, status, airway bill. */
 export interface OrdersCsvRow {
   created_at: string;
   full_name: string;
+  email: string;
   phone: string | null;
+  line1: string;
   city: string;
+  region: string;
+  postal_code: string;
   items: string;
   total_cents: number;
   payment_status: string;
@@ -129,8 +170,12 @@ export interface OrdersCsvRow {
 const ordersCsvHeader = [
   "Date",
   "Name",
-  "City",
+  "Email",
   "Phone",
+  "Street",
+  "City",
+  "Region",
+  "Postal code",
   "Items",
   "Total",
   "Payment",
@@ -159,7 +204,7 @@ export function csvEscape(value: string): string {
   return cell;
 }
 
-/** CSV of the filtered desk order set (list columns only). Unpaid rows appear only when present in `rows`. */
+/** CSV of the filtered desk order set (pack columns). Unpaid rows appear only when present in `rows`. */
 export function ordersCsv(rows: OrdersCsvRow[]): string {
   const lines = [ordersCsvHeader.join(",")];
   for (const row of rows) {
@@ -168,8 +213,12 @@ export function ordersCsv(rows: OrdersCsvRow[]): string {
       [
         row.created_at.slice(0, 10),
         row.full_name,
-        row.city,
+        row.email,
         row.phone?.trim() ?? "",
+        row.line1,
+        row.city,
+        row.region,
+        row.postal_code,
         row.items,
         totalRupees,
         row.payment_status,

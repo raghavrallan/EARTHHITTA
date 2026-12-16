@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { cancelOrderAction, fulfillOrderAction } from "@/app/admin/actions";
 import {
+  chunkIds,
+  fetchAllRows,
   matchesQuery,
   orderQueryFields,
   ordersDateWindow,
@@ -61,43 +63,52 @@ async function AdminOrders({
   await requireAdmin();
   const params = await searchParams;
   const { q: query, status, from, to } = parseOrdersDeskQuery(params);
-  const fromInput = from ?? "";
-  const toInput = to ?? "";
   const dateWindow = ordersDateWindow({ from, to });
+  const fromInput = dateWindow?.from ?? from ?? "";
+  const toInput = dateWindow?.to ?? to ?? "";
   const supabase = await createClient();
-  let request = supabase
-    .from("orders")
-    .select("id, email, full_name, phone, city, status, payment_status, total_cents, created_at")
-    .order("created_at", { ascending: false });
-  if (status) {
-    request = request.eq("status", status);
-  }
-  if (dateWindow) {
-    const { start, end } = windowBounds(dateWindow.from, dateWindow.to);
-    request = request.gte("created_at", start).lte("created_at", end);
-  }
-  const [ordersResult, itemsResult, shipmentsResult] = await Promise.all([
-    request,
-    supabase.from("order_items").select("order_id, name, quantity"),
-    supabase.from("shipments").select("order_id, awb"),
-  ]);
-  const failure = ordersResult.error ?? itemsResult.error ?? shipmentsResult.error;
-  if (failure) {
-    throw new Error(failure.message);
+  const ordersResult = await fetchAllRows<DeskOrder>((rangeFrom, rangeTo) => {
+    let request = supabase
+      .from("orders")
+      .select("id, email, full_name, phone, city, status, payment_status, total_cents, created_at")
+      .order("created_at", { ascending: false })
+      .range(rangeFrom, rangeTo);
+    if (status) {
+      request = request.eq("status", status);
+    }
+    if (dateWindow) {
+      const { start, end } = windowBounds(dateWindow.from, dateWindow.to);
+      request = request.gte("created_at", start).lte("created_at", end);
+    }
+    return request;
+  });
+  if (ordersResult.error) {
+    console.error(ordersResult.error);
+    throw new Error("The orders list could not be loaded.");
   }
 
   const itemsByOrder = new Map<string, ItemRow[]>();
-  for (const item of (itemsResult.data ?? []) as ItemRow[]) {
-    const list = itemsByOrder.get(item.order_id) ?? [];
-    list.push(item);
-    itemsByOrder.set(item.order_id, list);
-  }
   const awbByOrder = new Map<string, string | null>();
-  for (const shipment of (shipmentsResult.data ?? []) as ShipmentRow[]) {
-    awbByOrder.set(shipment.order_id, shipment.awb);
+  for (const ids of chunkIds(ordersResult.data.map((order) => order.id))) {
+    const [itemsResult, shipmentsResult] = await Promise.all([
+      supabase.from("order_items").select("order_id, name, quantity").in("order_id", ids),
+      supabase.from("shipments").select("order_id, awb").in("order_id", ids),
+    ]);
+    if (itemsResult.error || shipmentsResult.error) {
+      console.error(itemsResult.error ?? shipmentsResult.error);
+      throw new Error("The orders list could not be loaded.");
+    }
+    for (const item of (itemsResult.data ?? []) as ItemRow[]) {
+      const list = itemsByOrder.get(item.order_id) ?? [];
+      list.push(item);
+      itemsByOrder.set(item.order_id, list);
+    }
+    for (const shipment of (shipmentsResult.data ?? []) as ShipmentRow[]) {
+      awbByOrder.set(shipment.order_id, shipment.awb);
+    }
   }
 
-  const orders = ((ordersResult.data ?? []) as DeskOrder[]).filter((order) =>
+  const orders = ordersResult.data.filter((order) =>
     matchesQuery(
       query,
       orderQueryFields(

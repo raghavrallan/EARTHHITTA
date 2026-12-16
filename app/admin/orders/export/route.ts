@@ -1,4 +1,6 @@
 import {
+  chunkIds,
+  fetchAllRows,
   matchesQuery,
   orderQueryFields,
   ordersCsv,
@@ -15,7 +17,10 @@ interface ExportOrder {
   email: string;
   full_name: string;
   phone: string | null;
+  line1: string;
   city: string;
+  region: string;
+  postal_code: string;
   status: string;
   payment_status: string;
   total_cents: number;
@@ -43,42 +48,54 @@ export async function GET(request: Request) {
     to: url.searchParams.get("to"),
   });
   const dateWindow = ordersDateWindow({ from, to });
-
   const supabase = await createClient();
-  let ordersRequest = supabase
-    .from("orders")
-    .select("id, email, full_name, phone, city, status, payment_status, total_cents, created_at")
-    .order("created_at", { ascending: false });
-  if (status) {
-    ordersRequest = ordersRequest.eq("status", status);
-  }
-  if (dateWindow) {
-    const { start, end } = windowBounds(dateWindow.from, dateWindow.to);
-    ordersRequest = ordersRequest.gte("created_at", start).lte("created_at", end);
-  }
 
-  const [ordersResult, itemsResult, shipmentsResult] = await Promise.all([
-    ordersRequest,
-    supabase.from("order_items").select("order_id, name, quantity"),
-    supabase.from("shipments").select("order_id, awb"),
-  ]);
-  const failure = ordersResult.error ?? itemsResult.error ?? shipmentsResult.error;
-  if (failure) {
+  const ordersResult = await fetchAllRows<ExportOrder>((rangeFrom, rangeTo) => {
+    let requestBuilder = supabase
+      .from("orders")
+      .select(
+        "id, email, full_name, phone, line1, city, region, postal_code, status, payment_status, total_cents, created_at",
+      )
+      .order("created_at", { ascending: false })
+      .range(rangeFrom, rangeTo);
+    if (status) {
+      requestBuilder = requestBuilder.eq("status", status);
+    }
+    if (dateWindow) {
+      const { start, end } = windowBounds(dateWindow.from, dateWindow.to);
+      requestBuilder = requestBuilder.gte("created_at", start).lte("created_at", end);
+    }
+    return requestBuilder;
+  });
+  if (ordersResult.error) {
     return new Response("The orders export could not be built.", { status: 500 });
   }
 
+  // First pass: q may match name/email/id/city/phone without items; then load items for those rows.
+  const candidateOrders = ordersResult.data;
+  const candidateIds = candidateOrders.map((order) => order.id);
   const itemsByOrder = new Map<string, ItemRow[]>();
-  for (const item of (itemsResult.data ?? []) as ItemRow[]) {
-    const list = itemsByOrder.get(item.order_id) ?? [];
-    list.push(item);
-    itemsByOrder.set(item.order_id, list);
-  }
   const awbByOrder = new Map<string, string | null>();
-  for (const shipment of (shipmentsResult.data ?? []) as ShipmentRow[]) {
-    awbByOrder.set(shipment.order_id, shipment.awb);
+
+  for (const ids of chunkIds(candidateIds)) {
+    const [itemsResult, shipmentsResult] = await Promise.all([
+      supabase.from("order_items").select("order_id, name, quantity").in("order_id", ids),
+      supabase.from("shipments").select("order_id, awb").in("order_id", ids),
+    ]);
+    if (itemsResult.error || shipmentsResult.error) {
+      return new Response("The orders export could not be built.", { status: 500 });
+    }
+    for (const item of (itemsResult.data ?? []) as ItemRow[]) {
+      const list = itemsByOrder.get(item.order_id) ?? [];
+      list.push(item);
+      itemsByOrder.set(item.order_id, list);
+    }
+    for (const shipment of (shipmentsResult.data ?? []) as ShipmentRow[]) {
+      awbByOrder.set(shipment.order_id, shipment.awb);
+    }
   }
 
-  const rows: OrdersCsvRow[] = ((ordersResult.data ?? []) as ExportOrder[])
+  const rows: OrdersCsvRow[] = candidateOrders
     .filter((order) =>
       matchesQuery(
         q,
@@ -93,8 +110,12 @@ export async function GET(request: Request) {
       return {
         created_at: order.created_at,
         full_name: order.full_name,
+        email: order.email,
         phone: order.phone,
+        line1: order.line1,
         city: order.city,
+        region: order.region,
+        postal_code: order.postal_code,
         items: items.length === 0 ? "No items" : items.map((item) => `${item.name} × ${item.quantity}`).join(", "),
         total_cents: order.total_cents,
         payment_status: order.payment_status,
