@@ -4,6 +4,11 @@
 
 - CI `pull_request` triggers now include `dev/**` alongside `main` and `shop-on-supabase`, so stacked test PRs into integration branches run the full suite. Push triggers stay limited to `shop-on-supabase`.
 
+## 2026-12-16 (Design gap map v2)
+
+- Re-based the design parity backlog from closed #15 onto `shop-on-supabase` after #13/#14: auditor gates, newsletter reuse, announcement sample-offer rule, items G1 (resolved) and 1–8; no G3/G4.
+- Follow-up wording on §6 items (filter-chip / PDP data vs UI labels / ingredients deferrals / journal drops / collections tabs) plus per-item PR links; moved this 2026-12-16 section below `# Changelog`.
+
 ## 2026-12-10 (Design source of truth)
 
 - Added `docs/design.md`: Stitch project as storefront UI source of truth, business-logic-over-design rule, verified design tokens with code citations, screen-to-route map, and first parity audit (0 of 14 screens → 13 in scope after `/journal` pick). Owner exceptions later recorded; open decisions cleared.
