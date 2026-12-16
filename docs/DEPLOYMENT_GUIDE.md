@@ -7,9 +7,12 @@ Earthhitta is deployed on Vercel and uses hosted Supabase (project `yagjnglohlhd
 **Continuous Integration**: All changes go through automated testing before merge.
 
 **Workflow**: `.github/workflows/ci.yml`  
+**Triggers**: Pull requests into `main`, `shop-on-supabase`, or `dev/**`; pushes to `shop-on-supabase` only (push triggers are not widened to `dev/**`)  
 **Tests**: Lint, typecheck, build, feature tests, migration tests, and database tests against the local Supabase stack  
 **Status**: [![CI](https://github.com/raghavrallan/EARTHHITTA/actions/workflows/ci.yml/badge.svg)](https://github.com/raghavrallan/EARTHHITTA/actions/workflows/ci.yml)  
 **Details**: See [TESTING_STRATEGY.md](TESTING_STRATEGY.md)
+
+Jobs use checkout, pnpm, and a local Supabase CLI stack only—no repository secrets. Concurrency is keyed on `github.ref` (the PR merge ref), so base-branch shape does not affect cancel-in-progress behavior.
 
 **Branch protection** (recommended):
 - Require CI passing before merge
@@ -78,7 +81,8 @@ Configure these environment variables in Vercel for each environment (Production
 **Security Note:** Never commit secret values to git. Never put service role keys in public client code.
 
 **Important:** 
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` must always be set on Vercel. While `lib/env.ts` and `proxy.ts` fall back to `SUPABASE_SERVICE_ROLE_KEY` when the anon key is missing (for local dev convenience), this fallback should never be relied upon in production. Always set the anon/publishable key explicitly.
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` must always be set on Vercel. While `lib/env.ts` and `proxy.ts` fall back to `SUPABASE_SERVICE_ROLE_KEY` when the anon key is missing (for local dev convenience), this fallback should never be relied upon in production. Always set the anon/publishable key explicitly. Phase 2 PR1 removes that fallback.
+- `SUPABASE_SERVICE_ROLE_KEY` is **required** on Vercel production and preview for commerce and ops. Without it, `createServiceClient()` throws (`lib/supabase/service.ts`), so the Razorpay webhook cannot mark payments paid/failed, checkout cannot stamp `razorpay_order_id`, and `/api/ops/jobs` cannot book or track shipments. DevOps confirmed the public URL and anon key are set; the service-role env **name** is still missing on hosted Vercel (see [BUGS.md](BUGS.md)). Never put a value in docs or git.
 - `CRON_SECRET` in Vercel must exactly match the Vault secret `earthhitta_cron_secret` in Supabase. The pg_cron job reads from Vault and passes it to `/api/ops/jobs` as `Authorization: Bearer <value>`.
 
 ### Supabase Configuration

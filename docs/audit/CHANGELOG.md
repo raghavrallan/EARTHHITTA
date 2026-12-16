@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-16 (Phase 1 PR2 — auditor minors + paid units)
+
+- `product_units_sold` filters `payment_status = 'paid'` only (edited `20261210130000_product_units_sold.sql` in place; not on hosted); desk `isPaidRevenueOrder` matches that check for revenue / spentCents / `unitsSold`.
+- Draft restore: essay and formulation editors use `useSyncExternalStore` (server snapshot null) for sessionStorage.
+- Orders desk: item-name pre-query `.limit(200)` with cap note; drop redundant in-memory `matchesQuery`.
+- Dashboard Orders card notes it includes unpaid on purpose (differs from revenue).
+
+## 2026-12-16 (docs)
+
+- docs: phase 2 spec (draft) — added `docs/phases/phase-2.md` (five PRs into `shop-on-supabase`: no service-role anon fallback, customer shipment tracking, failed-payment stock expiry, admin order detail + print, SEO foundations), indexed from `docs/README.md` and `docs/phases/README.md`. Spec only; no app code. Status: draft, pending owner approval.
+- docs: OPERATIONS — leaked password protection marked skipped on the current plan (Supabase Pro feature), not required; decision trail in ISSUES_AND_RESOLUTIONS (2026-12-16).
+- docs: phase 2 devops facts — PR1 Vercel anon/URL confirmed; PR3 reuses `earthhitta-expire-stale-orders`; PR5 default origin `earthhitta.vercel.app` / `VERCEL_URL` previews; CI trigger note updated after `dev/**` widen (#38).
+- docs: phase 2 drift alignment — PR3 scopes only `placed`+`failed` stock hold (unpaid already fixed); PR1 `proxy.ts` accepts anon or publishable like `lib/env.ts`, fail-closed only when URL missing or neither key set (Vercel has URL+anon only); collection route `app/shop/[slug]`; Failed via `paymentLabel` / no Expired on card+status maps; PR5 origin `https://earthhitta.vercel.app`.
+- docs: phase 2 auditor request-changes — hosted `SUPABASE_SERVICE_ROLE_KEY` gap listed with every `createServiceClient` caller + BUGS open item; PR1 generic-500 fail-closed; webhook missing-key must stay 5xx (never 2xx) so Razorpay retries; checkout/desk missing-key → plain error (today throws unhandled at `:119`/`:156`/`:34`); PR3 failed→paid retry/race + webhook no DB `details`; PR4 cookie-session client (reaffirmed); leaked-password decision dated; PR5 preview noindex keyed on `VERCEL_ENV !== "production"`; status remains draft pending owner approval.
+
+## 2026-12-16 (CI)
+
+- CI `pull_request` triggers now include `dev/**` alongside `main` and `shop-on-supabase`, so stacked test PRs into integration branches run the full suite. Push triggers stay limited to `shop-on-supabase`.
+
 ## 2026-12-16 (Design gap map v2)
 
 - Re-based the design parity backlog from closed #15 onto `shop-on-supabase` after #13/#14: auditor gates, newsletter reuse, announcement sample-offer rule, items G1 (resolved) and 1–8; no G3/G4.

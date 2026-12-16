@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { saveJournal } from "@/app/admin/actions";
 import { fieldClass, primaryButton } from "@/components/ui/forms";
 import { JOURNAL_DRAFT_STORAGE } from "@/lib/desk-helpers";
@@ -32,6 +32,29 @@ export interface EssayFormDraft {
   editKey?: string;
 }
 
+function subscribeNoop() {
+  return () => {};
+}
+
+function readStoredEssayDraft(editKey: string, restoreStored: boolean, hasServerDraft: boolean): string | null {
+  if (!restoreStored || hasServerDraft) {
+    return null;
+  }
+  try {
+    const raw = sessionStorage.getItem(JOURNAL_DRAFT_STORAGE);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as EssayFormDraft;
+    if (parsed.editKey !== editKey) {
+      return null;
+    }
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
 export function EssayForm({
   post,
   draft,
@@ -43,25 +66,25 @@ export function EssayForm({
   restoreStored?: boolean;
 }) {
   const editKey = post?.id ?? "new";
-  const [stored] = useState<EssayFormDraft | null>(() => {
-    if (!restoreStored || draft || typeof window === "undefined") {
-      return null;
+  const hasServerDraft = Boolean(draft);
+  const storedRaw = useSyncExternalStore(
+    subscribeNoop,
+    () => readStoredEssayDraft(editKey, restoreStored, hasServerDraft),
+    () => null,
+  );
+  const stored = storedRaw ? (JSON.parse(storedRaw) as EssayFormDraft) : null;
+
+  useEffect(() => {
+    if (!storedRaw) {
+      return;
     }
     try {
-      const raw = sessionStorage.getItem(JOURNAL_DRAFT_STORAGE);
-      if (!raw) {
-        return null;
-      }
-      const parsed = JSON.parse(raw) as EssayFormDraft;
-      if (parsed.editKey !== editKey) {
-        return null;
-      }
       sessionStorage.removeItem(JOURNAL_DRAFT_STORAGE);
-      return parsed;
     } catch {
-      return null;
+      /* ignore */
     }
-  });
+  }, [storedRaw]);
+
   const values = draft ?? stored;
 
   return (

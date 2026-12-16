@@ -1,4 +1,5 @@
 -- Admin desk: aggregate units sold in SQL so the products page does not load every order_items row.
+-- Counts payment_status = paid only (same paid check as fulfill_order, bookShipment, and the Razorpay webhook).
 
 create or replace function public.product_units_sold()
 returns table (product_id uuid, units bigint)
@@ -16,14 +17,14 @@ begin
   select oi.product_id, sum(oi.quantity)::bigint as units
   from public.order_items oi
   inner join public.orders o on o.id = oi.order_id
-  where o.status is distinct from 'cancelled'
+  where o.payment_status = 'paid'
     and oi.product_id is not null
   group by oi.product_id;
 end;
 $$;
 
 comment on function public.product_units_sold() is
-  'Admin-only units sold per product across non-cancelled orders. Used by the formulations desk.';
+  'Admin-only units sold per product on payment_status = paid orders (same paid check as fulfill_order / bookShipment / webhook). Used by the formulations desk.';
 
 revoke all on function public.product_units_sold() from public;
 revoke all on function public.product_units_sold() from anon;
