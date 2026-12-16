@@ -370,7 +370,24 @@ try {
   });
   assert(!adminInsert.error, `Admin should insert into product-images: ${adminInsert.error?.message}`);
 
-  // Public bucket URLs work without a storage.objects SELECT policy (list/download API stays locked down).
+  // Admin-only SELECT (migration 20261216193400): desk can list/download; anon and customers cannot.
+  const adminList = await other.storage.from("product-images").list("products", { limit: 20 });
+  assert(
+    !adminList.error && (adminList.data ?? []).some((row) => row.name === `rls-probe-${stamp}.png`),
+    `Admin should list product-images keys via Storage API: ${adminList.error?.message ?? "object missing from list"}.`,
+  );
+  const adminSelect = await other.storage.from("product-images").download(productObjectPath);
+  assert(!adminSelect.error && adminSelect.data, `Admin should select/download product-images objects: ${adminSelect.error?.message}`);
+
+  const customerList = await buyer.storage.from("product-images").list("products", { limit: 20 });
+  assert(
+    customerList.error || !(customerList.data ?? []).some((row) => row.name === `rls-probe-${stamp}.png`),
+    "A non-admin customer should not list product-images keys via Storage API.",
+  );
+  const customerSelect = await buyer.storage.from("product-images").download(productObjectPath);
+  assert(customerSelect.error, "A non-admin customer should not download product-images via Storage API.");
+
+  // Public bucket URLs work without a world-readable storage.objects SELECT policy.
   const publicProductUrl = `${url.replace(/\/$/, "")}/storage/v1/object/public/product-images/${productObjectPath}`;
   const anonPublicRead = await fetch(publicProductUrl);
   assert(anonPublicRead.ok, `Public URL should serve product-images objects, got ${anonPublicRead.status}.`);
@@ -382,7 +399,8 @@ try {
 
   const listDenied = await anonVisitor.storage.from("product-images").list("products", { limit: 10 });
   assert(listDenied.error || !(listDenied.data ?? []).some((row) => row.name === `rls-probe-${stamp}.png`), "Anon should not list product-images keys via Storage API.");
-
+  const anonSelect = await anonVisitor.storage.from("product-images").download(productObjectPath);
+  assert(anonSelect.error, "Anonymous visitors should not download product-images via Storage API.");
   const customerStorageUpdate = await buyer.storage.from("product-images").update(productObjectPath, tinyPngAlt, {
     contentType: "image/png",
   });
@@ -436,6 +454,27 @@ try {
   const journalAdminRemove = await other.storage.from("product-images").remove([journalObjectPath]);
   assert(!journalAdminRemove.error, `Admin should delete journal objects in product-images: ${journalAdminRemove.error?.message}`);
 
+  // Bucket-level limits (file_size_limit + allowed_mime_types) apply even to admins.
+  const oversizePath = `products/oversize-${stamp}.png`;
+  const gifPath = `products/bad-mime-${stamp}.gif`;
+  const plainPath = `products/bad-plain-${stamp}.txt`;
+  const oversizeBytes = Buffer.alloc(5 * 1024 * 1024 + 1, 1);
+  const oversizeUpload = await other.storage.from("product-images").upload(oversizePath, oversizeBytes, {
+    contentType: "image/png",
+    upsert: false,
+  });
+  assert(oversizeUpload.error, "Admin upload over 5 MB should be rejected by the bucket file_size_limit.");
+  const gifUpload = await other.storage.from("product-images").upload(gifPath, tinyPng, {
+    contentType: "image/gif",
+    upsert: false,
+  });
+  assert(gifUpload.error, "Admin upload with image/gif should be rejected by the bucket MIME allow-list.");
+  const plainUpload = await other.storage.from("product-images").upload(plainPath, Buffer.from("not an image"), {
+    contentType: "text/plain",
+    upsert: false,
+  });
+  assert(plainUpload.error, "Admin upload with text/plain should be rejected by the bucket MIME allow-list.");
+
   console.log(`commerce checks passed (${assertions} assertions)`);
 } finally {
   await admin.from("products").delete().eq("slug", "hacked-product");
@@ -443,6 +482,9 @@ try {
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999998");
   await admin.storage.from("product-images").remove([
     `products/rls-probe-${stamp}.png`,
+    `products/oversize-${stamp}.png`,
+    `products/bad-mime-${stamp}.gif`,
+    `products/bad-plain-${stamp}.txt`,
     `journal/rls-probe-${stamp}.png`,
     `journal/blocked-${stamp}.png`,
   ]);
