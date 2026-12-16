@@ -326,11 +326,118 @@ try {
   const { data: deletedProbe } = await admin.from("products").select("id").eq("id", probeId).maybeSingle();
   assert(!deletedProbe, "Admin delete left the probe in place.");
 
+  // Storage bucket product-images: declared by migration, public read, 5 MB, MIME allow-list.
+  const { data: imageBucket, error: imageBucketError } = await admin.storage.getBucket("product-images");
+  assert(!imageBucketError && imageBucket, imageBucketError?.message ?? "product-images bucket is missing.");
+  assert(imageBucket.public === true, `product-images should be public, saw public=${imageBucket.public}.`);
+  assert(
+    Number(imageBucket.file_size_limit) === 5242880,
+    `product-images file_size_limit should be 5242880, saw ${imageBucket.file_size_limit}.`,
+  );
+  const allowedMimes = [...(imageBucket.allowed_mime_types ?? [])].sort();
+  assert(
+    JSON.stringify(allowedMimes) === JSON.stringify(["image/avif", "image/jpeg", "image/png", "image/webp"]),
+    `product-images MIME allow-list should be jpeg/png/webp/avif, saw ${JSON.stringify(imageBucket.allowed_mime_types)}.`,
+  );
+
+  const tinyPng = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  const tinyPngAlt = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const productObjectPath = `products/rls-probe-${stamp}.png`;
+  const journalObjectPath = `journal/rls-probe-${stamp}.png`;
+  const anonVisitor = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  const anonInsert = await anonVisitor.storage.from("product-images").upload(productObjectPath, tinyPng, {
+    contentType: "image/png",
+    upsert: false,
+  });
+  assert(anonInsert.error, "Anonymous visitors should not insert into product-images.");
+
+  const customerInsert = await buyer.storage.from("product-images").upload(productObjectPath, tinyPng, {
+    contentType: "image/png",
+    upsert: false,
+  });
+  assert(customerInsert.error, "A non-admin customer should not insert into product-images.");
+
+  const adminInsert = await other.storage.from("product-images").upload(productObjectPath, tinyPng, {
+    contentType: "image/png",
+    upsert: false,
+  });
+  assert(!adminInsert.error, `Admin should insert into product-images: ${adminInsert.error?.message}`);
+
+  const anonRead = await anonVisitor.storage.from("product-images").download(productObjectPath);
+  assert(!anonRead.error && anonRead.data, anonRead.error?.message ?? "Anyone should be able to read product-images objects.");
+
+  const customerRead = await buyer.storage.from("product-images").download(productObjectPath);
+  assert(!customerRead.error && customerRead.data, customerRead.error?.message ?? "Authenticated non-admin should read product-images.");
+
+  const customerUpdate = await buyer.storage.from("product-images").update(productObjectPath, tinyPngAlt, {
+    contentType: "image/png",
+  });
+  assert(customerUpdate.error, "A non-admin customer should not update product-images objects.");
+
+  const anonUpdate = await anonVisitor.storage.from("product-images").update(productObjectPath, tinyPngAlt, {
+    contentType: "image/png",
+  });
+  assert(anonUpdate.error, "Anonymous visitors should not update product-images objects.");
+
+  const adminUpdateObject = await other.storage.from("product-images").update(productObjectPath, tinyPngAlt, {
+    contentType: "image/png",
+  });
+  assert(!adminUpdateObject.error, `Admin should update product-images objects: ${adminUpdateObject.error?.message}`);
+
+  const customerRemove = await buyer.storage.from("product-images").remove([productObjectPath]);
+  const { data: stillPresentAfterCustomer } = await admin.storage.from("product-images").download(productObjectPath);
+  assert(
+    customerRemove.error || stillPresentAfterCustomer,
+    "A non-admin customer should not delete product-images objects.",
+  );
+
+  const anonRemove = await anonVisitor.storage.from("product-images").remove([productObjectPath]);
+  const { data: stillPresentAfterAnon } = await admin.storage.from("product-images").download(productObjectPath);
+  assert(anonRemove.error || stillPresentAfterAnon, "Anonymous visitors should not delete product-images objects.");
+
+  const adminRemove = await other.storage.from("product-images").remove([productObjectPath]);
+  assert(!adminRemove.error, `Admin should delete product-images objects: ${adminRemove.error?.message}`);
+  const { data: goneAfterAdmin, error: goneError } = await admin.storage.from("product-images").download(productObjectPath);
+  assert(goneError || !goneAfterAdmin, "Admin delete left the product-images object in place.");
+
+  // Journal uploads share the same bucket and the same RLS rules.
+  const journalInsert = await other.storage.from("product-images").upload(journalObjectPath, tinyPng, {
+    contentType: "image/png",
+    upsert: false,
+  });
+  assert(!journalInsert.error, `Admin should insert journal objects into product-images: ${journalInsert.error?.message}`);
+  const journalCustomerInsert = await buyer.storage
+    .from("product-images")
+    .upload(`journal/blocked-${stamp}.png`, tinyPng, { contentType: "image/png", upsert: false });
+  assert(journalCustomerInsert.error, "A non-admin customer should not insert journal objects into product-images.");
+  const journalAnonRead = await anonVisitor.storage.from("product-images").download(journalObjectPath);
+  assert(!journalAnonRead.error && journalAnonRead.data, journalAnonRead.error?.message ?? "Anyone should read journal objects in product-images.");
+  const journalCustomerRemove = await buyer.storage.from("product-images").remove([journalObjectPath]);
+  const { data: journalStillThere } = await admin.storage.from("product-images").download(journalObjectPath);
+  assert(
+    journalCustomerRemove.error || journalStillThere,
+    "A non-admin customer should not delete journal objects in product-images.",
+  );
+  const journalAdminRemove = await other.storage.from("product-images").remove([journalObjectPath]);
+  assert(!journalAdminRemove.error, `Admin should delete journal objects in product-images: ${journalAdminRemove.error?.message}`);
+
   console.log(`commerce checks passed (${assertions} assertions)`);
 } finally {
   await admin.from("products").delete().eq("slug", "hacked-product");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999999");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999998");
+  await admin.storage.from("product-images").remove([
+    `products/rls-probe-${stamp}.png`,
+    `journal/rls-probe-${stamp}.png`,
+    `journal/blocked-${stamp}.png`,
+  ]);
   if (created.length > 0) {
     await admin.from("orders").delete().in("user_id", created);
   }

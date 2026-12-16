@@ -115,7 +115,7 @@ id: product-images
 status: tested
 code: lib/storage/product-images.ts, lib/validation.ts, app/admin/actions.ts, components/admin/image-url-field.tsx, components/admin/formulation-dialog.tsx, app/admin/journal/page.tsx, supabase/migrations/20261210100000_product_images_bucket.sql
 test: tests/features/product-images.test.ts
-assertion: validateImageUrl accepts https Google and this project's storage product-images URLs when NEXT_PUBLIC_SUPABASE_URL is set, rejects http and foreign hosts, and upload helpers enforce MIME, 5 MB, folder, and public URL shape.
+assertion: validateImageUrl accepts https Google and this project's storage product-images URLs when NEXT_PUBLIC_SUPABASE_URL is set, rejects http and foreign hosts, upload helpers reject oversize and disallowed MIME (gif, svg, pdf, spoofed image/jpg) while accepting exactly 5 MB and each allow-listed type, and journal shares the product-images bucket under journal/.
 ```
 
 ```feature
