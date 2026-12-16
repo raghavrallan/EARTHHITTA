@@ -365,6 +365,104 @@ test("fetchAllRows pages past the PostgREST max_rows cap", async () => {
   ]);
 });
 
+test("fetchAllRows keeps every order once when created_at ties span a page with id tiebreak", async () => {
+  // CSV/list readers order by created_at then id so range() pages stay stable when many
+  // rows share created_at across a page boundary (PostgREST max_rows / DESK_PAGE_SIZE).
+  const sharedCreatedAt = "2026-12-02T10:00:00.000Z";
+  const olderCreatedAt = "2026-12-01T10:00:00.000Z";
+  const tieCount = DESK_PAGE_SIZE + 40;
+  const tiedRows = Array.from({ length: tieCount }, (_, index) => ({
+    id: `order-${String(index).padStart(4, "0")}`,
+    created_at: sharedCreatedAt,
+  }));
+  const olderRows = Array.from({ length: 3 }, (_, index) => ({
+    id: `older-${index}`,
+    created_at: olderCreatedAt,
+  }));
+  const ordered = [...tiedRows, ...olderRows].sort((left, right) => {
+    const byCreatedAt = right.created_at.localeCompare(left.created_at);
+    if (byCreatedAt !== 0) {
+      return byCreatedAt;
+    }
+    return right.id.localeCompare(left.id);
+  });
+
+  const pages: Array<{ from: number; to: number; firstId: string; lastId: string }> = [];
+  const { data, error } = await fetchAllRows<(typeof ordered)[number]>(async (from, to) => {
+    const page = ordered.slice(from, to + 1);
+    if (page.length > 0) {
+      pages.push({ from, to, firstId: page[0].id, lastId: page[page.length - 1].id });
+    }
+    return { data: page, error: null };
+  });
+
+  assert.equal(error, null);
+  assert.equal(data.length, ordered.length);
+  assert.equal(new Set(data.map((row) => row.id)).size, ordered.length);
+  assert.deepEqual(
+    data.map((row) => row.id),
+    ordered.map((row) => row.id),
+  );
+  assert.ok(pages.length >= 2, "ties must cross at least one page boundary");
+  assert.deepEqual(pages[0], {
+    from: 0,
+    to: DESK_PAGE_SIZE - 1,
+    firstId: ordered[0].id,
+    lastId: ordered[DESK_PAGE_SIZE - 1].id,
+  });
+
+  // Within the shared created_at block, ids stay descending (the id tiebreak).
+  const sameTime = data.filter((row) => row.created_at === sharedCreatedAt);
+  assert.equal(sameTime.length, tieCount);
+  for (let index = 1; index < sameTime.length; index += 1) {
+    assert.ok(
+      sameTime[index - 1].id > sameTime[index].id,
+      `expected id desc at ${index}: ${sameTime[index - 1].id} then ${sameTime[index].id}`,
+    );
+    assert.equal(sameTime[index - 1].created_at, sameTime[index].created_at);
+  }
+});
+
+test("fetchAllRows returns every order_item past 1000 rows", async () => {
+  // Export/list item readers page with fetchAllRows until a short page, so a chunk with
+  // more than PostgREST max_rows still yields every line for the CSV.
+  const totalItems = 2500;
+  const items = Array.from({ length: totalItems }, (_, index) => ({
+    id: `item-${String(index).padStart(4, "0")}`,
+    order_id: `order-${String(Math.floor(index / 25)).padStart(3, "0")}`,
+    name: `Item ${index}`,
+    quantity: 1,
+  }));
+  // Match export/list: order_id then id, ascending.
+  const ordered = [...items].sort((left, right) => {
+    const byOrder = left.order_id.localeCompare(right.order_id);
+    if (byOrder !== 0) {
+      return byOrder;
+    }
+    return left.id.localeCompare(right.id);
+  });
+
+  const pages: Array<{ from: number; to: number; count: number }> = [];
+  const { data, error } = await fetchAllRows<(typeof ordered)[number]>(async (from, to) => {
+    const page = ordered.slice(from, to + 1);
+    pages.push({ from, to, count: page.length });
+    return { data: page, error: null };
+  });
+
+  assert.equal(error, null);
+  assert.equal(data.length, totalItems);
+  assert.equal(new Set(data.map((row) => row.id)).size, totalItems);
+  assert.deepEqual(
+    data.map((row) => row.id),
+    ordered.map((row) => row.id),
+  );
+  assert.deepEqual(
+    pages.map((page) => page.count),
+    [DESK_PAGE_SIZE, DESK_PAGE_SIZE, totalItems - DESK_PAGE_SIZE * 2],
+  );
+  assert.ok(pages[pages.length - 1].count < DESK_PAGE_SIZE);
+});
+
 test("desk search zod parsing returns a clean query for empty, long, and special input", () => {
   assert.equal(parseDeskSearchQ(undefined), "");
   assert.equal(parseDeskSearchQ(null), "");
