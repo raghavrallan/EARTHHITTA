@@ -4,6 +4,7 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 
 | Issue | Resolution |
 | --- | --- |
+| Desk image upload sent bytes through a Server Action (1 MB Next default / 4.5 MB Vercel body caps) so valid ≤5 MB images failed. | Browser-direct signed upload (`createCatalogImageUpload` + `uploadToSignedUrl`); save verifies path prefix and object existence; orphans removed on failed save. |
 | Stitch G1: home sections used 64px/96px vertical padding instead of space-xl (48px). | Added `--spacing-space-xl: 3rem` and switched those sections to `py-space-xl`. |
 | Prices, shipping, and the banner were shown in dollars. | `formatMoney` prints rupees. The formulation and settings fields say rupees. `store_settings.currency` is `INR`. The banner says over ₹75. The integers already stored were not multiplied by an exchange rate. |
 | Number fields drew the browser's up and down arrows outside the box. Delivery inventory could only change grams, and deleting an ordered formulation stopped with a message instead of archiving it. | Number inputs no longer show those arrows. Delivery and Formulations open a dialog to add, edit, archive, or delete. An ordered formulation is archived. |

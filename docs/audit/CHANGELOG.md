@@ -7,9 +7,9 @@
 
 ## 2026-12-10 (Phase 1 PR5 — product image upload)
 
-- Admin formulation dialog and journal editor can upload JPEG/PNG/WebP/AVIF (max 5 MB) into Storage bucket `product-images` via `uploadCatalogImage` (`requireAdmin()`); the public HTTPS URL fills `image_url` and must still pass `validateImageUrl`. Server Actions `bodySizeLimit` is `6mb`. Follow-up migration drops broad Storage SELECT so reads go through public URLs only.
+- Admin formulation dialog and journal editor upload JPEG/PNG/WebP/AVIF (max 5 MB) into Storage bucket `product-images` via browser-direct signed upload (`createCatalogImageUpload` + `uploadToSignedUrl`). Save confirms `imageStoragePath` under the folder prefix and that the object exists, then stores the public HTTPS URL (`validateImageUrl`). Failed saves remove orphaned uploads.
 - Migration `20261210100000_product_images_bucket.sql` creates the public bucket (SQL on `storage.buckets`, not `config.jsonc`) with admin-only insert/update/delete RLS. `20261216193000_product_images_drop_list_select.sql` drops broad Storage SELECT; public HTTPS URLs still serve objects. Journal and formulations share the bucket.
-- Docs: APPLICATION_ARCHITECTURE, SUPABASE_CONFIGURATION, DEPLOYMENT_GUIDE, PAGE_INVENTORY, APPLICATION_WORKFLOWS, API_AND_SERVICE_DOCUMENTATION, DATABASE_SCHEMA, FEATURE_MAP.
+- Docs: APPLICATION_ARCHITECTURE, SUPABASE_CONFIGURATION, DEPLOYMENT_GUIDE, PAGE_INVENTORY, APPLICATION_WORKFLOWS, API_AND_SERVICE_DOCUMENTATION, DATABASE_SCHEMA, FEATURE_MAP, BUGS.
 
 ## 2026-12-10 (Design source of truth)
 

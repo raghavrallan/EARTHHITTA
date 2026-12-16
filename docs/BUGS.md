@@ -4,6 +4,16 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Product image Server Action body caps (2026-12-16)
+
+**Fixed**: Desk image upload sent file bytes through a Server Action, so Next’s default **1 MB** `bodySizeLimit` and Vercel’s **4.5 MB** function request body cap rejected valid images under the documented 5 MB product-images limit.
+
+**Fix**: Browser-direct upload. `createCatalogImageUpload` (`requireAdmin`) validates name/MIME/size with zod and returns `createSignedUploadUrl` data; the client uploads with `uploadToSignedUrl`. `saveProduct` / `saveJournal` take `imageStoragePath`, confirm the path under `products/` or `journal/` and that the object exists, then store the public URL. Failed saves remove the orphaned object. Storage RLS was not weakened.
+
+**Blast radius**: Admin image upload UI and save path only.
+
+---
+
 ## Stitch Global Section Spacing Mismatch (G1) (2026-12-10)
 
 **Fixed**: Storefront home sections did not match the Google Stitch spacing token.
