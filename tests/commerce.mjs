@@ -370,11 +370,18 @@ try {
   });
   assert(!adminInsert.error, `Admin should insert into product-images: ${adminInsert.error?.message}`);
 
-  const anonRead = await anonVisitor.storage.from("product-images").download(productObjectPath);
-  assert(!anonRead.error && anonRead.data, anonRead.error?.message ?? "Anyone should be able to read product-images objects.");
+  // Public bucket URLs work without a storage.objects SELECT policy (list/download API stays locked down).
+  const publicProductUrl = `${url.replace(/\/$/, "")}/storage/v1/object/public/product-images/${productObjectPath}`;
+  const anonPublicRead = await fetch(publicProductUrl);
+  assert(anonPublicRead.ok, `Public URL should serve product-images objects, got ${anonPublicRead.status}.`);
 
-  const customerRead = await buyer.storage.from("product-images").download(productObjectPath);
-  assert(!customerRead.error && customerRead.data, customerRead.error?.message ?? "Authenticated non-admin should read product-images.");
+  const customerPublicRead = await fetch(publicProductUrl, {
+    headers: { Authorization: `Bearer ${(await buyer.auth.getSession()).data.session?.access_token ?? anon}` },
+  });
+  assert(customerPublicRead.ok, `Authenticated non-admin should fetch public product-images URL, got ${customerPublicRead.status}.`);
+
+  const listDenied = await anonVisitor.storage.from("product-images").list("products", { limit: 10 });
+  assert(listDenied.error || !(listDenied.data ?? []).some((row) => row.name === `rls-probe-${stamp}.png`), "Anon should not list product-images keys via Storage API.");
 
   const customerStorageUpdate = await buyer.storage.from("product-images").update(productObjectPath, tinyPngAlt, {
     contentType: "image/png",
@@ -417,8 +424,9 @@ try {
     .from("product-images")
     .upload(`journal/blocked-${stamp}.png`, tinyPng, { contentType: "image/png", upsert: false });
   assert(journalCustomerInsert.error, "A non-admin customer should not insert journal objects into product-images.");
-  const journalAnonRead = await anonVisitor.storage.from("product-images").download(journalObjectPath);
-  assert(!journalAnonRead.error && journalAnonRead.data, journalAnonRead.error?.message ?? "Anyone should read journal objects in product-images.");
+  const publicJournalUrl = `${url.replace(/\/$/, "")}/storage/v1/object/public/product-images/${journalObjectPath}`;
+  const journalAnonPublicRead = await fetch(publicJournalUrl);
+  assert(journalAnonPublicRead.ok, `Public URL should serve journal objects in product-images, got ${journalAnonPublicRead.status}.`);
   const journalCustomerRemove = await buyer.storage.from("product-images").remove([journalObjectPath]);
   const { data: journalStillThere } = await admin.storage.from("product-images").download(journalObjectPath);
   assert(

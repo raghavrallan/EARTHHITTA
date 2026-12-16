@@ -2,6 +2,11 @@ export const PRODUCT_IMAGES_BUCKET = "product-images";
 
 export const PRODUCT_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 
+/** Multipart Server Action ceiling. Must stay above PRODUCT_IMAGE_MAX_BYTES for form overhead. */
+export const SERVER_ACTIONS_BODY_SIZE_LIMIT = "6mb";
+
+export const SERVER_ACTIONS_BODY_SIZE_LIMIT_BYTES = 6 * 1024 * 1024;
+
 export const PRODUCT_IMAGE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif"] as const;
 
 export type ProductImageMime = (typeof PRODUCT_IMAGE_MIME_TYPES)[number];

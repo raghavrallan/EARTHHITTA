@@ -45,6 +45,13 @@ function getImageRemotePatterns() {
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    // Default Server Action body cap is 1 MB; product-images allow 5 MB files.
+    // Keep in sync with SERVER_ACTIONS_BODY_SIZE_LIMIT in lib/storage/product-images.ts.
+    serverActions: {
+      bodySizeLimit: "6mb",
+    },
+  },
   images: {
     remotePatterns: getImageRemotePatterns(),
   },

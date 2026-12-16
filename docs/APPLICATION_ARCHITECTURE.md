@@ -46,7 +46,7 @@ Tailwind 4 tokens live in `app/globals.css` under `@theme inline`. Stitch spacin
 
 ## Storage
 
-- Bucket `product-images` is created by migration `20261210100000_product_images_bucket.sql` on `storage.buckets` (not via `supabase/config.jsonc`). It is public-read for shop `next/image`, with a 5 MB cap and MIME allow-list `image/jpeg`, `image/png`, `image/webp`, `image/avif`.
+- Bucket `product-images` is created by migration `20261210100000_product_images_bucket.sql` on `storage.buckets` (not via `supabase/config.jsonc`). Objects are reachable via public HTTPS URLs for shop `next/image` (no broad `storage.objects` SELECT after `20261216193000_product_images_drop_list_select.sql`), with a 5 MB cap and MIME allow-list `image/jpeg`, `image/png`, `image/webp`, `image/avif`. Desk uploads use `uploadCatalogImage` with `experimental.serverActions.bodySizeLimit` set to `6mb` so a 5 MB file fits multipart overhead.
 - Storage RLS on `storage.objects`: anyone may select objects in that bucket; only an admin session may insert, update, or delete. Journal and formulation uploads share the bucket under `journal/` and `products/` prefixes.
 - Admin desk upload (`uploadCatalogImage`) writes an object after `requireAdmin()`, then fills `image_url` with the public HTTPS URL. `validateImageUrl` still allows only `lh3.googleusercontent.com` and the hostname of `NEXT_PUBLIC_SUPABASE_URL`.
 

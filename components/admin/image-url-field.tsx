@@ -39,20 +39,25 @@ export function ImageUrlField({
 
     setMessage(null);
     startTransition(async () => {
-      const body = new FormData();
-      body.set("folder", folder);
-      body.set("file", file);
-      const result = await uploadCatalogImage(body);
-      if ("error" in result) {
+      try {
+        const body = new FormData();
+        body.set("folder", folder);
+        body.set("file", file);
+        const result = await uploadCatalogImage(body);
+        if ("error" in result) {
+          setTone("error");
+          setMessage(result.error);
+          return;
+        }
+        if (urlRef.current) {
+          urlRef.current.value = result.url;
+        }
+        setTone("ok");
+        setMessage("Image uploaded. Save the form to keep this URL.");
+      } catch {
         setTone("error");
-        setMessage(result.error);
-        return;
+        setMessage("Upload failed. Try again.");
       }
-      if (urlRef.current) {
-        urlRef.current.value = result.url;
-      }
-      setTone("ok");
-      setMessage("Image uploaded. Save the form to keep this URL.");
     });
   }
 

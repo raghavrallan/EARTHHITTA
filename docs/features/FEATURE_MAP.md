@@ -113,9 +113,9 @@ assertion: The dialog archives a formulation when the delete hits a foreign key,
 ```feature
 id: product-images
 status: tested
-code: lib/storage/product-images.ts, lib/validation.ts, app/admin/actions.ts, components/admin/image-url-field.tsx, components/admin/formulation-dialog.tsx, app/admin/journal/page.tsx, supabase/migrations/20261210100000_product_images_bucket.sql
+code: lib/storage/product-images.ts, lib/validation.ts, app/admin/actions.ts, components/admin/image-url-field.tsx, components/admin/formulation-dialog.tsx, app/admin/journal/page.tsx, next.config.ts, supabase/migrations/20261210100000_product_images_bucket.sql, supabase/migrations/20261216193000_product_images_drop_list_select.sql
 test: tests/features/product-images.test.ts
-assertion: validateImageUrl accepts https Google and this project's storage product-images URLs when NEXT_PUBLIC_SUPABASE_URL is set, rejects http and foreign hosts, upload helpers reject oversize and disallowed MIME (gif, svg, pdf, spoofed image/jpg) while accepting exactly 5 MB and each allow-listed type, and journal shares the product-images bucket under journal/.
+assertion: validateImageUrl accepts https Google and this project's storage product-images URLs when NEXT_PUBLIC_SUPABASE_URL is set, rejects http and foreign hosts, serverActions bodySizeLimit is 6mb (≥ PRODUCT_IMAGE_MAX_BYTES), upload helpers reject oversize and disallowed MIME (gif, svg, pdf, non-canonical image/jpg) while accepting exactly 5 MB and each allow-listed type, and journal shares the product-images bucket under journal/.
 ```
 
 ```feature

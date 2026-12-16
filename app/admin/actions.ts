@@ -51,6 +51,13 @@ export async function uploadCatalogImage(
   }
 
   const objectPath = catalogImageObjectPath(folder, file.type, randomUUID());
+  const expectedUrl = publicObjectUrl(supabaseUrl(), PRODUCT_IMAGES_BUCKET, objectPath);
+  if (!validateImageUrl(expectedUrl)) {
+    return {
+      error: "The public storage URL is not https from an allowed host. Check NEXT_PUBLIC_SUPABASE_URL.",
+    };
+  }
+
   const supabase = await createClient();
   const { error } = await supabase.storage.from(PRODUCT_IMAGES_BUCKET).upload(objectPath, file, {
     contentType: file.type,
@@ -62,14 +69,15 @@ export async function uploadCatalogImage(
   }
 
   const { data } = supabase.storage.from(PRODUCT_IMAGES_BUCKET).getPublicUrl(objectPath);
-  const url = data.publicUrl || publicObjectUrl(supabaseUrl(), PRODUCT_IMAGES_BUCKET, objectPath);
-  if (!validateImageUrl(url)) {
-    return {
-      error:
-        "Upload succeeded, but the public URL is not https from an allowed host. Check NEXT_PUBLIC_SUPABASE_URL.",
-    };
+  const url = data.publicUrl || expectedUrl;
+  if (validateImageUrl(url)) {
+    return { url };
   }
-  return { url };
+
+  await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([objectPath]);
+  return {
+    error: "Upload succeeded, but the public URL is not https from an allowed host. The object was removed.",
+  };
 }
 
 export async function saveProduct(formData: FormData): Promise<void> {
