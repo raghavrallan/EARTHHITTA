@@ -31,7 +31,7 @@ export function journalCategoryFromSearchParams(
 }
 
 /** First matching essay is featured; the remainder stay in the grid. */
-export function splitJournalFeaturedRest<T>(posts: T[]): {
+export function splitFeatured<T>(posts: T[]): {
   featured: T | undefined;
   rest: T[];
 } {
@@ -57,6 +57,6 @@ export function buildJournalIndex<T extends { category: string }>(
     selectedCategory === "all"
       ? posts
       : posts.filter((post) => post.category === selectedCategory);
-  const { featured, rest } = splitJournalFeaturedRest(filtered);
+  const { featured, rest } = splitFeatured(filtered);
   return { categories, selectedCategory, filtered, featured, rest };
 }

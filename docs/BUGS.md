@@ -8,7 +8,7 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 **Fixed**: `/journal?category=a&category=b` arrived as `string[]`, so `rawCategory?.trim()` threw and the page 500’d.
 
-**Fix**: `journalCategoryFromSearchParams` in `lib/journal.ts` parses with Zod (`string | string[]`), takes the first value, trims, and returns a known category or `"all"` (never throws). `splitJournalFeaturedRest` / `buildJournalIndex` cover the featured/rest split. Covered in `tests/features/journal.test.ts`.
+**Fix**: `journalCategoryFromSearchParams` in `lib/journal.ts` parses with Zod (`string | string[]`), takes the first value, trims, and returns a known category or `"all"` (never throws). Featured/rest split is `splitFeatured` / `buildJournalIndex`. Feature tests for these helpers land via `tests/journal-index`.
 
 **Blast radius**: `/journal` category filter only.
 
