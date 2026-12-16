@@ -64,6 +64,10 @@ SUPABASE_SERVICE_ROLE_KEY=
 
 `JOBS_URL` is optional. The script uses `http://localhost:3000` when it is empty.
 
+## Vercel preview builds (Hobby quota)
+
+Preview pushes that only touch `docs/**`, markdown (`*.md` / `**/*.md`), or `tests/**` are skipped by `scripts/vercel-ignore.sh` (`vercel.json` → `ignoreCommand`). That keeps the Hobby daily deployment limit for app and infra changes. Production always builds. A skipped commit shows the Vercel GitHub check as skipped (deployment state `CANCELED`). See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#ignored-build-step-docstests).
+
 **Hosted Vercel prerequisite:** `SUPABASE_SERVICE_ROLE_KEY` must be set (env **name** only in docs—never a value) in production and preview before hosted payment or ops testing. `createServiceClient()` throws when it is missing (`lib/supabase/service.ts`). Without it the Razorpay webhook cannot mark captures paid or record failures, checkout cannot stamp `razorpay_order_id`, and `/api/ops/jobs` / Shiprocket booking fail. See [BUGS.md](BUGS.md) (open item 2026-12-16) and [phases/phase-2.md](phases/phase-2.md) PR1 infra for the full caller list. DevOps has confirmed the public URL and anon key are set; the service-role key is the remaining gap.
 
 ## Order Expiry

@@ -50,6 +50,19 @@ npx supabase db push
 3. Framework preset: Next.js (auto-detected)
 4. Build command: `pnpm build` (auto-detected)
 5. Output directory: `.next` (auto-detected)
+6. Ignored Build Step: `bash scripts/vercel-ignore.sh` (set in `vercel.json` as `ignoreCommand`)
+
+### Ignored Build Step (docs/tests)
+
+On the Vercel Hobby plan, every preview deployment counts toward the daily deployment limit. To avoid spending that quota on documentation or test-only pushes, `vercel.json` sets `ignoreCommand` to `bash scripts/vercel-ignore.sh`.
+
+| Outcome | When |
+| --- | --- |
+| Always build | `VERCEL_ENV=production`, or `HEAD^` is missing (shallow clone / first commit) |
+| Skip (exit 0) | Preview only, and the latest commit changes nothing outside `docs/**`, `*.md` / `**/*.md`, and `tests/**` |
+| Build (exit 1) | Preview with changes under `app/`, `lib/`, `supabase/`, config, `package.json`, `pnpm-lock.yaml`, or any other non-excluded path |
+
+Skipped builds do not produce a new preview URL. On GitHub, the Vercel check for that commit shows as skipped (Vercel deployment state `CANCELED`; GitHub commit status indicates a skipped deployment; repository_dispatch type `vercel.deployment.ignored`). Redeploy from the Vercel dashboard with “Use project's Ignore Build Step” unchecked if you need a build of a skipped commit.
 
 ### Environment Variables
 

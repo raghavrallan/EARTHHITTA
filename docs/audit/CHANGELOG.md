@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-16 (devops)
+
+- Vercel Ignored Build Step: `vercel.json` `ignoreCommand` runs `bash scripts/vercel-ignore.sh`. Preview builds skip when the latest commit only changes `docs/**`, `*.md` / `**/*.md`, or `tests/**` (Hobby daily deploy limit). Production and non-docs/tests paths still build. Documented in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`.
+
 ## 2026-12-16 (docs)
 
 - docs: phase 2 spec (draft) — added `docs/phases/phase-2.md` (five PRs into `shop-on-supabase`: no service-role anon fallback, customer shipment tracking, failed-payment stock expiry, admin order detail + print, SEO foundations), indexed from `docs/README.md` and `docs/phases/README.md`. Spec only; no app code. Status: draft, pending owner approval.
