@@ -2,9 +2,9 @@
 
 ## 2026-12-16 (Phase 2 PR3 — failed-payment stock expiry)
 
-- `expire_stale_orders` now expires `placed` orders with `payment_status` `unpaid` **or** `failed` older than 30 minutes and restores stock exactly once (`expired_at`); paid orders are never selected. Stock restore aggregates `sum(quantity)` by `product_id` so multiple expired orders sharing a product do not drop qty. Same signature, fixed `search_path`, PUBLIC/anon/authenticated execute revoked, `service_role` execute granted. Migration `20261217100000_expire_failed_payment_orders.sql` (after hosted `20261216193400`). Reuses existing pg_cron job `earthhitta-expire-stale-orders` (no new schedule). No retry-payment window beyond the 30-minute gate.
-- Razorpay webhook (`app/api/razorpay/webhook/route.ts`): DB failure responses no longer include `details: error.message`; log server-side and return a plain error body.
-- Docs: OPERATIONS, BUSINESS_LOGIC, APPLICATION_WORKFLOWS, DEPLOYMENT_GUIDE, DATABASE_SCHEMA, FEATURE_MAP (`order-expiry` built until test monitor covers it), BUGS, ISSUES_AND_RESOLUTIONS.
+- `expire_stale_orders` now expires `placed` orders with `payment_status` `unpaid` **or** `failed` older than 30 minutes and restores stock exactly once (`expired_at`); paid orders are never selected. Stock restore aggregates `sum(quantity)` by `product_id` so multiple expired orders sharing a product do not drop qty (fixes inherited `UPDATE … FROM order_items` under-restore; BUGS + ISSUES). Same signature, fixed `search_path`, PUBLIC/anon/authenticated execute revoked, `service_role` execute granted. Migration `20261217100000_expire_failed_payment_orders.sql` (after hosted `20261216193400`). Reuses existing pg_cron job `earthhitta-expire-stale-orders` (no new schedule). No retry-payment window beyond the 30-minute gate.
+- Razorpay webhook (`app/api/razorpay/webhook/route.ts`): DB failure responses no longer include `details: error.message`; log server-side and return a plain error body. Capture that loses the race to expiry/cancel re-reads the order, logs REFUND REQUIRED, and returns 400 (no silent `{ ok: true }`). `enqueueShipment` failures are logged server-side.
+- Docs: OPERATIONS, BUSINESS_LOGIC, APPLICATION_WORKFLOWS, DEPLOYMENT_GUIDE, DATABASE_SCHEMA, FEATURE_MAP (`order-expiry` **built** / not tested — test monitor owns commerce coverage), BUGS, ISSUES_AND_RESOLUTIONS.
 
 ## 2026-12-16 (Phase 1 PR2 — auditor minors + paid units)
 
