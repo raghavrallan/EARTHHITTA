@@ -1211,6 +1211,41 @@ try {
   assert(!retryJobsError, retryJobsError?.message ?? "ops_jobs lookup after capture failed.");
   assert((retryJobs ?? []).length >= 1, "capture path should enqueue book_shipment.");
 
+  // 1b. 2+ expired orders (failed and unpaid) sharing one product → stock += sum(qty) once
+  const sharedFailedQty = 3;
+  const sharedUnpaidQty = 5;
+  const sharedFailedId = await placeP2ExpiryOrder("shared-failed", sharedFailedQty);
+  const sharedUnpaidId = await placeP2ExpiryOrder("shared-unpaid", sharedUnpaidQty);
+  await admin
+    .from("orders")
+    .update({ payment_status: "failed", created_at: minutesAgoIso(40) })
+    .eq("id", sharedFailedId);
+  await admin.from("orders").update({ created_at: minutesAgoIso(40) }).eq("id", sharedUnpaidId);
+  const { data: stockBeforeShared } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { error: expireSharedError } = await admin.rpc("expire_stale_orders");
+  assert(!expireSharedError, expireSharedError?.message ?? "expire_stale_orders failed for shared-product orders.");
+  const { data: sharedFailedRow } = await admin.from("orders").select("status").eq("id", sharedFailedId).single();
+  const { data: sharedUnpaidRow } = await admin.from("orders").select("status").eq("id", sharedUnpaidId).single();
+  assert(sharedFailedRow?.status === "expired", `shared-failed should be expired, got ${sharedFailedRow?.status}.`);
+  assert(sharedUnpaidRow?.status === "expired", `shared-unpaid should be expired, got ${sharedUnpaidRow?.status}.`);
+  const sharedSum = sharedFailedQty + sharedUnpaidQty;
+  const { data: stockAfterShared } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterShared.stock === stockBeforeShared.stock + sharedSum,
+    `shared-product stock should rise by ${sharedSum} (sum of line qtys), was ${stockBeforeShared.stock}, now ${stockAfterShared.stock}.`,
+  );
+  const { error: expireSharedAgainError } = await admin.rpc("expire_stale_orders");
+  assert(!expireSharedAgainError, expireSharedAgainError?.message ?? "Second expire for shared-product orders failed.");
+  const { data: sharedFailedAgain } = await admin.from("orders").select("status").eq("id", sharedFailedId).single();
+  const { data: sharedUnpaidAgain } = await admin.from("orders").select("status").eq("id", sharedUnpaidId).single();
+  assert(sharedFailedAgain?.status === "expired", `shared-failed second run status ${sharedFailedAgain?.status}.`);
+  assert(sharedUnpaidAgain?.status === "expired", `shared-unpaid second run status ${sharedUnpaidAgain?.status}.`);
+  const { data: stockAfterSharedAgain } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterSharedAgain.stock === stockAfterShared.stock,
+    `shared-product second run changed stock from ${stockAfterShared.stock} to ${stockAfterSharedAgain.stock}.`,
+  );
+
   // 6. race: already paid cannot be expired even if backdated
   const raceQty = 2;
   const raceId = await placeP2ExpiryOrder("race-paid", raceQty);
@@ -1262,7 +1297,16 @@ try {
   await admin
     .from("orders")
     .delete()
-    .in("id", [failedOldId, failedYoungId, unpaidOldId, paidOldId, retryId, raceId]);
+    .in("id", [
+      failedOldId,
+      failedYoungId,
+      unpaidOldId,
+      paidOldId,
+      sharedFailedId,
+      sharedUnpaidId,
+      retryId,
+      raceId,
+    ]);
   await p2ExpiryBuyer.from("cart_items").delete().eq("cart_id", p2ExpiryCart.id);
   await admin.from("products").update({ stock: startingStock }).eq("id", productId);
 
