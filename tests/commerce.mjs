@@ -376,10 +376,10 @@ try {
   const customerRead = await buyer.storage.from("product-images").download(productObjectPath);
   assert(!customerRead.error && customerRead.data, customerRead.error?.message ?? "Authenticated non-admin should read product-images.");
 
-  const customerUpdate = await buyer.storage.from("product-images").update(productObjectPath, tinyPngAlt, {
+  const customerStorageUpdate = await buyer.storage.from("product-images").update(productObjectPath, tinyPngAlt, {
     contentType: "image/png",
   });
-  assert(customerUpdate.error, "A non-admin customer should not update product-images objects.");
+  assert(customerStorageUpdate.error, "A non-admin customer should not update product-images objects.");
 
   const anonUpdate = await anonVisitor.storage.from("product-images").update(productObjectPath, tinyPngAlt, {
     contentType: "image/png",
