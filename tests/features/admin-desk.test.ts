@@ -27,6 +27,7 @@ import {
   orderSearchFields,
   orIlike,
   pageRange,
+  seoSaveMessage,
 } from "../../lib/desk-helpers.ts";
 import { seoFormSchema } from "../../lib/validation.ts";
 import { z } from "zod";
@@ -237,13 +238,7 @@ test("low stock includes the threshold, paid-only units and spend, and a search 
     "The formulation could not be saved. The slug may already exist.",
   );
   assert.equal(formulationSaveMessage({ code: "42501" }), "The formulation could not be saved.");
-  assert.equal(
-    isUniqueViolation({ code: "23505" }) ? "That path already exists." : "The search entry could not be saved.",
-    "That path already exists.",
-  );
-  assert.equal(
-    isUniqueViolation({ code: "42501" }) ? "That path already exists." : "The search entry could not be saved.",
-    "The search entry could not be saved.",
-  );
-  assert.doesNotMatch("That path already exists.", /constraint|stack|23505|unique/i);
+  assert.equal(seoSaveMessage({ code: "23505" }), "That path already exists.");
+  assert.equal(seoSaveMessage({ code: "42501" }), "The search entry could not be saved.");
+  assert.doesNotMatch(seoSaveMessage({ code: "23505" }), /constraint|stack|23505|unique/i);
 });
