@@ -116,7 +116,12 @@ export async function placeOrder(_state: CheckoutState, formData: FormData): Pro
     return recordedWithoutCharge(orderId, razorpayStartError(caught));
   }
 
-  const service = createServiceClient();
+  let service;
+  try {
+    service = createServiceClient();
+  } catch {
+    return recordedWithoutCharge(orderId, "Payment could not be prepared.");
+  }
   const stamped = await service
     .from("orders")
     .update({ razorpay_order_id: razorpayOrderId })
@@ -153,7 +158,12 @@ export async function markPaymentFailed(orderId: string): Promise<CheckoutState>
     return { status: "error", message: "That order was not found." };
   }
 
-  const service = createServiceClient();
+  let service;
+  try {
+    service = createServiceClient();
+  } catch {
+    return { status: "error", message: "The payment status could not be saved." };
+  }
   const { data, error } = await service
     .from("orders")
     .select("id, user_id, payment_status, razorpay_order_id")
