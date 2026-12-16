@@ -21,6 +21,7 @@ import {
   firstZodMessage,
   isUniqueViolation,
   listIsIncomplete,
+  orderDeskSearchOr,
   orderSearchFields,
   orIlike,
   pageRange,
@@ -67,7 +68,12 @@ test("desk search is case-insensitive, and blank search matches every row", () =
   assert.doesNotThrow(() => matchesQuery("", orderFields));
   assert.doesNotThrow(() => matchesQuery("   ", orderFields));
   assert.doesNotThrow(() => matchesQuery("%_;,\"\n\t*", orderFields));
-  assert.doesNotThrow(() => orIlike("id::text", "%_;,\""));
+  assert.doesNotThrow(() => orIlike("id_text", "%_;,\""));
+  const deskOr = orderDeskSearchOr("abc", [orderId]);
+  assert.match(deskOr, /id_text\.ilike/);
+  assert.doesNotMatch(deskOr, /id::text/);
+  assert.match(deskOr, new RegExp(`id\\.in\\.\\(${orderId}\\)`));
+  assert.doesNotMatch(orderDeskSearchOr("abc", []), /id\.in\./);
   assert.equal(matchesQuery("%_;,\"\n\t*", orderFields), false);
   assert.equal(deskPage(undefined), 1);
   assert.equal(deskPage("3"), 3);
@@ -83,7 +89,7 @@ test("desk search is case-insensitive, and blank search matches every row", () =
   assert.equal(listIsIncomplete(101, 100, 1), true);
 });
 
-test("the dashboard counts non-cancelled orders inside the selected dates", () => {
+test("the dashboard counts paid orders for revenue and non-cancelled for active count", () => {
   assert.deepEqual(dashboardRange({}, today), { from: "2026-11-09", to: "2026-12-08" });
   assert.deepEqual(dashboardRange({ from: "nope", to: "2026-12-01" }, today), {
     from: "2026-11-09",
@@ -103,16 +109,16 @@ test("the dashboard counts non-cancelled orders inside the selected dates", () =
 
   assert.deepEqual(
     dashboardFigures([
-      { status: "placed", total_cents: 4000 },
-      { status: "cancelled", total_cents: 9000 },
-      { status: "fulfilled", total_cents: 1000 },
+      { status: "placed", total_cents: 4000, payment_status: "paid" },
+      { status: "cancelled", total_cents: 9000, payment_status: "paid" },
+      { status: "fulfilled", total_cents: 1000, payment_status: "unpaid" },
     ]),
-    { activeCount: 2, revenue: 5000, average: 2500, placed: 1 },
+    { activeCount: 2, revenue: 13000, average: 6500, placed: 1 },
   );
   assert.deepEqual(dashboardFigures([]), { activeCount: 0, revenue: 0, average: 0, placed: 0 });
 });
 
-test("low stock includes the threshold, cancelled orders do not count as sold, and a search path starts with /", () => {
+test("low stock includes the threshold, unpaid and cancelled orders do not count as sold, and a search path starts with /", () => {
   assert.deepEqual(
     atOrUnderStock(
       [
@@ -126,16 +132,18 @@ test("low stock includes the threshold, cancelled orders do not count as sold, a
 
   const sold = unitsSold(
     [
-      { id: "open", status: "placed" },
-      { id: "void", status: "cancelled" },
+      { id: "open", status: "placed", payment_status: "paid" },
+      { id: "void", status: "cancelled", payment_status: "paid" },
+      { id: "unpaid", status: "placed", payment_status: "unpaid" },
     ],
     [
       { product_id: "tea", quantity: 2, order_id: "open" },
       { product_id: "tea", quantity: 5, order_id: "void" },
+      { product_id: "tea", quantity: 3, order_id: "unpaid" },
       { product_id: null, quantity: 1, order_id: "open" },
     ],
   );
-  assert.equal(sold.get("tea"), 2);
+  assert.equal(sold.get("tea"), 7);
   assert.equal(sold.has("oil"), false);
 
   const stats = customerOrderStats([
@@ -145,6 +153,7 @@ test("low stock includes the threshold, cancelled orders do not count as sold, a
       created_at: "2026-12-02T00:00:00.000Z",
       status: "placed",
       total_cents: 4000,
+      payment_status: "paid",
     },
     {
       user_id: "a",
@@ -152,6 +161,7 @@ test("low stock includes the threshold, cancelled orders do not count as sold, a
       created_at: "2026-12-08T00:00:00.000Z",
       status: "cancelled",
       total_cents: 8000,
+      payment_status: "unpaid",
     },
     {
       user_id: "b",
@@ -159,6 +169,7 @@ test("low stock includes the threshold, cancelled orders do not count as sold, a
       created_at: "2026-12-01T00:00:00.000Z",
       status: "fulfilled",
       total_cents: 3200,
+      payment_status: "paid",
     },
   ]);
   const first = stats.get("a");
