@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { saveJournal } from "@/app/admin/actions";
 import { fieldClass, primaryButton } from "@/components/ui/forms";
 import { JOURNAL_DRAFT_STORAGE } from "@/lib/desk-helpers";
@@ -43,27 +43,26 @@ export function EssayForm({
   restoreStored?: boolean;
 }) {
   const editKey = post?.id ?? "new";
-  const [stored, setStored] = useState<EssayFormDraft | null>(null);
-  const values = draft ?? stored;
-
-  useEffect(() => {
+  const [stored] = useState<EssayFormDraft | null>(() => {
     if (!restoreStored || draft || typeof window === "undefined") {
-      return;
+      return null;
     }
     try {
       const raw = sessionStorage.getItem(JOURNAL_DRAFT_STORAGE);
       if (!raw) {
-        return;
+        return null;
       }
       const parsed = JSON.parse(raw) as EssayFormDraft;
-      if (parsed.editKey === editKey) {
-        setStored(parsed);
-        sessionStorage.removeItem(JOURNAL_DRAFT_STORAGE);
+      if (parsed.editKey !== editKey) {
+        return null;
       }
+      sessionStorage.removeItem(JOURNAL_DRAFT_STORAGE);
+      return parsed;
     } catch {
-      /* ignore */
+      return null;
     }
-  }, [draft, editKey, restoreStored]);
+  });
+  const values = draft ?? stored;
 
   return (
     <form

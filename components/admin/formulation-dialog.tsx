@@ -69,7 +69,25 @@ export function FormulationDialog({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const title = product ? `Edit ${product.name}` : "New formulation";
   const editKey = product?.id ?? "new";
-  const [storedDraft, setStoredDraft] = useState<FormulationFormDraft | null>(null);
+  const [storedDraft] = useState<FormulationFormDraft | null>(() => {
+    if (!autoOpen || draft || typeof window === "undefined") {
+      return null;
+    }
+    try {
+      const raw = sessionStorage.getItem(PRODUCT_DRAFT_STORAGE);
+      if (!raw) {
+        return null;
+      }
+      const parsed = JSON.parse(raw) as FormulationFormDraft & { editKey?: string };
+      if (parsed.editKey !== editKey) {
+        return null;
+      }
+      sessionStorage.removeItem(PRODUCT_DRAFT_STORAGE);
+      return parsed;
+    } catch {
+      return null;
+    }
+  });
   const values = mergeDraft(product, draft ?? storedDraft);
 
   useEffect(() => {
@@ -77,25 +95,6 @@ export function FormulationDialog({
       dialogRef.current?.showModal();
     }
   }, [autoOpen]);
-
-  useEffect(() => {
-    if (!autoOpen || draft || typeof window === "undefined") {
-      return;
-    }
-    try {
-      const raw = sessionStorage.getItem(PRODUCT_DRAFT_STORAGE);
-      if (!raw) {
-        return;
-      }
-      const parsed = JSON.parse(raw) as FormulationFormDraft & { editKey?: string };
-      if (parsed.editKey === editKey) {
-        setStoredDraft(parsed);
-        sessionStorage.removeItem(PRODUCT_DRAFT_STORAGE);
-      }
-    } catch {
-      /* ignore bad storage */
-    }
-  }, [autoOpen, draft, editKey]);
 
   return (
     <>
