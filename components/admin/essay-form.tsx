@@ -4,6 +4,12 @@ import { useEffect, useSyncExternalStore } from "react";
 import { saveJournal } from "@/app/admin/actions";
 import { fieldClass, primaryButton } from "@/components/ui/forms";
 import { JOURNAL_DRAFT_STORAGE } from "@/lib/desk-helpers";
+import {
+  clearSessionDraftStorage,
+  getServerSessionDraftSnapshot,
+  getSessionDraftSnapshot,
+  subscribeSessionDraftNoop,
+} from "@/lib/session-draft-snapshot";
 
 export interface EssayRow {
   id: string;
@@ -32,29 +38,6 @@ export interface EssayFormDraft {
   editKey?: string;
 }
 
-function subscribeNoop() {
-  return () => {};
-}
-
-function readStoredEssayDraft(editKey: string, restoreStored: boolean, hasServerDraft: boolean): string | null {
-  if (!restoreStored || hasServerDraft) {
-    return null;
-  }
-  try {
-    const raw = sessionStorage.getItem(JOURNAL_DRAFT_STORAGE);
-    if (!raw) {
-      return null;
-    }
-    const parsed = JSON.parse(raw) as EssayFormDraft;
-    if (parsed.editKey !== editKey) {
-      return null;
-    }
-    return raw;
-  } catch {
-    return null;
-  }
-}
-
 export function EssayForm({
   post,
   draft,
@@ -67,10 +50,11 @@ export function EssayForm({
 }) {
   const editKey = post?.id ?? "new";
   const hasServerDraft = Boolean(draft);
+  const restoreEnabled = restoreStored && !hasServerDraft;
   const storedRaw = useSyncExternalStore(
-    subscribeNoop,
-    () => readStoredEssayDraft(editKey, restoreStored, hasServerDraft),
-    () => null,
+    subscribeSessionDraftNoop,
+    () => getSessionDraftSnapshot(JOURNAL_DRAFT_STORAGE, editKey, restoreEnabled),
+    getServerSessionDraftSnapshot,
   );
   const stored = storedRaw ? (JSON.parse(storedRaw) as EssayFormDraft) : null;
 
@@ -78,11 +62,7 @@ export function EssayForm({
     if (!storedRaw) {
       return;
     }
-    try {
-      sessionStorage.removeItem(JOURNAL_DRAFT_STORAGE);
-    } catch {
-      /* ignore */
-    }
+    clearSessionDraftStorage(JOURNAL_DRAFT_STORAGE);
   }, [storedRaw]);
 
   const values = draft ?? stored;

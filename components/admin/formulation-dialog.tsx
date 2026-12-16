@@ -5,29 +5,12 @@ import { deleteProduct, saveProduct, setProductListed } from "@/app/admin/action
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { fieldClass, primaryButton, quietButton } from "@/components/ui/forms";
 import { PRODUCT_DRAFT_STORAGE } from "@/lib/desk-helpers";
-
-function subscribeNoop() {
-  return () => {};
-}
-
-function readStoredProductDraft(editKey: string, autoOpen: boolean, hasServerDraft: boolean): string | null {
-  if (!autoOpen || hasServerDraft) {
-    return null;
-  }
-  try {
-    const raw = sessionStorage.getItem(PRODUCT_DRAFT_STORAGE);
-    if (!raw) {
-      return null;
-    }
-    const parsed = JSON.parse(raw) as FormulationFormDraft & { editKey?: string };
-    if (parsed.editKey !== editKey) {
-      return null;
-    }
-    return raw;
-  } catch {
-    return null;
-  }
-}
+import {
+  clearSessionDraftStorage,
+  getServerSessionDraftSnapshot,
+  getSessionDraftSnapshot,
+  subscribeSessionDraftNoop,
+} from "@/lib/session-draft-snapshot";
 
 export interface FormulationDraft {
   id: string;
@@ -93,10 +76,11 @@ export function FormulationDialog({
   const title = product ? `Edit ${product.name}` : "New formulation";
   const editKey = product?.id ?? "new";
   const hasServerDraft = Boolean(draft);
+  const restoreEnabled = autoOpen && !hasServerDraft;
   const storedRaw = useSyncExternalStore(
-    subscribeNoop,
-    () => readStoredProductDraft(editKey, autoOpen, hasServerDraft),
-    () => null,
+    subscribeSessionDraftNoop,
+    () => getSessionDraftSnapshot(PRODUCT_DRAFT_STORAGE, editKey, restoreEnabled),
+    getServerSessionDraftSnapshot,
   );
   const storedDraft = storedRaw ? (JSON.parse(storedRaw) as FormulationFormDraft) : null;
   const values = mergeDraft(product, draft ?? storedDraft);
@@ -105,11 +89,7 @@ export function FormulationDialog({
     if (!storedRaw) {
       return;
     }
-    try {
-      sessionStorage.removeItem(PRODUCT_DRAFT_STORAGE);
-    } catch {
-      /* ignore */
-    }
+    clearSessionDraftStorage(PRODUCT_DRAFT_STORAGE);
   }, [storedRaw]);
 
   useEffect(() => {
