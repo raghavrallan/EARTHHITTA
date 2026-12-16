@@ -7,6 +7,7 @@ import { withQuery } from "@/app/admin/desk";
 import { requireAdmin } from "@/lib/auth";
 import {
   firstZodMessage,
+  formulationSaveMessage,
   isUniqueViolation,
   JOURNAL_DRAFT_COOKIE,
   PRODUCT_DRAFT_COOKIE,
@@ -98,7 +99,7 @@ export async function saveProduct(formData: FormData): Promise<void> {
   const edit = String(formData.get("id") || "new");
   if (!parsed.success) {
     await storeDraft(PRODUCT_DRAFT_COOKIE, productDraftPayload(formData));
-    notice(back, firstZodMessage(parsed.error, "Check the formulation fields."), { edit });
+    notice(back, formulationSaveMessage(parsed.error), { edit });
   }
   if (price === null) {
     await storeDraft(PRODUCT_DRAFT_COOKIE, productDraftPayload(formData));
@@ -131,10 +132,7 @@ export async function saveProduct(formData: FormData): Promise<void> {
 
   if (write.error) {
     await storeDraft(PRODUCT_DRAFT_COOKIE, productDraftPayload(formData));
-    if (isUniqueViolation(write.error)) {
-      notice(back, "The formulation could not be saved. The slug may already exist.", { edit });
-    }
-    notice(back, "The formulation could not be saved.", { edit });
+    notice(back, formulationSaveMessage(write.error), { edit });
   }
 
   const jar = await cookies();

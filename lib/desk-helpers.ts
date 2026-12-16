@@ -13,6 +13,20 @@ export function isUniqueViolation(error: { code?: string } | null | undefined): 
   return error?.code === "23505";
 }
 
+const FORMULATION_SLUG_SAVE_MESSAGE = "The formulation could not be saved. The slug may already exist.";
+const FORMULATION_GENERIC_SAVE_MESSAGE = "The formulation could not be saved.";
+
+/** Desk copy for a failed formulation save: first Zod issue, slug unique-violation, or generic DB failure. */
+export function formulationSaveMessage(error: ZodError | { code?: string } | null | undefined): string {
+  if (error && typeof error === "object" && "issues" in error) {
+    return firstZodMessage(error, "Check the formulation fields.");
+  }
+  if (isUniqueViolation(error)) {
+    return FORMULATION_SLUG_SAVE_MESSAGE;
+  }
+  return FORMULATION_GENERIC_SAVE_MESSAGE;
+}
+
 export function deskPage(value: string | undefined): number {
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < 1) {
