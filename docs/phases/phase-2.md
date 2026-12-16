@@ -103,6 +103,7 @@ Anything not in the five PRs above is out of Phase 2, including:
 - Do not put the service role into any `NEXT_PUBLIC_*` variable.
 - Keep service-role usage only in intentional server modules (`createServiceClient` and ops/webhook paths).
 - **Webhook + missing service-role key (current code):** `app/api/razorpay/webhook/route.ts` calls `createServiceClient()` at lines **18** (`payment.captured`) and **74** (`payment.failed`) with **no** `try/catch` around those calls. When `SUPABASE_SERVICE_ROLE_KEY` is unset, `createServiceClient` throws (`lib/supabase/service.ts:6-8`) and the throw propagates out of `POST` **before** the success path at line **86** (`return NextResponse.json({ ok: true })`). Today that is an unhandled handler error (framework **5xx**), not an explicit `NextResponse` 500 and not a swallowed 2xx. **PR1 must keep this contract:** missing key → **5xx**, never **2xx**, and never catch-and-ack so Razorpay will retry and captured payments can be marked paid once the env **name** is set.
+- **Checkout / desk + missing service-role key (current code):** `createServiceClient()` is also called with **no** surrounding `try/catch` at `app/checkout/actions.ts:119` (after `createRazorpayOrder` succeeds, before stamping `razorpay_order_id`), `:156` (`markPaymentFailed`—before any select/update), and `app/admin/operations/actions.ts:34` (`queueShipment`—before the phone update). Today those paths **throw unhandled** with message `Missing SUPABASE_SERVICE_ROLE_KEY.` (env **name** in the Error text). The stamp at `:119` never runs on throw, so the local order is not left with a partial `razorpay_order_id`; however the Razorpay order may already exist from the prior `createRazorpayOrder` call. **PR1 must change the user-facing contract:** catch the missing-key failure and return a **plain** error (checkout `CheckoutState` / desk `back(...)`) with **no stack trace and no env var names**; never leave an order half-stamped (`razorpay_order_id` only written when the service client succeeded). Webhook stays **5xx** as above.
 
 ### Acceptance criteria
 
@@ -112,6 +113,7 @@ Anything not in the five PRs above is out of Phase 2, including:
 - [ ] Fail-closed path returns a generic 500 to the client; server logs hold the detail—no stack/env leakage in the response.
 - [ ] With only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` set (no publishable var)—pages load; no fail-closed on that public-key shape. (Hosted payment/ops still need `SUPABASE_SERVICE_ROLE_KEY`—see Infra / BUGS.)
 - [ ] When `SUPABASE_SERVICE_ROLE_KEY` is missing, the Razorpay webhook route returns **5xx** (never **2xx**) and does **not** swallow the error (no catch that returns `{ ok: true }` or another success status), so Razorpay retries and captured payments can be marked paid once the key is set.
+- [ ] When `SUPABASE_SERVICE_ROLE_KEY` is missing, `app/checkout/actions.ts` (`razorpay_order_id` stamp at `:119`, `markPaymentFailed` at `:156`) and `queueShipment` in `app/admin/operations/actions.ts:34` return a **plain user-facing error** (no stack trace, no env var names) and **never** leave an order half-stamped; the webhook still returns **5xx** as above.
 - [ ] Anonymous storefront requests cannot see unpublished products (RLS + published filter still apply under the anon key).
 - [ ] Docs: mark the anon-key fallback open item fixed in `docs/BUGS.md` when PR1 ships; leave the hosted service-role gap open until the env **name** is set; `docs/audit/CHANGELOG.md`; env narrative in SUPABASE_CONFIGURATION / DEPLOYMENT if they still describe the fallback.
 
@@ -124,6 +126,7 @@ Anything not in the five PRs above is out of Phase 2, including:
 - Proxy key resolution: anon alone is enough; publishable alone is accepted; fail closed only when URL missing or both public keys unset (no `NextResponse.next()` on that path).
 - Fail-closed response contract: client-visible body has no stack frames and no env **names** or secret substrings.
 - Webhook missing-service-role contract: with `SUPABASE_SERVICE_ROLE_KEY` unset, a signed `payment.captured` (and `payment.failed`) request to the webhook handler rejects with **5xx** / thrown `createServiceClient` error—**not** HTTP 2xx and **not** `{ ok: true }`—so retries remain possible.
+- Checkout missing-service-role contract: with the key unset, the place-order path that would stamp `razorpay_order_id` (`:119`) and `markPaymentFailed` (`:156`) surface a plain `CheckoutState` error (no env **names**, no stack); order row is not left with a half-written `razorpay_order_id`. (Today both throw unhandled—test the post-fix behavior.)
 
 **Integration / storefront**
 
