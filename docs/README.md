@@ -26,3 +26,4 @@ Start here, then read the document that matches the question.
 | What is done? | [audit/IMPLEMENTATION_MASTER_AUDIT.md](audit/IMPLEMENTATION_MASTER_AUDIT.md) |
 | What should the admin desk change next? | [audit/ADMIN_ROADMAP.md](audit/ADMIN_ROADMAP.md) |
 | What is Phase 1 (admin PRs) exactly? | [phases/phase-1.md](phases/phase-1.md) ([phases index](phases/README.md)) |
+| What is Phase 2 (keys, tracking, stock, pack page, SEO)? | [phases/phase-2.md](phases/phase-2.md) ([phases index](phases/README.md)) |

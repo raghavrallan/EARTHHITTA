@@ -2,6 +2,12 @@
 
 The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is the fixed set.
 
+## Recorded decisions
+
+| Decision | Date | Notes |
+| --- | --- | --- |
+| Skip Supabase Auth leaked-password protection (HaveIBeenPwned) on the current plan | 2026-12-16 | Pro-only feature. Owner/team decision. Documented in [../OPERATIONS.md](../OPERATIONS.md) Security Configuration. Revisit if the project moves to a plan that includes it. |
+
 | Issue | Resolution |
 | --- | --- |
 | Dashboard `from`/`to` with a shaped but impossible day (`2026-13-40`) threw in `windowBounds` and 500'd `/admin`. | `isCalendarDate` / `dayParam` accept only real UTC calendar days; invalid ends fall back to the default range. |
