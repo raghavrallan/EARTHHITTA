@@ -83,16 +83,11 @@ If a customer attempts to pay for an expired order, the Razorpay webhook will re
 
 ## Security Configuration
 
-### Leaked Password Protection (Required)
+### Leaked Password Protection (Skipped on current plan)
 
-**Action required**: Enable leaked password protection in Supabase Auth to prevent compromised credentials from being used.
+Leaked password protection (HaveIBeenPwned) is a **Supabase Pro** Auth feature. The team decided to **skip** it on the current plan. Do not treat it as a required dashboard action for this project until the plan includes it.
 
-**Steps:**
-1. Go to Supabase Dashboard → Authentication → Policies
-2. Enable "Leaked Password Protection" (uses HaveIBeenPwned database)
-3. Configure action: Recommended to **block** (not just warn) leaked passwords
-
-This prevents users from setting passwords that have appeared in known data breaches.
+If the project later moves to a plan that includes the feature, enable it under Supabase Dashboard → Authentication → Policies and prefer **block** over warn.
 
 ### RLS Auto-Enable Function
 
