@@ -149,3 +149,11 @@ code: lib/validation.ts
 test: tests/features/validation.test.ts
 assertion: A phone needs at least 10 digits and at most 40 characters, a bag line stays between 1 and 10, the product price is a trimmed string, and the product form rejects a bad slug, name, stock, or weight.
 ```
+
+```feature
+id: vercel-ignore-script
+status: tested
+code: scripts/vercel-ignore.sh, vercel.json
+test: tests/features/vercel-ignore-script.test.ts
+assertion: Preview builds skip when the range since VERCEL_GIT_PREVIOUS_SHA is only docs, markdown, or tests; app or mixed ranges, missing or unknown previous SHA, and production always build.
+```
