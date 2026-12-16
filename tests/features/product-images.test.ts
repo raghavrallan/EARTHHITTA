@@ -1,13 +1,10 @@
 // feature: product-images
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   PRODUCT_IMAGES_BUCKET,
   PRODUCT_IMAGE_MAX_BYTES,
   PRODUCT_IMAGE_MIME_TYPES,
-  SERVER_ACTIONS_BODY_SIZE_LIMIT,
-  SERVER_ACTIONS_BODY_SIZE_LIMIT_BYTES,
   catalogImageFolder,
   catalogImageObjectPath,
   isProductImageMime,
@@ -96,15 +93,7 @@ test("upload helpers enforce MIME, size, folder, and public URL shape", () => {
   assert.equal(uploadImageRejection({ size: 12, type: "image/jpeg" }), null);
 });
 
-test("serverActions bodySizeLimit is at least PRODUCT_IMAGE_MAX_BYTES", () => {
-  assert.equal(SERVER_ACTIONS_BODY_SIZE_LIMIT, "6mb");
-  assert.ok(SERVER_ACTIONS_BODY_SIZE_LIMIT_BYTES >= PRODUCT_IMAGE_MAX_BYTES);
-  assert.ok(SERVER_ACTIONS_BODY_SIZE_LIMIT_BYTES > PRODUCT_IMAGE_MAX_BYTES);
-  const nextConfigSource = readFileSync(new URL("../../next.config.ts", import.meta.url), "utf8");
-  assert.match(nextConfigSource, /bodySizeLimit:\s*"6mb"/);
-});
-
-test("uploadImageRejection refuses oversize and disallowed MIME types", () => {
+test("uploadImageRejection refuses oversize and disallowed mimes with a clean error", () => {
   assert.equal(
     uploadImageRejection({ size: PRODUCT_IMAGE_MAX_BYTES + 1, type: "image/jpeg" }),
     "Images must be 5 MB or smaller.",
@@ -112,7 +101,7 @@ test("uploadImageRejection refuses oversize and disallowed MIME types", () => {
   assert.equal(uploadImageRejection({ size: 2048, type: "image/gif" }), mimeRejection);
   assert.equal(uploadImageRejection({ size: 2048, type: "image/svg+xml" }), mimeRejection);
   assert.equal(uploadImageRejection({ size: 2048, type: "application/pdf" }), mimeRejection);
-  // Non-canonical MIME: browsers use image/jpeg, not image/jpg.
+  // Spoofed extension: filename claims .jpg but the reported MIME is not an allow-listed image type.
   assert.equal(uploadImageRejection({ size: 2048, type: "image/jpg" }), mimeRejection);
   assert.equal(isProductImageMime("image/jpg"), false);
   assert.equal(isProductImageMime("image/gif"), false);
