@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-16 (Phase 2 PR2 — customer order tracking)
+
+- New migration `20261217110000_customer_order_shipment.sql`: `get_own_order_shipment(uuid)` returns status/courier/awb for the latest shipment on an order owned by `auth.uid()` (`SECURITY DEFINER`, fixed `search_path`, PUBLIC/anon execute revoked, authenticated only). No owner select policy on `shipments` (avoids exposing `last_error` / `label_url`); `shipments_admin` unchanged.
+- Account order detail and cards: **Expired** via `orderStatusLabel`; **Failed** via `paymentLabel` on cards; shipment block (status/courier/awb) from the RPC; Cancel only when `canCancelAccountOrder` matches live `cancel_order` (placed, not paid, non-blocking shipment).
+
 ## 2026-12-16 (Phase 1 PR2 — auditor minors + paid units)
 
 - `product_units_sold` and desk `isPaidRevenueOrder` require `payment_status = 'paid'` and `status <> 'cancelled'` (edited `20261210130000_product_units_sold.sql` in place; not on hosted); revenue / spentCents / `unitsSold` share that helper so a later cancel counts 0.
