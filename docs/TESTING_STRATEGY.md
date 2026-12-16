@@ -45,12 +45,12 @@ This document describes the testing approach for Earthhitta.
 - Rate limiting (5 orders per 10 minutes)
 - RLS: a customer cannot insert, update, or delete a product; an admin can
 
-**Environment**: Local Supabase only. `pnpm test:db` reads `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`. A variable already set in the environment wins over `.env.local`, so a hosted project file cannot replace the local stack.
+**Environment**: Local Supabase only. `pnpm test:db` reads `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and (in CI) `DB_URL`. A variable already set in the environment wins over `.env.local`, so a hosted project file cannot replace the local stack.
 
 **CI**:
 - Required for merge
 - `supabase/setup-cli@v1` at `v4.0.0-next.100`, then `supabase start`
-- Keys come from `supabase status` on that local stack. Hosted project keys are not used.
+- URL, keys, and `DB_URL` come from `supabase status -o env` on that local stack and are written to `$GITHUB_ENV`. Hosted project keys are not used.
 
 ---
 
