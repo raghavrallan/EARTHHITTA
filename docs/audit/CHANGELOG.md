@@ -3,9 +3,18 @@
 ## 2026-12-16 (Phase 1 PR2 — auditor minors + paid units)
 
 - `product_units_sold` and desk `isPaidRevenueOrder` require `payment_status = 'paid'` and `status <> 'cancelled'` (edited `20261210130000_product_units_sold.sql` in place; not on hosted); revenue / spentCents / `unitsSold` share that helper so a later cancel counts 0.
-- Draft restore: essay and formulation editors use `useSyncExternalStore` (server snapshot null) for sessionStorage.
+- Draft restore: essay and formulation editors use `useSyncExternalStore` with a module-level snapshot cache (`lib/session-draft-snapshot.ts`) so clearing sessionStorage after read does not drop the restored draft.
+- SEO duplicate path uses exported `seoSaveMessage` in `lib/desk-helpers.ts` (imported by actions; no sync export from `"use server"`).
 - Orders desk: item-name pre-query `.limit(200)` with cap note; drop redundant in-memory `matchesQuery`.
 - Dashboard Orders card notes it includes unpaid on purpose (differs from revenue).
+
+## 2026-12-16 (CI test-db DB_URL)
+
+- CI `test-db` exports `DB_URL` from `supabase status -o env` into `$GITHUB_ENV` (with the API URL and keys), so `pnpm test:db` / `tests/commerce.mjs` can resolve the local Postgres URL in CI.
+
+## 2026-12-16 (CI any PR base)
+
+- CI `pull_request` no longer filters by base branch, so PRs into any base (including `data/*`, `tests/*`, and other non-`dev/**` bases) run the full suite. Push triggers stay limited to `shop-on-supabase`.
 
 ## 2026-12-16 (docs)
 
