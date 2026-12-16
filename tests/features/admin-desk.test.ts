@@ -167,10 +167,36 @@ test("desk date window: from-only, to-only, both, inclusive edges, invalid input
     from: "2026-11-09",
     to: "2026-12-08",
   });
-  // YYYY-MM-DD shape is accepted by the helper even when the calendar day is nonsense
+  // Impossible calendar days (YYYY-MM-DD shape but not a real day) fall back to the default range
+  const defaultRange = dashboardRange({}, today);
   assert.deepEqual(dashboardRange({ from: "2026-13-40", to: "2026-12-01" }, today), {
-    from: "2026-13-40",
+    from: defaultRange.from,
     to: "2026-12-01",
+  });
+  assert.deepEqual(dashboardRange({ from: "2026-13-40" }, today), defaultRange);
+  assert.deepEqual(dashboardRange({ to: "2026-13-40" }, today), defaultRange);
+  assert.deepEqual(dashboardRange({ from: "2026-02-30" }, today), defaultRange);
+  assert.deepEqual(dashboardRange({ to: "2026-02-30" }, today), defaultRange);
+  assert.doesNotThrow(() => {
+    const range = dashboardRange({ from: "2026-13-40" }, today);
+    windowBounds(range.from, range.to);
+  });
+  assert.doesNotThrow(() => {
+    const range = dashboardRange({ from: "2026-02-30" }, today);
+    windowBounds(range.from, range.to);
+  });
+  assert.doesNotThrow(() => {
+    const range = dashboardRange({ to: "2026-13-40" }, today);
+    windowBounds(range.from, range.to);
+  });
+  assert.doesNotThrow(() => {
+    const range = dashboardRange({ to: "2026-02-30" }, today);
+    windowBounds(range.from, range.to);
+  });
+  // A real calendar day is kept as given
+  assert.deepEqual(dashboardRange({ from: "2026-02-28", to: "2026-02-28" }, today), {
+    from: "2026-02-28",
+    to: "2026-02-28",
   });
   assert.equal(previousWindow("bad", "2026-12-01"), null);
   assert.equal(previousWindow("2026-12-01", "nope"), null);
