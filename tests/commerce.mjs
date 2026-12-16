@@ -576,12 +576,29 @@ try {
     .single();
   assert(failedRow?.status === "placed" && failedRow?.payment_status === "failed", "Failed fixture must stay placed/failed.");
 
-  // 3. Cancelled order — must not count.
-  const cancelledPaidOnlyOrderId = await placePaidOnlyFixture(7, "03", "cancelled");
-  const { error: cancelPaidOnlyFixture } = await buyer.rpc("cancel_order", { p_order: cancelledPaidOnlyOrderId });
-  assert(!cancelPaidOnlyFixture, cancelPaidOnlyFixture?.message ?? "Could not cancel paid-only cancel fixture.");
+  // 3. Cancelled unpaid order — must not count.
+  const cancelledUnpaidOrderId = await placePaidOnlyFixture(7, "03", "cancelled-unpaid");
+  const { error: cancelUnpaidOnlyFixture } = await buyer.rpc("cancel_order", { p_order: cancelledUnpaidOrderId });
+  assert(!cancelUnpaidOnlyFixture, cancelUnpaidOnlyFixture?.message ?? "Could not cancel unpaid cancel fixture.");
 
-  // 4. Paid order — counts its quantity only.
+  // 4. Cancelled paid order (admin status flip; cancel_order refuses paid) — must not count.
+  const cancelledPaidOrderId = await placePaidOnlyFixture(7, "05", "cancelled-paid");
+  const { error: markCancelledPaid } = await admin
+    .from("orders")
+    .update({ payment_status: "paid", status: "cancelled" })
+    .eq("id", cancelledPaidOrderId);
+  assert(!markCancelledPaid, markCancelledPaid?.message ?? "Could not mark cancelled-paid fixture.");
+  const { data: cancelledPaidRow } = await admin
+    .from("orders")
+    .select("status, payment_status")
+    .eq("id", cancelledPaidOrderId)
+    .single();
+  assert(
+    cancelledPaidRow?.status === "cancelled" && cancelledPaidRow?.payment_status === "paid",
+    "Cancelled-paid fixture must be cancelled/paid.",
+  );
+
+  // 5. Paid placed order — counts its quantity only.
   const paidUnitsOrderId = await placePaidOnlyFixture(7, "04", "paid");
   const { error: markPaid } = await admin
     .from("orders")
@@ -595,8 +612,8 @@ try {
     .single();
   assert(paidRow?.status === "placed" && paidRow?.payment_status === "paid", "Paid fixture must stay placed/paid.");
 
-  // 5. Paid then status cancelled directly (admin) — must not count (same isPaidRevenueOrder rule).
-  const paidThenCancelledOrderId = await placePaidOnlyFixture(7, "05", "paid-cancelled");
+  // 6. Paid then status cancelled in two admin updates — must not count (same isPaidRevenueOrder rule).
+  const paidThenCancelledOrderId = await placePaidOnlyFixture(7, "06", "paid-cancelled");
   const { error: markPaidThenCancelled } = await admin
     .from("orders")
     .update({ payment_status: "paid" })
@@ -628,7 +645,14 @@ try {
   const { data: revenueProbeRows, error: revenueProbeError } = await admin
     .from("orders")
     .select("id, status, payment_status, total_cents")
-    .in("id", [paidUnitsOrderId, paidThenCancelledOrderId, unpaidUnitsOrderId, failedUnitsOrderId, cancelledPaidOnlyOrderId]);
+    .in("id", [
+      paidUnitsOrderId,
+      paidThenCancelledOrderId,
+      cancelledPaidOrderId,
+      unpaidUnitsOrderId,
+      failedUnitsOrderId,
+      cancelledUnpaidOrderId,
+    ]);
   assert(!revenueProbeError, revenueProbeError?.message ?? "Could not load revenue probe rows.");
   const paidRevenueCents = (revenueProbeRows ?? [])
     .filter((row) => row.payment_status === "paid" && row.status !== "cancelled")
@@ -639,9 +663,12 @@ try {
   );
   assert(
     !(revenueProbeRows ?? []).some(
-      (row) => row.id === paidThenCancelledOrderId && row.payment_status === "paid" && row.status !== "cancelled",
+      (row) =>
+        (row.id === paidThenCancelledOrderId || row.id === cancelledPaidOrderId) &&
+        row.payment_status === "paid" &&
+        row.status !== "cancelled",
     ),
-    "Paid-then-cancelled order must be excluded from paid-revenue probe.",
+    "Paid-then-cancelled orders must be excluded from paid-revenue probe.",
   );
 
   // Non-admin refusal still holds with fixtures present.
@@ -657,7 +684,10 @@ try {
   assert(!deletePaidFixture, deletePaidFixture?.message ?? "Could not delete paid fixture order.");
   const { error: deletePaidCancelledFixture } = await admin.from("orders").delete().eq("id", paidThenCancelledOrderId);
   assert(!deletePaidCancelledFixture, deletePaidCancelledFixture?.message ?? "Could not delete paid-then-cancelled fixture.");
-  await admin.from("orders").delete().in("id", [unpaidUnitsOrderId, failedUnitsOrderId, cancelledPaidOnlyOrderId]);
+  await admin
+    .from("orders")
+    .delete()
+    .in("id", [unpaidUnitsOrderId, failedUnitsOrderId, cancelledUnpaidOrderId, cancelledPaidOrderId]);
   await admin.from("products").update({ stock: startingStock }).eq("id", productId);
   await buyer.from("cart_items").delete().eq("cart_id", cart.id);
 

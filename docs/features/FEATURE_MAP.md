@@ -111,11 +111,19 @@ assertion: The dialog archives a formulation when the delete hits a foreign key,
 ```
 
 ```feature
+id: session-draft-snapshot
+status: tested
+code: lib/session-draft-snapshot.ts, components/admin/formulation-dialog.tsx, components/admin/essay-form.tsx
+test: tests/features/session-draft-snapshot.test.ts
+assertion: After a matching draft is read once, getSessionDraftSnapshot still returns that same restored draft (stable reference) when the sessionStorage key is removed, and a missing key or invalid JSON returns null without throwing.
+```
+
+```feature
 id: product-units-sold
 status: tested
 code: supabase/migrations/20261210130000_product_units_sold.sql, app/admin/products/page.tsx
 test: tests/commerce.mjs
-assertion: product_units_sold counts payment_status paid and status not cancelled only; unpaid failed cancelled and paid-then-cancelled contribute 0; non-admins are refused.
+assertion: product_units_sold counts payment_status paid and status not cancelled only; unpaid failed cancelled-unpaid cancelled-paid and paid-then-cancelled contribute 0; non-admins are refused.
 ```
 
 ```feature
