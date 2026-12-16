@@ -14,8 +14,9 @@ import {
   customerPhoneLabel,
   dashboardFigures,
   dashboardRange,
+  CSV_EXPORT_PAGE_SIZE,
   dayParam,
-  fetchAllRows,
+  fetchAllCsvRows,
   filterByStock,
   isCalendarDate,
   isPaidRevenueOrder,
@@ -358,25 +359,125 @@ test("orders CSV includes Email, Street and Postal code and excludes user_id, pa
   assert.equal(csv.includes("idempotency"), false);
 });
 
-test("fetchAllRows pages past the PostgREST max_rows cap", async () => {
-  assert.equal(DESK_PAGE_SIZE, 1000);
+test("fetchAllCsvRows pages past the PostgREST max_rows cap", async () => {
+  // Desk lists page at DESK_PAGE_SIZE 100; CSV export alone uses CSV_EXPORT_PAGE_SIZE 1000.
+  assert.equal(DESK_PAGE_SIZE, 100);
+  assert.equal(CSV_EXPORT_PAGE_SIZE, 1000);
   assert.deepEqual(chunkIds(["a", "b", "c"], 2), [["a", "b"], ["c"]]);
   assert.deepEqual(chunkIds([]), []);
 
   const pages: Array<{ from: number; to: number }> = [];
-  const { data, error } = await fetchAllRows<{ id: number }>(async (from, to) => {
+  const { data, error } = await fetchAllCsvRows<{ id: number }>(async (from: number, to: number) => {
     pages.push({ from, to });
     if (from === 0) {
-      return { data: Array.from({ length: DESK_PAGE_SIZE }, (_, index) => ({ id: index })), error: null };
+      return { data: Array.from({ length: CSV_EXPORT_PAGE_SIZE }, (_, index) => ({ id: index })), error: null };
     }
-    return { data: [{ id: DESK_PAGE_SIZE }], error: null };
+    return { data: [{ id: CSV_EXPORT_PAGE_SIZE }], error: null };
   });
   assert.equal(error, null);
-  assert.equal(data.length, DESK_PAGE_SIZE + 1);
+  assert.equal(data.length, CSV_EXPORT_PAGE_SIZE + 1);
   assert.deepEqual(pages, [
-    { from: 0, to: DESK_PAGE_SIZE - 1 },
-    { from: DESK_PAGE_SIZE, to: DESK_PAGE_SIZE * 2 - 1 },
+    { from: 0, to: CSV_EXPORT_PAGE_SIZE - 1 },
+    { from: CSV_EXPORT_PAGE_SIZE, to: CSV_EXPORT_PAGE_SIZE * 2 - 1 },
   ]);
+});
+
+test("fetchAllCsvRows keeps every order once when created_at ties span a page with id tiebreak", async () => {
+  // CSV export orders by created_at then id so range() pages stay stable when many
+  // rows share created_at across a CSV page boundary (PostgREST max_rows / CSV_EXPORT_PAGE_SIZE).
+  const sharedCreatedAt = "2026-12-02T10:00:00.000Z";
+  const olderCreatedAt = "2026-12-01T10:00:00.000Z";
+  const tieCount = CSV_EXPORT_PAGE_SIZE + 40;
+  const tiedRows = Array.from({ length: tieCount }, (_, index) => ({
+    id: `order-${String(index).padStart(4, "0")}`,
+    created_at: sharedCreatedAt,
+  }));
+  const olderRows = Array.from({ length: 3 }, (_, index) => ({
+    id: `older-${index}`,
+    created_at: olderCreatedAt,
+  }));
+  const ordered = [...tiedRows, ...olderRows].sort((left, right) => {
+    const byCreatedAt = right.created_at.localeCompare(left.created_at);
+    if (byCreatedAt !== 0) {
+      return byCreatedAt;
+    }
+    return right.id.localeCompare(left.id);
+  });
+
+  const pages: Array<{ from: number; to: number; firstId: string; lastId: string }> = [];
+  const { data, error } = await fetchAllCsvRows<(typeof ordered)[number]>(async (from: number, to: number) => {
+    const page = ordered.slice(from, to + 1);
+    if (page.length > 0) {
+      pages.push({ from, to, firstId: page[0].id, lastId: page[page.length - 1].id });
+    }
+    return { data: page, error: null };
+  });
+
+  assert.equal(error, null);
+  assert.equal(data.length, ordered.length);
+  assert.equal(new Set(data.map((row) => row.id)).size, ordered.length);
+  assert.deepEqual(
+    data.map((row) => row.id),
+    ordered.map((row) => row.id),
+  );
+  assert.ok(pages.length >= 2, "ties must cross at least one page boundary");
+  assert.deepEqual(pages[0], {
+    from: 0,
+    to: CSV_EXPORT_PAGE_SIZE - 1,
+    firstId: ordered[0].id,
+    lastId: ordered[CSV_EXPORT_PAGE_SIZE - 1].id,
+  });
+
+  // Within the shared created_at block, ids stay descending (the id tiebreak).
+  const sameTime = data.filter((row) => row.created_at === sharedCreatedAt);
+  assert.equal(sameTime.length, tieCount);
+  for (let index = 1; index < sameTime.length; index += 1) {
+    assert.ok(
+      sameTime[index - 1].id > sameTime[index].id,
+      `expected id desc at ${index}: ${sameTime[index - 1].id} then ${sameTime[index].id}`,
+    );
+    assert.equal(sameTime[index - 1].created_at, sameTime[index].created_at);
+  }
+});
+
+test("fetchAllCsvRows returns every order_item past 1000 rows", async () => {
+  // CSV item readers page with fetchAllCsvRows until a short page, so a chunk with
+  // more than PostgREST max_rows still yields every line for the CSV.
+  const totalItems = 2500;
+  const items = Array.from({ length: totalItems }, (_, index) => ({
+    id: `item-${String(index).padStart(4, "0")}`,
+    order_id: `order-${String(Math.floor(index / 25)).padStart(3, "0")}`,
+    name: `Item ${index}`,
+    quantity: 1,
+  }));
+  // Match export: order_id then id, ascending.
+  const ordered = [...items].sort((left, right) => {
+    const byOrder = left.order_id.localeCompare(right.order_id);
+    if (byOrder !== 0) {
+      return byOrder;
+    }
+    return left.id.localeCompare(right.id);
+  });
+
+  const pages: Array<{ from: number; to: number; count: number }> = [];
+  const { data, error } = await fetchAllCsvRows<(typeof ordered)[number]>(async (from: number, to: number) => {
+    const page = ordered.slice(from, to + 1);
+    pages.push({ from, to, count: page.length });
+    return { data: page, error: null };
+  });
+
+  assert.equal(error, null);
+  assert.equal(data.length, totalItems);
+  assert.equal(new Set(data.map((row) => row.id)).size, totalItems);
+  assert.deepEqual(
+    data.map((row) => row.id),
+    ordered.map((row) => row.id),
+  );
+  assert.deepEqual(
+    pages.map((page) => page.count),
+    [CSV_EXPORT_PAGE_SIZE, CSV_EXPORT_PAGE_SIZE, totalItems - CSV_EXPORT_PAGE_SIZE * 2],
+  );
+  assert.ok(pages[pages.length - 1].count < CSV_EXPORT_PAGE_SIZE);
 });
 
 test("desk search zod parsing returns a clean query for empty, long, and special input", () => {

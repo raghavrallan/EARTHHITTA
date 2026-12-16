@@ -201,7 +201,7 @@ try {
   const { error: minCancel } = await buyer.rpc("cancel_order", { p_order: minId });
   assert(!minCancel, minCancel?.message ?? "Order cancel failed.");
 
-  const anonClient = createClient(url, anon);
+  const anonClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: anonOrders, error: anonError } = await anonClient.from("orders").select("id");
   assert(anonError || (anonOrders ?? []).length === 0, "Anonymous visitors can read orders.");
 
@@ -996,8 +996,7 @@ try {
   const { data: foreignStillPlaced } = await admin.from("orders").select("status").eq("id", foreignId).single();
   assert(foreignStillPlaced?.status === "placed", `Foreign cancel left status ${foreignStillPlaced?.status}.`);
 
-  // anon cannot cancel
-  const anonClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  // anon cannot cancel (reuses the earlier anonClient)
   const anonCancel = await anonClient.rpc("cancel_order", { p_order: foreignId });
   assert(anonCancel.error, "Anonymous cancel should fail.");
   const { data: afterAnon } = await admin.from("orders").select("status").eq("id", foreignId).single();
