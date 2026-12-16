@@ -10,7 +10,7 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 
 | Issue | Resolution |
 | --- | --- |
-| `placed` + `payment_status = failed` held stock indefinitely (`expire_stale_orders` covered unpaid only). | `20261216100000_expire_failed_payment_orders.sql` expires unpaid **and** failed after 30 minutes; stock restored once; paid never expired; existing `earthhitta-expire-stale-orders` cron unchanged. |
+| `placed` + `payment_status = failed` held stock indefinitely (`expire_stale_orders` covered unpaid only). | `20261217100000_expire_failed_payment_orders.sql` expires unpaid **and** failed after 30 minutes; stock restored once; paid never expired; existing `earthhitta-expire-stale-orders` cron unchanged. |
 | Razorpay webhook 500 JSON leaked Postgres `error.message` via `details`. | Log server-side; return a plain `{ error }` body only. |
 | Dashboard `from`/`to` with a shaped but impossible day (`2026-13-40`) threw in `windowBounds` and 500'd `/admin`. | `isCalendarDate` / `dayParam` accept only real UTC calendar days; invalid ends fall back to the default range. |
 | Orders desk hid street/email and labeled queued shipments as airway bill None (B1). | List shows email and address; shipment column shows status when awb is null. |

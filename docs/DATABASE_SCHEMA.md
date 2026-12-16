@@ -43,7 +43,7 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 | `list_reviews(...)` | Public | Review text and display name, not email |
 | `set_customer_role(uuid, text)` | Admin | Changes a role, and refuses to demote the last admin |
 | `product_units_sold()` | Admin | Units sold per product where `payment_status = paid` and `status <> cancelled` (same `isPaidRevenueOrder` rule as desk revenue / spentCents; `SECURITY DEFINER`, fixed `search_path`, PUBLIC execute revoked) |
-| `expire_stale_orders()` | Service role | Expires `placed` + `unpaid`/`failed` older than 30 minutes; restores stock once (`expired_at`). Paid never touched. Fixed `search_path`; PUBLIC/anon/authenticated execute revoked (`20261216100000_expire_failed_payment_orders.sql`) |
+| `expire_stale_orders()` | Service role | Expires `placed` + `unpaid`/`failed` older than 30 minutes; restores stock once (`expired_at`). Paid never touched. Fixed `search_path`; PUBLIC/anon/authenticated execute revoked (`20261217100000_expire_failed_payment_orders.sql`) |
 | `enqueue_ops_job(...)` | Service role | Inserts a queued job |
 | `claim_ops_jobs(integer)` | Service role | Locks due jobs and marks them running |
 

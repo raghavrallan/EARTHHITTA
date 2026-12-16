@@ -74,7 +74,7 @@ Preview pushes that only touch `docs/**`, markdown (`**/*.md`, including root `R
 
 ## Order Expiry
 
-Orders that remain `placed` with `payment_status` `unpaid` **or** `failed` for 30+ minutes automatically expire and their stock is restored exactly once. Paid orders are never expired. There is no separate retry-payment window after failure—the same 30-minute age gate applies. This is handled by `expire_stale_orders()` (replaced in `20261216100000_expire_failed_payment_orders.sql`), which:
+Orders that remain `placed` with `payment_status` `unpaid` **or** `failed` for 30+ minutes automatically expire and their stock is restored exactly once. Paid orders are never expired. There is no separate retry-payment window after failure—the same 30-minute age gate applies. This is handled by `expire_stale_orders()` (replaced in `20261217100000_expire_failed_payment_orders.sql`), which:
 
 - Selects only `status = 'placed'` and `payment_status in ('unpaid','failed')` with `expired_at is null` and `created_at` older than 30 minutes (row lock / WHERE re-check so a concurrent capture that already set `paid` cannot expire)
 - Restores line quantities to `products.stock` once, then sets `status = 'expired'` and `expired_at`

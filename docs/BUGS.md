@@ -125,7 +125,7 @@ alter table public.orders alter column user_id drop not null;
 
 | Fixed | Where | What broke | Change |
 | --- | --- | --- | --- |
-| 2026-12-16 | Failed-payment stock | `payment.failed` / `markPaymentFailed` left `placed`+`failed` holding stock forever; `expire_stale_orders` only expired `unpaid`. | Migration `20261216100000_expire_failed_payment_orders.sql` expires `placed` + `unpaid`/`failed` after 30 minutes and restores stock once; paid never touched; same `earthhitta-expire-stale-orders` cron. |
+| 2026-12-16 | Failed-payment stock | `payment.failed` / `markPaymentFailed` left `placed`+`failed` holding stock forever; `expire_stale_orders` only expired `unpaid`. | Migration `20261217100000_expire_failed_payment_orders.sql` expires `placed` + `unpaid`/`failed` after 30 minutes and restores stock once; paid never touched; same `earthhitta-expire-stale-orders` cron. |
 | 2026-12-16 | Razorpay webhook errors | Capture/fail DB errors returned `details: error.message` in JSON. | Log server-side; response body is a plain `{ error: "..." }` with no Postgres details. |
 | 2026-12-16 | Admin dashboard | `dashboardRange` accepted `YYYY-MM-DD` shape only, so `/admin?from=2026-13-40` made `windowBounds` throw a RangeError and return 500. | `isCalendarDate` / `dayParam` require a real UTC calendar day (round-trip year/month/day); nonsense days fall back to the default 30-day window and never throw. Fix #30; lock in `tests/features/admin-desk.test.ts` (isCalendarDate + dashboardRange cases ~170–220). |
 | 2026-12-10 | Admin orders (B1) | Packing list had no street, region, postal code, or email; a queued shipment showed airway bill None. | `/admin/orders` shows email and a compact address; shipment column shows status when awb is null. |
