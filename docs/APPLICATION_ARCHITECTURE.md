@@ -5,6 +5,7 @@ Next.js 16 App Router, React Server Components, TypeScript, Tailwind 4, pnpm. Su
 ```
 app/                routes, loading and error UI, route handlers
 components/         storefront and admin presentation
+app/admin/orders/   orders list + read-only `[id]` pack slip (`detail.ts` loaders)
 lib/supabase/       browser, cookie, and public clients
 lib/queries/        server reads
 lib/commerce.ts     cart and order actions shared by the UI

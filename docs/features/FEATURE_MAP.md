@@ -97,9 +97,17 @@ assertion: The ingredients page only reads the editorial and the botanical rows 
 ```feature
 id: admin-desk
 status: tested
-code: app/admin/layout.tsx, app/admin/page.tsx, app/admin/desk-chrome.tsx, app/admin/desk.ts, app/admin/desk-ui.tsx, app/admin/customers/page.tsx, app/admin/orders/page.tsx, app/admin/products/page.tsx, app/admin/journal/page.tsx, app/admin/seo/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, lib/validation.ts, lib/desk-helpers.ts
+code: app/admin/layout.tsx, app/admin/page.tsx, app/admin/desk-chrome.tsx, app/admin/desk.ts, app/admin/desk-ui.tsx, app/admin/customers/page.tsx, app/admin/orders/page.tsx, app/admin/orders/[id]/page.tsx, app/admin/orders/detail.ts, app/admin/products/page.tsx, app/admin/journal/page.tsx, app/admin/seo/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, components/admin/print-pack-slip.tsx, lib/validation.ts, lib/desk-helpers.ts
 test: tests/features/admin-desk.test.ts
 assertion: Desk search helpers cover order id_text fragments plus name email city phone packing address and item-name order ids via orderDeskSearchOr, odd search input does not throw, DESK_PAGE_SIZE is 100 with incomplete-list warnings, isPaidRevenueOrder and revenue unitsSold spentCents require payment_status paid and status not cancelled matching product_units_sold (unpaid failed and cancelled add 0) while order counts stay non-cancelled, cancel visibility blocks in_transit delivered returned cancelled shipments, SEO 23505 maps via seoSaveMessage to That path already exists without raw errors, formulationSaveMessage keeps the slug sentence, date helpers cover from-only to-only both inclusive edges and reject impossible calendar days via isCalendarDate (direct cases plus dashboardRange fallback, no throw), the date window defaults to thirty days ending today, stock at the threshold is low, a search path must start with a slash, and roleChangeAllowed is false for self.
+```
+
+```feature
+id: admin-order-detail
+status: built
+code: app/admin/orders/[id]/page.tsx, app/admin/orders/detail.ts, components/admin/print-pack-slip.tsx, app/admin/desk-chrome.tsx, app/globals.css
+test: 
+assertion: parseAdminOrderId rejects non-uuid strings; getAdminOrderDetail returns null for unknown uuid; pack slip shows address, lines, money breakdown, payment + Razorpay ids, shipment status/awb; requireAdmin + cookie-session client only; print stylesheet hides desk chrome; no mutations.
 ```
 
 ```feature

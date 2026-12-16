@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-16 (Phase 2 PR4 — admin order pack slip)
+
+- Read-only `/admin/orders/[id]` pack slip: address, lines, subtotal/delivery/tax/total, payment status, Razorpay ids, shipment status/courier/awb; Zod UUID gate before query; `requireAdmin()` + cookie-session client (no service role); print stylesheet hides desk chrome (`desk-chrome-print-hide` / `@media print`).
+- Dashboard recent-order names and orders-list names link to `/admin/orders/[id]` instead of `?q=` name search.
+- Helpers live in `app/admin/orders/detail.ts` (kept out of `app/admin/desk.ts` to avoid conflict with Phase 1 PR3).
+
 ## 2026-12-16 (Phase 1 PR2 — auditor minors + paid units)
 
 - `product_units_sold` and desk `isPaidRevenueOrder` require `payment_status = 'paid'` and `status <> 'cancelled'` (edited `20261210130000_product_units_sold.sql` in place; not on hosted); revenue / spentCents / `unitsSold` share that helper so a later cancel counts 0.
