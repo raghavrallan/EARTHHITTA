@@ -74,11 +74,15 @@ Preview pushes that only touch `docs/**`, markdown (`**/*.md`, including root `R
 
 ## Order Expiry
 
-Orders that remain unpaid for 30+ minutes automatically expire and their stock is restored. This is handled by the `expire_stale_orders()` function, which:
+Orders that remain `placed` with `payment_status` `unpaid` **or** `failed` for 30+ minutes automatically expire and their stock is restored exactly once. Paid orders are never expired. There is no separate retry-payment window after failure—the same 30-minute age gate applies. This is handled by `expire_stale_orders()` (replaced in `20261216100000_expire_failed_payment_orders.sql`), which:
 
+- Selects only `status = 'placed'` and `payment_status in ('unpaid','failed')` with `expired_at is null` and `created_at` older than 30 minutes (row lock / WHERE re-check so a concurrent capture that already set `paid` cannot expire)
+- Restores line quantities to `products.stock` once, then sets `status = 'expired'` and `expired_at`
 - Runs opportunistically during each checkout (before `place_order` completes)
-- Runs via pg_cron every 15 minutes in production (scheduled by migration `20261210050000_schedule_ops_crons.sql`)
-- Is idempotent and safe to run frequently
+- Runs via the existing pg_cron job every 15 minutes in production (`20261210050000_schedule_ops_crons.sql`)—no new schedule
+- Is idempotent and safe to run frequently (`expired_at` prevents a second stock restore)
+
+`payment.failed` and `markPaymentFailed` only flip `payment_status` to `failed`; stock release is owned by expiry after the age gate. A capture that lands while the order is still `placed` and under 30 minutes (including failed → paid) remains valid and still enqueues shipment.
 
 **Production expiry:**
 
@@ -88,7 +92,7 @@ The pg_cron job `earthhitta-expire-stale-orders` calls `expire_stale_orders()` d
 
 The function runs opportunistically during checkout. Manual invocation via RPC is not needed in local dev.
 
-If a customer attempts to pay for an expired order, the Razorpay webhook will reject the payment and log it for manual refund.
+If a customer attempts to pay for an expired order, the Razorpay webhook will reject the payment and log it for manual refund. Webhook 500 responses return a plain error body (no Postgres `details` / `error.message`); details are logged server-side only.
 
 ## Security Configuration
 

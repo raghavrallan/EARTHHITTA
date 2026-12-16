@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-16 (Phase 2 PR3 — failed-payment stock expiry)
+
+- `expire_stale_orders` now expires `placed` orders with `payment_status` `unpaid` **or** `failed` older than 30 minutes and restores stock exactly once (`expired_at`); paid orders are never selected. Same signature, fixed `search_path`, PUBLIC/anon/authenticated execute revoked, `service_role` execute granted. Migration `20261216100000_expire_failed_payment_orders.sql`. Reuses existing pg_cron job `earthhitta-expire-stale-orders` (no new schedule). No retry-payment window beyond the 30-minute gate.
+- Razorpay webhook (`app/api/razorpay/webhook/route.ts`): DB failure responses no longer include `details: error.message`; log server-side and return a plain error body.
+- Docs: OPERATIONS, BUSINESS_LOGIC, APPLICATION_WORKFLOWS, DEPLOYMENT_GUIDE, DATABASE_SCHEMA, FEATURE_MAP, BUGS, ISSUES_AND_RESOLUTIONS.
+
 ## 2026-12-16 (Phase 1 PR2 — auditor minors + paid units)
 
 - `product_units_sold` and desk `isPaidRevenueOrder` require `payment_status = 'paid'` and `status <> 'cancelled'` (edited `20261210130000_product_units_sold.sql` in place; not on hosted); revenue / spentCents / `unitsSold` share that helper so a later cancel counts 0.

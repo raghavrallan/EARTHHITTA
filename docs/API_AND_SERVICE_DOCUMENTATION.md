@@ -12,7 +12,7 @@ Server Actions are not in that file. Next.js posts them as a flight body with an
 | GET | `/api/cart` | The signed-in bag and quote. Empty when signed out. |
 | POST | `/api/cart` | `{ productId, quantity? }`. 401 when signed out. |
 | POST | `/api/newsletter` | `{ email }`. 400 for a bad address. Duplicate returns `{ created: false }`. |
-| POST | `/api/razorpay/webhook` | Checks `X-Razorpay-Signature`. `payment.captured` sets `payment_status` to `paid` and queues `book_shipment`. `payment.failed` sets `failed` on an unpaid match and does not queue a courier. |
+| POST | `/api/razorpay/webhook` | Checks `X-Razorpay-Signature`. `payment.captured` sets `payment_status` to `paid` and queues `book_shipment`. `payment.failed` sets `failed` on an unpaid match and does not queue a courier. DB failures return a plain error body (no `details` / Postgres message); details are logged server-side. |
 | POST | `/api/ops/jobs` | Bearer `JOBS_SECRET`. Claims up to 10 jobs and runs them. Returns `{ claimed, done, retried }`. |
 | GET | `/auth/callback` | Browser redirect. Exchanges the email `code` and sends the person to `next`. |
 
@@ -29,7 +29,7 @@ Server Actions are not in that file. Next.js posts them as a flight body with an
 
 ## SQL functions
 
-`cart_quote`, `increment_cart_quantity`, `upsert_cart_item`, `place_order`, `cancel_order`, `fulfill_order`, `submit_review`, `delete_review`, `list_reviews`, `review_rating_rows`, `set_customer_role`, `product_units_sold`.
+`cart_quote`, `increment_cart_quantity`, `upsert_cart_item`, `place_order`, `cancel_order`, `fulfill_order`, `expire_stale_orders`, `submit_review`, `delete_review`, `list_reviews`, `review_rating_rows`, `set_customer_role`, `product_units_sold`.
 
 ### upsert_cart_item
 
