@@ -370,7 +370,43 @@ try {
   });
   assert(!adminInsert.error, `Admin should insert into product-images: ${adminInsert.error?.message}`);
 
-  // Public bucket URLs work without a storage.objects SELECT policy (list/download API stays locked down).
+  // Admin-only SELECT (migration 20261216193400): desk can list/download. Listing is what
+  // 93245/93400 lock down for anon/customers. The bucket is public on purpose: objects can be
+  // read by key (public URL / Storage GET) without SELECT; only listing storage.objects is gated.
+  const probeName = `rls-probe-${stamp}.png`;
+  const adminList = await other.storage.from("product-images").list("products", { search: probeName });
+  assert(
+    !adminList.error && (adminList.data ?? []).some((row) => row.name === probeName),
+    `Admin should list product-images keys via Storage API: ${adminList.error?.message ?? "object missing from list"}.`,
+  );
+  const adminSelect = await other.storage.from("product-images").download(productObjectPath);
+  assert(!adminSelect.error && adminSelect.data, `Admin should select/download product-images objects: ${adminSelect.error?.message}`);
+
+  const customerList = await buyer.storage.from("product-images").list("products", { search: probeName });
+  assert(
+    customerList.error || !(customerList.data ?? []).some((row) => row.name === probeName),
+    "A non-admin customer should not list product-images keys via Storage API.",
+  );
+
+  // Public-bucket design: customer and anon can download by key (same bytes as upload). Listing stays denied.
+  const customerDownload = await buyer.storage.from("product-images").download(productObjectPath);
+  assert(!customerDownload.error && customerDownload.data, `Customer should download public product-images by key: ${customerDownload.error?.message}`);
+  {
+    const bytes = Buffer.from(await customerDownload.data.arrayBuffer());
+    assert(bytes.equals(tinyPng), `Customer download bytes should match the uploaded PNG (${bytes.length} vs ${tinyPng.length}).`);
+    const type = customerDownload.data.type;
+    assert(!type || type === "image/png" || type === "application/octet-stream", `Customer download content-type unexpected: ${type}`);
+  }
+  const anonDownload = await anonVisitor.storage.from("product-images").download(productObjectPath);
+  assert(!anonDownload.error && anonDownload.data, `Anon should download public product-images by key: ${anonDownload.error?.message}`);
+  {
+    const bytes = Buffer.from(await anonDownload.data.arrayBuffer());
+    assert(bytes.equals(tinyPng), `Anon download bytes should match the uploaded PNG (${bytes.length} vs ${tinyPng.length}).`);
+    const type = anonDownload.data.type;
+    assert(!type || type === "image/png" || type === "application/octet-stream", `Anon download content-type unexpected: ${type}`);
+  }
+
+  // Public bucket URLs work without a world-readable storage.objects SELECT policy.
   const publicProductUrl = `${url.replace(/\/$/, "")}/storage/v1/object/public/product-images/${productObjectPath}`;
   const anonPublicRead = await fetch(publicProductUrl);
   assert(anonPublicRead.ok, `Public URL should serve product-images objects, got ${anonPublicRead.status}.`);
@@ -380,9 +416,8 @@ try {
   });
   assert(customerPublicRead.ok, `Authenticated non-admin should fetch public product-images URL, got ${customerPublicRead.status}.`);
 
-  const listDenied = await anonVisitor.storage.from("product-images").list("products", { limit: 10 });
-  assert(listDenied.error || !(listDenied.data ?? []).some((row) => row.name === `rls-probe-${stamp}.png`), "Anon should not list product-images keys via Storage API.");
-
+  const listDenied = await anonVisitor.storage.from("product-images").list("products", { search: probeName });
+  assert(listDenied.error || !(listDenied.data ?? []).some((row) => row.name === probeName), "Anon should not list product-images keys via Storage API.");
   const customerStorageUpdate = await buyer.storage.from("product-images").update(productObjectPath, tinyPngAlt, {
     contentType: "image/png",
   });
@@ -436,6 +471,43 @@ try {
   const journalAdminRemove = await other.storage.from("product-images").remove([journalObjectPath]);
   assert(!journalAdminRemove.error, `Admin should delete journal objects in product-images: ${journalAdminRemove.error?.message}`);
 
+  // Bucket-level limits (file_size_limit + allowed_mime_types) apply even to admins.
+  const oversizePath = `products/oversize-${stamp}.png`;
+  const gifPath = `products/bad-mime-${stamp}.gif`;
+  const plainPath = `products/bad-plain-${stamp}.txt`;
+  const oversizeBytes = Buffer.alloc(5 * 1024 * 1024 + 1, 1);
+  const oversizeUpload = await other.storage.from("product-images").upload(oversizePath, oversizeBytes, {
+    contentType: "image/png",
+    upsert: false,
+  });
+  assert(oversizeUpload.error, "Admin upload over 5 MB should be rejected by the bucket file_size_limit.");
+  {
+    const status = Number(oversizeUpload.error.statusCode ?? oversizeUpload.error.status ?? 0);
+    const message = String(oversizeUpload.error.message ?? "");
+    assert(
+      status === 413 || /size|exceed|payload|large/i.test(message),
+      `Oversize reject should cite size/413, saw status=${status} message=${message}`,
+    );
+  }
+  const gifUpload = await other.storage.from("product-images").upload(gifPath, tinyPng, {
+    contentType: "image/gif",
+    upsert: false,
+  });
+  assert(gifUpload.error, "Admin upload with image/gif should be rejected by the bucket MIME allow-list.");
+  {
+    const message = String(gifUpload.error.message ?? "");
+    assert(/mime|type|not supported|allowed/i.test(message), `GIF reject should cite MIME/type, saw message=${message}`);
+  }
+  const plainUpload = await other.storage.from("product-images").upload(plainPath, Buffer.from("not an image"), {
+    contentType: "text/plain",
+    upsert: false,
+  });
+  assert(plainUpload.error, "Admin upload with text/plain should be rejected by the bucket MIME allow-list.");
+  {
+    const message = String(plainUpload.error.message ?? "");
+    assert(/mime|type|not supported|allowed/i.test(message), `text/plain reject should cite MIME/type, saw message=${message}`);
+  }
+
   console.log(`commerce checks passed (${assertions} assertions)`);
 } finally {
   await admin.from("products").delete().eq("slug", "hacked-product");
@@ -443,6 +515,9 @@ try {
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999998");
   await admin.storage.from("product-images").remove([
     `products/rls-probe-${stamp}.png`,
+    `products/oversize-${stamp}.png`,
+    `products/bad-mime-${stamp}.gif`,
+    `products/bad-plain-${stamp}.txt`,
     `journal/rls-probe-${stamp}.png`,
     `journal/blocked-${stamp}.png`,
   ]);
