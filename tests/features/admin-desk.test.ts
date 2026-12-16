@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  applyOrdersDateWindow,
   atOrUnderStock,
   chunkIds,
   csvEscape,
@@ -14,10 +15,12 @@ import {
   DESK_PAGE_SIZE,
   fetchAllRows,
   filterByStock,
+  isCalendarDate,
   matchesQuery,
   orderQueryFields,
   orderStatusParam,
   ordersCsv,
+  ordersDateIsoBounds,
   ordersDateWindow,
   parseDeskSearchQ,
   parseOrdersDeskQuery,
@@ -98,13 +101,29 @@ test("low-stock edges keep stock 0 and the threshold, and drop stock above the t
   assert.equal(atOrUnderStock([{ name: "Above", stock: 6 }], threshold).length, 0);
 });
 
-test("orders date window needs both valid days; blank means the full packing list", () => {
+test("orders date window keeps each valid end; both blank means no limit", () => {
   assert.equal(dayParam("2026-12-01"), "2026-12-01");
   assert.equal(dayParam("nope"), undefined);
   assert.equal(dayParam(undefined), undefined);
+
+  assert.doesNotThrow(() => ordersDateWindow({}));
   assert.equal(ordersDateWindow({}), null);
-  assert.equal(ordersDateWindow({ from: "nope", to: "also-no" }), null);
-  assert.equal(ordersDateWindow({ from: "2026-12-01", to: "bad" }), null);
+  assert.doesNotThrow(() => ordersDateWindow({ from: "", to: "" }));
+  assert.equal(ordersDateWindow({ from: "", to: "" }), null);
+
+  assert.doesNotThrow(() => ordersDateWindow({ from: "2026-12-02" }));
+  assert.deepEqual(ordersDateWindow({ from: "2026-12-02" }), { from: "2026-12-02" });
+  assert.doesNotThrow(() => ordersDateWindow({ from: "2026-12-02", to: "" }));
+  assert.deepEqual(ordersDateWindow({ from: "2026-12-02", to: "" }), { from: "2026-12-02" });
+
+  assert.doesNotThrow(() => ordersDateWindow({ to: "2026-12-02" }));
+  assert.deepEqual(ordersDateWindow({ to: "2026-12-02" }), { to: "2026-12-02" });
+  assert.doesNotThrow(() => ordersDateWindow({ from: "", to: "2026-12-02" }));
+  assert.deepEqual(ordersDateWindow({ from: "", to: "2026-12-02" }), { to: "2026-12-02" });
+  assert.deepEqual(ordersDateIsoBounds({ to: "2026-12-02" }), {
+    end: "2026-12-02T23:59:59.999Z",
+  });
+
   assert.deepEqual(ordersDateWindow({ from: "2026-12-08", to: "2026-12-01" }), {
     from: "2026-12-01",
     to: "2026-12-08",
@@ -113,6 +132,21 @@ test("orders date window needs both valid days; blank means the full packing lis
     from: "2026-12-01",
     to: "2026-12-01",
   });
+  assert.deepEqual(ordersDateIsoBounds({ from: "2026-12-01", to: "2026-12-01" }), {
+    start: "2026-12-01T00:00:00.000Z",
+    end: "2026-12-01T23:59:59.999Z",
+  });
+
+  assert.doesNotThrow(() => ordersDateWindow({ from: "2026-12-01", to: "2026-02-30" }));
+  assert.deepEqual(ordersDateWindow({ from: "2026-12-01", to: "2026-02-30" }), { from: "2026-12-01" });
+  assert.doesNotThrow(() => ordersDateWindow({ from: "2026-13-40", to: "2026-12-02" }));
+  assert.deepEqual(ordersDateWindow({ from: "2026-13-40", to: "2026-12-02" }), { to: "2026-12-02" });
+  assert.doesNotThrow(() => ordersDateWindow({ from: "2026-12-01", to: "nope" }));
+  assert.deepEqual(ordersDateWindow({ from: "2026-12-01", to: "nope" }), { from: "2026-12-01" });
+  assert.doesNotThrow(() => ordersDateWindow({ from: "nope", to: "also-no" }));
+  assert.equal(ordersDateWindow({ from: "nope", to: "also-no" }), null);
+  assert.doesNotThrow(() => ordersDateWindow({ from: "2026-02-30", to: "2026-13-40" }));
+  assert.equal(ordersDateWindow({ from: "2026-02-30", to: "2026-13-40" }), null);
 
   const fixtures = [
     { id: "a", created_at: "2026-12-01T12:00:00.000Z" },
@@ -126,8 +160,83 @@ test("orders date window needs both valid days; blank means the full packing lis
     fixtures.filter((row) => row.created_at >= start && row.created_at <= end).map((row) => row.id),
     ["b"],
   );
-  assert.equal(ordersDateWindow({ from: "", to: "" }), null);
+  const fromOnly = ordersDateWindow({ from: "2026-12-02" });
+  assert.ok(fromOnly);
+  const fromBounds = ordersDateIsoBounds(fromOnly);
+  assert.deepEqual(
+    fixtures
+      .filter((row) => fromBounds.start === undefined || row.created_at >= fromBounds.start)
+      .filter((row) => fromBounds.end === undefined || row.created_at <= fromBounds.end)
+      .map((row) => row.id),
+    ["b", "c"],
+  );
+  const toOnly = ordersDateWindow({ to: "2026-12-02" });
+  assert.ok(toOnly);
+  const toBounds = ordersDateIsoBounds(toOnly);
+  assert.equal(toBounds.end, "2026-12-02T23:59:59.999Z");
+  assert.deepEqual(
+    fixtures
+      .filter((row) => toBounds.start === undefined || row.created_at >= toBounds.start)
+      .filter((row) => toBounds.end === undefined || row.created_at <= toBounds.end)
+      .map((row) => row.id),
+    ["a", "b"],
+  );
   assert.equal(fixtures.length, 3);
+});
+
+test("isCalendarDate accepts real YYYY-MM-DD days and rejects impossible or non-day shapes", () => {
+  assert.equal(isCalendarDate("2026-02-28"), true);
+  assert.equal(isCalendarDate("2024-02-29"), true);
+  assert.equal(isCalendarDate("2026-02-30"), false);
+  assert.equal(isCalendarDate("2025-02-29"), false);
+  assert.equal(isCalendarDate("2026-13-40"), false);
+  assert.equal(isCalendarDate(""), false);
+  assert.equal(isCalendarDate("2026-2-3"), false);
+  assert.equal(isCalendarDate("abc"), false);
+  assert.equal(isCalendarDate("2026-02-28T00:00"), false);
+});
+
+test("applyOrdersDateWindow applies only the ends that exist on a shared query builder", () => {
+  type Call = { method: "gte" | "lte"; column: string; value: string };
+  function fakeQuery() {
+    const calls: Call[] = [];
+    const query = {
+      calls,
+      gte(column: "created_at", value: string) {
+        calls.push({ method: "gte", column, value });
+        return query;
+      },
+      lte(column: "created_at", value: string) {
+        calls.push({ method: "lte", column, value });
+        return query;
+      },
+    };
+    return query;
+  }
+
+  const fromOnly = fakeQuery();
+  applyOrdersDateWindow(fromOnly, { from: "2026-12-02" });
+  assert.deepEqual(fromOnly.calls, [
+    { method: "gte", column: "created_at", value: "2026-12-02T00:00:00.000Z" },
+  ]);
+
+  const toOnly = fakeQuery();
+  applyOrdersDateWindow(toOnly, { to: "2026-12-02" });
+  assert.deepEqual(toOnly.calls, [
+    { method: "lte", column: "created_at", value: "2026-12-02T23:59:59.999Z" },
+  ]);
+
+  const blank = fakeQuery();
+  const blankResult = applyOrdersDateWindow(blank, null);
+  assert.equal(blankResult, blank);
+  assert.deepEqual(blank.calls, []);
+
+  const both = fakeQuery();
+  applyOrdersDateWindow(both, { from: "2026-12-01", to: "2026-12-02" });
+  assert.deepEqual(both.calls, [
+    { method: "gte", column: "created_at", value: "2026-12-01T00:00:00.000Z" },
+    { method: "lte", column: "created_at", value: "2026-12-02T23:59:59.999Z" },
+  ]);
 });
 
 test("orders CSV includes the header, escapes fields, and keeps unpaid rows from the filtered set", () => {
@@ -197,7 +306,7 @@ test("csvEscape prefixes cells that start with = + - @ tab or CR so spreadsheets
   assert.equal(csvEscape("12 Spice Lane"), "12 Spice Lane");
 });
 
-test("orders CSV includes pack columns from phase-1 (email and address) and omits internal ids", () => {
+test("orders CSV includes Email, Street and Postal code and excludes user_id, payment_id and idempotency", () => {
   const csv = ordersCsv([
     {
       created_at: "2026-12-02T10:00:00.000Z",
