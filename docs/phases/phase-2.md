@@ -52,12 +52,12 @@ Anything not in the five PRs above is out of Phase 2, including:
 | Concern | Code today |
 | --- | --- |
 | Anon key fallback | `supabaseAnonKey()` in `lib/env.ts` (lines 13–23): uses `NEXT_PUBLIC_SUPABASE_ANON_KEY` or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; if both empty on the server, returns `SUPABASE_SERVICE_ROLE_KEY`. Open in [BUGS.md](../BUGS.md). |
-| Proxy key fallback | `proxy.ts` line 7: `NEXT_PUBLIC_SUPABASE_ANON_KEY \|\| SUPABASE_SERVICE_ROLE_KEY`. Does **not** read `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. If url or key is missing, returns `NextResponse.next()` (does not throw). |
+| Proxy key fallback | `proxy.ts` line 7: `NEXT_PUBLIC_SUPABASE_ANON_KEY \|\| SUPABASE_SERVICE_ROLE_KEY`. Does **not** read `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. If url or key is missing, returns `NextResponse.next()` (does not throw). DevOps: Vercel has only URL + anon (no publishable, no service-role). |
 | Public catalog client | `createPublicClient` in `lib/supabase/public.ts` calls `supabaseAnonKey()` / `supabaseUrl()`. Catalog queries filter `.eq("published", true)` in `lib/queries/catalog.ts` (defense when the service key is used). |
 | Account order detail | `app/account/orders/[id]/page.tsx`: address, lines, totals, `statusLabel` ∪ `paymentLabel`; no shipment fields. Cancel when `orderIsPlaced(order.status)` only (`lib/account.ts`)—does not check `payment_status` or shipments. |
-| Account order card | `components/account/order-card.tsx`: `statusLabel` = placed / fulfilled / cancelled only. No payment label, no Expired. |
+| Account order card | `components/account/order-card.tsx`: `statusLabel` = placed / fulfilled / cancelled only. No `paymentLabel`, no **Expired**. |
 | Account order type | `lib/queries/account.ts`: `AccountOrder.status` is `"placed" \| "fulfilled" \| "cancelled"` (omits `expired`). Select has no `shipments` join. DB allows `expired` via `orders_status_check` in `20261209200000_idempotency_expiry_rate_limit.sql`. |
-| Payment labels | `paymentLabel` in `lib/account.ts` already returns **Failed** when `paymentStatus === "failed"`. Detail page shows it; order card does not. |
+| Failed / Expired labels | **Failed** comes from `paymentLabel` in `lib/account.ts` (`paymentStatus === "failed"`)—already shown on the account order **detail** page beside `statusLabel`. The order **card** and both `statusLabel` maps have **no Expired** yet (and the card does not call `paymentLabel`). |
 | Shipments RLS | `shipments_admin` in `20261207233000_operations.sql`: `for select to authenticated using (is_admin())`. Columns include `status`, `courier`, `awb`, `label_url`, `last_error`. No owner select policy. |
 | `cancel_order` | `20261209180000_checkout_hardening.sql`: owner or admin; status must be `placed`; refuses `payment_status = 'paid'`; refuses if any `shipments` row exists; restores stock then sets `cancelled`. Phase 1 may narrow the shipment gate—customer Cancel UI must follow the RPC that is live when PR2 ships. |
 | `expire_stale_orders` | `20261209200000_idempotency_expiry_rate_limit.sql`: expires `status = 'placed'` **and** `payment_status = 'unpaid'` older than 30 minutes; restores stock; idempotent (`expired_at is null`). Does **not** expire `payment_status = 'failed'`. |
@@ -90,7 +90,7 @@ Anything not in the five PRs above is out of Phase 2, including:
 | Path | Role |
 | --- | --- |
 | `lib/env.ts` (`supabaseAnonKey`, lines 13–23) | Returns service role when anon and publishable are empty on the server |
-| `proxy.ts` (line 7) | Uses anon **or** service role; ignores publishable; continues without session gates if both missing |
+| `proxy.ts` (line 7) | Today: `NEXT_PUBLIC_SUPABASE_ANON_KEY \|\| SUPABASE_SERVICE_ROLE_KEY`—ignores publishable; if url/key missing, `NextResponse.next()` |
 | `lib/supabase/public.ts` (`createPublicClient`) | Catalog / content reads via `supabaseAnonKey()` |
 | Callers of public client | e.g. `lib/queries/catalog.ts`, `lib/queries/home.ts`, `lib/queries/content.ts` |
 | Docs | [BUGS.md](../BUGS.md) open row; [SUPABASE_CONFIGURATION.md](../SUPABASE_CONFIGURATION.md) / [DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md) if they describe the fallback |
@@ -98,14 +98,16 @@ Anything not in the five PRs above is out of Phase 2, including:
 ### Scope
 
 - `supabaseAnonKey()` must **never** return the service role key. If neither `NEXT_PUBLIC_SUPABASE_ANON_KEY` nor `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` is set, throw a clear config error that names `NEXT_PUBLIC_SUPABASE_ANON_KEY` (publishable remains an accepted alternate when present).
-- `proxy.ts` must not fall back to `SUPABASE_SERVICE_ROLE_KEY`. Prefer the same anon-or-publishable resolution as `lib/env.ts`. If the public key is missing, fail closed with the same clear config error (do not silently `NextResponse.next()` with no auth client when the key was expected).
+- **`proxy.ts` (cite line 7 today):** stop the service-role fallback. Accept the public key the **same way as `lib/env.ts`**: `NEXT_PUBLIC_SUPABASE_ANON_KEY` **or** `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (anon first, then publishable). **Fail closed only when** `NEXT_PUBLIC_SUPABASE_URL` is missing **or neither** public key is set—**do not** call `NextResponse.next()` in those cases (today’s missing-key path at `proxy.ts:7`–9). Having only the anon key (no publishable var) is a valid deploy shape and must not fail closed.
 - Do not put the service role into any `NEXT_PUBLIC_*` variable.
 - Keep service-role usage only in intentional server modules (`createServiceClient` and ops/webhook paths).
 
 ### Acceptance criteria
 
 - [ ] With only `SUPABASE_SERVICE_ROLE_KEY` set (anon and publishable empty), `supabaseAnonKey()` throws naming `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
-- [ ] `proxy.ts` never constructs a Supabase client with the service role key.
+- [ ] `proxy.ts` accepts the anon key **or** the publishable key in the same order as `lib/env.ts`, and never constructs a Supabase client with the service role key.
+- [ ] `proxy.ts` fails closed only when the URL is missing or neither public key is set—it does **not** call `NextResponse.next()` in those cases.
+- [ ] With only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` set (no publishable var, no service-role key)—the Vercel prod/preview/development shape—pages load; no fail-closed on deploy.
 - [ ] Anonymous storefront requests cannot see unpublished products (RLS + published filter still apply under the anon key).
 - [ ] Docs: mark the Supabase-keys open item fixed in `docs/BUGS.md`; row in `docs/audit/ISSUES_AND_RESOLUTIONS.md`; `docs/audit/CHANGELOG.md`; env narrative in SUPABASE_CONFIGURATION / DEPLOYMENT if they still describe the fallback.
 
@@ -115,6 +117,7 @@ Anything not in the five PRs above is out of Phase 2, including:
 
 - With only the service role env name set and anon/publishable unset: calling the anon-key helper throws; message includes `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 - With anon (or publishable) set: returns that value; never the service role string.
+- Proxy key resolution: anon alone is enough; publishable alone is accepted; fail closed only when URL missing or both public keys unset (no `NextResponse.next()` on that path).
 
 **Integration / storefront**
 
@@ -128,13 +131,13 @@ Anything not in the five PRs above is out of Phase 2, including:
 
 ### Infra needed
 
-- **DevOps (confirmed):** `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC_SUPABASE_URL` are set in Vercel for **production**, **preview**, and **development**, so removing the service-role fallback will not break those builds. Env **names** only—never values.
-- **Known gap:** `SUPABASE_SERVICE_ROLE_KEY` is **not** set in Vercel. `/api/ops/jobs` returns **500** until the owner adds that env **name** (value stays out of docs and git). Unrelated to PR1’s anon-key fix, but operators must not assume ops jobs work in hosted Vercel until it is set.
+- **DevOps (confirmed):** Vercel sets only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` for **production**, **preview**, and **development**. There is **no** `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` var and **no** `SUPABASE_SERVICE_ROLE_KEY` in Vercel. Env **names** only—never values. Removing the service-role fallback must not break that deploy shape.
+- **Known gap:** because `SUPABASE_SERVICE_ROLE_KEY` is unset in Vercel, `/api/ops/jobs` returns **500** until the owner adds that env **name**. Unrelated to PR1’s anon-key fix; operators must not assume ops jobs work in hosted Vercel until it is set.
 - No migration. No cron change.
 
 ### Risk / blast radius
 
-- **Medium.** The site fails loudly if the public key is unset. That is intentional. DevOps already confirmed the anon key and URL are present on prod/preview/development, so the fail-closed path should not fire on those environments.
+- **Medium.** The site fails loudly if the URL is missing or neither public key is set. That is intentional. With only URL + anon key (the confirmed Vercel shape), pages must keep loading.
 
 ---
 
@@ -146,7 +149,7 @@ Anything not in the five PRs above is out of Phase 2, including:
 
 ### Problem and value
 
-`app/account/orders/[id]` shows no shipment data. `shipments` is admin-select-only (`shipments_admin`). `statusLabel` has no **Expired**; the account status union omits `expired`. Cancel is shown for every `placed` order even when `cancel_order` will refuse (paid, or blocking shipment). Customers need their own courier status, airway bill, and honest Cancel affordances.
+`app/account/orders/[id]` shows no shipment data. `shipments` is admin-select-only (`shipments_admin`). **Failed** already comes from `paymentLabel` on the detail page; the order **card** and both `statusLabel` maps have **no Expired** yet (account status union omits `expired`). Cancel is shown for every `placed` order even when `cancel_order` will refuse (paid, or blocking shipment). Customers need their own courier status, airway bill, and honest Cancel affordances.
 
 ### Affected code paths (real)
 
@@ -166,7 +169,7 @@ Anything not in the five PRs above is out of Phase 2, including:
 - Show the signed-in customer **their own** shipment **status**, **courier**, and **awb** on the account order page (and on the card if it fits without clutter).
 - **Recommended default:** a `SECURITY DEFINER` RPC that returns only `status`, `courier`, and `awb` for an order the caller owns; fixed `search_path`; revoke execute from `PUBLIC`; grant only as needed to `authenticated`. Do **not** expose `last_error` or `label_url`. Leave `shipments_admin` unchanged.
 - Alternative (Open question 1): an owner-scoped select policy—rejected as default because RLS cannot limit columns, so `last_error` / `label_url` would become readable.
-- Add **Expired** to `statusLabel` (and extend `AccountOrder.status` to include `expired`). Keep payment **Failed** via `paymentLabel` on the detail page; surface payment failed on the order card if the card still hides payment state.
+- Add **Expired** to both `statusLabel` maps (and extend `AccountOrder.status` to include `expired`)—card and status maps have no Expired yet. **Failed** stays from `paymentLabel` (already on the detail page); surface `paymentLabel` on the order card if it still hides payment state.
 - Show **Cancel** only when the live `cancel_order` rules can succeed (follow Phase 1’s cancel/shipment rule once merged: unpaid / non-paid, placed, and non-blocking shipment definition). Hide Cancel for paid placed orders and for orders with a blocking shipment.
 - Stitch checks parity on the account order page after UI changes.
 
@@ -224,13 +227,13 @@ Anything not in the five PRs above is out of Phase 2, including:
 
 ### Problem and value
 
-`expire_stale_orders` only expires `payment_status = 'unpaid'`. `payment.failed` (webhook lines 73–80) and `markPaymentFailed` leave the order `placed` with `payment_status = 'failed'`, so reserved stock stays held forever. Extending expiry to failed (and unpaid) placed orders older than 30 minutes restores stock exactly once without touching paid orders.
+**Unpaid expiry is already fixed:** `expire_stale_orders` in `20261209200000_idempotency_expiry_rate_limit.sql` expires `status = 'placed'` **and** `payment_status = 'unpaid'` older than 30 minutes and restores stock ([BUGS.md](../BUGS.md) marks the indefinite unpaid-hold item fixed). The remaining gap is only orders that are still **`placed`** with **`payment_status = 'failed'`**: `payment.failed` (webhook lines 73–80) and `markPaymentFailed` flip payment to failed, leave status `placed`, and never restore stock—so that stock stays held. This PR extends expiry to those failed placed rows (keep unpaid behavior as a regression), without touching paid orders.
 
 ### Affected code paths (real)
 
 | Path | Role |
 | --- | --- |
-| `expire_stale_orders` | `20261209200000_idempotency_expiry_rate_limit.sql` |
+| `expire_stale_orders` | `20261209200000_idempotency_expiry_rate_limit.sql` (unpaid path already correct; failed omitted) |
 | Cron schedule | `20261210050000_schedule_ops_crons.sql` (`earthhitta-expire-stale-orders`, every 15 min) |
 | `app/api/razorpay/webhook/route.ts` | `payment.failed` (73–80); `payment.captured` expired refuse (39–41) |
 | `app/checkout/actions.ts` (`markPaymentFailed`) | Sets failed; does not restore stock |
@@ -239,7 +242,8 @@ Anything not in the five PRs above is out of Phase 2, including:
 
 ### Scope
 
-- New migration **replaces** `expire_stale_orders` so `placed` orders that are **`failed` or `unpaid`** and older than **30 minutes** expire and get stock back **exactly once** (`expired_at` / idempotent update).
+- New migration **replaces** `expire_stale_orders` so the function also expires **`placed` + `payment_status = 'failed'`** older than **30 minutes** and restores stock **exactly once** (`expired_at` / idempotent update). Keep the existing **unpaid** expiry path (already correct)—do not regress it.
+- Only orders still `placed` with `payment_status = 'failed'` are the new stock-hold case this PR closes; unpaid was already handled.
 - **Paid** orders are never touched.
 - Reuse the existing 15-minute `pg_cron` job; do not add Vercel cron.
 - Do not change the **19900** paise minimum.
@@ -248,8 +252,9 @@ Anything not in the five PRs above is out of Phase 2, including:
 
 ### Acceptance criteria
 
-- [ ] Failed placed order older than 30 minutes expires; stock restored once.
-- [ ] Same order under 30 minutes: untouched.
+- [ ] **New:** `placed` + `payment_status = 'failed'` older than 30 minutes expires; stock restored once.
+- [ ] Same failed order under 30 minutes: untouched (stock still held).
+- [ ] **Regression:** `placed` + `unpaid` older than 30 minutes still expires (already fixed in `20261209200000_idempotency_expiry_rate_limit.sql`).
 - [ ] Paid order never expires under this function.
 - [ ] Second run is idempotent (no double stock restore).
 - [ ] Late `payment.captured` on expired order refused + refund flag path unchanged.
@@ -260,15 +265,15 @@ Anything not in the five PRs above is out of Phase 2, including:
 
 **test:db**
 
-- Seed failed + placed, `created_at` older than 30 minutes → after `expire_stale_orders`, status `expired`, stock increased by line qty; second call changes nothing.
-- Failed + placed, younger than 30 minutes → unchanged.
-- Unpaid + placed, older than 30 minutes → still expires (regression).
+- Seed **failed** + placed, `created_at` older than 30 minutes → after `expire_stale_orders`, status `expired`, stock increased by line qty; second call changes nothing.
+- Failed + placed, younger than 30 minutes → unchanged (stock still held).
+- **Regression:** unpaid + placed, older than 30 minutes → still expires (existing unpaid path).
 - Paid + placed, older than 30 minutes → unchanged.
 - Webhook-style: capture against expired order → refused / refund required (existing assertion extended if needed).
 
 ### Business rules touched
 
-- Stock reservation: release on expiry for unpaid **and** failed placed orders after 30 minutes.
+- Stock reservation: release on expiry for **failed** placed orders after 30 minutes (unpaid already released by current `expire_stale_orders`).
 - Payments: failed does not book courier (unchanged); expired cannot be captured (unchanged).
 - ₹199 minimum unchanged.
 - RLS: function stays security definer / service_role-only execute as today.
@@ -362,7 +367,7 @@ There is no `/admin/orders/[id]` ([ADMIN_ROADMAP](../audit/ADMIN_ROADMAP.md) §2
 
 ### Problem and value
 
-There is no `app/sitemap.ts` or `app/robots.ts`. Root `layout.tsx` has no `metadataBase`, canonical, or OG. Product and collection pages ignore `seo_entries`, and there is no Product JSON-LD. Search engines lack a trustworthy map of published catalog and private routes are not disallowed.
+There is no `app/sitemap.ts` or `app/robots.ts`. Root `layout.tsx` has no `metadataBase`, canonical, or OG. Product (`app/products/[slug]/page.tsx`) and collection (`app/shop/[slug]/page.tsx`—there is no `app/collections/**`) pages ignore `seo_entries`, and there is no Product JSON-LD. Search engines lack a trustworthy map of published catalog and private routes are not disallowed.
 
 ### Affected code paths (real)
 
@@ -371,17 +376,17 @@ There is no `app/sitemap.ts` or `app/robots.ts`. Root `layout.tsx` has no `metad
 | New `app/sitemap.ts`, `app/robots.ts` | Sitemap + robots |
 | `app/layout.tsx` | Add `metadataBase` / default OG as needed |
 | Public pages’ `generateMetadata` | Canonical + OG; `getSeo` where applicable |
-| `app/products/[slug]/page.tsx`, `app/shop/[slug]/page.tsx` | Today ignore `seo_entries` |
+| `app/products/[slug]/page.tsx`, `app/shop/[slug]/page.tsx` (collections; not `app/collections/**`) | Today ignore `seo_entries` |
 | `lib/queries/home.ts` (`getSeo`) | Existing override helper |
 | Private routes | `/admin`, `/account`, `/cart`, `/checkout`, `/api` |
 
 ### Scope
 
-- Sitemap of **published** products, collections, journal posts, and static public pages.
+- Sitemap of **published** products, collections (`app/shop/[slug]` routes), journal posts, and static public pages.
 - `robots`: disallow `/admin`, `/account`, `/cart`, `/checkout`, `/api`; point to the sitemap.
 - Canonical and OG tags on public pages; Product JSON-LD that mirrors the **displayed** price; `noindex` on private pages (`/account`, `/cart`, and other private surfaces as listed).
-- Existing `seo_entries` overrides on paths that already call `getSeo` still win. Whether product/collection pages should honour `seo_entries` is Open question 4 (default recommendation: yes, path-keyed override wins over row title when present).
-- Absolute URLs / `metadataBase`: use the devops defaults in Infra below. Whether a custom domain replaces the Vercel hostname stays Open question 5.
+- Existing `seo_entries` overrides on paths that already call `getSeo` still win. Whether `app/products/[slug]/page.tsx` and `app/shop/[slug]/page.tsx` should honour `seo_entries` is Open question 4 (default recommendation: yes, path-keyed override wins over row title when present).
+- Absolute URLs / `metadataBase`: default production origin `https://earthhitta.vercel.app` while `NEXT_PUBLIC_SITE_URL` is unset (see Infra). Whether a custom domain replaces that hostname stays Open question 5.
 
 ### Acceptance criteria
 
@@ -462,10 +467,10 @@ Each of the five PRs is also blocked on merge into `shop-on-supabase` until CI i
 ## Open questions (owner calls)
 
 1. **Customer shipment access (PR2):** Prefer the recommended **SECURITY DEFINER RPC** (status, courier, awb only; fixed `search_path`; `PUBLIC` execute revoked), or an **owner-scoped select policy** on `shipments` (cannot hide `last_error` / `label_url`)?
-2. **Failed-payment window (PR3):** Expire failed/unpaid placed orders at **30 minutes** (default, matches today’s unpaid expiry), or add a **retry-payment window** (does not exist today)?
+2. **Failed-payment window (PR3):** Expire **`placed` + `payment_status = 'failed'`** at **30 minutes** (default; unpaid already expires at 30 minutes in `expire_stale_orders`), or add a **retry-payment window** (does not exist today)?
 3. **Refund notes (roadmap 3.3):** Defer entirely to a later phase (default), or schedule a schema + desk field once PR4 exists?
-4. **seo_entries on product/collection (PR5):** Should `app/products/[slug]` and `app/shop/[slug]` honour `seo_entries` (path override wins), or keep row-derived titles only?
-5. **Custom domain? (PR5):** DevOps default for production is `https://earthhitta.vercel.app` (`NEXT_PUBLIC_SITE_URL` unset; previews use `VERCEL_URL`). Does the owner want a **custom domain** instead, and if so should it be wired via `NEXT_PUBLIC_SITE_URL`?
+4. **seo_entries on product/collection (PR5):** Should `app/products/[slug]/page.tsx` and `app/shop/[slug]/page.tsx` honour `seo_entries` (path override wins), or keep row-derived titles only?
+5. **Custom domain? (PR5):** While `NEXT_PUBLIC_SITE_URL` is unset, production default is `https://earthhitta.vercel.app` (previews use `VERCEL_URL`). Does the owner want a **custom domain** instead, and if so should it be wired via `NEXT_PUBLIC_SITE_URL`?
 
 Schema shape for refund notes and visual polish for new admin detail chrome are owner/design calls; Dev should reuse desk-ui / account order patterns rather than invent a second language.
 
@@ -481,7 +486,7 @@ Do **not** resolve these in this docs-only PR beyond listing them (except the OP
 | Unpaid stock hold | `expire_stale_orders` covers **unpaid** only; **failed** still holds stock | BUGS marks the indefinite unpaid-hold item **FIXED**; failed-payment hold is the remaining gap (this phase PR3) |
 | Account Cancel | UI: any `placed`; RPC: refuses paid + any shipment | PAGE_INVENTORY: “Cancel while placed” with no payment/shipment clause |
 | Leaked password protection | N/A (dashboard setting; Pro feature) | OPERATIONS said “Required”; this docs PR changes it to **skipped on the current plan** |
-| `proxy.ts` vs publishable key | Proxy checks anon \|\| service role only | Env helper also accepts `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` |
+| `proxy.ts` vs publishable key | `proxy.ts:7` is anon \|\| service role; missing key → `NextResponse.next()` | Env helper accepts anon then publishable; PR1 requires proxy to match that order and fail closed |
 
 ---
 
