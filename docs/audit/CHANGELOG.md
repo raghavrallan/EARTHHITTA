@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-16 (Phase 1 PR2 — auditor minors + paid units)
+
+- `product_units_sold` and desk `isPaidRevenueOrder` require `payment_status = 'paid'` and `status <> 'cancelled'` (edited `20261210130000_product_units_sold.sql` in place; not on hosted); revenue / spentCents / `unitsSold` share that helper so a later cancel counts 0.
+- Draft restore: essay and formulation editors use `useSyncExternalStore` with a module-level snapshot cache (`lib/session-draft-snapshot.ts`) so clearing sessionStorage after read does not drop the restored draft; save and intentional clear call `forgetSessionDraftSnapshot` / `forgetSessionDraftStorage` so a later reopen of the same row cannot restore a stale module-level entry.
+- SEO duplicate path uses exported `seoSaveMessage` in `lib/desk-helpers.ts` (imported by actions; no sync export from `"use server"`).
+- Orders desk: item-name pre-query `.limit(200)` with cap note; drop redundant in-memory `matchesQuery`.
+- Dashboard Orders card notes it includes unpaid on purpose (differs from revenue).
+
 ## 2026-12-16 (devops)
 
 - Vercel Ignored Build Step: `vercel.json` `ignoreCommand` runs `bash scripts/vercel-ignore.sh`. Preview builds skip when changes since `VERCEL_GIT_PREVIOUS_SHA` are only under `docs/**`, `**/*.md`, or `tests/**` (Hobby daily deploy limit). Production always builds; empty or unknown previous SHA fails open to a build (no `HEAD^` fallback). Documented in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`.
@@ -29,12 +37,27 @@
 - Re-based the design parity backlog from closed #15 onto `shop-on-supabase` after #13/#14: auditor gates, newsletter reuse, announcement sample-offer rule, items G1 (resolved) and 1–8; no G3/G4.
 - Follow-up wording on §6 items (filter-chip / PDP data vs UI labels / ingredients deferrals / journal drops / collections tabs) plus per-item PR links; moved this 2026-12-16 section below `# Changelog`.
 
+## 2026-12-16 (Phase 1 PR2 — auditor fixes on #32)
+
+- Orders desk: generated `orders.id_text` (`20261210180000_orders_id_text.sql`); search uses `orderDeskSearchOr` (id_text + fields + item-name `id.in`); items/shipments scoped with `.in("order_id", pageIds)`.
+- SEO: new rows `insert` with 23505 path message; `deleteSeo` requires a deleted path row.
+- Drafts: match edit key, clear cookie after apply, sessionStorage for oversized bodies; `formulationSaveMessage` exported; units-sold migration stays `20261210130000_product_units_sold.sql`.
+
 ## 2026-12-16 (Phase 1 PR1 — auditor follow-ups)
 
 - Dashboard date params use `isCalendarDate` / `dayParam` (real UTC calendar days only); invalid `from`/`to` fall back to the default window so `/admin` never 500s.
 - `cancel_order` marks unpaid pre-booking `queued`/`failed` (null awb) shipment rows `cancelled` when the order cancels.
 - Operations `queueShipment` maps errors to short desk sentences; phone reuses the checkout 10-digit rule (blank keeps the stored phone).
 - `resolveDbUrl` CI `DB_URL` throw is owned by the test monitor (`tests/commerce.mjs`): throw when `CI` is set and `supabase status` did not provide a URL; local runs still fall back to the local Supabase default.
+
+## 2026-12-10 (Phase 1 PR2 — P1 bugs B6–B10)
+
+- Admin SEO: rename updates by `originalPath`; delete with confirm (`deleteSeo`).
+- Formulations / journal: surface first Zod message; slug unique vs generic DB failure; draft cookie restores the editor; Archive confirms.
+- Customers: role change confirms with the person and target role.
+- Desk lists: ranged pages + incomplete warning; order search includes order id; `product_units_sold` SECURITY DEFINER RPC (admin check, fixed `search_path`, PUBLIC execute revoked).
+- Desk chrome: Sign out via existing `signOut`.
+- Migration added (apply on hosted separately): `20261210130000_product_units_sold.sql` (renamed from `20261210120000` to avoid clashing with PR1 `cancel_order_nonblocking_shipment`).
 
 ## 2026-12-10 (Phase 1 PR1 — P0 B1–B5)
 

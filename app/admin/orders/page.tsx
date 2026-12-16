@@ -5,19 +5,28 @@ import { cancelOrderAction, fulfillOrderAction } from "@/app/admin/actions";
 import {
   canCancelOrder,
   canFulfillOrder,
-  matchesQuery,
   orderStatusParam,
   shipmentDeskLabel,
   withQuery,
 } from "@/app/admin/desk";
 import { shownPhone } from "@/lib/account";
-import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote } from "@/app/admin/desk-ui";
+import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote, IncompleteNote } from "@/app/admin/desk-ui";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { quietButton } from "@/components/ui/forms";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { requireAdmin } from "@/lib/auth";
+import {
+  DESK_PAGE_SIZE,
+  deskPage,
+  ilikeContains,
+  listIsIncomplete,
+  orderDeskSearchOr,
+  pageRange,
+} from "@/lib/desk-helpers";
 import { formatMoney } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
+
+const ITEM_NAME_SEARCH_LIMIT = 200;
 
 interface DeskOrder {
   id: string;
@@ -49,7 +58,7 @@ interface ShipmentRow {
 export default function AdminOrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; status?: string; q?: string }>;
+  searchParams: Promise<{ notice?: string; status?: string; q?: string; page?: string }>;
 }) {
   return (
     <Suspense fallback={<RouteLoading />}>
@@ -61,31 +70,69 @@ export default function AdminOrdersPage({
 async function AdminOrders({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; status?: string; q?: string }>;
+  searchParams: Promise<{ notice?: string; status?: string; q?: string; page?: string }>;
 }) {
   await connection();
   await requireAdmin();
   const params = await searchParams;
   const status = orderStatusParam(params.status);
   const query = params.q?.trim() ?? "";
+  const page = deskPage(params.page);
+  const { from, to } = pageRange(page);
   const supabase = await createClient();
+
+  let itemOrderIds: string[] = [];
+  let itemNameSearchCapped = false;
+  if (query) {
+    const itemHits = await supabase
+      .from("order_items")
+      .select("order_id")
+      .ilike("name", ilikeContains(query))
+      .limit(ITEM_NAME_SEARCH_LIMIT);
+    if (itemHits.error) {
+      throw new Error(itemHits.error.message);
+    }
+    const rows = itemHits.data ?? [];
+    itemNameSearchCapped = rows.length >= ITEM_NAME_SEARCH_LIMIT;
+    itemOrderIds = [...new Set(rows.map((row) => row.order_id as string))];
+  }
+
   let request = supabase
     .from("orders")
     .select(
       "id, email, full_name, phone, line1, city, region, postal_code, status, payment_status, total_cents, created_at",
+      { count: "exact" },
     )
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .range(from, to);
   if (status) {
     request = request.eq("status", status);
   }
-  const [ordersResult, itemsResult, shipmentsResult] = await Promise.all([
-    request,
-    supabase.from("order_items").select("order_id, name, quantity"),
-    supabase.from("shipments").select("order_id, awb, status"),
-  ]);
-  const failure = ordersResult.error ?? itemsResult.error ?? shipmentsResult.error;
-  if (failure) {
-    throw new Error(failure.message);
+  if (query) {
+    request = request.or(orderDeskSearchOr(query, itemOrderIds));
+  }
+
+  const ordersResult = await request;
+  if (ordersResult.error) {
+    throw new Error(ordersResult.error.message);
+  }
+
+  const pageOrders = (ordersResult.data ?? []) as DeskOrder[];
+  const pageIds = pageOrders.map((order) => order.id);
+
+  const [itemsResult, shipmentsResult] =
+    pageIds.length === 0
+      ? [
+          { data: [] as ItemRow[], error: null },
+          { data: [] as ShipmentRow[], error: null },
+        ]
+      : await Promise.all([
+          supabase.from("order_items").select("order_id, name, quantity").in("order_id", pageIds),
+          supabase.from("shipments").select("order_id, awb, status").in("order_id", pageIds),
+        ]);
+  const relatedFailure = itemsResult.error ?? shipmentsResult.error;
+  if (relatedFailure) {
+    throw new Error(relatedFailure.message);
   }
 
   const itemsByOrder = new Map<string, ItemRow[]>();
@@ -99,9 +146,10 @@ async function AdminOrders({
     shipmentByOrder.set(shipment.order_id, shipment);
   }
 
-  const orders = ((ordersResult.data ?? []) as DeskOrder[]).filter((order) =>
-    matchesQuery(query, qFields(order, itemsByOrder.get(order.id) ?? [])),
-  );
+  const orders = pageOrders;
+  const incomplete = listIsIncomplete(ordersResult.count, pageOrders.length, page);
+  const hasMore = (ordersResult.count ?? 0) > page * DESK_PAGE_SIZE;
+  const filterActive = Boolean(query || status);
 
   return (
     <div className="flex flex-col gap-6">
@@ -127,8 +175,24 @@ async function AdminOrders({
           </Link>
         </p>
       ) : null}
+      {itemNameSearchCapped ? (
+        <p className="font-body text-body text-on-surface-variant">
+          Product-name matches are capped at {ITEM_NAME_SEARCH_LIMIT} line items. Narrow the name if a row is missing.
+        </p>
+      ) : null}
+      {incomplete ? (
+        <IncompleteNote
+          loaded={pageOrders.length}
+          total={ordersResult.count}
+          page={page}
+          prevHref={page > 1 ? withQuery("/admin/orders", { status, q: query, page: String(page - 1) }) : undefined}
+          nextHref={hasMore ? withQuery("/admin/orders", { status, q: query, page: String(page + 1) }) : undefined}
+        />
+      ) : null}
       {orders.length === 0 ? (
-        <EmptyNote>{query ? "No orders match that search." : "No orders."}</EmptyNote>
+        <EmptyNote>
+          {filterActive ? "No orders match that search or status filter. A filter or search is active." : "No orders."}
+        </EmptyNote>
       ) : (
         <DeskTable className="min-w-[80rem]">
           <thead>
@@ -206,19 +270,6 @@ async function AdminOrders({
       )}
     </div>
   );
-}
-
-function qFields(order: DeskOrder, items: ItemRow[]): Array<string | null> {
-  return [
-    order.full_name,
-    order.email,
-    order.line1,
-    order.city,
-    order.region,
-    order.postal_code,
-    order.phone,
-    ...items.map((item) => item.name),
-  ];
 }
 
 function itemLabel(items: ItemRow[]): string {
