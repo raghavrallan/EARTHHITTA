@@ -33,9 +33,9 @@ assertion: A new account receives a bag, Mindful Herbal Tea can be added to it, 
 ```feature
 id: checkout
 status: tested
-code: app/checkout/page.tsx, app/checkout/actions.ts, components/storefront/checkout-form.tsx, components/storefront/bag-quote.tsx, lib/queries/commerce.ts, supabase/migrations/20261208013000_place_order_phone.sql
+code: app/checkout/page.tsx, app/checkout/actions.ts, components/storefront/checkout-form.tsx, components/storefront/bag-quote.tsx, lib/queries/commerce.ts, supabase/migrations/20261208013000_place_order_phone.sql, supabase/migrations/20261210120000_cancel_order_nonblocking_shipment.sql
 test: tests/commerce.mjs
-assertion: place_order rejects a phone with fewer than 10 digits, stores a valid phone, reduces stock, hides the order from another customer, ships free at ₹75, and charges ₹8 below that.
+assertion: place_order rejects a phone with fewer than 10 digits, stores a valid phone, reduces stock, hides the order from another customer, ships free at ₹75, and charges ₹8 below that; unpaid cancel past a single queued or failed null-awb shipment marks that shipment cancelled and restores stock, while an AWB or a paid order leaves order and shipment unchanged.
 ```
 
 ```feature
@@ -65,9 +65,9 @@ assertion: The harvest form stores a lowercased email and treats a duplicate as 
 ```feature
 id: journal
 status: tested
-code: app/journal/page.tsx, app/journal/[slug]/page.tsx, app/admin/journal/page.tsx, app/admin/actions.ts, lib/validation.ts, lib/journal.ts
+code: app/journal/page.tsx, app/journal/[slug]/page.tsx, app/admin/journal/page.tsx, app/admin/actions.ts, app/admin/desk.ts, lib/validation.ts, lib/journal.ts
 test: tests/features/journal.test.ts
-assertion: An essay needs a lowercase slug, a body of at least 20 characters, and a read time from 1 to 60 minutes; parseJournalCategory/buildJournalIndex accept string or string[] without throwing and split featured/rest.
+assertion: An essay needs a lowercase slug, a body of at least 20 characters, and a read time from 1 to 60 minutes; first publish sets published_at, a published re-save keeps it, and unpublish clears it; parseJournalCategory/buildJournalIndex accept string or string[] without throwing and split featured/rest.
 ```
 
 ```feature
@@ -99,7 +99,7 @@ id: admin-desk
 status: tested
 code: app/admin/layout.tsx, app/admin/page.tsx, app/admin/desk-chrome.tsx, app/admin/desk.ts, app/admin/desk-ui.tsx, app/admin/customers/page.tsx, app/admin/orders/page.tsx, app/admin/products/page.tsx, app/admin/journal/page.tsx, app/admin/seo/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, lib/validation.ts
 test: tests/features/admin-desk.test.ts
-assertion: Desk search is case-insensitive, revenue and units sold skip cancelled orders, the date window defaults to thirty days ending today, stock at the threshold is low, and a search path must start with a slash.
+assertion: Desk search matches packing address and email; revenue, units sold, and spend count a paid/unpaid/cancelled triad as paid-only while order counts stay non-cancelled; cancel visibility blocks in_transit delivered returned cancelled shipments; date helpers cover from-only to-only both inclusive edges and reject impossible calendar days via isCalendarDate (direct cases plus dashboardRange fallback, no throw); stock at the threshold is low; and a search path must start with a slash.
 ```
 
 ```feature
@@ -148,4 +148,12 @@ status: tested
 code: lib/validation.ts
 test: tests/features/validation.test.ts
 assertion: A phone needs at least 10 digits and at most 40 characters, a bag line stays between 1 and 10, the product price is a trimmed string, and the product form rejects a bad slug, name, stock, or weight.
+```
+
+```feature
+id: vercel-ignore-script
+status: tested
+code: scripts/vercel-ignore.sh, vercel.json
+test: tests/features/vercel-ignore-script.test.ts
+assertion: Preview builds skip when the range since VERCEL_GIT_PREVIOUS_SHA is only docs, markdown, or tests; app or mixed ranges, missing or unknown previous SHA, and production always build.
 ```
