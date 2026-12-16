@@ -4,13 +4,13 @@ const NON_BLOCKING_SHIPMENT_STATUSES = new Set(["queued", "failed"]);
 
 /**
  * True only for a real UTC calendar day `YYYY-MM-DD` (rejects `2026-13-40`, `2026-02-30`).
- * Shared for dashboard and orders desk date filters (#23 / PR3 can reuse).
+ * Shared with orders desk date filters (PR #23 / `ordersDateWindow`); keep name and signature identical.
  */
-export function isCalendarDay(value: string | undefined): value is string {
-  if (!value || !dayPattern.test(value)) {
+export function isCalendarDate(s: string): boolean {
+  if (!dayPattern.test(s)) {
     return false;
   }
-  const [yearText, monthText, dayText] = value.split("-");
+  const [yearText, monthText, dayText] = s.split("-");
   const year = Number(yearText);
   const month = Number(monthText);
   const day = Number(dayText);
@@ -24,7 +24,7 @@ export function isCalendarDay(value: string | undefined): value is string {
 
 /** Valid calendar day, or undefined when blank/invalid (treated as unset). */
 export function dayParam(value: string | undefined): string | undefined {
-  return isCalendarDay(value) ? value : undefined;
+  return value && isCalendarDate(value) ? value : undefined;
 }
 
 export function matchesQuery(q: string | undefined, fields: Array<string | null | undefined>): boolean {
@@ -62,7 +62,7 @@ export function windowBounds(from: string, to: string): { start: string; end: st
 }
 
 export function previousWindow(from: string, to: string): { from: string; to: string } | null {
-  if (!isCalendarDay(from) || !isCalendarDay(to) || from > to) {
+  if (!isCalendarDate(from) || !isCalendarDate(to) || from > to) {
     return null;
   }
   const fromMs = new Date(`${from}T00:00:00.000Z`).getTime();

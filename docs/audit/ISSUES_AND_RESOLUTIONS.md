@@ -4,7 +4,7 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 
 | Issue | Resolution |
 | --- | --- |
-| Dashboard `from`/`to` with a shaped but impossible day (`2026-13-40`) threw in `windowBounds` and 500'd `/admin`. | `isCalendarDay` / `dayParam` accept only real UTC calendar days; invalid ends fall back to the default range. |
+| Dashboard `from`/`to` with a shaped but impossible day (`2026-13-40`) threw in `windowBounds` and 500'd `/admin`. | `isCalendarDate` / `dayParam` accept only real UTC calendar days; invalid ends fall back to the default range. |
 | Orders desk hid street/email and labeled queued shipments as airway bill None (B1). | List shows email and address; shipment column shows status when awb is null. |
 | Fulfill/Cancel offered on every placed order with raw Postgres errors and a stale Placed row after success (B2). | Buttons match RPC rules; confirms name the customer; errors map to desk sentences; revalidate + success notice. |
 | Queue shipment on unpaid/fulfilled rows created a cancel-blocking shipment (B3). | Queue only for placed+paid with confirm. `cancel_order` allows unpaid cancel past queued/failed null-awb shipments and marks those rows `cancelled`; paid stays blocked. |

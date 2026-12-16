@@ -7,7 +7,7 @@
 
 ## 2026-12-16 (Phase 1 PR1 — auditor follow-ups)
 
-- Dashboard date params use `isCalendarDay` / `dayParam` (real UTC calendar days only); invalid `from`/`to` fall back to the default window so `/admin` never 500s.
+- Dashboard date params use `isCalendarDate` / `dayParam` (real UTC calendar days only); invalid `from`/`to` fall back to the default window so `/admin` never 500s.
 - `cancel_order` marks unpaid pre-booking `queued`/`failed` (null awb) shipment rows `cancelled` when the order cancels.
 - Operations `queueShipment` maps errors to short desk sentences; phone reuses the checkout 10-digit rule (blank keeps the stored phone).
 - `tests/commerce.mjs` `resolveDbUrl` throws in CI when `DB_URL` cannot be resolved.
