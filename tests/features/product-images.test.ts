@@ -4,12 +4,14 @@ import { test } from "node:test";
 import {
   PRODUCT_IMAGES_BUCKET,
   PRODUCT_IMAGE_MAX_BYTES,
+  PRODUCT_IMAGE_MIME_TYPES,
   catalogImageFolder,
   catalogImageObjectPath,
+  isProductImageMime,
   publicObjectUrl,
   uploadImageRejection,
 } from "../../lib/storage/product-images.ts";
-import { productFormSchema, validateImageUrl } from "../../lib/validation.ts";
+import { journalFormSchema, productFormSchema, validateImageUrl } from "../../lib/validation.ts";
 
 const product = {
   collectionId: "11111111-1111-4111-8111-111111111111",
@@ -29,6 +31,20 @@ const product = {
   sortOrder: 1,
   weightGrams: 250,
 };
+
+const essay = {
+  slug: "evening-tea",
+  category: "Ritual",
+  title: "Evening tea",
+  excerpt: "A short note on steeping.",
+  body: "Leaves for a short steep after supper.",
+  readMinutes: 4,
+  imageUrl: "https://lh3.googleusercontent.com/tea.jpg",
+  imageAlt: "Tin of tea",
+  published: false,
+};
+
+const mimeRejection = "Use a JPEG, PNG, WebP, or AVIF image.";
 
 test("validateImageUrl accepts https Google and rejects http or foreign hosts", () => {
   assert.equal(validateImageUrl("https://lh3.googleusercontent.com/tea.jpg"), true);
@@ -55,6 +71,10 @@ test("validateImageUrl accepts https product-images URLs when NEXT_PUBLIC_SUPABA
 });
 
 test("upload helpers enforce MIME, size, folder, and public URL shape", () => {
+  assert.equal(PRODUCT_IMAGES_BUCKET, "product-images");
+  assert.equal(PRODUCT_IMAGE_MAX_BYTES, 5 * 1024 * 1024);
+  assert.deepEqual([...PRODUCT_IMAGE_MIME_TYPES], ["image/jpeg", "image/png", "image/webp", "image/avif"]);
+
   assert.equal(catalogImageFolder("products"), "products");
   assert.equal(catalogImageFolder("journal"), "journal");
   assert.equal(catalogImageFolder("other"), null);
@@ -64,11 +84,63 @@ test("upload helpers enforce MIME, size, folder, and public URL shape", () => {
     "https://project.supabase.co/storage/v1/object/public/product-images/journal/x.png",
   );
   assert.equal(uploadImageRejection(null), "Choose an image to upload.");
-  assert.equal(uploadImageRejection({ size: 10, type: "application/pdf" }), "Use a JPEG, PNG, WebP, or AVIF image.");
+  assert.equal(uploadImageRejection({ size: 10, type: "application/pdf" }), mimeRejection);
   assert.equal(uploadImageRejection({ size: 0, type: "image/png" }), "That file is empty.");
   assert.equal(
     uploadImageRejection({ size: PRODUCT_IMAGE_MAX_BYTES + 1, type: "image/png" }),
     "Images must be 5 MB or smaller.",
   );
   assert.equal(uploadImageRejection({ size: 12, type: "image/jpeg" }), null);
+});
+
+test("uploadImageRejection refuses oversize and disallowed mimes with a clean error", () => {
+  assert.equal(
+    uploadImageRejection({ size: PRODUCT_IMAGE_MAX_BYTES + 1, type: "image/jpeg" }),
+    "Images must be 5 MB or smaller.",
+  );
+  assert.equal(uploadImageRejection({ size: 2048, type: "image/gif" }), mimeRejection);
+  assert.equal(uploadImageRejection({ size: 2048, type: "image/svg+xml" }), mimeRejection);
+  assert.equal(uploadImageRejection({ size: 2048, type: "application/pdf" }), mimeRejection);
+  // Spoofed extension: filename claims .jpg but the reported MIME is not an allow-listed image type.
+  assert.equal(uploadImageRejection({ size: 2048, type: "image/jpg" }), mimeRejection);
+  assert.equal(isProductImageMime("image/jpg"), false);
+  assert.equal(isProductImageMime("image/gif"), false);
+  assert.equal(isProductImageMime("image/svg+xml"), false);
+});
+
+test("uploadImageRejection accepts exactly 5 MB and each allowed MIME", () => {
+  for (const type of PRODUCT_IMAGE_MIME_TYPES) {
+    assert.equal(isProductImageMime(type), true, type);
+    assert.equal(uploadImageRejection({ size: PRODUCT_IMAGE_MAX_BYTES, type }), null, type);
+    assert.equal(uploadImageRejection({ size: 1, type }), null, type);
+  }
+});
+
+test("journal shares the product-images bucket under the journal folder with the same rules", () => {
+  const previous = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://project.supabase.co";
+  try {
+    assert.equal(catalogImageFolder("journal"), "journal");
+    assert.equal(catalogImageObjectPath("journal", "image/avif", "essay-1"), "journal/essay-1.avif");
+    const journalUrl = publicObjectUrl(
+      "https://project.supabase.co",
+      PRODUCT_IMAGES_BUCKET,
+      catalogImageObjectPath("journal", "image/png", "essay-1"),
+    );
+    assert.equal(
+      journalUrl,
+      "https://project.supabase.co/storage/v1/object/public/product-images/journal/essay-1.png",
+    );
+    assert.equal(validateImageUrl(journalUrl), true);
+    assert.equal(journalFormSchema.safeParse({ ...essay, imageUrl: journalUrl }).success, true);
+    // Same rejection helper the journal upload path uses for MIME and size.
+    assert.equal(uploadImageRejection({ size: 100, type: "image/gif" }), mimeRejection);
+    assert.equal(uploadImageRejection({ size: PRODUCT_IMAGE_MAX_BYTES, type: "image/webp" }), null);
+  } finally {
+    if (previous === undefined) {
+      delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+    } else {
+      process.env.NEXT_PUBLIC_SUPABASE_URL = previous;
+    }
+  }
 });
