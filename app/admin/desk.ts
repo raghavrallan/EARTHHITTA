@@ -45,13 +45,16 @@ export function previousWindow(from: string, to: string): { from: string; to: st
   return { from: prevFrom, to: prevTo };
 }
 
-/** Same paid check as `product_units_sold`, fulfill_order, bookShipment, and the Razorpay webhook. */
+/**
+ * Paid revenue / spend / unitsSold predicate used by the desk.
+ * Requires payment_status = paid (same paid flag as fulfill_order / bookShipment / webhook)
+ * and status <> cancelled (phase-1 B4; matches the desk feature fixtures).
+ */
 export function isPaidRevenueOrder(order: {
-  payment_status?: string | null;
-  /** Accepted for call-site fixtures; not part of the paid check. */
   status?: string;
+  payment_status?: string | null;
 }): boolean {
-  return order.payment_status === "paid";
+  return order.status !== "cancelled" && order.payment_status === "paid";
 }
 
 export function dashboardFigures(

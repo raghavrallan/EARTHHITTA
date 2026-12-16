@@ -2,7 +2,7 @@
 
 ## 2026-12-16 (Phase 1 PR2 — auditor minors + paid units)
 
-- `product_units_sold` filters `payment_status = 'paid'` only (edited `20261210130000_product_units_sold.sql` in place; not on hosted); desk `isPaidRevenueOrder` matches that check for revenue / spentCents / `unitsSold`.
+- `product_units_sold` and desk `isPaidRevenueOrder` require `payment_status = 'paid'` and `status <> 'cancelled'` (edited `20261210130000_product_units_sold.sql` in place; not on hosted); revenue / spentCents / `unitsSold` share that helper so a later cancel counts 0.
 - Draft restore: essay and formulation editors use `useSyncExternalStore` (server snapshot null) for sessionStorage.
 - Orders desk: item-name pre-query `.limit(200)` with cap note; drop redundant in-memory `matchesQuery`.
 - Dashboard Orders card notes it includes unpaid on purpose (differs from revenue).
