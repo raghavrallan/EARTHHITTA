@@ -10,11 +10,11 @@ import { parseMoneyCents, rupeesToPaise } from "@/lib/money";
 import { assignedRole } from "@/lib/navigation";
 import {
   PRODUCT_IMAGES_BUCKET,
-  catalogImageFolder,
+  type CatalogImageFolder,
   catalogImageObjectPath,
-  isProductImageMime,
+  isCatalogImagePathForFolder,
+  parseCatalogImageUploadMeta,
   publicObjectUrl,
-  uploadImageRejection,
 } from "@/lib/storage/product-images";
 import { createClient } from "@/lib/supabase/server";
 import { journalFormSchema, productFormSchema, seoFormSchema, settingsFormSchema, settingsWrite, validateImageUrl } from "@/lib/validation";
@@ -27,61 +27,100 @@ function deskReturn(formData: FormData): "/admin/products" | "/admin/operations"
   return formulationReturn(formData.get("returnTo"));
 }
 
-export async function uploadCatalogImage(
-  formData: FormData,
-): Promise<{ url: string } | { error: string }> {
+async function catalogImageObjectExists(publicUrl: string): Promise<boolean> {
+  try {
+    const head = await fetch(publicUrl, { method: "HEAD" });
+    if (head.ok) {
+      return true;
+    }
+    if (head.status === 405 || head.status === 501) {
+      const ranged = await fetch(publicUrl, { method: "GET", headers: { Range: "bytes=0-0" } });
+      return ranged.ok || ranged.status === 206;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+async function removeCatalogImageObject(objectPath: string | undefined): Promise<void> {
+  if (!objectPath) {
+    return;
+  }
+  const supabase = await createClient();
+  await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([objectPath]);
+}
+
+/**
+ * Browser-direct upload: validate metadata only, return a signed upload URL.
+ * Bytes never enter the Server Action body (avoids the 1 MB / Vercel 4.5 MB caps).
+ */
+export async function createCatalogImageUpload(input: {
+  folder: string;
+  fileName: string;
+  type: string;
+  size: number;
+}): Promise<{ path: string; token: string; publicUrl: string } | { error: string }> {
   await requireAdmin();
 
-  const folder = catalogImageFolder(formData.get("folder"));
-  if (!folder) {
-    return { error: "Choose products or journal for the upload folder." };
+  const parsed = parseCatalogImageUploadMeta(input);
+  if (!parsed.ok) {
+    return { error: parsed.error };
   }
 
-  const file = formData.get("file");
-  if (!(file instanceof File)) {
-    return { error: "Choose an image to upload." };
-  }
-
-  const rejection = uploadImageRejection({ size: file.size, type: file.type });
-  if (rejection) {
-    return { error: rejection };
-  }
-  if (!isProductImageMime(file.type)) {
-    return { error: "Use a JPEG, PNG, WebP, or AVIF image." };
-  }
-
-  const objectPath = catalogImageObjectPath(folder, file.type, randomUUID());
-  const expectedUrl = publicObjectUrl(supabaseUrl(), PRODUCT_IMAGES_BUCKET, objectPath);
-  if (!validateImageUrl(expectedUrl)) {
+  const objectPath = catalogImageObjectPath(parsed.data.folder, parsed.data.type, randomUUID());
+  const publicUrl = publicObjectUrl(supabaseUrl(), PRODUCT_IMAGES_BUCKET, objectPath);
+  if (!validateImageUrl(publicUrl)) {
     return {
       error: "The public storage URL is not https from an allowed host. Check NEXT_PUBLIC_SUPABASE_URL.",
     };
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.storage.from(PRODUCT_IMAGES_BUCKET).upload(objectPath, file, {
-    contentType: file.type,
-    upsert: false,
-    cacheControl: "3600",
-  });
-  if (error) {
-    return { error: "The image could not be uploaded." };
+  const { data, error } = await supabase.storage
+    .from(PRODUCT_IMAGES_BUCKET)
+    .createSignedUploadUrl(objectPath);
+  if (error || !data?.token || !data.path) {
+    return { error: "The upload could not be prepared." };
   }
 
-  const { data } = supabase.storage.from(PRODUCT_IMAGES_BUCKET).getPublicUrl(objectPath);
-  const url = data.publicUrl || expectedUrl;
-  if (validateImageUrl(url)) {
-    return { url };
+  return { path: data.path, token: data.token, publicUrl };
+}
+
+async function resolveImageUrlForSave(
+  formData: FormData,
+  folder: CatalogImageFolder,
+): Promise<{ url: string; storagePath?: string } | { error: string }> {
+  const storagePath = String(formData.get("imageStoragePath") ?? "").trim();
+  if (!storagePath) {
+    return { url: String(formData.get("imageUrl") ?? "") };
   }
 
-  await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([objectPath]);
-  return {
-    error: "Upload succeeded, but the public URL is not https from an allowed host. The object was removed.",
-  };
+  if (!isCatalogImagePathForFolder(folder, storagePath)) {
+    return { error: "That image path is not allowed." };
+  }
+
+  const url = publicObjectUrl(supabaseUrl(), PRODUCT_IMAGES_BUCKET, storagePath);
+  if (!validateImageUrl(url)) {
+    return { error: "The public storage URL is not https from an allowed host." };
+  }
+
+  if (!(await catalogImageObjectExists(url))) {
+    return { error: "That image is missing from storage." };
+  }
+
+  return { url, storagePath };
 }
 
 export async function saveProduct(formData: FormData): Promise<void> {
   await requireAdmin();
+  const back = deskReturn(formData);
+  const image = await resolveImageUrlForSave(formData, "products");
+  if ("error" in image) {
+    await removeCatalogImageObject(String(formData.get("imageStoragePath") ?? "").trim() || undefined);
+    notice(back, image.error);
+  }
+
   const price = rupeesToPaise(String(formData.get("price") ?? ""));
   const parsed = productFormSchema.safeParse({
     id: formData.get("id") || undefined,
@@ -96,17 +135,18 @@ export async function saveProduct(formData: FormData): Promise<void> {
     stock: formData.get("stock"),
     summary: formData.get("summary"),
     description: formData.get("description"),
-    imageUrl: formData.get("imageUrl"),
+    imageUrl: image.url,
     imageAlt: formData.get("imageAlt"),
     published: formData.get("published") === "on",
     sortOrder: formData.get("sortOrder") || 0,
     weightGrams: formData.get("weightGrams") || 250,
   });
-  const back = deskReturn(formData);
   if (!parsed.success) {
+    await removeCatalogImageObject(image.storagePath);
     notice(back, "Check the formulation fields.");
   }
   if (price === null) {
+    await removeCatalogImageObject(image.storagePath);
     notice(back, "Enter a price above zero.");
   }
 
@@ -135,6 +175,7 @@ export async function saveProduct(formData: FormData): Promise<void> {
     : await supabase.from("products").insert(row);
 
   if (write.error) {
+    await removeCatalogImageObject(image.storagePath);
     notice(back, "The formulation could not be saved. The slug may already exist.");
   }
 
@@ -183,6 +224,12 @@ export async function setProductListed(formData: FormData): Promise<void> {
 
 export async function saveJournal(formData: FormData): Promise<void> {
   await requireAdmin();
+  const image = await resolveImageUrlForSave(formData, "journal");
+  if ("error" in image) {
+    await removeCatalogImageObject(String(formData.get("imageStoragePath") ?? "").trim() || undefined);
+    notice("/admin/journal", image.error);
+  }
+
   const parsed = journalFormSchema.safeParse({
     id: formData.get("id") || undefined,
     slug: formData.get("slug"),
@@ -191,11 +238,12 @@ export async function saveJournal(formData: FormData): Promise<void> {
     excerpt: formData.get("excerpt"),
     body: formData.get("body"),
     readMinutes: formData.get("readMinutes"),
-    imageUrl: formData.get("imageUrl"),
+    imageUrl: image.url,
     imageAlt: formData.get("imageAlt"),
     published: formData.get("published") === "on",
   });
   if (!parsed.success) {
+    await removeCatalogImageObject(image.storagePath);
     notice("/admin/journal", "Check the essay fields.");
   }
 
@@ -217,6 +265,7 @@ export async function saveJournal(formData: FormData): Promise<void> {
     ? await supabase.from("journal_posts").update(row).eq("id", parsed.data.id)
     : await supabase.from("journal_posts").insert(row);
   if (write.error) {
+    await removeCatalogImageObject(image.storagePath);
     notice("/admin/journal", "The essay could not be saved.");
   }
   revalidatePath("/", "layout");

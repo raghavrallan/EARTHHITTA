@@ -1,9 +1,14 @@
 "use client";
 
 import { useRef, useState, useTransition, type ChangeEvent } from "react";
-import { uploadCatalogImage } from "@/app/admin/actions";
+import { createCatalogImageUpload } from "@/app/admin/actions";
 import { fieldClass, quietButton } from "@/components/ui/forms";
-import type { CatalogImageFolder } from "@/lib/storage/product-images";
+import {
+  PRODUCT_IMAGES_BUCKET,
+  type CatalogImageFolder,
+  uploadImageRejection,
+} from "@/lib/storage/product-images";
+import { createBrowserSupabase } from "@/lib/supabase/browser";
 
 export function ImageUrlField({
   name = "imageUrl",
@@ -21,6 +26,7 @@ export function ImageUrlField({
   required?: boolean;
 }) {
   const urlRef = useRef<HTMLInputElement>(null);
+  const pathRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
@@ -30,6 +36,12 @@ export function ImageUrlField({
     fileRef.current?.click();
   }
 
+  function clearStoragePath() {
+    if (pathRef.current) {
+      pathRef.current.value = "";
+    }
+  }
+
   function onFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -37,20 +49,46 @@ export function ImageUrlField({
       return;
     }
 
+    const rejection = uploadImageRejection({ size: file.size, type: file.type });
+    if (rejection) {
+      setTone("error");
+      setMessage(rejection);
+      return;
+    }
+
     setMessage(null);
     startTransition(async () => {
       try {
-        const body = new FormData();
-        body.set("folder", folder);
-        body.set("file", file);
-        const result = await uploadCatalogImage(body);
-        if ("error" in result) {
+        const prepared = await createCatalogImageUpload({
+          folder,
+          fileName: file.name,
+          type: file.type,
+          size: file.size,
+        });
+        if ("error" in prepared) {
           setTone("error");
-          setMessage(result.error);
+          setMessage(prepared.error);
           return;
         }
+
+        const supabase = createBrowserSupabase();
+        const { error } = await supabase.storage
+          .from(PRODUCT_IMAGES_BUCKET)
+          .uploadToSignedUrl(prepared.path, prepared.token, file, {
+            contentType: file.type,
+            cacheControl: "3600",
+          });
+        if (error) {
+          setTone("error");
+          setMessage("The image could not be uploaded.");
+          return;
+        }
+
         if (urlRef.current) {
-          urlRef.current.value = result.url;
+          urlRef.current.value = prepared.publicUrl;
+        }
+        if (pathRef.current) {
+          pathRef.current.value = prepared.path;
         }
         setTone("ok");
         setMessage("Image uploaded. Save the form to keep this URL.");
@@ -73,8 +111,10 @@ export function ImageUrlField({
           required={required}
           className={fieldClass}
           placeholder="https://…"
+          onChange={clearStoragePath}
         />
       </label>
+      <input ref={pathRef} type="hidden" name="imageStoragePath" defaultValue="" />
       <div className="flex flex-wrap items-center gap-3">
         <input
           ref={fileRef}
