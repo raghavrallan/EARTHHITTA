@@ -80,6 +80,124 @@ test("dashboard money counts paid non-cancelled only; order counts stay non-canc
   });
 });
 
+test("B4 triad: paid, unpaid, and cancelled seed each desk figure correctly", () => {
+  const paid = { status: "fulfilled", payment_status: "paid", total_cents: 5000 };
+  const unpaid = { status: "placed", payment_status: "unpaid", total_cents: 3000 };
+  const cancelled = { status: "cancelled", payment_status: "unpaid", total_cents: 2000 };
+
+  assert.deepEqual(dashboardFigures([paid, unpaid, cancelled]), {
+    activeCount: 2,
+    paidCount: 1,
+    revenue: 5000,
+    average: 5000,
+    placed: 1,
+    awaitingPayment: 1,
+  });
+
+  const sold = unitsSold(
+    [
+      { id: "paid", ...paid },
+      { id: "unpaid", ...unpaid },
+      { id: "cancelled", ...cancelled },
+    ],
+    [
+      { product_id: "tea", quantity: 2, order_id: "paid" },
+      { product_id: "tea", quantity: 3, order_id: "unpaid" },
+      { product_id: "tea", quantity: 4, order_id: "cancelled" },
+    ],
+  );
+  assert.equal(sold.get("tea"), 2);
+
+  const stats = customerOrderStats([
+    {
+      user_id: "buyer",
+      phone: "9000000001",
+      created_at: "2026-12-08T10:00:00.000Z",
+      ...paid,
+    },
+    {
+      user_id: "buyer",
+      phone: "9000000001",
+      created_at: "2026-12-07T10:00:00.000Z",
+      ...unpaid,
+    },
+    {
+      user_id: "buyer",
+      phone: "9000000001",
+      created_at: "2026-12-06T10:00:00.000Z",
+      ...cancelled,
+    },
+  ]);
+  const row = stats.get("buyer");
+  assert.equal(row?.orderCount, 2);
+  assert.equal(row?.spentCents, 5000);
+});
+
+test("desk date window: from-only, to-only, both, inclusive edges, invalid input", () => {
+  // from-only keeps the submitted from and defaults to today
+  assert.deepEqual(dashboardRange({ from: "2026-12-01" }, today), {
+    from: "2026-12-01",
+    to: "2026-12-08",
+  });
+  // to-only keeps the submitted to and defaults from to thirty days ending today
+  assert.deepEqual(dashboardRange({ to: "2026-12-03" }, today), {
+    from: "2026-11-09",
+    to: "2026-12-03",
+  });
+  // both ends honored
+  assert.deepEqual(dashboardRange({ from: "2026-11-20", to: "2026-11-22" }, today), {
+    from: "2026-11-20",
+    to: "2026-11-22",
+  });
+  // inclusive same-day bounds (start of from day through end of to day)
+  assert.deepEqual(windowBounds("2026-12-01", "2026-12-01"), {
+    start: "2026-12-01T00:00:00.000Z",
+    end: "2026-12-01T23:59:59.999Z",
+  });
+  assert.deepEqual(windowBounds("2026-12-01", "2026-12-03"), {
+    start: "2026-12-01T00:00:00.000Z",
+    end: "2026-12-03T23:59:59.999Z",
+  });
+  // invalid day strings (wrong shape) are treated as unset for that end; no throw
+  assert.deepEqual(dashboardRange({ from: "12-01-2026", to: "not-a-day" }, today), {
+    from: "2026-11-09",
+    to: "2026-12-08",
+  });
+  assert.deepEqual(dashboardRange({ from: "", to: "yesterday" }, today), {
+    from: "2026-11-09",
+    to: "2026-12-08",
+  });
+  // YYYY-MM-DD shape is accepted by the helper even when the calendar day is nonsense
+  assert.deepEqual(dashboardRange({ from: "2026-13-40", to: "2026-12-01" }, today), {
+    from: "2026-13-40",
+    to: "2026-12-01",
+  });
+  assert.equal(previousWindow("bad", "2026-12-01"), null);
+  assert.equal(previousWindow("2026-12-01", "nope"), null);
+  assert.doesNotThrow(() => dashboardRange({ from: "nope", to: "also-nope" }, today));
+  assert.doesNotThrow(() => previousWindow("x", "y"));
+});
+
+test("orders packing fields and blocking shipment statuses match the desk rules", () => {
+  assert.equal(
+    matchesQuery("spice", ["Buyer Test", "buyer@earthhitta.test", "12 Spice Lane", "Kochi", "Kerala", "682001"]),
+    true,
+  );
+  assert.equal(
+    matchesQuery("682001", ["Buyer Test", "buyer@earthhitta.test", "12 Spice Lane", "Kochi", "Kerala", "682001"]),
+    true,
+  );
+  assert.equal(
+    matchesQuery("buyer@", ["Buyer Test", "buyer@earthhitta.test", "12 Spice Lane", "Kochi", "Kerala", "682001"]),
+    true,
+  );
+
+  for (const status of ["in_transit", "delivered", "returned", "cancelled"]) {
+    assert.equal(shipmentIsBlocking({ status, awb: null }), true);
+    assert.equal(canCancelOrder({ status: "placed", payment_status: "unpaid" }, { status, awb: null }), false);
+  }
+});
+
 test("units sold and spend are paid-only; order counts stay non-cancelled; cancel visibility matches option b", () => {
   assert.deepEqual(
     atOrUnderStock(

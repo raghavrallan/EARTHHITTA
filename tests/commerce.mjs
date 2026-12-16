@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 
@@ -17,6 +18,22 @@ function loadEnv() {
   } catch (err) {
     if (err.code !== "ENOENT") throw err;
   }
+}
+
+function resolveDbUrl() {
+  if (process.env.DB_URL) {
+    return process.env.DB_URL.replace(/^"|"$/g, "");
+  }
+  try {
+    const status = execFileSync("supabase", ["status", "-o", "env"], { encoding: "utf8" });
+    const match = status.match(/^DB_URL=(.*)$/m);
+    if (match) {
+      return match[1].trim().replace(/^"|"$/g, "").replace(/^'|'$/g, "");
+    }
+  } catch {
+    // Fall through to the local Supabase default.
+  }
+  return "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 }
 
 let assertions = 0;
@@ -41,6 +58,7 @@ const admin = createClient(url, service, { auth: { persistSession: false, autoRe
 const stamp = Date.now();
 const buyerEmail = `buyer.${stamp}@earthhitta.test`;
 const otherEmail = `other.${stamp}@earthhitta.test`;
+const strangerEmail = `stranger.${stamp}@earthhitta.test`;
 const password = "ritual-test-pass";
 
 const { data: before } = await admin.from("products").select("stock").eq("id", productId).single();
@@ -50,12 +68,18 @@ const startingStock = before.stock;
 const created = [];
 
 try {
-  for (const email of [buyerEmail, otherEmail]) {
+  for (const email of [buyerEmail, otherEmail, strangerEmail]) {
     const { data, error } = await admin.auth.admin.createUser({
       email,
       password,
       email_confirm: true,
-      user_metadata: { full_name: email.startsWith("buyer") ? "Buyer Test" : "Other Test" },
+      user_metadata: {
+        full_name: email.startsWith("buyer")
+          ? "Buyer Test"
+          : email.startsWith("other")
+            ? "Other Test"
+            : "Stranger Test",
+      },
     });
     if (error || !data.user) {
       throw new Error(error?.message ?? "Could not create a test account.");
@@ -65,9 +89,11 @@ try {
 
   const buyer = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
   const other = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const stranger = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
   const buyerSignIn = await buyer.auth.signInWithPassword({ email: buyerEmail, password });
   const otherSignIn = await other.auth.signInWithPassword({ email: otherEmail, password });
-  assert(!buyerSignIn.error && !otherSignIn.error, "Test accounts could not sign in.");
+  const strangerSignIn = await stranger.auth.signInWithPassword({ email: strangerEmail, password });
+  assert(!buyerSignIn.error && !otherSignIn.error && !strangerSignIn.error, "Test accounts could not sign in.");
 
   const { data: cart, error: cartError } = await buyer.from("carts").select("id").single();
   assert(!cartError && cart, "A new account did not receive a bag.");
@@ -457,6 +483,93 @@ try {
   assert(String(paidFailedCancel.error.message).includes("paid"), paidFailedCancel.error.message);
   const { data: stockAfterPaidFailed } = await admin.from("products").select("stock").eq("id", productId).single();
   assert(stockAfterPaidFailed.stock === stockBeforePaidFailed.stock, "Paid failed cancel changed stock.");
+
+  // paid with no shipment → cancel refused, stock unchanged
+  const paidPlainId = await placeTestOrder("paid-plain");
+  const { data: stockBeforePaidPlain } = await admin.from("products").select("stock").eq("id", productId).single();
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", paidPlainId);
+  const paidPlainCancel = await buyer.rpc("cancel_order", { p_order: paidPlainId });
+  assert(paidPlainCancel.error, "Paid order without shipment should not cancel.");
+  assert(String(paidPlainCancel.error.message).includes("paid"), paidPlainCancel.error.message);
+  const { data: stockAfterPaidPlain } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(stockAfterPaidPlain.stock === stockBeforePaidPlain.stock, "Paid plain cancel changed stock.");
+
+  // unpaid + other shipment statuses → cancel refused
+  for (const status of ["in_transit", "delivered", "returned", "cancelled"]) {
+    const blockedId = await placeTestOrder(`status-${status}`);
+    const { data: stockBeforeBlocked } = await admin.from("products").select("stock").eq("id", productId).single();
+    await admin.from("shipments").upsert({
+      order_id: blockedId,
+      provider: "shiprocket",
+      status,
+      awb: null,
+      updated_at: new Date().toISOString(),
+    });
+    const blockedCancel = await buyer.rpc("cancel_order", { p_order: blockedId });
+    assert(blockedCancel.error, `Cancel should fail for shipment status ${status}.`);
+    assert(String(blockedCancel.error.message).includes("shipment"), blockedCancel.error.message);
+    const { data: stockAfterBlocked } = await admin.from("products").select("stock").eq("id", productId).single();
+    assert(stockAfterBlocked.stock === stockBeforeBlocked.stock, `Cancel with ${status} changed stock.`);
+    await admin.from("orders").update({ status: "cancelled" }).eq("id", blockedId);
+    await admin.from("products").update({ stock: stockBeforeBlocked.stock + 7 }).eq("id", productId);
+  }
+
+  // non-owner / non-admin customer cannot cancel someone else's unpaid order
+  const foreignId = await placeTestOrder("foreign-owner");
+  const foreignCancel = await stranger.rpc("cancel_order", { p_order: foreignId });
+  assert(foreignCancel.error, "Non-owner customer cancelled someone else's order.");
+  const { data: foreignStillPlaced } = await admin.from("orders").select("status").eq("id", foreignId).single();
+  assert(foreignStillPlaced?.status === "placed", `Foreign cancel left status ${foreignStillPlaced?.status}.`);
+
+  // anon cannot cancel
+  const anonClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const anonCancel = await anonClient.rpc("cancel_order", { p_order: foreignId });
+  assert(anonCancel.error, "Anonymous cancel should fail.");
+  const { data: afterAnon } = await admin.from("orders").select("status").eq("id", foreignId).single();
+  assert(afterAnon?.status === "placed", "Anonymous cancel changed order status.");
+
+  // admin can cancel another user's unpaid order and stock is released
+  const { data: stockBeforeAdminCancel } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { error: adminCancelError } = await other.rpc("cancel_order", { p_order: foreignId });
+  assert(!adminCancelError, adminCancelError?.message ?? "Admin cancel of unpaid order failed.");
+  const { data: adminCancelled } = await admin.from("orders").select("status").eq("id", foreignId).single();
+  assert(adminCancelled?.status === "cancelled", `Admin cancel left status ${adminCancelled?.status}.`);
+  const { data: stockAfterAdminCancel } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterAdminCancel.stock === stockBeforeAdminCancel.stock + 7,
+    "Admin cancel did not restore stock.",
+  );
+
+  // non-admin and anon cannot fulfill a paid order; admin can
+  const fulfillTargetId = await placeTestOrder("fulfill-auth");
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", fulfillTargetId);
+  const customerFulfillPaid = await buyer.rpc("fulfill_order", { p_order: fulfillTargetId });
+  assert(customerFulfillPaid.error, "Customer fulfilled a paid order.");
+  const strangerFulfillPaid = await stranger.rpc("fulfill_order", { p_order: fulfillTargetId });
+  assert(strangerFulfillPaid.error, "Non-admin stranger fulfilled a paid order.");
+  const anonFulfill = await anonClient.rpc("fulfill_order", { p_order: fulfillTargetId });
+  assert(anonFulfill.error, "Anonymous fulfill should fail.");
+  const { error: adminFulfillError } = await other.rpc("fulfill_order", { p_order: fulfillTargetId });
+  assert(!adminFulfillError, adminFulfillError?.message ?? "Admin fulfill of paid order failed.");
+  const { data: fulfilledRow } = await admin.from("orders").select("status").eq("id", fulfillTargetId).single();
+  assert(fulfilledRow?.status === "fulfilled", `Admin fulfill left status ${fulfilledRow?.status}.`);
+
+  // Exactly one cancel_order(uuid) signature (no overload left)
+  const dbUrl = resolveDbUrl();
+  const cancelCount = execFileSync(
+    "psql",
+    [dbUrl, "-v", "ON_ERROR_STOP=1", "-tAc",
+      "SELECT COUNT(*) FROM pg_proc WHERE proname = 'cancel_order' AND pronamespace = 'public'::regnamespace;"],
+    { encoding: "utf8" },
+  ).trim();
+  assert(cancelCount === "1", `Expected exactly one public.cancel_order, found ${cancelCount}.`);
+  const cancelArgs = execFileSync(
+    "psql",
+    [dbUrl, "-v", "ON_ERROR_STOP=1", "-tAc",
+      "SELECT pg_get_function_identity_arguments(oid) FROM pg_proc WHERE proname = 'cancel_order' AND pronamespace = 'public'::regnamespace;"],
+    { encoding: "utf8" },
+  ).trim();
+  assert(cancelArgs === "p_order uuid" || cancelArgs === "uuid", `Unexpected cancel_order args: ${cancelArgs}`);
 
   console.log(`commerce checks passed (${assertions} assertions)`);
 } finally {
