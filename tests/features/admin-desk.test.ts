@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   atOrUnderStock,
+  chunkIds,
   csvEscape,
   csvNeedsFormulaGuard,
   customerOrderStats,
@@ -10,6 +11,8 @@ import {
   dashboardFigures,
   dashboardRange,
   dayParam,
+  DESK_PAGE_SIZE,
+  fetchAllRows,
   filterByStock,
   matchesQuery,
   orderQueryFields,
@@ -29,7 +32,8 @@ import { seoFormSchema } from "../../lib/validation.ts";
 
 const today = new Date("2026-12-08T15:00:00.000Z");
 
-const deskListHeader = "Date,Name,City,Phone,Items,Total,Payment,Status,Airway bill";
+const packCsvHeader =
+  "Date,Name,Email,Phone,Street,City,Region,Postal code,Items,Total,Payment,Status,Airway bill";
 
 test("desk search is case-insensitive, and blank search matches every row", () => {
   assert.equal(matchesQuery(undefined, ["Mindful Herbal Tea"]), true);
@@ -101,7 +105,10 @@ test("orders date window needs both valid days; blank means the full packing lis
   assert.equal(ordersDateWindow({}), null);
   assert.equal(ordersDateWindow({ from: "nope", to: "also-no" }), null);
   assert.equal(ordersDateWindow({ from: "2026-12-01", to: "bad" }), null);
-  assert.equal(ordersDateWindow({ from: "2026-12-08", to: "2026-12-01" }), null);
+  assert.deepEqual(ordersDateWindow({ from: "2026-12-08", to: "2026-12-01" }), {
+    from: "2026-12-01",
+    to: "2026-12-08",
+  });
   assert.deepEqual(ordersDateWindow({ from: "2026-12-01", to: "2026-12-01" }), {
     from: "2026-12-01",
     to: "2026-12-01",
@@ -134,8 +141,12 @@ test("orders CSV includes the header, escapes fields, and keeps unpaid rows from
     {
       created_at: "2026-12-02T10:00:00.000Z",
       full_name: "Ada, Botanist",
+      email: "ada@example.com",
       phone: "9876543210",
+      line1: '12 "Herb" Lane',
       city: "Panaji",
+      region: "Goa",
+      postal_code: "403001",
       items: "Mindful Herbal Tea × 2",
       total_cents: 4500,
       payment_status: "unpaid",
@@ -145,8 +156,12 @@ test("orders CSV includes the header, escapes fields, and keeps unpaid rows from
     {
       created_at: "2026-12-03T10:00:00.000Z",
       full_name: "Bea",
+      email: "bea@example.com",
       phone: null,
+      line1: "1 Quiet Road",
       city: "Mapusa",
+      region: "Goa",
+      postal_code: "403507",
       items: "Oil × 1",
       total_cents: 19900,
       payment_status: "paid",
@@ -154,13 +169,14 @@ test("orders CSV includes the header, escapes fields, and keeps unpaid rows from
       awb: "AWB123",
     },
   ]);
-  assert.ok(csv.startsWith(`${deskListHeader}\n`));
+  assert.ok(csv.startsWith(`${packCsvHeader}\n`));
   assert.ok(csv.includes("unpaid"));
   assert.ok(csv.includes('"Ada, Botanist"'));
+  assert.ok(csv.includes('"12 ""Herb"" Lane"'));
+  assert.ok(csv.includes("ada@example.com"));
   assert.ok(csv.includes("45.00"));
   assert.ok(csv.includes("199.00"));
   assert.ok(csv.includes("AWB123"));
-  assert.ok(!csv.includes("@example.com"));
   assert.equal(csv.split("\n").filter(Boolean).length, 3);
 });
 
@@ -181,14 +197,17 @@ test("csvEscape prefixes cells that start with = + - @ tab or CR so spreadsheets
   assert.equal(csvEscape("12 Spice Lane"), "12 Spice Lane");
 });
 
-test("orders CSV matches the desk list columns and does not add email or address PII", () => {
-  const deskVisibleHeaders = deskListHeader.split(",");
+test("orders CSV includes pack columns from phase-1 (email and address) and omits internal ids", () => {
   const csv = ordersCsv([
     {
       created_at: "2026-12-02T10:00:00.000Z",
       full_name: "Ada",
+      email: "ada@example.com",
       phone: "9876543210",
+      line1: "12 Spice Lane",
       city: "Kochi",
+      region: "Kerala",
+      postal_code: "682001",
       items: "Tea × 1",
       total_cents: 3200,
       payment_status: "unpaid",
@@ -197,15 +216,36 @@ test("orders CSV matches the desk list columns and does not add email or address
     },
   ]);
   const header = csv.split("\n")[0];
-  assert.equal(header, deskListHeader);
-  assert.deepEqual(header.split(","), deskVisibleHeaders);
+  assert.equal(header, packCsvHeader);
+  assert.ok(csv.includes("Email"));
+  assert.ok(csv.includes("Street"));
+  assert.ok(csv.includes("Postal code"));
+  assert.ok(csv.includes("ada@example.com"));
+  assert.ok(csv.includes("12 Spice Lane"));
   assert.equal(csv.includes("user_id"), false);
   assert.equal(csv.includes("payment_id"), false);
   assert.equal(csv.includes("idempotency"), false);
-  assert.equal(csv.includes("Email"), false);
-  assert.equal(csv.includes("Street"), false);
-  assert.equal(csv.includes("Postal"), false);
-  assert.equal(csv.includes("@"), false);
+});
+
+test("fetchAllRows pages past the PostgREST max_rows cap", async () => {
+  assert.equal(DESK_PAGE_SIZE, 1000);
+  assert.deepEqual(chunkIds(["a", "b", "c"], 2), [["a", "b"], ["c"]]);
+  assert.deepEqual(chunkIds([]), []);
+
+  const pages: Array<{ from: number; to: number }> = [];
+  const { data, error } = await fetchAllRows<{ id: number }>(async (from, to) => {
+    pages.push({ from, to });
+    if (from === 0) {
+      return { data: Array.from({ length: DESK_PAGE_SIZE }, (_, index) => ({ id: index })), error: null };
+    }
+    return { data: [{ id: DESK_PAGE_SIZE }], error: null };
+  });
+  assert.equal(error, null);
+  assert.equal(data.length, DESK_PAGE_SIZE + 1);
+  assert.deepEqual(pages, [
+    { from: 0, to: DESK_PAGE_SIZE - 1 },
+    { from: DESK_PAGE_SIZE, to: DESK_PAGE_SIZE * 2 - 1 },
+  ]);
 });
 
 test("desk search zod parsing returns a clean query for empty, long, and special input", () => {

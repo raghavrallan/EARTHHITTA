@@ -15,7 +15,7 @@ Server Actions are not in that file. Next.js posts them as a flight body with an
 | POST | `/api/razorpay/webhook` | Checks `X-Razorpay-Signature`. `payment.captured` sets `payment_status` to `paid` and queues `book_shipment`. `payment.failed` sets `failed` on an unpaid match and does not queue a courier. |
 | POST | `/api/ops/jobs` | Bearer `JOBS_SECRET`. Claims up to 10 jobs and runs them. Returns `{ claimed, done, retried }`. |
 | GET | `/auth/callback` | Browser redirect. Exchanges the email `code` and sends the person to `next`. |
-| GET | `/admin/orders/export` | Admin session required (`requireAdmin()`). CSV of the filtered orders desk set (`status`, `q`, `from`, `to` when both dates are valid). Same columns as the orders list; formula-risk cells are escaped. |
+| GET | `/admin/orders/export` | Admin session required (`requireAdmin()`). CSV of the filtered orders desk set (`status`, `q`, `from`, `to` when both dates are valid; reversed ends swap). Pack columns include email and address; rows are paged past PostgREST max_rows; formula-risk cells are escaped. |
 
 ## Server actions
 
