@@ -67,8 +67,36 @@ export async function POST(request: Request) {
     if (data?.id) {
       try {
         await enqueueShipment(data.id);
-      } catch {
+      } catch (e) {
+        console.error(
+          "[Webhook] enqueueShipment failed:",
+          e instanceof Error ? e.message : e,
+        );
         return NextResponse.json({ error: "Payment captured but shipment queue failed", orderId: data.id }, { status: 500 });
+      }
+    } else {
+      // Expiry/cancel may have committed between the fetch and the placed-only update.
+      const { data: raced, error: raceError } = await supabase
+        .from("orders")
+        .select("id, status")
+        .eq("razorpay_order_id", payment.order_id)
+        .maybeSingle();
+      if (raceError) {
+        console.error("[Webhook] Failed to re-read order after empty capture update:", raceError.message);
+        return NextResponse.json({ error: "Database error" }, { status: 500 });
+      }
+      if (raced?.status === "expired" || raced?.status === "cancelled") {
+        console.error(
+          `[Webhook] Attempted to capture payment for ${raced.status} order ${raced.id}. Payment ID: ${payment.id}. REFUND REQUIRED.`,
+        );
+        return NextResponse.json(
+          {
+            error: `Cannot capture payment for ${raced.status} order - refund required`,
+            orderId: raced.id,
+            paymentId: payment.id,
+          },
+          { status: 400 },
+        );
       }
     }
   }

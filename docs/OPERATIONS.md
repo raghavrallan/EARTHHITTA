@@ -92,7 +92,7 @@ The pg_cron job `earthhitta-expire-stale-orders` calls `expire_stale_orders()` d
 
 The function runs opportunistically during checkout. Manual invocation via RPC is not needed in local dev.
 
-If a customer attempts to pay for an expired order, the Razorpay webhook will reject the payment and log it for manual refund. Webhook 500 responses return a plain error body (no Postgres `details` / `error.message`); details are logged server-side only.
+If a customer attempts to pay for an expired order, the Razorpay webhook will reject the payment and log it for manual refund. If expiry (or cancel) wins the race between the webhook’s fetch and its `placed`-only capture update, the handler re-reads the order, logs REFUND REQUIRED, and returns 400—never a silent `{ ok: true }`. Webhook 500 responses return a plain error body (no Postgres `details` / `error.message`); details are logged server-side only.
 
 ## Security Configuration
 
