@@ -28,12 +28,19 @@ begin
       and expired_at is null
     returning id, user_id
   ),
-  stock_restored as (
-    update public.products p
-    set stock = p.stock + oi.quantity
+  -- Aggregate first: a plain UPDATE ... FROM order_items would apply only one
+  -- matching row per product when several expired orders share the same product_id.
+  stock_by_product as (
+    select oi.product_id, sum(oi.quantity)::integer as qty
     from public.order_items oi
     join expired_orders eo on oi.order_id = eo.id
-    where p.id = oi.product_id
+    group by oi.product_id
+  ),
+  stock_restored as (
+    update public.products p
+    set stock = p.stock + s.qty
+    from stock_by_product s
+    where p.id = s.product_id
     returning 1
   )
   select count(*)::integer into v_count from expired_orders;

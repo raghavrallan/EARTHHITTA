@@ -155,7 +155,7 @@ id: order-expiry
 status: tested
 code: supabase/migrations/20261217100000_expire_failed_payment_orders.sql, supabase/migrations/20261210050000_schedule_ops_crons.sql
 test: tests/commerce.mjs
-assertion: expire_stale_orders expires placed+unpaid and placed+failed older than 30 minutes and restores stock once; a second run is a no-op; younger failed stay placed with stock held; paid placed never expire even when backdated; failed-to-paid under 30 minutes stays placed and still enqueues shipment; anon and authenticated cannot execute the function (service_role only).
+assertion: expire_stale_orders expires placed+unpaid and placed+failed older than 30 minutes and restores stock once, including when multiple expired orders share a product_id (stock rises by the sum of line qtys); a second run is a no-op; younger failed stay placed with stock held; paid placed never expire even when backdated; failed-to-paid under 30 minutes stays placed and still enqueues shipment; anon and authenticated cannot execute the function (service_role only).
 ```
 
 ```feature
