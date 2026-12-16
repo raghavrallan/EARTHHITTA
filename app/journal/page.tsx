@@ -7,10 +7,15 @@ import { StoreFrame } from "@/components/storefront/store-frame";
 import { PageIntro } from "@/components/ui/forms";
 import { listPosts } from "@/lib/queries/content";
 import { getSeo } from "@/lib/queries/home";
+import { publicPageMetadata } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getSeo("/journal");
-  return { title: seo?.title ?? "Journal", description: seo?.description };
+  return publicPageMetadata({
+    path: "/journal",
+    title: seo?.title ?? "Journal",
+    description: seo?.description,
+  });
 }
 
 export default function JournalPage() {

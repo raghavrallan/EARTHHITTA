@@ -11,10 +11,15 @@ import { getProfile } from "@/lib/auth";
 import { checkoutChargesCard } from "@/lib/payments/checkout";
 import { getCart, getShippingRule } from "@/lib/queries/commerce";
 import { getSeo } from "@/lib/queries/home";
+import { privatePageMetadata } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getSeo("/cart");
-  return { title: seo?.title ?? "Your bag", description: seo?.description };
+  return privatePageMetadata({
+    path: "/cart",
+    title: seo?.title ?? "Your bag",
+    description: seo?.description,
+  });
 }
 
 export default function CartPage() {
