@@ -66,3 +66,40 @@ export function orderSearchFields(order: {
 }, items: Array<{ name: string }>): Array<string | null> {
   return [order.id, order.full_name, order.email, order.city, order.phone, ...items.map((item) => item.name)];
 }
+
+/** PostgREST `.or()` for the orders desk: id_text + address fields + optional item-name hits. */
+export function orderDeskSearchOr(query: string, itemOrderIds: string[]): string {
+  const parts = [
+    orIlike("id_text", query),
+    orIlike("full_name", query),
+    orIlike("email", query),
+    orIlike("city", query),
+    orIlike("phone", query),
+  ];
+  const uniqueIds = [...new Set(itemOrderIds.filter(Boolean))];
+  if (uniqueIds.length > 0) {
+    parts.push(`id.in.(${uniqueIds.join(",")})`);
+  }
+  return parts.join(",");
+}
+
+/** Max serialized draft size that still fits in a browser cookie with room for attributes. */
+export const DESK_DRAFT_COOKIE_MAX = 3500;
+
+export function deskDraftFitsCookie(payload: unknown): boolean {
+  try {
+    return JSON.stringify(payload).length <= DESK_DRAFT_COOKIE_MAX;
+  } catch {
+    return false;
+  }
+}
+
+export function draftMatchesEdit(
+  draftId: string | undefined | null,
+  editKey: string,
+): boolean {
+  if (editKey === "new") {
+    return !draftId;
+  }
+  return Boolean(draftId && draftId === editKey);
+}

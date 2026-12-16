@@ -8,7 +8,15 @@ import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { quietButton } from "@/components/ui/forms";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { requireAdmin } from "@/lib/auth";
-import { DESK_PAGE_SIZE, deskPage, listIsIncomplete, orderSearchFields, orIlike, pageRange } from "@/lib/desk-helpers";
+import {
+  DESK_PAGE_SIZE,
+  deskPage,
+  ilikeContains,
+  listIsIncomplete,
+  orderDeskSearchOr,
+  orderSearchFields,
+  pageRange,
+} from "@/lib/desk-helpers";
 import { formatMoney } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 
@@ -59,6 +67,16 @@ async function AdminOrders({
   const page = deskPage(params.page);
   const { from, to } = pageRange(page);
   const supabase = await createClient();
+
+  let itemOrderIds: string[] = [];
+  if (query) {
+    const itemHits = await supabase.from("order_items").select("order_id").ilike("name", ilikeContains(query));
+    if (itemHits.error) {
+      throw new Error(itemHits.error.message);
+    }
+    itemOrderIds = [...new Set((itemHits.data ?? []).map((row) => row.order_id as string))];
+  }
+
   let request = supabase
     .from("orders")
     .select("id, email, full_name, phone, city, status, payment_status, total_cents, created_at", { count: "exact" })
@@ -68,24 +86,30 @@ async function AdminOrders({
     request = request.eq("status", status);
   }
   if (query) {
-    request = request.or(
-      [
-        orIlike("id::text", query),
-        orIlike("full_name", query),
-        orIlike("email", query),
-        orIlike("city", query),
-        orIlike("phone", query),
-      ].join(","),
-    );
+    request = request.or(orderDeskSearchOr(query, itemOrderIds));
   }
-  const [ordersResult, itemsResult, shipmentsResult] = await Promise.all([
-    request,
-    supabase.from("order_items").select("order_id, name, quantity", { count: "exact" }).range(0, DESK_PAGE_SIZE - 1),
-    supabase.from("shipments").select("order_id, awb", { count: "exact" }).range(0, DESK_PAGE_SIZE - 1),
-  ]);
-  const failure = ordersResult.error ?? itemsResult.error ?? shipmentsResult.error;
-  if (failure) {
-    throw new Error(failure.message);
+
+  const ordersResult = await request;
+  if (ordersResult.error) {
+    throw new Error(ordersResult.error.message);
+  }
+
+  const pageOrders = (ordersResult.data ?? []) as DeskOrder[];
+  const pageIds = pageOrders.map((order) => order.id);
+
+  const [itemsResult, shipmentsResult] =
+    pageIds.length === 0
+      ? [
+          { data: [] as ItemRow[], error: null },
+          { data: [] as ShipmentRow[], error: null },
+        ]
+      : await Promise.all([
+          supabase.from("order_items").select("order_id, name, quantity").in("order_id", pageIds),
+          supabase.from("shipments").select("order_id, awb").in("order_id", pageIds),
+        ]);
+  const relatedFailure = itemsResult.error ?? shipmentsResult.error;
+  if (relatedFailure) {
+    throw new Error(relatedFailure.message);
   }
 
   const itemsByOrder = new Map<string, ItemRow[]>();
@@ -99,8 +123,7 @@ async function AdminOrders({
     awbByOrder.set(shipment.order_id, shipment.awb);
   }
 
-  const pageOrders = (ordersResult.data ?? []) as DeskOrder[];
-  // Keep in-memory item-name match for the loaded page after server-side id/name/email filters.
+  // In-memory pass keeps item-name hits aligned after server id.in + field filters.
   const orders = pageOrders.filter((order) => matchesQuery(query, orderSearchFields(order, itemsByOrder.get(order.id) ?? [])));
   const incomplete = listIsIncomplete(ordersResult.count, pageOrders.length, page);
   const hasMore = (ordersResult.count ?? 0) > page * DESK_PAGE_SIZE;
@@ -138,9 +161,6 @@ async function AdminOrders({
           prevHref={page > 1 ? withQuery("/admin/orders", { status, q: query, page: String(page - 1) }) : undefined}
           nextHref={hasMore ? withQuery("/admin/orders", { status, q: query, page: String(page + 1) }) : undefined}
         />
-      ) : null}
-      {listIsIncomplete(itemsResult.count, (itemsResult.data ?? []).length, 1) ? (
-        <IncompleteNote loaded={(itemsResult.data ?? []).length} total={itemsResult.count} page={1} />
       ) : null}
       {orders.length === 0 ? (
         <EmptyNote>
