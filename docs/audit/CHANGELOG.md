@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-16 (docs)
+
+- docs: phase 2 spec (draft) — added `docs/phases/phase-2.md` (five PRs into `shop-on-supabase`: no service-role anon fallback, customer shipment tracking, failed-payment stock expiry, admin order detail + print, SEO foundations), indexed from `docs/README.md` and `docs/phases/README.md`. Spec only; no app code. Status: draft, pending owner approval.
+- docs: OPERATIONS — leaked password protection marked skipped on the current plan (Supabase Pro feature), not required.
+
 ## 2026-12-10 (Design source of truth)
 
 - Added `docs/design.md`: Stitch project as storefront UI source of truth, business-logic-over-design rule, verified design tokens with code citations, screen-to-route map, and first parity audit (0 of 14 screens → 13 in scope after `/journal` pick). Owner exceptions later recorded; open decisions cleared.
