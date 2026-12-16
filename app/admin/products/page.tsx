@@ -24,6 +24,7 @@ interface SoldItem {
 interface SoldOrder {
   id: string;
   status: string;
+  payment_status: string;
 }
 
 export default function AdminProductsPage({
@@ -52,7 +53,7 @@ async function AdminProducts({
     supabase.from("products").select("*").order("sort_order"),
     supabase.from("collections").select("id, name").order("sort_order"),
     supabase.from("order_items").select("product_id, quantity, order_id"),
-    supabase.from("orders").select("id, status"),
+    supabase.from("orders").select("id, status, payment_status"),
     supabase.from("store_settings").select("low_stock_threshold").eq("id", 1).single(),
   ]);
   const failure =
@@ -105,7 +106,7 @@ async function AdminProducts({
               <th scope="col" className={deskHead}>Price</th>
               <th scope="col" className={deskHead}>Stock</th>
               <th scope="col" className={deskHead}>Published</th>
-              <th scope="col" className={deskHead}>Units sold</th>
+              <th scope="col" className={deskHead}>Units sold (paid)</th>
               <th scope="col" className={deskHead}>
                 <span className="sr-only">Edit</span>
               </th>

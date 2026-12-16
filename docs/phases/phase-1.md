@@ -448,15 +448,17 @@ Each of the five PRs is blocked on merge until:
 
 ## Open questions (owner calls)
 
-1. **B3 cancel vs shipment (Raghav before PR1):** Prefer (a) delay `shipments` insert until Shiprocket booking succeeds (still enqueue `book_shipment` from desk and from `app/api/razorpay/webhook/route.ts`), or (b) allow `cancel_order` only for **unpaid** orders whose only shipment has null `awb` and `status in ('queued', 'failed')`? If (a), also pick **(a1)** non-blocking treatment via a **new** `cancel_order` migration (same predicate as (b); never edit old migration files) vs **(a2)** owner-approved hosted cleanup of unpaid pre-booking rows. Paid + queued/failed + null awb must remain non-cancellable under every choice.
-2. **Revenue vs order count (B4):** Should customer `orderCount` and dashboard `activeCount` become paid-only, or only money/`unitsSold`/`spentCents` while counts still mean “non-cancelled checkouts”?
-3. **B1 presentation:** Extra columns on `/admin/orders` vs a read-only detail route deferred to a later phase (Phase 1 assumes columns on the list).
-4. **Review moderation model:** Hard delete via `delete_review` (default in this spec) vs soft-hide column for audit trail?
-5. **Storage bucket:** Name (e.g. `product-images` vs `images`), public vs signed URLs, max size / MIME allow-list, and whether journal uploads share the bucket.
-6. **PR5 local config:** Declare the bucket in `supabase/config.jsonc` `storage.buckets`, in a SQL migration on `storage.buckets`, or both?
-7. **Units-sold aggregate (B9):** Keep client aggregation with pagination warnings, or add a SQL helper/view in the same PR?
-8. **OWNER_DECISIONS.md** still describes unpaid stock hold as open with no expiry, while migrations implement `expire_stale_orders`—should that decision be marked resolved when docs are next edited?
-9. **PR3 blank date params:** ADMIN_ROADMAP 3.2 requires a date filter on `/admin/orders` but does not define blank `from`/`to`. Prefer (i) no date limit (full packing list) or (ii) the dashboard `dashboardRange` 30-day default? AC and tests must follow the chosen rule.
+Owner decisions recorded 2026-12-10 (earthhitta dev on the owner’s delegation). Each item below is **decided**.
+
+1. **B3 cancel vs shipment — decided (b).** New migration replacing `cancel_order` (never edit old migration files, no overloads): allow cancel only for **unpaid** orders whose only shipment has null `awb` and `status in ('queued','failed')`. Paid + queued/failed + null awb stays non-cancellable. No hosted cleanup.
+2. **Revenue vs order count (B4) — decided.** Money figures (`revenue`, `unitsSold`, `spentCents`) are paid-only; order counts (`orderCount`, `activeCount`) keep meaning non-cancelled checkouts. Label them clearly in the UI.
+3. **B1 presentation — decided.** Extra columns on `/admin/orders` list; no detail route in Phase 1.
+4. **Review moderation model — decided.** Hard delete via `delete_review`.
+5. **Storage bucket — decided.** Bucket `product-images`, public read, admin-only write/update/delete via storage RLS, max 5 MB, MIME allow-list `image/jpeg`, `image/png`, `image/webp`, `image/avif`; journal uploads share it.
+6. **PR5 local config — decided.** Bucket declared in a SQL migration on `storage.buckets` (plus policies); no `config.jsonc` bucket.
+7. **Units-sold aggregate (B9) — decided.** SQL aggregate RPC, `SECURITY DEFINER` with an admin check, fixed `search_path`, `PUBLIC` execute revoked.
+8. **OWNER_DECISIONS.md unpaid stock hold — decided.** Mark resolved (`expire_stale_orders` + `pg_cron`).
+9. **PR3 blank date params — decided.** No date limit (full packing list) when `from`/`to` are blank.
 
 Schema shape and visual design direction for new screens (reviews table, upload control) are owner/design calls; Dev should reuse `desk-ui` / `ConfirmSubmit` patterns rather than invent a second desk language.
 
@@ -468,14 +470,14 @@ Do **not** resolve these in this docs-only PR beyond listing them. Dev/docs foll
 
 | Topic | Code today | Docs today |
 | --- | --- | --- |
-| Cancel a `placed` order | `cancel_order` refuses when `payment_status = 'paid'` or any `shipments` row exists (`20261209180000_checkout_hardening.sql`) | [BUSINESS_LOGIC.md](../BUSINESS_LOGIC.md) and [APPLICATION_WORKFLOWS.md](../APPLICATION_WORKFLOWS.md) say the buyer or an admin can cancel a `placed` order (stock returns) without those refusals |
-| Fulfill a `placed` order | `fulfill_order` requires `payment_status = 'paid'` (`20261210020000_admin_security_fixes.sql`) | Same docs say an admin can fulfill a `placed` order with no payment clause |
-| Dashboard revenue definition | `dashboardFigures` / `unitsSold` / `customerOrderStats` sum non-cancelled rows, including unpaid and expired (`app/admin/desk.ts`); FEATURE_MAP `admin-desk` assertion matches that | BUSINESS_LOGIC and APPLICATION_WORKFLOWS describe revenue as non-cancelled; ADMIN_ROADMAP B4 / Phase 1 PR1 require paid-only—**docs agree with current code**, and both disagree with the intended Phase 1 fix |
-| Storage bucket | No bucket created in `supabase/migrations/**`; `supabase/config.jsonc` sample `buckets` commented; yet `next.config.ts` and `validateImageUrl` already allow the Supabase storage host path | [APPLICATION_ARCHITECTURE.md](../APPLICATION_ARCHITECTURE.md): “No storage bucket.” [DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md) documents serving `/storage/v1/object/public/**` |
+| Cancel a `placed` order | After PR1: `cancel_order` refuses paid orders and blocking shipments; unpaid + queued/failed null awb may cancel (`20261210120000_cancel_order_nonblocking_shipment.sql`) | Docs updated in PR1 to match |
+| Fulfill a `placed` order | `fulfill_order` requires `payment_status = 'paid'` (`20261210020000_admin_security_fixes.sql`) | Docs updated in PR1 to require paid |
+| Dashboard revenue definition | After PR1: money/`unitsSold`/`spentCents` are paid-only; counts stay non-cancelled | Docs and FEATURE_MAP updated in PR1 |
+| Storage bucket | No bucket created in `supabase/migrations/**`; `supabase/config.jsonc` sample `buckets` commented; yet `next.config.ts` and `validateImageUrl` already allow the Supabase storage host path | [APPLICATION_ARCHITECTURE.md](../APPLICATION_ARCHITECTURE.md): “No storage bucket.” [DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md) documents serving `/storage/v1/object/public/**` — resolved in PR5 per decided bucket `product-images` |
 | Minimum order in settings narrative | `saveSettings` writes `minimum_order_cents` (`app/admin/actions.ts`, `lib/validation.ts`) | APPLICATION_WORKFLOWS / BUSINESS_LOGIC / PAGE_INVENTORY settings blurbs often omit minimum order; API_AND_SERVICE_DOCUMENTATION `saveSettings` row also omits it |
-| Unpaid stock hold decision | `expire_stale_orders` + `pg_cron` job `earthhitta-expire-stale-orders` exist | [OWNER_DECISIONS.md](../OWNER_DECISIONS.md) §1 still says no expiry mechanism and awaits decision; [BUGS.md](../BUGS.md) marks the indefinite-hold item fixed |
+| Unpaid stock hold decision | `expire_stale_orders` + `pg_cron` job `earthhitta-expire-stale-orders` exist | [OWNER_DECISIONS.md](../OWNER_DECISIONS.md) marked resolved in PR1 |
 
-When PR1 changes revenue to paid-only, update BUSINESS_LOGIC, APPLICATION_WORKFLOWS, FEATURE_MAP, and `tests/features/admin-desk.test.ts` in that same code PR so the intentional fix does not leave docs describing the old code.
+PR1 updates BUSINESS_LOGIC, APPLICATION_WORKFLOWS, FEATURE_MAP, PAGE_INVENTORY, BUGS, ISSUES_AND_RESOLUTIONS, CHANGELOG, and `tests/features/admin-desk.test.ts` for the paid-only revenue and cancel/fulfill UI rules.
 
 ---
 

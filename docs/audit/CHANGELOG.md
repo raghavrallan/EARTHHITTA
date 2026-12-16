@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-16 (devops)
+
+- Vercel Ignored Build Step: `vercel.json` `ignoreCommand` runs `bash scripts/vercel-ignore.sh`. Preview builds skip when changes since `VERCEL_GIT_PREVIOUS_SHA` are only under `docs/**`, `**/*.md`, or `tests/**` (Hobby daily deploy limit). Production always builds; empty or unknown previous SHA fails open to a build (no `HEAD^` fallback). Documented in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`.
+
+## 2026-12-16 (CI test-db DB_URL)
+
+- CI `test-db` exports `DB_URL` from `supabase status -o env` into `$GITHUB_ENV` (with the API URL and keys), so `pnpm test:db` / `tests/commerce.mjs` can resolve the local Postgres URL in CI.
+
+## 2026-12-16 (CI any PR base)
+
+- CI `pull_request` no longer filters by base branch, so PRs into any base (including `data/*`, `tests/*`, and other non-`dev/**` bases) run the full suite. Push triggers stay limited to `shop-on-supabase`.
+
+## 2026-12-16 (docs)
+
+- docs: phase 2 spec (draft) — added `docs/phases/phase-2.md` (five PRs into `shop-on-supabase`: no service-role anon fallback, customer shipment tracking, failed-payment stock expiry, admin order detail + print, SEO foundations), indexed from `docs/README.md` and `docs/phases/README.md`. Spec only; no app code. Status: draft, pending owner approval.
+- docs: OPERATIONS — leaked password protection marked skipped on the current plan (Supabase Pro feature), not required; decision trail in ISSUES_AND_RESOLUTIONS (2026-12-16).
+- docs: phase 2 devops facts — PR1 Vercel anon/URL confirmed; PR3 reuses `earthhitta-expire-stale-orders`; PR5 default origin `earthhitta.vercel.app` / `VERCEL_URL` previews; CI trigger note updated after `dev/**` widen (#38).
+- docs: phase 2 drift alignment — PR3 scopes only `placed`+`failed` stock hold (unpaid already fixed); PR1 `proxy.ts` accepts anon or publishable like `lib/env.ts`, fail-closed only when URL missing or neither key set (Vercel has URL+anon only); collection route `app/shop/[slug]`; Failed via `paymentLabel` / no Expired on card+status maps; PR5 origin `https://earthhitta.vercel.app`.
+- docs: phase 2 auditor request-changes — hosted `SUPABASE_SERVICE_ROLE_KEY` gap listed with every `createServiceClient` caller + BUGS open item; PR1 generic-500 fail-closed; webhook missing-key must stay 5xx (never 2xx) so Razorpay retries; checkout/desk missing-key → plain error (today throws unhandled at `:119`/`:156`/`:34`); PR3 failed→paid retry/race + webhook no DB `details`; PR4 cookie-session client (reaffirmed); leaked-password decision dated; PR5 preview noindex keyed on `VERCEL_ENV !== "production"`; status remains draft pending owner approval.
+
 ## 2026-12-16 (CI)
 
 - CI `pull_request` triggers now include `dev/**` alongside `main` and `shop-on-supabase`, so stacked test PRs into integration branches run the full suite. Push triggers stay limited to `shop-on-supabase`.
@@ -8,6 +28,22 @@
 
 - Re-based the design parity backlog from closed #15 onto `shop-on-supabase` after #13/#14: auditor gates, newsletter reuse, announcement sample-offer rule, items G1 (resolved) and 1–8; no G3/G4.
 - Follow-up wording on §6 items (filter-chip / PDP data vs UI labels / ingredients deferrals / journal drops / collections tabs) plus per-item PR links; moved this 2026-12-16 section below `# Changelog`.
+
+## 2026-12-16 (Phase 1 PR1 — auditor follow-ups)
+
+- Dashboard date params use `isCalendarDate` / `dayParam` (real UTC calendar days only); invalid `from`/`to` fall back to the default window so `/admin` never 500s.
+- `cancel_order` marks unpaid pre-booking `queued`/`failed` (null awb) shipment rows `cancelled` when the order cancels.
+- Operations `queueShipment` maps errors to short desk sentences; phone reuses the checkout 10-digit rule (blank keeps the stored phone).
+- `resolveDbUrl` CI `DB_URL` throw is owned by the test monitor (`tests/commerce.mjs`): throw when `CI` is set and `supabase status` did not provide a URL; local runs still fall back to the local Supabase default.
+
+## 2026-12-10 (Phase 1 PR1 — P0 B1–B5)
+
+- Admin orders list shows email and packing address; shipment column shows status when awb is null (B1).
+- Fulfill/Cancel visibility matches `fulfill_order` / `cancel_order`; confirms name the customer; RPC errors map to short desk sentences; success revalidates the list (B2).
+- Queue shipment only for placed+paid with confirm. New migration `20261210120000_cancel_order_nonblocking_shipment.sql` (B3 option b): unpaid cancel allowed past queued/failed null-awb shipments; paid remains non-cancellable. Hosted still needs the owner/supabase bot to apply the migration.
+- Dashboard/customer/units-sold money figures are paid-only; checkout counts stay non-cancelled; awaiting-payment card and clear labels (B4).
+- Journal `published_at` set only on first publish; edits keep the prior timestamp; unpublish clears it (B5).
+- Phase 1 open questions 1–9 recorded as decided in `docs/phases/phase-1.md`. OWNER_DECISIONS unpaid stock hold marked resolved (`expire_stale_orders` + `pg_cron`).
 
 ## 2026-12-16 (Phase 1 PR3 — paging minors)
 

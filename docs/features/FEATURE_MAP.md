@@ -33,9 +33,9 @@ assertion: A new account receives a bag, Mindful Herbal Tea can be added to it, 
 ```feature
 id: checkout
 status: tested
-code: app/checkout/page.tsx, app/checkout/actions.ts, components/storefront/checkout-form.tsx, components/storefront/bag-quote.tsx, lib/queries/commerce.ts, supabase/migrations/20261208013000_place_order_phone.sql
+code: app/checkout/page.tsx, app/checkout/actions.ts, components/storefront/checkout-form.tsx, components/storefront/bag-quote.tsx, lib/queries/commerce.ts, supabase/migrations/20261208013000_place_order_phone.sql, supabase/migrations/20261210120000_cancel_order_nonblocking_shipment.sql
 test: tests/commerce.mjs
-assertion: place_order rejects a phone with fewer than 10 digits, stores a valid phone, reduces stock, hides the order from another customer, ships free at ₹75, and charges ₹8 below that.
+assertion: place_order rejects a phone with fewer than 10 digits, stores a valid phone, reduces stock, hides the order from another customer, ships free at ₹75, and charges ₹8 below that; unpaid cancel past a single queued or failed null-awb shipment marks that shipment cancelled and restores stock, while an AWB or a paid order leaves order and shipment unchanged.
 ```
 
 ```feature
@@ -65,9 +65,9 @@ assertion: The harvest form stores a lowercased email and treats a duplicate as 
 ```feature
 id: journal
 status: tested
-code: app/journal/page.tsx, app/journal/[slug]/page.tsx, app/admin/journal/page.tsx, app/admin/actions.ts, lib/validation.ts
+code: app/journal/page.tsx, app/journal/[slug]/page.tsx, app/admin/journal/page.tsx, app/admin/actions.ts, app/admin/desk.ts, lib/validation.ts
 test: tests/features/journal.test.ts
-assertion: An essay needs a lowercase slug, a body of at least 20 characters, and a read time from 1 to 60 minutes.
+assertion: An essay needs a lowercase slug, a body of at least 20 characters, and a read time from 1 to 60 minutes; first publish sets published_at, a published re-save keeps it, and unpublish clears it.
 ```
 
 ```feature
@@ -99,7 +99,7 @@ id: admin-desk
 status: tested
 code: app/admin/layout.tsx, app/admin/page.tsx, app/admin/desk-chrome.tsx, app/admin/desk.ts, app/admin/desk-ui.tsx, app/admin/customers/page.tsx, app/admin/orders/page.tsx, app/admin/orders/export/route.ts, app/admin/products/page.tsx, app/admin/journal/page.tsx, app/admin/seo/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, lib/validation.ts
 test: tests/features/admin-desk.test.ts
-assertion: Desk search is case-insensitive and includes order id, zod desk search keeps odd or oversized q clean, revenue and units sold skip cancelled orders, the dashboard date window defaults to thirty days ending today, orders date window keeps each valid end open-sided (both blank = no limit; invalid end blank for that side only), isCalendarDate accepts real YYYY-MM-DD days, applyOrdersDateWindow applies only the ends that exist, reversed from/to swaps, stock=low keeps stock 0 and threshold rows and drops stock above, orders CSV includes Email Street and Postal code and excludes user_id payment_id idempotency, escapes formula-risk and quoted fields, pages past PostgREST max_rows with stable created_at+id ordering, and keeps unpaid rows from the filtered set, and a search path must start with a slash.
+assertion: Desk search is case-insensitive and includes order id plus packing address and email; zod desk search keeps odd or oversized q clean; revenue, units sold, and spend are paid-only while order counts stay non-cancelled; cancel visibility blocks in_transit delivered returned cancelled shipments; the dashboard date window defaults to thirty days ending today and rejects impossible calendar days via isCalendarDate; orders date window keeps each valid end open-sided (both blank = no limit; invalid end blank for that side only); applyOrdersDateWindow applies only the ends that exist; reversed from/to swaps; stock=low keeps stock 0 and threshold rows and drops stock above; orders CSV includes Email Street and Postal code and excludes user_id payment_id idempotency, escapes formula-risk and quoted fields, pages past PostgREST max_rows with stable created_at+id ordering, and keeps unpaid rows from the filtered set; and a search path must start with a slash.
 ```
 
 ```feature
@@ -148,4 +148,12 @@ status: tested
 code: lib/validation.ts
 test: tests/features/validation.test.ts
 assertion: A phone needs at least 10 digits and at most 40 characters, a bag line stays between 1 and 10, the product price is a trimmed string, and the product form rejects a bad slug, name, stock, or weight.
+```
+
+```feature
+id: vercel-ignore-script
+status: tested
+code: scripts/vercel-ignore.sh, vercel.json
+test: tests/features/vercel-ignore-script.test.ts
+assertion: Preview builds skip when the range since VERCEL_GIT_PREVIOUS_SHA is only docs, markdown, or tests; app or mixed ranges, missing or unknown previous SHA, and production always build.
 ```
