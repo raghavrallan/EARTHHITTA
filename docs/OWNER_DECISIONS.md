@@ -4,27 +4,20 @@ This document tracks business and architectural decisions that need owner input.
 
 ## Open Decisions
 
-### 1. Unpaid Orders Holding Stock Indefinitely
-
-**Issue**: When a user places an order but never pays, stock is decremented immediately and held forever. No expiry or cleanup mechanism exists.
-
-**Technical Options**:
-1. **TTL approach**: Add `expires_at` to orders, background job cancels+restocks expired unpaid orders
-2. **Payment deadline**: Show countdown in UI, auto-cancel after N minutes
-3. **Manual cleanup**: Admin dashboard for reviewing/cancelling stale orders
-4. **No change**: Accept that some stock may be held by abandoned orders
-
-**Trade-offs**:
-- Option 1: Most automated, but requires background job infrastructure
-- Option 2: Best UX, creates urgency, but may frustrate slow users
-- Option 3: Simplest code, most manual work
-- Option 4: Simplest overall, risk of "phantom" stock shortage
-
-**Current State**: No expiry mechanism. Flagged in BUGS.md, awaiting decision.
-
-**Filed**: 2026-12-09
+_(None)_
 
 ---
+
+## Resolved Decisions
+
+### 1. Unpaid Orders Holding Stock Indefinitely (Resolved)
+
+**Issue**: When a user places an order but never pays, stock is decremented immediately and held forever.
+
+**Resolution**: Unpaid orders expire after 30 minutes via `expire_stale_orders`, which restores stock. Opportunistic cleanup runs on checkout; `pg_cron` job `earthhitta-expire-stale-orders` schedules the same function. See migrations `20261209200000_idempotency_expiry_rate_limit.sql` and `20261210050000_schedule_ops_crons.sql`.
+
+**Filed**: 2026-12-09  
+**Resolved**: 2026-12-10 (owner decision recorded with Phase 1 PR1)
 
 ### 2. Pricing Currency (Resolved)
 
@@ -40,12 +33,6 @@ This document tracks business and architectural decisions that need owner input.
 
 **Filed**: 2026-12-09  
 **Resolved**: 2026-12-10
-
----
-
-## Resolved Decisions
-
-_(None yet)_
 
 ---
 
