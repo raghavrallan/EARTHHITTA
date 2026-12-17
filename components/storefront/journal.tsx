@@ -9,7 +9,7 @@ interface JournalProps {
 
 export function Journal({ journal }: JournalProps) {
   return (
-    <section id="journal" className="bg-surface px-5 py-16 md:px-10 lg:px-16 lg:py-24">
+    <section id="journal" className="bg-surface px-5 py-space-xl md:px-10 lg:px-16">
       <div className="mx-auto flex max-w-7xl flex-col gap-8">
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>

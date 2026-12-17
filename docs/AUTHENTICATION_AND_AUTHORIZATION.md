@@ -1,6 +1,6 @@
 # Authentication and authorization
 
-Supabase Auth stores the account. The password is hashed in `auth.users` and is never written to `profiles` or to React state. Sign-in is a server action. `@supabase/ssr` writes the access token and refresh token into cookies on that response (`path=/`, `sameSite=lax`, not `httpOnly`, about 400 days). The browser keeps those cookies and sends them back. The app does not copy the session into `localStorage` or into a client Supabase instance. `proxy.ts` refreshes the cookies and blocks anonymous requests to `/account`, `/cart`, `/checkout`, and `/admin`. `createClient()` waits for the request with `connection()` before reading them, because the session expiry check uses the current time.
+Supabase Auth stores the account. The password is hashed in `auth.users` and is never written to `profiles` or to React state. Sign-in is a server action. `@supabase/ssr` writes the access token and refresh token into cookies on that response (`path=/`, `sameSite=lax`, not `httpOnly`, about 400 days). The browser keeps those cookies and sends them back. The app does not copy the session into `localStorage` or into a client Supabase instance. `proxy.ts` refreshes the cookies and blocks anonymous requests to `/account`, `/cart`, `/checkout`, and `/admin`. It uses the same public key order as `supabaseAnonKey()` (anon, then publishable) and never the service role; missing URL or both public keys returns a generic HTTP 500. `createClient()` waits for the request with `connection()` before reading them, because the session expiry check uses the current time.
 
 ## Accounts
 
@@ -22,7 +22,7 @@ Forgot-password sends a recovery link to `/auth/callback?next=/reset-password`. 
 | Customer | Everything a visitor can do, plus a bag, checkout, own orders, and a review after a purchase. |
 | Admin | The customer actions, plus the desk: orders, formulations, customers, journal, and search entries. |
 
-`/admin` redirects anyone who is not an admin to `/account`. Server actions call `requireAdmin()` again. Row Level Security is the third check.
+`/admin` redirects anyone who is not an admin to `/account`. Server actions call `requireAdmin()` again. Row Level Security is the third check. The desk header Sign out control calls the same `signOut` action as the shop account menu and clears the session cookies the same way.
 
 ## What is not signed in
 

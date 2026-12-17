@@ -16,9 +16,5 @@ export function supabaseAnonKey(): string {
   if (publishable) {
     return publishable;
   }
-  // Server-only. The secret key stays out of the browser bundle.
-  if (typeof window === "undefined" && process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    return process.env.SUPABASE_SERVICE_ROLE_KEY;
-  }
   throw new Error("Missing NEXT_PUBLIC_SUPABASE_ANON_KEY. Set the publishable key in .env.local.");
 }
