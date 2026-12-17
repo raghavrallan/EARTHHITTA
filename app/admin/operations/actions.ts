@@ -2,11 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { canQueueShipment, mapQueueShipmentError } from "@/app/admin/desk";
 import { requireAdmin } from "@/lib/auth";
-import { validWeightGrams } from "@/lib/validation";
 import { enqueueShipment } from "@/lib/ops/jobs";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { queueShipmentSchema, validWeightGrams } from "@/lib/validation";
 
 function back(message: string): never {
   redirect(`/admin/operations?notice=${encodeURIComponent(message)}`);
@@ -21,24 +22,52 @@ export async function saveWeight(formData: FormData): Promise<void> {
   }
   const supabase = await createClient();
   const { error } = await supabase.from("products").update({ weight_grams: grams }).eq("id", productId);
-  if (error) back(error.message);
+  if (error) back("The weight could not be saved.");
   revalidatePath("/admin/operations");
   back("Weight saved.");
 }
 
 export async function queueShipment(formData: FormData): Promise<void> {
   await requireAdmin();
-  const orderId = String(formData.get("orderId") ?? "");
-  const phone = String(formData.get("phone") ?? "");
-  if (!orderId) back("Choose an order.");
-  const service = createServiceClient();
-  const { error } = await service.from("orders").update({ phone }).eq("id", orderId);
-  if (error) back(error.message);
+  const parsed = queueShipmentSchema.safeParse({
+    orderId: formData.get("orderId"),
+    phone: formData.get("phone") ?? "",
+  });
+  if (!parsed.success) {
+    const phoneIssue = parsed.error.issues.find((issue) => issue.path[0] === "phone");
+    back(phoneIssue ? phoneIssue.message : "Choose an order.");
+  }
+
+  const supabase = await createClient();
+  const { data: order, error: orderError } = await supabase
+    .from("orders")
+    .select("id, status, payment_status")
+    .eq("id", parsed.data.orderId)
+    .maybeSingle();
+  if (orderError) {
+    back("The order could not be loaded.");
+  }
+  if (!order || !canQueueShipment(order)) {
+    back("Queue shipment only for placed, paid orders.");
+  }
+
+  let service;
   try {
-    await enqueueShipment(orderId);
+    service = createServiceClient();
+  } catch {
+    back("The shipment could not be queued.");
+  }
+  const phone = parsed.data.phone.trim();
+  if (phone) {
+    const { error } = await service.from("orders").update({ phone }).eq("id", parsed.data.orderId);
+    if (error) back(mapQueueShipmentError(error.message));
+  }
+  try {
+    await enqueueShipment(parsed.data.orderId);
   } catch (caught) {
-    back(caught instanceof Error ? caught.message : "The shipment was not queued.");
+    back(caught instanceof Error ? mapQueueShipmentError(caught.message) : "The shipment could not be queued.");
   }
   revalidatePath("/admin/operations");
+  revalidatePath("/admin/orders");
   back("Shipment queued. The job books it on the next run.");
 }

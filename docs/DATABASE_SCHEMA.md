@@ -22,7 +22,7 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 | `seo_entries` | Path, title, description | Public read |
 | `carts` | One per profile | Created with the profile |
 | `cart_items` | Product and quantity | Unique per cart and product |
-| `orders` | Address snapshot, phone, and totals | Status `placed`, `fulfilled`, `cancelled`. Payment `unpaid`, `paid`, `failed`. `phone` is required on new checkout rows and null on older ones. `razorpay_order_id`, `razorpay_payment_id` |
+| `orders` | Address snapshot, phone, and totals | Status `placed`, `fulfilled`, `cancelled`. Payment `unpaid`, `paid`, `failed`. `phone` is required on new checkout rows and null on older ones. `razorpay_order_id`, `razorpay_payment_id`. Generated `id_text` (`id::text`) for admin desk ilike search (`20261210180000_orders_id_text.sql`) |
 | `order_items` | Name and unit price at purchase | Survives later price edits |
 | `newsletter_subscribers` | Email | Unique lowercased email |
 | `shipments` | One courier row per order | Provider `shiprocket`. Status `queued` through `failed` |
@@ -36,12 +36,13 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 | `handle_new_user()` | Auth trigger | Inserts a customer profile and a cart |
 | `cart_quote()` | Signed-in user | Subtotal, shipping, tax, total |
 | `place_order(text × 7)` | Signed-in user | Address plus a phone with at least 10 digits. Writes the order, the phone, and the price snapshot, moves stock, clears the bag, and leaves `payment_status` `unpaid`. Execute is granted to `authenticated` only. The previous 6-argument function is dropped. |
-| `cancel_order(uuid)` | Owner of a placed order, or admin | Restores stock |
-| `fulfill_order(uuid)` | Admin | Moves `placed` to `fulfilled` |
+| `cancel_order(uuid)` | Owner of a placed unpaid order, or admin | Restores stock; refuses paid; allows only non-blocking pre-booking shipments (`queued`/`failed`, null awb); marks those pre-booking shipment rows `cancelled` |
+| `fulfill_order(uuid)` | Admin | Moves `placed`+`paid` to `fulfilled` |
 | `submit_review(...)` | Buyer | Inserts one review |
 | `delete_review(uuid)` | Author or admin | Removes a review |
 | `list_reviews(...)` | Public | Review text and display name, not email |
 | `set_customer_role(uuid, text)` | Admin | Changes a role, and refuses to demote the last admin |
+| `product_units_sold()` | Admin | Units sold per product where `payment_status = paid` and `status <> cancelled` (same `isPaidRevenueOrder` rule as desk revenue / spentCents; `SECURITY DEFINER`, fixed `search_path`, PUBLIC execute revoked) |
 | `enqueue_ops_job(...)` | Service role | Inserts a queued job |
 | `claim_ops_jobs(integer)` | Service role | Locks due jobs and marks them running |
 
