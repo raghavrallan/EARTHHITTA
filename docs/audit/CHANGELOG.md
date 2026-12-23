@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-10 (Collection pages design)
+
+- `/shop/teas`, `/shop/face-oils-ubtans`, and `/shop/hair-lip` follow the Stitch long-form collection layout: hero (DB name, eyebrow, description, `image_url`), value cards, product grid, ingredient story, ritual steps, dark brand band, and FAQ from `editorial_pages` slug `faq`.
+- `listCatalog` selects `eyebrow`, `headline`, `image_url`, and `image_alt` on collections (read-only; no schema change for this PR’s image/eyebrow fields; `headline` comes from the data migration on base).
+- Collection sections use `py-space-xl` (48px) after G1 landed the token.
+- Live header, ₹ pricing, login-required bag, and real catalog products stay as-is. Stitch product filter tabs and collection-specific FAQ wording are not implemented (need taxonomy / CMS content).
+
 ## 2026-12-23 (Vercel Web Analytics)
 
 - Root `app/layout.tsx` renders `<Analytics />` from `@vercel/analytics/next` so page views are collected on Vercel deployments. No CSP/header changes (`next.config.ts` does not set a Content-Security-Policy). Enable Web Analytics for the project in the Vercel dashboard if it is not already on.
