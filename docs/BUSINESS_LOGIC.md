@@ -23,6 +23,8 @@ A line quantity is 1 to 10. The stock trigger rejects a quantity the batch canno
 
 New orders are `placed` with `payment_status` `unpaid`. Checkout stores a phone with at least 10 digits on the order. The catalog currency is INR. While the Razorpay key id or secret is missing, checkout does not open Razorpay and the page says no card is charged. When both keys are set, checkout creates a Razorpay order for `total_cents` paise and opens Checkout.js. The webhook is the only writer of `payment_status = paid`, and that is what queues the courier. A failed payment is `failed` and does not book a courier. The booking rules are in `docs/OPERATIONS.md`.
 
+`place_order` reserves stock. `expire_stale_orders` releases that reservation for `placed` orders still `unpaid` or `failed` after 30 minutes (exactly once; paid orders are never expired). There is no retry-payment window beyond that age gate; a capture while still `placed` and under 30 minutes (including failed → paid) is allowed. Cancel also restores stock for unpaid placed orders when the RPC allows it.
+
 The buyer or an admin can cancel a `placed` unpaid order. Stock goes back. Cancel is refused when `payment_status` is `paid`, or when a blocking shipment exists (any shipment that is not `queued`/`failed` with a null airway bill). An unpaid order with only a mistaken pre-booking shipment (`queued` or `failed`, null `awb`) can still be cancelled. An admin can mark a `placed` **paid** order `fulfilled`. Fulfilled and cancelled orders stay that way.
 
 ## Reviews

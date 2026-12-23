@@ -17,14 +17,15 @@
 4. `place_order` checks the address and the same phone rule, locks the product rows, rejects a line that is unpublished or short on stock, writes the order, the phone, and a price snapshot, decrements stock, and clears the bag. `payment_status` stays `unpaid`.
 5. A failure inside `place_order` leaves the bag and the stock unchanged.
 6. While `store_settings.currency` is not INR, or `RAZORPAY_KEY_ID` or `RAZORPAY_KEY_SECRET` is missing, the page says no card is charged and the customer lands on `/account/orders/[id]`.
-7. When the currency is INR and both keys are set, the server creates a Razorpay order for `total_cents` paise, stores `razorpay_order_id` with the service-role client, and the browser opens Razorpay Checkout with the key id. The secret stays on the server. If `SUPABASE_SERVICE_ROLE_KEY` is missing, the stamp and `markPaymentFailed` return a plain checkout error (no env names) and never leave a half-written `razorpay_order_id`; the webhook still returns 5xx so Razorpay retries. The webhook is the only writer of `payment_status = paid`, and that write queues `book_shipment`. A failed payment sets `payment_status` to `failed` and does not book a courier. Cancelling the `placed` order still restores the stock.
+7. When the currency is INR and both keys are set, the server creates a Razorpay order for `total_cents` paise, stores `razorpay_order_id` with the service-role client, and the browser opens Razorpay Checkout with the key id. The secret stays on the server. If `SUPABASE_SERVICE_ROLE_KEY` is missing, the stamp and `markPaymentFailed` return a plain checkout error (no env names) and never leave a half-written `razorpay_order_id`; the webhook still returns 5xx so Razorpay retries. The webhook is the only writer of `payment_status = paid`, and that write queues `book_shipment`. A failed payment sets `payment_status` to `failed` and does not book a courier. Cancelling the `placed` order still restores the stock. Webhook error responses stay generic (details logged server-side only).
 
 ## Order life
 
 1. New orders are `placed` and `unpaid`.
 2. The customer can cancel a `placed` unpaid order. Stock returns. Paid orders cannot be cancelled from the shop or desk (refunds stay out of band). A blocking shipment also refuses cancel; a pre-booking `queued`/`failed` row with null `awb` does not block unpaid cancel, and that shipment row is marked `cancelled` in the same transaction.
 3. An admin can fulfill a `placed` paid order, or cancel a `placed` unpaid order with the same stock return when no blocking shipment exists.
-4. Fulfilled and cancelled orders do not change again.
+4. `placed` orders that stay `unpaid` or `failed` for 30+ minutes are expired by `expire_stale_orders` (checkout opportunistic + `earthhitta-expire-stale-orders` every 15 minutes). Stock is restored once. Paid orders are never expired.
+5. Fulfilled, cancelled, and expired orders do not change again via the shop flows.
 
 ## Reviews
 
