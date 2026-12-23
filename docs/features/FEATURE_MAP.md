@@ -144,9 +144,9 @@ assertion: parseAdminOrderId rejects non-uuid strings; getAdminOrderDetail retur
 
 ```feature
 id: admin-order-refund-notes
-status: built
+status: tested
 code: app/admin/orders/[id]/page.tsx, app/admin/orders/actions.ts, app/admin/orders/refund-notes.ts, components/admin/order-refund-notes.tsx, lib/validation.ts, supabase/migrations/20261224120000_order_refund_notes.sql
-test: 
+test: tests/features/admin-order-refund-notes.test.ts
 assertion: Admin can append and list manual refund notes on order detail; copy says out-of-band and no Razorpay refund; RLS allows only is_admin select/insert.
 ```
 
