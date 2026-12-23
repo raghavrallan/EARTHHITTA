@@ -5,18 +5,18 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, before, test } from "node:test";
 
-type FeatureTestState = {
-  supabase?: unknown;
-};
-
 type FeatureStubControl = {
   enable: () => Promise<void>;
   disable: () => Promise<void>;
 };
 
-declare global {
-  var __featureTest: FeatureTestState | undefined;
-  var __featureStubControl: FeatureStubControl | undefined;
+type FeatureTestBag = {
+  __featureTest?: { supabase?: unknown };
+  __featureStubControl?: FeatureStubControl;
+};
+
+function featureBag(): FeatureTestBag {
+  return globalThis as FeatureTestBag;
 }
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -26,13 +26,13 @@ function readRepo(relPath: string): string {
 }
 
 async function enableStubs() {
-  const control = globalThis.__featureStubControl;
+  const control = featureBag().__featureStubControl;
   assert.ok(control, "feature stub control missing; load tests/loaders/register.mjs");
   await control.enable();
 }
 
 async function disableStubs() {
-  const control = globalThis.__featureStubControl;
+  const control = featureBag().__featureStubControl;
   if (control) {
     await control.disable();
   }
@@ -152,7 +152,7 @@ before(async () => {
 });
 
 afterEach(() => {
-  delete globalThis.__featureTest;
+  delete featureBag().__featureTest;
 });
 
 // --- 1. parseAdminOrderId ---------------------------------------------------
@@ -206,7 +206,7 @@ test("adminShipmentStatusLabel capitalizes status or returns None", () => {
 
 test("getAdminOrderDetail returns null for unknown UUID and does not throw", async () => {
   const calls: OrderQueryCall[] = [];
-  globalThis.__featureTest = {
+  featureBag().__featureTest = {
     supabase: orderDetailSupabaseStub({ data: null, calls }),
   };
 
@@ -220,7 +220,7 @@ test("getAdminOrderDetail returns null for unknown UUID and does not throw", asy
 
 test("getAdminOrderDetail returns null for malformed id without querying", async () => {
   const calls: OrderQueryCall[] = [];
-  globalThis.__featureTest = {
+  featureBag().__featureTest = {
     supabase: orderDetailSupabaseStub({ data: sampleRawOrder(), calls }),
   };
 
@@ -231,7 +231,7 @@ test("getAdminOrderDetail returns null for malformed id without querying", async
 
 test("getAdminOrderDetail maps address, lines, money, payment, Razorpay ids, and latest shipment", async () => {
   const calls: OrderQueryCall[] = [];
-  globalThis.__featureTest = {
+  featureBag().__featureTest = {
     supabase: orderDetailSupabaseStub({ data: sampleRawOrder(), calls }),
   };
 
@@ -281,7 +281,7 @@ test("getAdminOrderDetail maps address, lines, money, payment, Razorpay ids, and
 
 test("getAdminOrderDetail handles missing optional fields and empty relations", async () => {
   const calls: OrderQueryCall[] = [];
-  globalThis.__featureTest = {
+  featureBag().__featureTest = {
     supabase: orderDetailSupabaseStub({
       data: sampleRawOrder({
         phone: null,
@@ -322,7 +322,7 @@ test("getAdminOrderDetail handles missing optional fields and empty relations", 
 
 test("getAdminOrderDetail sets awaitingRazorpay when unpaid with a Razorpay order id", async () => {
   const calls: OrderQueryCall[] = [];
-  globalThis.__featureTest = {
+  featureBag().__featureTest = {
     supabase: orderDetailSupabaseStub({
       data: sampleRawOrder({
         payment_status: "unpaid",
@@ -343,7 +343,7 @@ test("getAdminOrderDetail sets awaitingRazorpay when unpaid with a Razorpay orde
 
 test("getAdminOrderDetail prefers the newest shipment by created_at", async () => {
   const calls: OrderQueryCall[] = [];
-  globalThis.__featureTest = {
+  featureBag().__featureTest = {
     supabase: orderDetailSupabaseStub({
       data: sampleRawOrder({
         shipments: [
