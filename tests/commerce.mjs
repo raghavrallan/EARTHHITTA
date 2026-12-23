@@ -365,6 +365,15 @@ try {
   });
   assert(!adminWrite.error, `Admin should be able to insert products: ${adminWrite.error?.message}`);
 
+  // Anonymous catalog must not see unpublished products (RLS on published; public anon key only).
+  const anonCatalog = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: anonUnpublished, error: anonUnpublishedError } = await anonCatalog
+    .from("products")
+    .select("id, slug")
+    .eq("id", probeId);
+  assert(!anonUnpublishedError, anonUnpublishedError?.message ?? "Anonymous product select failed.");
+  assert((anonUnpublished ?? []).length === 0, "Anonymous visitors can read unpublished products.");
+
   const adminUpdate = await other.from("products").update({ stock: 15 }).eq("id", probeId);
   assert(!adminUpdate.error, `Admin should be able to update products: ${adminUpdate.error?.message}`);
   const { data: updatedProbe } = await admin.from("products").select("stock").eq("id", probeId).single();

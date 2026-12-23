@@ -4,7 +4,19 @@
 
 - `expire_stale_orders` now expires `placed` orders with `payment_status` `unpaid` **or** `failed` older than 30 minutes and restores stock exactly once (`expired_at`); paid orders are never selected. Stock restore aggregates `sum(quantity)` by `product_id` so multiple expired orders sharing a product do not drop qty (fixes inherited `UPDATE … FROM order_items` under-restore; BUGS + ISSUES). Same signature, fixed `search_path`, PUBLIC/anon/authenticated execute revoked, `service_role` execute granted. Migration `20261217100000_expire_failed_payment_orders.sql` (after hosted `20261216193400`). Reuses existing pg_cron job `earthhitta-expire-stale-orders` (no new schedule). No retry-payment window beyond the 30-minute gate.
 - Razorpay webhook (`app/api/razorpay/webhook/route.ts`): DB failure responses no longer include `details: error.message`; log server-side and return a plain error body. Capture that loses the race to expiry/cancel re-reads the order, logs REFUND REQUIRED, and returns 400 (no silent `{ ok: true }`). `enqueueShipment` failures are logged server-side.
-- Docs: OPERATIONS, BUSINESS_LOGIC, APPLICATION_WORKFLOWS, DEPLOYMENT_GUIDE, DATABASE_SCHEMA, FEATURE_MAP (`order-expiry` **built** / not tested — test monitor owns commerce coverage), BUGS, ISSUES_AND_RESOLUTIONS.
+- Docs: OPERATIONS, BUSINESS_LOGIC, APPLICATION_WORKFLOWS, DEPLOYMENT_GUIDE, DATABASE_SCHEMA, FEATURE_MAP (`order-expiry` and `razorpay-webhook-error-body` marked `tested` after #60), BUGS, ISSUES_AND_RESOLUTIONS.
+
+## 2026-12-17 (docs — phase 2 owner sign-off)
+
+- docs: `phases/phase-2.md` — status **Approved (owner sign-off 2026-12-17)** for all five PRs (supersedes the earlier same-day “approved for PR1 / pending confirmation” draft). PR2–PR5 calls approved by owner 2026-12-17 (PR2 SECURITY DEFINER RPC status/courier/tracking number; PR3 failed placed expire at 30 minutes on `earthhitta-expire-stale-orders`; PR4 no refund notes; PR5 honour `seo_entries` + origin `https://earthhitta.vercel.app`). Build order: PR1 → PR3 → PR5 → PR2; PR1 links #56 (tests #57); PR4 may draft early outside `app/admin/desk.ts` until #23 merges. Indexed in `phases/README.md`. Spec only; no app code.
+
+## 2026-12-16 (Phase 2 PR1 — no service-role anon fallback)
+
+- `supabaseAnonKey()` never returns `SUPABASE_SERVICE_ROLE_KEY`; missing anon and publishable throws naming `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+- `proxy.ts` resolves the public key the same way (anon, then publishable) and fails closed with a generic HTTP 500 when the URL is missing or neither public key is set (no `NextResponse.next()` skip).
+- Checkout `placeOrder` (razorpay stamp) and `markPaymentFailed`, plus desk `queueShipment`, catch a missing service-role key and return plain user-facing errors (no env names / stack). Razorpay webhook still throws → 5xx so Razorpay retries.
+- Auditor minor: `placeOrder` resolves `createServiceClient()` before `createRazorpayOrder()`, so a missing service-role key fails fast without creating an unlinked Razorpay order.
+- Docs: BUGS open anon-fallback row closed; hosted `SUPABASE_SERVICE_ROLE_KEY` gap left open; architecture / auth / Supabase config / deployment narratives updated.
 
 ## 2026-12-16 (Phase 1 PR2 — auditor minors + paid units)
 

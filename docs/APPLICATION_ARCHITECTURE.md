@@ -18,23 +18,23 @@ supabase/           local config, migrations, seed
 1. `proxy.ts` refreshes the Supabase session from the request cookies. An anonymous request to `/account`, `/cart`, `/checkout`, or `/admin` goes to `/login?next=`. An admin path also requires `profiles.role = admin`.
 2. The page file exports a sync component. That component returns `<Suspense>`. The async child is what calls `requireProfile()` or `requireAdmin()`.
 3. Those helpers call `createClient()` in `lib/supabase/server.ts`. That function awaits `connection()`, then `cookies()`, then builds the `@supabase/ssr` client. GoTrue checks session expiry with the current time, which Cache Components reject during prerender.
-4. The client key is `NEXT_PUBLIC_SUPABASE_ANON_KEY` or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. When both are empty, server code uses `SUPABASE_SERVICE_ROLE_KEY`. `proxy.ts` does the same. A request that also carries the user access token still runs under row level security. A request with only the secret key does not.
+4. The client key is `NEXT_PUBLIC_SUPABASE_ANON_KEY` or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (anon first, then publishable). `supabaseAnonKey()` and `proxy.ts` never fall back to `SUPABASE_SERVICE_ROLE_KEY`. If the URL is missing or neither public key is set, the helper throws and the proxy returns a generic HTTP 500 (detail only in server logs). Service-role usage stays in intentional server modules (`createServiceClient` and ops/webhook paths).
 5. Reads live in `lib/queries`. Writes are Server Actions. Stock, quotes, and order totals go through SQL (`cart_quote`, `place_order`, `cancel_order`, `expire_stale_orders`). The bag page and checkout show the same address form. That action checks the address and phone with Zod, then `place_order` writes the phone and leaves the order unpaid. Razorpay runs only when `store_settings.currency` is INR and the key id and secret are set. The browser receives the key id. The webhook is the only writer of `payment_status = paid`. Stale `placed` unpaid/failed orders expire after 30 minutes via `expire_stale_orders` (checkout opportunistic + pg_cron). See `docs/OPERATIONS.md`.
 
 A Suspense boundary in a layout does not cover the page. The page segment prerenders on its own, so the page file needs its own boundary. `"use cache"` does not apply to `connection()`.
 
 ## Data access
 
-- Public catalog, journal, and editorial reads use `createPublicClient()` in `lib/supabase/public.ts`. That client does not attach a user cookie. It still calls `supabaseAnonKey()`, so an empty publishable key means those reads use the secret key and bypass row level security. They keep `.eq("published", true)`.
+- Public catalog, journal, and editorial reads use `createPublicClient()` in `lib/supabase/public.ts`. That client does not attach a user cookie. It uses `supabaseAnonKey()` (anon or publishable only), so RLS applies. They keep `.eq("published", true)` as a defense-in-depth filter.
 - Signed-in reads and writes use `@supabase/ssr`. The session stays in cookies (`path=/`, `sameSite=lax`, not `httpOnly`). The app does not copy it into `localStorage`.
-- Account order queries also filter `.eq("user_id", profile.id)`, because a secret-key client would otherwise see every order.
+- Account order queries also filter `.eq("user_id", profile.id)` as a second layer on top of RLS.
 - Mutations are Server Actions. JSON route handlers are `/api/home`, `/api/cart`, `/api/newsletter`, `/api/razorpay/webhook`, and `/api/ops/jobs`. The Apidog import for those routes is `docs/apidog/earthhitta.openapi.json`.
 - `formatMoney` in `lib/money.ts` prints stored paise as rupees (`en-IN`, `INR`). Product prices, shipping, and order totals use that one formatter. The shop does not apply an exchange rate.
 - `scripts/create-admin.mjs` and `scripts/create-superadmin.mjs` use the secret key to set `profiles.role` to `admin` for an email and password passed on the command line. There is no `superadmin` role. Those values are not read from `.env.local`.
 
 ## Auth boundary
 
-`proxy.ts` refreshes the session and sends anonymous visitors away from `/account`, `/checkout`, `/cart`, and `/admin`. Admin routes also require `profiles.role = admin`. Pages and actions repeat that check.
+`proxy.ts` refreshes the session and sends anonymous visitors away from `/account`, `/checkout`, `/cart`, and `/admin`. Admin routes also require `profiles.role = admin`. Pages and actions repeat that check. Missing `NEXT_PUBLIC_SUPABASE_URL` or both public keys makes the proxy fail closed with a generic 500 instead of skipping auth.
 
 ## Rendering
 
