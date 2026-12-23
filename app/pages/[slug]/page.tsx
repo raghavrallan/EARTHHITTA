@@ -6,6 +6,7 @@ import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { isPolicySlug } from "@/lib/navigation";
 import { getEditorial } from "@/lib/queries/content";
+import { publicPageMetadata } from "@/lib/seo";
 
 export async function generateMetadata({
   params,
@@ -14,7 +15,11 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const page = isPolicySlug(slug) ? await getEditorial(slug) : null;
-  return { title: page ? `${page.title} — EARTHHITTA` : "Page", description: page?.subtitle };
+  return publicPageMetadata({
+    path: `/pages/${slug}`,
+    title: page ? `${page.title} — EARTHHITTA` : "Page",
+    description: page?.subtitle,
+  });
 }
 
 export default function PolicyPage({ params }: { params: Promise<{ slug: string }> }) {

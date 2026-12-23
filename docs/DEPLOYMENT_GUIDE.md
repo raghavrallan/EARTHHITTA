@@ -77,6 +77,7 @@ Configure these environment variables in Vercel for each environment (Production
 | --- | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL | Yes | `https://yagjnglohlhdazcabxvv.supabase.co` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase publishable/anon key (from project settings) | Yes | `eyJhbGc...` |
+| `NEXT_PUBLIC_SITE_URL` | Canonical storefront origin for sitemap, robots, and metadata | No | Leave unset to use `https://earthhitta.vercel.app` in production; previews fall back to `VERCEL_URL` |
 
 #### Server-Only Secrets
 
@@ -97,7 +98,7 @@ Configure these environment variables in Vercel for each environment (Production
 **Security Note:** Never commit secret values to git. Never put service role keys in public client code.
 
 **Important:** 
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` must always be set on Vercel. While `lib/env.ts` and `proxy.ts` fall back to `SUPABASE_SERVICE_ROLE_KEY` when the anon key is missing (for local dev convenience), this fallback should never be relied upon in production. Always set the anon/publishable key explicitly. Phase 2 PR1 removes that fallback.
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` must always be set on Vercel (or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` as the accepted alternate). `lib/env.ts` and `proxy.ts` never fall back to `SUPABASE_SERVICE_ROLE_KEY`; missing URL or both public keys fails closed with a generic 500.
 - `SUPABASE_SERVICE_ROLE_KEY` is **required** on Vercel production and preview for commerce and ops. Without it, `createServiceClient()` throws (`lib/supabase/service.ts`), so the Razorpay webhook cannot mark payments paid/failed, checkout cannot stamp `razorpay_order_id`, and `/api/ops/jobs` cannot book or track shipments. DevOps confirmed the public URL and anon key are set; the service-role env **name** is still missing on hosted Vercel (see [BUGS.md](BUGS.md)). Never put a value in docs or git.
 - `CRON_SECRET` in Vercel must exactly match the Vault secret `earthhitta_cron_secret` in Supabase. The pg_cron job reads from Vault and passes it to `/api/ops/jobs` as `Authorization: Bearer <value>`.
 
@@ -120,13 +121,13 @@ In the Supabase dashboard for project `yagjnglohlhdazcabxvv`:
 
 The app is configured to serve images from:
 - `lh3.googleusercontent.com` — Stitch design images
-- `yagjnglohlhdazcabxvv.supabase.co/storage/v1/object/public/**` — Supabase Storage
+- `yagjnglohlhdazcabxvv.supabase.co/storage/v1/object/public/**` — Supabase Storage (bucket `product-images` for desk uploads; public read)
 
-Additional hosts can be added in `next.config.ts` → `images.remotePatterns`.
+Ensure migrations `20261216193240_product_images_bucket.sql`, `20261216193245_product_images_drop_list_select.sql`, and `20261216193400_product_images_admin_select.sql` are applied on hosted before relying on desk image upload. Additional hosts can be added in `next.config.ts` → `images.remotePatterns` only when the allow-list in `validateImageUrl` is updated to match.
 
 ## Order Expiry & Jobs Strategy (pg_cron)
 
-Unpaid orders expire after 30 minutes and their stock is restored. Shipping/tracking jobs process every minute. Both are scheduled using **pg_cron** and work on Vercel Hobby plan.
+`placed` orders that stay `unpaid` or `failed` expire after 30 minutes and their stock is restored once (paid orders are never expired). Shipping/tracking jobs process every minute. Both are scheduled using **pg_cron** and work on Vercel Hobby plan.
 
 ### Implementation
 

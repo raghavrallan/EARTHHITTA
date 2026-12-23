@@ -7,10 +7,15 @@ import { PageIntro, fieldClass, primaryButton } from "@/components/ui/forms";
 import { formatMoney } from "@/lib/money";
 import { listCatalog, searchJournal } from "@/lib/queries/catalog";
 import { getSeo } from "@/lib/queries/home";
+import { publicPageMetadata } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getSeo("/search");
-  return { title: seo?.title ?? "Search", description: seo?.description };
+  return publicPageMetadata({
+    path: "/search",
+    title: seo?.title ?? "Search",
+    description: seo?.description,
+  });
 }
 
 export default function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
