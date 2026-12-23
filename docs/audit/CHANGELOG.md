@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-23 (data: journal author + collection headline)
+
+- After merging `shop-on-supabase`, `tests/commerce.mjs` kept both `const guest` declarations, so `test:db` failed. Journal/collection RLS checks and the later `product_units_sold` anon RPC now reuse `anonCatalog`.
+- Merged `shop-on-supabase` again (PDP images/variants, SEO foundations, Phase 1 PR3 low-stock/CSV, Phase 2 PR3 failed-payment expiry, PDP hosted-column fallback, and design seed content #31). Commerce tests keep the journal/collection RLS checks, botanical/announcement/teaser checks, and the later base checks. Seed keeps journal authors and the flagship `published_at` order. `pnpm test:db` passed (414 assertions).
+- Renamed the two additive migrations to `20261224000000_journal_posts_author.sql` and `20261224010000_collections_headline.sql` so they sort after the migrations already on `shop-on-supabase` (including `20261217100000` and `20261217110000`).
+
+## 2026-12-10 (data: journal author + collection headline)
+
+- Migrations: nullable `journal_posts.author` and nullable `collections.headline` (nav keeps `collections.name`). Files: `20261224000000_journal_posts_author.sql`, `20261224010000_collections_headline.sql`.
+- Seed: Stitch collection page h1s and journal bylines from the design (`abhyanga` author is Anita Bhalla).
+- Desk: journal editor gains optional author; new `/admin/collections` editor sets headline and related fields.
+- Reads: catalog, home, and journal queries expose the new nullable fields without requiring them on the public UI yet.
+- Tests: feature coverage for author/headline zod rules; `test:db` proves anon read / no write and admin write on both tables.
+
 ## 2026-12-23 (design seed merge)
 
 - Merged `origin/shop-on-supabase` (`0374b43`, PDP UI #18) into `data/design-seed-content` with a merge commit (no rebase). Kept both CHANGELOG, BUGS, and ISSUES sides, the design-seed botanical/announcement/journal seed, and the incoming PDP UI.

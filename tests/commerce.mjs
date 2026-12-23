@@ -450,6 +450,77 @@ try {
   const { data: deletedProbe } = await admin.from("products").select("id").eq("id", probeId).maybeSingle();
   assert(!deletedProbe, "Admin delete left the probe in place.");
 
+  const teaId = "a0000000-0000-4000-8000-000000000001";
+  const { data: publicCollections, error: publicCollectionsError } = await anonCatalog
+    .from("collections")
+    .select("id, name, headline")
+    .eq("id", teaId)
+    .maybeSingle();
+  assert(!publicCollectionsError && publicCollections, publicCollectionsError?.message ?? "Anon cannot read collections.");
+  assert(
+    publicCollections.headline === "A Gentle Ritual in Every Sip.",
+    `Seeded tea headline missing, saw ${publicCollections.headline}.`,
+  );
+
+  const { data: publicPosts, error: publicPostsError } = await anonCatalog
+    .from("journal_posts")
+    .select("slug, author")
+    .eq("slug", "slowing-down")
+    .maybeSingle();
+  assert(!publicPostsError && publicPosts, publicPostsError?.message ?? "Anon cannot read journal posts.");
+  assert(
+    publicPosts.author === "Vaidya Rameshwar Shastri",
+    `Seeded journal author missing, saw ${publicPosts.author}.`,
+  );
+
+  const anonCollectionWrite = await anonCatalog
+    .from("collections")
+    .update({ headline: "Anon rewrite" })
+    .eq("id", teaId)
+    .select("id");
+  assert((anonCollectionWrite.data ?? []).length === 0, "Anon update returned a collection row.");
+  const { data: teaAfterAnon } = await admin.from("collections").select("headline").eq("id", teaId).single();
+  assert(
+    teaAfterAnon?.headline === "A Gentle Ritual in Every Sip.",
+    "Anon update changed a collection headline.",
+  );
+
+  const anonJournalWrite = await anonCatalog
+    .from("journal_posts")
+    .update({ author: "Anon rewrite" })
+    .eq("slug", "slowing-down")
+    .select("id");
+  assert((anonJournalWrite.data ?? []).length === 0, "Anon update returned a journal row.");
+  const { data: essayAfterAnon } = await admin.from("journal_posts").select("author").eq("slug", "slowing-down").single();
+  assert(
+    essayAfterAnon?.author === "Vaidya Rameshwar Shastri",
+    "Anon update changed a journal author.",
+  );
+
+  const adminCollectionUpdate = await other
+    .from("collections")
+    .update({ headline: "Admin collection headline" })
+    .eq("id", teaId);
+  assert(!adminCollectionUpdate.error, `Admin should update collections: ${adminCollectionUpdate.error?.message}`);
+  const { data: teaAfterAdmin } = await admin.from("collections").select("headline").eq("id", teaId).single();
+  assert(
+    teaAfterAdmin?.headline === "Admin collection headline",
+    `Admin collection update failed, saw ${teaAfterAdmin?.headline}.`,
+  );
+  await admin.from("collections").update({ headline: "A Gentle Ritual in Every Sip." }).eq("id", teaId);
+
+  const adminJournalUpdate = await other
+    .from("journal_posts")
+    .update({ author: "Admin Essay Author" })
+    .eq("slug", "slowing-down");
+  assert(!adminJournalUpdate.error, `Admin should update journal posts: ${adminJournalUpdate.error?.message}`);
+  const { data: essayAfterAdmin } = await admin.from("journal_posts").select("author").eq("slug", "slowing-down").single();
+  assert(
+    essayAfterAdmin?.author === "Admin Essay Author",
+    `Admin journal update failed, saw ${essayAfterAdmin?.author}.`,
+  );
+  await admin.from("journal_posts").update({ author: "Vaidya Rameshwar Shastri" }).eq("slug", "slowing-down");
+
   // Botanicals: anon read, anon cannot write, admin can write. Reuse anonCatalog so this block
   // does not redeclare guest if a later shop-on-supabase check needs an anon client.
   const { data: botanicalRows, error: botanicalReadError } = await anonCatalog

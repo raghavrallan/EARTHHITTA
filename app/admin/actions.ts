@@ -19,6 +19,7 @@ import { assignedRole } from "@/lib/navigation";
 import { createClient } from "@/lib/supabase/server";
 import {
   adminOrderIdSchema,
+  collectionFormSchema,
   journalFormSchema,
   productFormSchema,
   seoFormSchema,
@@ -62,6 +63,7 @@ function journalDraftPayload(formData: FormData) {
     slug: String(formData.get("slug") ?? ""),
     category: String(formData.get("category") ?? ""),
     title: String(formData.get("title") ?? ""),
+    author: String(formData.get("author") ?? ""),
     excerpt: String(formData.get("excerpt") ?? ""),
     body: String(formData.get("body") ?? ""),
     readMinutes: String(formData.get("readMinutes") ?? ""),
@@ -218,6 +220,7 @@ export async function saveJournal(formData: FormData): Promise<void> {
     slug: formData.get("slug"),
     category: formData.get("category"),
     title: formData.get("title"),
+    author: String(formData.get("author") ?? ""),
     excerpt: formData.get("excerpt"),
     body: formData.get("body"),
     readMinutes: formData.get("readMinutes"),
@@ -251,6 +254,7 @@ export async function saveJournal(formData: FormData): Promise<void> {
     slug: parsed.data.slug,
     category: parsed.data.category,
     title: parsed.data.title,
+    author: parsed.data.author,
     excerpt: parsed.data.excerpt,
     body: parsed.data.body,
     read_minutes: parsed.data.readMinutes,
@@ -276,6 +280,44 @@ export async function saveJournal(formData: FormData): Promise<void> {
   jar.delete(JOURNAL_DRAFT_COOKIE);
   revalidatePath("/", "layout");
   notice("/admin/journal", "Essay saved.");
+}
+
+export async function saveCollection(formData: FormData): Promise<void> {
+  await requireAdmin();
+  const parsed = collectionFormSchema.safeParse({
+    id: formData.get("id"),
+    slug: formData.get("slug"),
+    name: formData.get("name"),
+    headline: String(formData.get("headline") ?? ""),
+    eyebrow: formData.get("eyebrow"),
+    description: formData.get("description"),
+    imageUrl: formData.get("imageUrl"),
+    imageAlt: formData.get("imageAlt"),
+    sortOrder: formData.get("sortOrder"),
+  });
+  if (!parsed.success) {
+    notice("/admin/collections", "Check the collection fields.");
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("collections")
+    .update({
+      slug: parsed.data.slug,
+      name: parsed.data.name,
+      headline: parsed.data.headline,
+      eyebrow: parsed.data.eyebrow,
+      description: parsed.data.description,
+      image_url: parsed.data.imageUrl,
+      image_alt: parsed.data.imageAlt,
+      sort_order: parsed.data.sortOrder,
+    })
+    .eq("id", parsed.data.id);
+  if (error) {
+    notice("/admin/collections", "The collection could not be saved.");
+  }
+  revalidatePath("/", "layout");
+  notice("/admin/collections", "Collection saved.");
 }
 
 export async function saveSeo(formData: FormData): Promise<void> {

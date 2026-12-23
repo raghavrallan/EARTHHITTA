@@ -10,6 +10,7 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 
 | Issue | Resolution |
 | --- | --- |
+| After merging `shop-on-supabase`, `pnpm test:db` failed: `const guest` was declared twice in `tests/commerce.mjs`. | Journal/collection RLS checks and the later `product_units_sold` anon RPC reuse `anonCatalog`. |
 | Merging shop-on-supabase redeclared `guest` in `tests/commerce.mjs`, so CI Database Tests failed to parse. | Botanical/seed checks and the later `product_units_sold` anon RPC share `anonCatalog`; both assertion blocks stay. |
 | Seed announcement promised a complimentary ritual sample over ₹75 while checkout enforces `minimum_order_cents` (default 19900 paise). | Announcement stores `{{minimum_order}}`; `formatAnnouncement` substitutes `formatMoney(minimum_order_cents)` for frame and home, and drops the `over {{minimum_order}}` phrase when the minimum is missing or not positive. Seed sets `minimum_order_cents` explicitly. |
 | `/products/[slug]` failed on hosted with `column products.ritual_steps does not exist` because #26 migrations are not applied yet. | `getProductBySlug` retries without `ritual_steps` / `results_panel` and treats them as null. |

@@ -1,6 +1,7 @@
 # Database schema
 
-Migrations live in `supabase/migrations/`. Catalog seed: `supabase/seed.sql`. New migrations are applied on the hosted database by the owner after merge; this repo runs them only on the local stack.
+Migrations live in `supabase/migrations/`. Catalog seed: `supabase/seed.sql`.  
+Newer local-only files (including `20261224000000_journal_posts_author.sql` and `20261224010000_collections_headline.sql`) are applied on the hosted database by owner/devops after merge. This repo runs migrations only on the local stack.
 
 Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. Catalog tables use `uuid` plus a unique `slug`.
 
@@ -10,7 +11,7 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 | --- | --- | --- |
 | `profiles` | One row per `auth.users` id | `role` is `customer` or `admin` |
 | `store_settings` | Single row `id = 1` | Announcement (may include `{{minimum_order}}`), shipping, `minimum_order_cents`, tax, low-stock threshold, currency `INR`, sanctuary and footer copy |
-| `collections` | Tea, face, hair | Public |
+| `collections` | Tea, face, hair | Public. Optional `headline` is the collection page h1; `name` stays the nav label. |
 | `products` | Formulations | `published`, `stock`, `price_cents`, `weight_grams` (default 250). Nullable `ritual_steps` and `results_panel` jsonb for the PDP |
 | `product_images` | PDP gallery | `product_id`, https `url` (host allow-list: `lh3.googleusercontent.com` or `*.supabase.co`), `alt`, `sort_order`. Read when the parent product is published (or caller is admin); admin write |
 | `product_variants` | PDP vessel / size options | `label`, `price_cents`, `sku`, `sort_order`, `active`. Read when the parent is published and the row is active (or caller is admin). Display-only; cart and stock stay on `products` |
@@ -18,7 +19,7 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 | `botanicals` | Ingredient cards | Public seed has six Stitch botanicals including Amla |
 | `craft_steps` | Home method section | Public |
 | `editorial_pages` | Story, policies, home section copy | Ingredients title is the Living Pharmacopoeia line; `extra` jsonb for hero and philosophy fields |
-| `journal_posts` | Essays | `published`; seed `published_at` puts the three flagship home teasers first |
+| `journal_posts` | Essays | `published`; seed `published_at` puts the three flagship home teasers first. Optional `author` byline for article screens. |
 | `seo_entries` | Path, title, description | Public read |
 | `carts` | One per profile | Created with the profile |
 | `cart_items` | Product and quantity | Unique per cart and product |
