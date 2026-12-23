@@ -96,6 +96,7 @@ npx supabase db push --include-all
 4. Build command: `pnpm build` (auto-detected)
 5. Output directory: `.next` (auto-detected)
 6. Ignored Build Step: `bash scripts/vercel-ignore.sh` (set in `vercel.json` as `ignoreCommand`)
+7. Web Analytics: root layout includes `@vercel/analytics/next`; turn on **Web Analytics** for the project in the Vercel dashboard (no extra env vars; no CSP allowlist needed in this repo)
 
 ### Ignored Build Step (docs/tests)
 

@@ -181,3 +181,11 @@ Every design-fix PR must:
 2. Update [BUGS.md](BUGS.md) when the mismatch was a visible bug
 
 Also record completed behavior changes in [audit/CHANGELOG.md](audit/CHANGELOG.md) per `.cursor/rules/keep-docs-current.mdc`.
+
+## Follow-ups from #20 (journal article)
+
+| Area | Note |
+| --- | --- |
+| Journal article pairings | `/journal/[slug]` “Ritual Apothecary Pairings” uses `listPublishedProducts(3)` (first three by `sort_order`). Pairings keyed to the essay need owner content or schema. |
+| Journal author row | Tracked as item 6 / [#29](https://github.com/raghavrallan/EARTHHITTA/pull/29) (`journal_posts.author`). |
+| Journal seasonal / pharmacopeia widgets | Stitch aside blocks need structured content before they ship. |

@@ -28,6 +28,7 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 ## Data access
 
 - Public catalog, journal, and editorial reads use `createPublicClient()` in `lib/supabase/public.ts`. That client does not attach a user cookie. It uses `supabaseAnonKey()` (anon or publishable only), so RLS applies. They keep `.eq("published", true)` as a defense-in-depth filter. Collection reads may include nullable `headline`; journal reads may include nullable `author`. Empty values must not break pages. Product detail also loads `product_images`, active `product_variants`, and nullable `ritual_steps` / `results_panel` jsonb (parsed in Zod; missing values stay null). If those jsonb columns are not on `products` yet, the product row is read again without them. RLS on those child tables follows published parents (and `active` for variants); image/variant query failures become empty lists. Variants are display-only until a later commerce change.
+- `components/storefront/editorial-article.tsx` renders editorial pages. `layout="journal"` (only `/journal/[slug]`) adds the two-column article chrome, related products via `listPublishedProducts`, archive posts via `listRelatedPosts`, and the harvest newsletter form. `lib/editorial.ts` parses optional markdown headings for the TOC. Other callers keep `layout` unset (simple column).
 - Signed-in reads and writes use `@supabase/ssr`. The session stays in cookies (`path=/`, `sameSite=lax`, not `httpOnly`). The app does not copy it into `localStorage`.
 - Account order queries also filter `.eq("user_id", profile.id)` as a second layer on top of RLS.
 - Mutations are Server Actions. JSON route handlers are `/api/home`, `/api/cart`, `/api/newsletter`, `/api/razorpay/webhook`, and `/api/ops/jobs`. The Apidog import for those routes is `docs/apidog/earthhitta.openapi.json`.
@@ -63,7 +64,7 @@ Tailwind 4 tokens live in `app/globals.css` under `@theme inline`. Stitch spacin
 - Production indexing runs only when `VERCEL_ENV` is `production` and the resolved origin matches that production site. Preview and non-production hosts are fully noindex / disallow.
 - Sitemap lists static public pages, every collection, published products, and published journal posts. Catalog reads go through `createPublicClient()` (anon key + RLS); unpublished products stay out.
 - Robots disallow `/admin`, `/account`, `/cart`, `/checkout`, and `/api`, and point at the sitemap.
-- Root `app/layout.tsx` sets `metadataBase` and default Open Graph. Public pages emit canonical and OG via `publicPageMetadata`. Product pages also embed Product JSON-LD (`serializeJsonLd` escapes `<`).
+- Root `app/layout.tsx` sets `metadataBase` and default Open Graph, and renders Vercel Web Analytics (`@vercel/analytics/next`). Public pages emit canonical and OG via `publicPageMetadata`. Product pages also embed Product JSON-LD (`serializeJsonLd` escapes `<`).
 - `seo_entries` via `getSeo(path)` still wins on paths that already used it; product (`/products/[slug]`) and collection (`/shop/[slug]`) pages honour overrides the same way.
 - Private surfaces (`/account`, `/cart`, `/checkout`, `/admin`) and auth pages (`/login`, `/register`, `/forgot-password`, `/reset-password`) are `noindex`.
 ## What is deliberately absent

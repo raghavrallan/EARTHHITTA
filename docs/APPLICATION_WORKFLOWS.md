@@ -4,11 +4,12 @@
 
 1. Home, shop, collection, ingredients, story, and journal load published rows through `createPublicClient()`. The query keeps `published = true`. `/story` still reads the `story` editorial row, then presents the Stitch six-section brand story (visual layout only; no cart or checkout on that page).
 2. `/journal` shows published essays newest first. The first matching essay is a featured hero; the rest are a grid. Optional `?category=` filters by the essay’s existing `category` value. Category chips and the Apothecary Correspondence newsletter block are on this page; subscribe reuses `subscribeToSanctuary` / `NewsletterForm`.
-3. A formulation card links to `/products/[slug]`. That page shows the photograph, the stored rupee price, the batch badge, stock, product-field fact chips near add to bag, the use notes, a botanicals accordion when botanicals are named in the copy, craft steps styled as phases, Four Pillar Botanicals from copy, Designed to Pair companions, a review summary built from stored ratings, and the review list. Catalog now returns gallery images, variants, ritual steps, and the results panel when those columns and tables exist; this page still shows the primary photograph and does not render those panels or scent/dosha copy.
-4. Add to bag requires a session. A visitor is sent to `/login?next=` and returns to the same path.
-5. The bag is one row in `carts` per profile, created when the account is created.
-6. Quantity is checked against current stock before it is saved.
-7. Cart changes stay in Postgres. The header count reads that cart.
+3. A journal essay at `/journal/[slug]` uses the journal layout of `EditorialArticle`: breadcrumb, hero image, two columns on a wide screen (body plus sticky TOC from optional `##` / `###` headings and related formulations), a Stitch pull quote, a botanical archive of other published posts, and the existing `NewsletterForm` (banner) posting to `subscribeToSanctuary`. Policy and ingredients pages keep the simple single-column layout where they still use it.
+4. A formulation card links to `/products/[slug]`. That page shows the photograph, the stored rupee price, the batch badge, stock, product-field fact chips near add to bag, the use notes, a botanicals accordion when botanicals are named in the copy, craft steps styled as phases, Four Pillar Botanicals from copy, Designed to Pair companions, a review summary built from stored ratings, and the review list. Catalog now returns gallery images, variants, ritual steps, and the results panel when those columns and tables exist; this page still shows the primary photograph and does not render those panels or scent/dosha copy.
+5. Add to bag requires a session. A visitor is sent to `/login?next=` and returns to the same path.
+6. The bag is one row in `carts` per profile, created when the account is created.
+7. Quantity is checked against current stock before it is saved.
+8. Cart changes stay in Postgres. The header count reads that cart.
 
 ## Checkout
 
