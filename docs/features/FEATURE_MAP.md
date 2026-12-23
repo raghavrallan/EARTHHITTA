@@ -219,7 +219,15 @@ id: shiprocket-jobs
 status: external
 code: lib/delivery/shiprocket.ts, lib/ops/jobs.ts, app/api/ops/jobs/route.ts, app/admin/operations/actions.ts, scripts/run-jobs.mjs
 test:
-assertion: book_shipment refuses unless the order is paid in INR, the phone has at least 10 digits, and the Shiprocket settings are set, which stays external because that check reads the database and the keys are unset.
+assertion: book_shipment refuses unless the order is paid in INR, the phone has at least 10 digits, and the Shiprocket settings are set, and short-circuits without calling Shiprocket when a shipment awb already exists; desk Retry re-queues failed jobs or marks done when awb exists; Run now claims up to 10 via runOpsJobs after requireAdmin; bearer auth on /api/ops/jobs stays 401 when missing or wrong — stays external because booking still needs live keys and the database.
+```
+
+```feature
+id: ops-jobs-desk-controls
+status: built
+code: app/admin/operations/page.tsx, app/admin/operations/actions.ts, lib/ops/jobs.ts
+test:
+assertion: Operations jobs table selects payload and links payload.orderId to /admin/orders/[id]; failed rows offer Retry; Run now triggers runOpsJobs(10) after requireAdmin.
 ```
 
 ```feature
