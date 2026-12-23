@@ -7,7 +7,7 @@ Earthhitta is deployed on Vercel and uses hosted Supabase (project `yagjnglohlhd
 **Continuous Integration**: All changes go through automated testing before merge.
 
 **Workflow**: `.github/workflows/ci.yml`  
-**Triggers**: Pull requests into any base branch; pushes to `shop-on-supabase` only  
+**Triggers**: Pull requests into any base branch; pushes to `main`, `shop-on-supabase`, and `release/**`  
 **Tests**: Lint, typecheck, build, feature tests, migration tests, and database tests against the local Supabase stack  
 **Status**: [![CI](https://github.com/raghavrallan/EARTHHITTA/actions/workflows/ci.yml/badge.svg)](https://github.com/raghavrallan/EARTHHITTA/actions/workflows/ci.yml)  
 **Details**: See [TESTING_STRATEGY.md](TESTING_STRATEGY.md)
@@ -17,6 +17,29 @@ Jobs use checkout, pnpm, and a local Supabase CLI stack only—no repository sec
 **Branch protection** (recommended):
 - Require CI passing before merge
 - Required checks: `lint`, `typecheck`, `build`, `test-features`, `migrations`, `test-db`, `status-check`
+
+---
+
+## Release branching and tagging
+
+Production on `main` is tagged with annotated semver tags. Package version in `package.json` tracks the current major.minor line (`1.0.0` for the v1 production line).
+
+### Current production line (v1)
+
+| Artifact | Purpose |
+| --- | --- |
+| Annotated tag `v1.0.0` on `main` at `9f0cc1ca` (PR #65) | First production release — Phase 1 complete + Phase 2 PR1/PR2/PR3/PR5; live at https://earthhitta.vercel.app |
+| Branch `release/v1.0.0` | Hotfix line for patches against the v1.0.0 production cut |
+| Branch `release/v2.0.0` | Integration branch for the Phase 3 major release (`v2.0.0`) |
+
+### Semver going forward
+
+- **`v1.x.y`** — Phase 2 completion work and minor/patch fixes on the v1 line
+- **`v2.0.0`** — Phase 3 major release
+- On every production release to `main`, cut a `release/vX.Y.Z` branch and an annotated `vX.Y.Z` tag on the production commit
+- **Hosted Supabase migrations must be applied and verified before merging to `main`**
+
+Example tag message shape: `vX.Y.Z — Earthhitta production release (…)`.
 
 ---
 
@@ -51,6 +74,7 @@ npx supabase db push
 4. Build command: `pnpm build` (auto-detected)
 5. Output directory: `.next` (auto-detected)
 6. Ignored Build Step: `bash scripts/vercel-ignore.sh` (set in `vercel.json` as `ignoreCommand`)
+7. Web Analytics: root layout includes `@vercel/analytics/next`; turn on **Web Analytics** for the project in the Vercel dashboard (no extra env vars; no CSP allowlist needed in this repo)
 
 ### Ignored Build Step (docs/tests)
 

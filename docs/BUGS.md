@@ -4,6 +4,40 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Admin pack slip print, error text, shipment label, and line keys (2026-12-23)
+
+**Fixed**: Landscape print of `/admin/orders/[id]` kept `lg:grid` on the desk frame, so hiding the rail left the slip in a 16rem column. A failed order query threw the raw PostgREST message. Shipment status `in_transit` rendered as `In_transit`. Two order lines with the same name and unit price shared a React key.
+
+**Fix**: `DeskFrame` adds `print:block`. `getAdminOrderDetail` logs the query error and throws `The order could not load.` `adminShipmentStatusLabel` replaces underscores with spaces before capitalizing. The pack slip selects `order_items.id` and keys each line on that id.
+
+**Blast radius**: Admin pack slip screen and print only.
+
+---
+
+## Journal category searchParams array crash (2026-12-16)
+
+**Fixed**: `/journal?category=a&category=b` arrived as `string[]`, so `rawCategory?.trim()` threw and the page 500’d.
+
+**Fix**: `parseJournalCategory` / `buildJournalIndex` in `lib/journal.ts` parse with Zod (`string | string[]`), take the first value, trim, and never throw. Missing/empty → all essays; an unknown category filters to an empty list. Covered in `tests/features/journal.test.ts`.
+
+**Blast radius**: `/journal` category filter only.
+
+---
+
+## Stitch Journal Index Mismatch (2026-12-10)
+
+**Fixed**: `/journal` did not match the Google Stitch screen **The Journal (Stories Inspired by Nature)** (`2da4bd456f99403aab4daedaa6cf1565`).
+
+**Issue**: The page used PageIntro title “Readings on rhythmic living” and a flat three-column grid of every essay. Stitch wants the title **The Journal (Stories Inspired by Nature)**, a featured hero for the first post, category chips from existing `journal_posts.category` values, a remaining-post grid, and an Apothecary Correspondence newsletter block.
+
+**Fix**: Rebuilt `app/journal/page.tsx` for that layout. Category filter uses `?category=` (no schema change). Newsletter reuses existing `NewsletterForm` (`banner` variant → `subscribeToSanctuary`). Live header kept via `StoreFrame`.
+
+**Design review (PR #27)**: h1 uses `text-headline-lg` with `lg:text-[68px]` and an italic `text-secondary` span for `(Stories Inspired by Nature)`; featured pill shows the category; “Featured Essay” sits on the image stamp; Read Article uses `bg-primary`; featured and newsletter h2s use the Stitch large lg sizes; grid cards use `text-secondary` category + a “Read Story →” row. Author byline stays deferred (waits on #29).
+
+**Blast radius**: Visual / layout on `/journal` only. No commerce, auth, or schema changes.
+
+---
+
 ## Product image Server Action body caps (2026-12-16)
 
 **Fixed**: Desk image upload sent file bytes through a Server Action, so Next’s default **1 MB** `bodySizeLimit` and Vercel’s **4.5 MB** function request body cap rejected valid images under the documented 5 MB product-images limit.
@@ -180,6 +214,8 @@ alter table public.orders alter column user_id drop not null;
 
 | Fixed | Where | What broke | Change |
 | --- | --- | --- | --- |
+| 2026-12-10 | `/journal/[slug]` | Essay detail was a single narrow column and missed the Stitch article chrome (TOC, pull quote, related formulations, botanical archive, Letters from Nature). | `EditorialArticle` gains `layout="journal"`: two columns on desktop with TOC from optional `##` headings, Stitch pull quote, related products from existing catalog queries, archive strip of other posts, and reused `NewsletterForm` (banner → `subscribeToSanctuary`). Seasonal/pharmacopeia widgets left out (need structured content). Story uses `StoryScreen`; policy pages stay on the simple layout. |
+| 2026-12-10 | `/story` | Design mismatch: the route rendered one `EditorialArticle` instead of the Stitch Our Story six sections (hero with four stats, Kerala kitchen, Law of 40 Vessels band, terroir cards, founder notebooks, closing CTA). | `StoryScreen` in `components/storefront/story-screen.tsx` builds those sections from Stitch copy and patterns from `philosophy.tsx` / `sanctuary.tsx`. Still reads `editorial_pages` for kicker, subtitle, body, and image. Kitchen quote and founder notebooks name Anita Bhalla (live founder exception over the Stitch design name). No schema or commerce changes. |
 | 2026-12-23 | `tests/commerce.mjs` | After merging `shop-on-supabase`, `test:db` failed with `Identifier 'guest' has already been declared`. The journal/collection RLS block and the later `product_units_sold` anon check both declared `const guest`. | Journal/collection RLS checks and the later `product_units_sold` anon RPC reuse `anonCatalog`. After merging design seed content (#31), `pnpm test:db` passed (414 assertions). |
 | 2026-12-23 | `/products/[slug]` | After #26, the product read selected `ritual_steps` / `results_panel`, so hosted (migrations not applied) returned `column products.ritual_steps does not exist` and the page failed. | `getProductBySlug` retries without those columns and parses them as null. |
 | 2026-12-16 | `expire_stale_orders` stock restore | `UPDATE products … FROM order_items` applied only one joined row per product when several expired orders shared a `product_id`, so the other orders' quantities were never restored (inherited from `20261209200000`; caught in #59 review). | `20261217100000_expire_failed_payment_orders.sql` aggregates `sum(quantity)` by `product_id` before updating stock. |

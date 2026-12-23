@@ -1,5 +1,46 @@
 # Changelog
 
+## 2026-12-23 (Vercel Web Analytics)
+
+- Root `app/layout.tsx` renders `<Analytics />` from `@vercel/analytics/next` so page views are collected on Vercel deployments. No CSP/header changes (`next.config.ts` does not set a Content-Security-Policy). Enable Web Analytics for the project in the Vercel dashboard if it is not already on.
+
+## 2026-12-23 (release workflow v1)
+
+- Package version set to `1.0.0`. CI `on.push.branches` now includes `main`, `shop-on-supabase`, and `release/**` (jobs unchanged).
+- Documented release branching/tagging in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`: annotated `v1.0.0` on `main` (`9f0cc1ca`) with `release/v1.0.0` hotfixes; `release/v2.0.0` for Phase 3; semver `v1.x.y` / `v2.0.0`; migrations verified before merge to `main`.
+
+## 2026-12-23 (Phase 2 PR4 — admin order pack slip)
+
+- Read-only `/admin/orders/[id]` pack slip: address, lines, subtotal/delivery/tax/total, payment status, Razorpay ids, shipment status/courier/awb; Zod UUID gate before query; `requireAdmin()` + cookie-session client (no service role); print stylesheet hides desk chrome (`desk-chrome-print-hide` / `@media print`).
+- Dashboard recent-order names and orders-list names link to `/admin/orders/[id]` instead of `?q=` name search.
+- Helpers live in `app/admin/orders/detail.ts`; merged onto `shop-on-supabase` after Phase 1 (#23/#25/#24).
+- Review fixes: desk frame `print:block` so landscape print is not stuck in the 16rem rail column; `getAdminOrderDetail` logs query errors and throws `The order could not load.`; shipment status labels replace underscores with spaces (`in_transit` → `In transit`); pack-slip lines key on `order_items.id`. Feature coverage in `tests/features/admin-order-detail.test.ts`; `admin-order-detail` is `tested`.
+
+## 2026-12-10 (Journal article layout)
+
+- `/journal/[slug]` uses `EditorialArticle` with `layout="journal"`: desktop two-column body + sticky aside (TOC from optional `##` / `###` headings, related formulations), Stitch pull quote, botanical archive strip, and Letters from Nature with existing `NewsletterForm` (banner → `subscribeToSanctuary`).
+- Added `lib/editorial.ts`, `listRelatedPosts`, and `listPublishedProducts`. Story, ingredients, and policy pages keep the simple layout.
+- Left out for owner: Seasonal Equilibrium and Pharmacopeial References widgets (need structured content). Author column exists via #29; article byline wiring can follow.
+- Related pairings aside currently lists the first three published products by `sort_order` (not essay-linked); follow-up noted in `docs/design.md`.
+
+## 2026-12-10 (Story page Stitch layout)
+
+- `/story` renders the Stitch Our Story six sections: hero with four stats, Kerala kitchen, dark Law of 40 Vessels band, four terroir cards, founder notebooks (Anita Bhalla), and closing CTA to shop and journal.
+- Layout reuses philosophy and sanctuary storefront patterns. Editorial `story` row still supplies kicker, subtitle, body, and image. No schema or commerce changes.
+
+## 2026-12-16 (Journal category searchParams)
+
+- `/journal` category filter uses `parseJournalCategory` / `buildJournalIndex` so repeated `?category=` values (string[]) no longer 500 the page; invented Botanical Circle / fortnightly cadence copy removed from the index.
+
+## 2026-12-16 (Design — Journal index review)
+
+- PR #27 design review on `/journal`: h1 `text-headline-lg` + italic secondary subtitle span; featured category pill and Featured Essay image stamp; `bg-primary` Read Article; larger featured/newsletter h2 at lg; grid category `text-secondary` + “Read Story →”. Author byline still deferred (#29).
+
+## 2026-12-10 (Design — Journal index)
+
+- `/journal` matches Stitch **The Journal (Stories Inspired by Nature)**: new h1, featured hero for the first published post, category chips from existing post categories (`?category=`), remaining posts in a grid, and an Apothecary Correspondence block using `NewsletterForm` (`banner` / `subscribeToSanctuary`).
+- No schema, migration, or commerce changes.
+
 ## 2026-12-23 (Phase 1 open question 9)
 
 - docs: phase 1 — resolved Open question 9: each blank/invalid `from`/`to` end on `/admin/orders` is open on its own side (both blank → full packing list; one-sided → half-open bound; both valid → that window), not `dashboardRange`’s 30-day default. PR3 scope, AC, and expected tests cover each case. After #23 merged into `shop-on-supabase`, wording matches shipped `ordersDateWindow` / `applyOrdersDateWindow` (null only when both ends blank; one-sided ends kept).
@@ -212,6 +253,7 @@
 
 - Added Stitch `--spacing-space-xl: 3rem` (48px) to `app/globals.css`. The token was in the Stitch theme but absent from the CSS `@theme`.
 - Storefront home sections (`philosophy`, `collections`, `craft`, `product-grid`, `botanicals`, `testimonials`, `journal`, `sanctuary`) now use `py-space-xl` instead of `py-16` / `lg:py-24`.
+
 
 ## 2026-12-10 (docs)
 

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { EditorialArticle } from "@/components/storefront/editorial-article";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
+import { StoryScreen } from "@/components/storefront/story-screen";
 import { getEditorial } from "@/lib/queries/content";
 import { getSeo } from "@/lib/queries/home";
 import { publicPageMetadata } from "@/lib/seo";
@@ -32,14 +32,7 @@ async function Story() {
   }
   return (
     <StoreFrame>
-      <EditorialArticle
-        kicker={page.kicker}
-        title={page.title}
-        subtitle={page.subtitle}
-        body={page.body}
-        imageUrl={page.image_url}
-        imageAlt={page.image_alt}
-      />
+      <StoryScreen page={page} />
     </StoreFrame>
   );
 }

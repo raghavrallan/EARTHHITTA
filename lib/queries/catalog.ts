@@ -231,6 +231,25 @@ export async function getProductBySlug(slug: string) {
   };
 }
 
+/** Published formulations for editorial asides, ordered by shop sort. */
+export async function listPublishedProducts(limit = 3): Promise<Product[]> {
+  const supabase = createPublicClient();
+  const { data, error } = await supabase
+    .from("products")
+    .select(
+      "id, slug, name, ritual, latin, badge, badge_tone, price_cents, stock, summary, description, image_url, image_alt",
+    )
+    .eq("published", true)
+    .order("sort_order")
+    .limit(limit);
+  if (error) {
+    throw new Error(error.message);
+  }
+  const rows = (data ?? []) as ProductRow[];
+  const ratings = await ratingsFor(rows.map((row) => row.id));
+  return rows.map((row) => mapProduct(row, ratings.get(row.id) ?? []));
+}
+
 export async function listCompanionProducts(currentId: string, collectionId: string): Promise<Product[]> {
   const supabase = createPublicClient();
   const { data, error } = await supabase
