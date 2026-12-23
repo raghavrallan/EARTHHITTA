@@ -5,6 +5,11 @@
 - Package version set to `1.0.0`. CI `on.push.branches` now includes `main`, `shop-on-supabase`, and `release/**` (jobs unchanged).
 - Documented release branching/tagging in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`: annotated `v1.0.0` on `main` (`9f0cc1ca`) with `release/v1.0.0` hotfixes; `release/v2.0.0` for Phase 3; semver `v1.x.y` / `v2.0.0`; migrations verified before merge to `main`.
 
+## 2026-12-10 (Story page Stitch layout)
+
+- `/story` renders the Stitch Our Story six sections: hero with four stats, Kerala kitchen, dark Law of 40 Vessels band, four terroir cards, founder notebooks (Anita Bhalla), and closing CTA to shop and journal.
+- Layout reuses philosophy and sanctuary storefront patterns. Editorial `story` row still supplies kicker, subtitle, body, and image. No schema or commerce changes.
+
 ## 2026-12-16 (Journal category searchParams)
 
 - `/journal` category filter uses `parseJournalCategory` / `buildJournalIndex` so repeated `?category=` values (string[]) no longer 500 the page; invented Botanical Circle / fortnightly cadence copy removed from the index.
