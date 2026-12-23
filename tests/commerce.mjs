@@ -1924,15 +1924,6 @@ try {
   await p2ExpiryBuyer.from("cart_items").delete().eq("cart_id", p2ExpiryCart.id);
   await admin.from("products").update({ stock: startingStock }).eq("id", productId);
 
-  // Demote the desk account: pack reads of other people's orders must fail again.
-  const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
-  assert(!demoteError, demoteError?.message ?? "Could not demote the desk role.");
-  await other.auth.signOut();
-  const demotedSignIn = await other.auth.signInWithPassword({ email: otherEmail, password });
-  assert(!demotedSignIn.error, demotedSignIn.error?.message ?? "Demoted account could not sign in.");
-  const { data: demotedBlocked } = await other.from("orders").select(packSelect).eq("id", packOrderId);
-  assert((demotedBlocked ?? []).length === 0, "A demoted non-admin can still read another customer's order pack columns.");
-
   // Storage bucket product-images: declared by migration, public read, 5 MB, MIME allow-list.
   const { data: imageBucket, error: imageBucketError } = await admin.storage.getBucket("product-images");
   assert(!imageBucketError && imageBucket, imageBucketError?.message ?? "product-images bucket is missing.");
@@ -2115,6 +2106,15 @@ try {
     assert(/mime|type|not supported|allowed/i.test(message), `text/plain reject should cite MIME/type, saw message=${message}`);
   }
 
+
+  // Demote the desk account: pack reads of other people's orders must fail again.
+  const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
+  assert(!demoteError, demoteError?.message ?? "Could not demote the desk role.");
+  await other.auth.signOut();
+  const demotedSignIn = await other.auth.signInWithPassword({ email: otherEmail, password });
+  assert(!demotedSignIn.error, demotedSignIn.error?.message ?? "Demoted account could not sign in.");
+  const { data: demotedBlocked } = await other.from("orders").select(packSelect).eq("id", packOrderId);
+  assert((demotedBlocked ?? []).length === 0, "A demoted non-admin can still read another customer's order pack columns.");
 
   console.log(`commerce checks passed (${assertions} assertions)`);
 } finally {
