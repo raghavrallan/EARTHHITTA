@@ -525,7 +525,7 @@ Schema shape for refund notes (later phase) and visual polish for new admin deta
 
 Historical pre-ship conflicts (kept for the audit trail). Post-merge state on `shop-on-supabase`:
 
-| Topic | Live code (after PR1–PR3 / PR5) | Notes |
+| Topic | Live code (after PR1–PR5) | Notes |
 | --- | --- | --- |
 | Service-role anon fallback | `supabaseAnonKey()` / `proxy.ts` never return `SUPABASE_SERVICE_ROLE_KEY`; fail closed with generic 500 | Closed by #56 |
 | Hosted service-role key | `createServiceClient` still throws if unset; Vercel gap remains open in [BUGS.md](../BUGS.md) | Infra / devops; not fixed by app PRs |
