@@ -100,6 +100,10 @@ function phaseLabel(step: CraftStep, index: number): string {
   return `Phase ${raw.padStart(2, "0")}`;
 }
 
+function stockLine(stock: number): string {
+  return stock <= 0 ? "Out of stock" : `${stock} left in this batch`;
+}
+
 export function ProductDetail({
   product,
   reviews,
@@ -130,7 +134,7 @@ export function ProductDetail({
           : "";
   const productFacts = [
     product.badge ? { icon: "verified", label: product.badge } : null,
-    { icon: "inventory_2", label: `${product.stock} left in this batch` },
+    { icon: "inventory_2", label: stockLine(product.stock) },
     product.latin ? { icon: "spa", label: product.latin } : null,
   ].filter((fact): fact is { icon: string; label: string } => Boolean(fact));
 
@@ -155,7 +159,7 @@ export function ProductDetail({
           </nav>
           <p className="flex flex-wrap items-center gap-2 font-body text-label-sm text-on-surface">
             {product.badge ? <span className="rounded-full bg-surface-container px-3 py-1">{product.badge}</span> : null}
-            <span className="text-on-surface-variant">{product.stock} left in this batch.</span>
+            <span className="text-on-surface-variant">{stockLine(product.stock)}.</span>
           </p>
         </div>
       </section>

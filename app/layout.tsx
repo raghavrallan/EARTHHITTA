@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Manrope, Playfair_Display } from "next/font/google";
+import { allowsSearchIndexing, noindexRobots, siteOrigin } from "@/lib/seo";
 import "./globals.css";
 
 const manrope = Manrope({
@@ -15,10 +16,21 @@ const playfair = Playfair_Display({
   weight: ["400", "500", "600"],
 });
 
+const defaultTitle = "EARTHHITTA — Botanical Apothecary";
+const defaultDescription =
+  "Handcrafted herbal teas, traditional skincare, and botanical rituals from the Western Ghats and Himalayas.";
+
 export const metadata: Metadata = {
-  title: "EARTHHITTA — Botanical Apothecary",
-  description:
-    "Handcrafted herbal teas, traditional skincare, and botanical rituals from the Western Ghats and Himalayas.",
+  metadataBase: new URL(siteOrigin()),
+  title: defaultTitle,
+  description: defaultDescription,
+  openGraph: {
+    title: defaultTitle,
+    description: defaultDescription,
+    siteName: "EARTHHITTA",
+    type: "website",
+  },
+  robots: allowsSearchIndexing() ? { index: true, follow: true } : noindexRobots,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

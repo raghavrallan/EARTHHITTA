@@ -4,6 +4,18 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## PDP images/variants SELECT leaked unpublished rows (2026-12-16)
+
+**Fixed**: `product_images` and `product_variants` SELECT policies used `using (true)`, so anon could read gallery URLs, SKUs, and prices for unpublished products, and inactive variants.
+
+**Issue**: `products_select` already hides unpublished products from anon, but the child-table policies did not follow the parent. Direct PostgREST reads exposed draft catalog media and vessel options.
+
+**Fix**: Scoped both SELECT policies to the parent product (`published` or `is_admin()`). Variants also require `active` unless the caller is admin. Tightened `product_images.url` to the same https host allow-list as Zod (`lh3.googleusercontent.com` / `*.supabase.co`). Catalog reads treat image/variant query failures as empty lists instead of leaking PostgREST messages.
+
+**Migrations** (edited in place; not yet on hosted / `shop-on-supabase`): `20261210140000_product_images.sql`, `20261210150000_product_variants.sql`.
+
+---
+
 ## Stitch Global Section Spacing Mismatch (G1) (2026-12-10)
 
 **Fixed**: Storefront home sections did not match the Google Stitch spacing token.
@@ -124,10 +136,10 @@ alter table public.orders alter column user_id drop not null;
 
 | Fixed | Where | What broke | Change |
 | --- | --- | --- | --- |
-| 2026-12-10 | `/products/[slug]` | Product detail reused the home “Small Batches” craft block and mismatched Stitch section titles (Named in this formulation / Other formulations). Reviews showed only a thin rating line. A first UI pass then hard-coded Kumkumadi scent/dosha/composition and a 21-day method onto every PDP. | UI-only PDP: Four Pillar Botanicals and Designed to Pair in Synergy titles; craft_steps restored as the phase-card source; fact chips from product fields only; botanicals accordion only when notes match; richer review summary labeled from the reviews shown. Hard-coded Kumkumadi copy removed. Gallery, sizes, scent/dosha/ritual/lunar panels wait on a data-layer PR. |
 | 2026-12-16 | Account orders (Phase 2 PR2) | Account order detail had no shipment fields; status maps omitted Expired; Cancel showed for every placed order even when `cancel_order` would refuse. | `get_own_order_shipment` RPC (status/courier/awb only); Expired + Failed labels on detail and cards; Cancel gated with `canCancelAccountOrder` to match live cancel rules. |
 | 2026-12-16 | Supabase keys / proxy | `lib/env.ts` and `proxy.ts` fell back to `SUPABASE_SERVICE_ROLE_KEY` when anon/publishable were empty, so anonymous public reads bypassed RLS; missing keys in proxy called `NextResponse.next()`. | `supabaseAnonKey()` throws naming `NEXT_PUBLIC_SUPABASE_ANON_KEY` when neither public key is set; proxy accepts anon then publishable and fails closed with a generic 500. Checkout stamp / `markPaymentFailed` and desk `queueShipment` return plain errors when the service-role key is missing; webhook still 5xx. Hosted service-role gap stays open above. Phase 2 PR1. |
 | 2026-12-16 | Admin dashboard | `dashboardRange` accepted `YYYY-MM-DD` shape only, so `/admin?from=2026-13-40` made `windowBounds` throw a RangeError and return 500. | `isCalendarDate` / `dayParam` require a real UTC calendar day (round-trip year/month/day); nonsense days fall back to the default 30-day window and never throw. Fix #30; lock in `tests/features/admin-desk.test.ts` (isCalendarDate + dashboardRange cases ~170–220). |
+| 2026-12-10 | `/products/[slug]` | Product detail reused the home “Small Batches” craft block and mismatched Stitch section titles (Named in this formulation / Other formulations). Reviews showed only a thin rating line. A first UI pass then hard-coded Kumkumadi scent/dosha/composition and a 21-day method onto every PDP. | UI-only PDP: Four Pillar Botanicals and Designed to Pair in Synergy titles; craft_steps restored as the phase-card source; fact chips from product fields only; botanicals accordion only when notes match; richer review summary labeled from the reviews shown. Hard-coded Kumkumadi copy removed. Catalog now returns gallery, variants, ritual steps, and results; this page still shows the primary photograph. |
 | 2026-12-10 | Admin orders (B1) | Packing list had no street, region, postal code, or email; a queued shipment showed airway bill None. | `/admin/orders` shows email and a compact address; shipment column shows status when awb is null. |
 | 2026-12-10 | Admin orders (B2) | Fulfill and Cancel on every placed order; raw Postgres errors; stale Placed row after a successful fulfill. | Buttons match `fulfill_order` / `cancel_order`; confirms name the customer; RPC errors map to desk sentences; revalidate + notice after success. |
 | 2026-12-10 | Admin operations (B3) | Queue shipment on any of the latest 12 orders; unpaid queued rows blocked cancel. | Queue only for placed+paid with confirm. Migration `20261210120000_cancel_order_nonblocking_shipment.sql` lets unpaid cancel past queued/failed null-awb shipments (and marks those rows `cancelled`); paid stays blocked. |
