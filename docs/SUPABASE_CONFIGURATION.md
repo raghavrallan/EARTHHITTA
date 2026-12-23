@@ -30,6 +30,7 @@ Hosted email confirmation is on. The desk account was confirmed by the admin scr
 ```
 NEXT_PUBLIC_SUPABASE_URL=https://yagjnglohlhdazcabxvv.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
+NEXT_PUBLIC_SITE_URL=
 SUPABASE_SERVICE_ROLE_KEY=
 SUPABASE_DB_URL=
 RAZORPAY_KEY_ID=
@@ -40,6 +41,8 @@ SHIPROCKET_PASSWORD=
 SHIPROCKET_PICKUP_LOCATION=
 JOBS_SECRET=
 ```
+
+`NEXT_PUBLIC_SITE_URL` is optional. When unset, production SEO uses `https://earthhitta.vercel.app` and preview deployments use `VERCEL_URL`.
 
 The Razorpay, Shiprocket, and jobs values are explained in [OPERATIONS.md](OPERATIONS.md). Leave them empty until those accounts exist.
 

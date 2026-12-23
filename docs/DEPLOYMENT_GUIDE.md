@@ -77,6 +77,7 @@ Configure these environment variables in Vercel for each environment (Production
 | --- | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL | Yes | `https://yagjnglohlhdazcabxvv.supabase.co` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase publishable/anon key (from project settings) | Yes | `eyJhbGc...` |
+| `NEXT_PUBLIC_SITE_URL` | Canonical storefront origin for sitemap, robots, and metadata | No | Leave unset to use `https://earthhitta.vercel.app` in production; previews fall back to `VERCEL_URL` |
 
 #### Server-Only Secrets
 

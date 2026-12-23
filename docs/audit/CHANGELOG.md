@@ -7,6 +7,11 @@
 - Docs: OPERATIONS, BUSINESS_LOGIC, APPLICATION_WORKFLOWS, DEPLOYMENT_GUIDE, DATABASE_SCHEMA, FEATURE_MAP (`order-expiry` and `razorpay-webhook-error-body` marked `tested` after #60), BUGS, ISSUES_AND_RESOLUTIONS.
 - Merge with `shop-on-supabase` after #56: service-role stub throws `Missing SUPABASE_SERVICE_ROLE_KEY.` when that env name is unset so the PR1 webhook contract still holds alongside PR3 webhook stubs.
 
+## 2026-12-16 (Phase 2 PR5 — SEO foundations)
+
+- `app/sitemap.ts` / `app/robots.ts` plus `lib/seo.ts`: published catalog + journal sitemap via anon client; robots disallow private prefixes; preview (`VERCEL_ENV !== production`) fully noindex.
+- Site origin: `NEXT_PUBLIC_SITE_URL`, else production default `https://earthhitta.vercel.app` when `VERCEL_ENV=production`, else `VERCEL_URL` on previews, else that same default. Root `metadataBase` + default OG; public pages get canonical/OG; Product JSON-LD with `\\u003c` escape; product/collection honour `seo_entries`; account, bag, checkout, admin, and auth are `noindex`.
+
 ## 2026-12-16 (Phase 2 PR2 — customer order tracking)
 
 - New migration `20261217110000_customer_order_shipment.sql`: `get_own_order_shipment(uuid)` returns status/courier/awb for the latest shipment on an order owned by `auth.uid()` (`SECURITY DEFINER`, fixed `search_path`, PUBLIC/anon execute revoked, authenticated only). No owner select policy on `shipments` (avoids exposing `last_error` / `label_url`); `shipments_admin` unchanged.

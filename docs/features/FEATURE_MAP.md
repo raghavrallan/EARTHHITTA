@@ -213,3 +213,11 @@ code: scripts/vercel-ignore.sh, vercel.json
 test: tests/features/vercel-ignore-script.test.ts
 assertion: Preview builds skip when the range since VERCEL_GIT_PREVIOUS_SHA is only docs, markdown, or tests; app or mixed ranges, missing or unknown previous SHA, and production always build.
 ```
+
+```feature
+id: seo-foundations
+status: tested
+code: lib/seo.ts, app/sitemap.ts, app/robots.ts, app/layout.tsx, app/products/[slug]/page.tsx, app/shop/[slug]/page.tsx
+test: tests/features/seo-foundations.test.ts
+assertion: Sitemap includes only published products (and collections plus published journal posts) via the anon client; robots disallows /admin /account /cart /checkout /api and references the sitemap; preview VERCEL_ENV is fully noindex; Product JSON-LD price matches displayed paise/100 INR and escapes less-than; private and auth pages set robots noindex; product and collection pages honour seo_entries path overrides.
+```
