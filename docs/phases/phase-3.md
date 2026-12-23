@@ -63,7 +63,7 @@ Phase 3 is exactly **thirty-five** PRs into `shop-on-supabase`, shipped in **sev
 | 3G.1 | `dev/p3-3g1-security-headers` | P0 | Security headers, CSP, redirect & CSRF audit |
 | 3G.2 | `dev/p3-3g2-rls-audit` | P0 | Full RLS & `SECURITY DEFINER` audit + negative DB tests |
 | 3G.3 | `dev/p3-3g3-storefront-a11y` | P1 | Storefront mobile, keyboard & a11y audit |
-| 3G.4 | `dev/p3-3g4-cwv-caching` | P1 | Core Web Vitals, image sizing & caching on Vercel Hobby |
+| 3G.4 | `dev/p3-3g4-cwv-caching` | P1 | Core Web Vitals, brand icons/favicon, image sizing & caching on Vercel Hobby |
 | 3G.5 | `dev/p3-3g5-docs-parity` | P0 | `FEATURE_MAP.md` & docs/changelog parity for release tag |
 
 Hard constraints for every PR in this phase:
@@ -129,6 +129,7 @@ Verified on `shop-on-supabase` at the time this spec was written. Paths marked *
 | Customers | `app/admin/customers/page.tsx` list only—no `[id]` detail, no `customer_notes`. |
 | Reporting TZ | `dashboardRange` / `windowBounds` / `ordersDateIsoBounds` in `app/admin/desk.ts` bound civil days with `T00:00:00.000Z` / `T23:59:59.999Z` (UTC). Open in [BUGS.md](../BUGS.md) (ADMIN_ROADMAP 1.14). |
 | Security headers | `next.config.ts` and `vercel.json` define **zero** security headers/CSP. `vercel.json` only has `ignoreCommand`. |
+| Favicon / brand icons | `app/favicon.ico` exists (default Next.js “N” icon resource). No `app/icon.svg` / `app/icon.png` / `app/apple-icon.png` yet—**3G.4** replaces them with Earthhitta brand marks. |
 | Rate limit precedent | `check_order_rate_limit` in `20261209200000_idempotency_expiry_rate_limit.sql` (5 / 10 min)—template for inquiry inserts. |
 
 ---
@@ -1808,7 +1809,7 @@ Storefront forms/controls across shop, PDP, cart, checkout, and account need a c
 
 ---
 
-### PR 3G.4 — Core Web Vitals, image sizing & caching on Vercel Hobby
+### PR 3G.4 — Core Web Vitals, brand icons/favicon, image sizing & caching on Vercel Hobby
 
 **Branch:** `dev/p3-3g4-cwv-caching`
 
@@ -1816,7 +1817,7 @@ Storefront forms/controls across shop, PDP, cart, checkout, and account need a c
 
 #### Problem and value
 
-Botanical imagery drives LCP and Hobby function/bandwidth quotas need protection.
+Botanical imagery drives LCP and Hobby function/bandwidth quotas need protection. The shipped tab icon is still the default Next.js “N” (`app/favicon.ico`), which reads as unbranded on every browser tab and home-screen bookmark.
 
 #### Affected code paths (real)
 
@@ -1826,6 +1827,9 @@ Botanical imagery drives LCP and Hobby function/bandwidth quotas need protection
 | `components/storefront/*` (`Photo`) | `sizes` / `priority` |
 | `scripts/vercel-ignore.sh` | Keep intact |
 | Public catalog/home pages | Segment caching |
+| `app/favicon.ico` | Exists today (default Next.js “N”)—**replace** |
+| `app/icon.svg` or `app/icon.png` | **(new/replaced)** App Router metadata icon |
+| `app/apple-icon.png` | **(new)** Apple touch icon |
 
 #### Scope
 
@@ -1833,28 +1837,31 @@ Botanical imagery drives LCP and Hobby function/bandwidth quotas need protection
 - Audit dynamic vs cached segments (**never** cache personalized cart/checkout/account).
 - Keep `scripts/vercel-ignore.sh` intact; zero extra always-on services.
 - Stay on Vercel Hobby.
+- Replace the default Next.js “N” favicon with Earthhitta botanical apothecary brand icons (`app/icon.svg` / `app/icon.png`, `app/favicon.ico`, `app/apple-icon.png`) matching the Earthhitta brand mark and palette.
 
 #### Acceptance criteria
 
 - [ ] Build passes with `cacheComponents` / `partialPrefetching` as configured.
 - [ ] Cart/account stay dynamic; hero images use allow-listed hosts.
-- [ ] Docs: DEPLOYMENT_GUIDE / OPERATIONS / CHANGELOG as touched when that PR ships.
+- [ ] `/favicon.ico` and the browser tab icon render the Earthhitta brand icon after `pnpm build` + browser check—**zero** default Next.js “N” icon.
+- [ ] Docs: DEPLOYMENT_GUIDE / OPERATIONS / CHANGELOG / PAGE_INVENTORY as touched when that PR ships.
 
 #### Expected behavior (tests)
 
 - Build green; dynamic segments for cart/account; image host allow-list.
+- **Verification:** `pnpm build` + browser check that `/favicon.ico` and the tab icon show the Earthhitta brand mark (not the Next.js “N”).
 
 #### Business rules touched
 
-- Stay on Vercel Hobby.
+- Stay on Vercel Hobby. Brand mark/palette must match Earthhitta (reuse storefront wordmark / design tokens—do not invent a second logo language).
 
 #### Infra needed
 
-- Vercel Hobby only.
+- Vercel Hobby only. No new env vars.
 
 #### Risk / blast radius
 
-- **Medium.**
+- **Medium** (CWV/caching); favicon swap itself is **low** blast radius but highly visible if the default “N” ships to prod.
 
 ---
 
@@ -1983,6 +1990,7 @@ Do **not** resolve these in this docs-only PR beyond listing them. Shipping PRs 
 | Settings copy columns | Present in DB; omitted from `settingsFormSchema` / settings form | 3F.1 |
 | Reporting TZ | UTC `Z` day bounds | Open BUGS (1.14) → 3F.4 |
 | Security headers | None in `next.config.ts` / `vercel.json` | 3G.1 |
+| Favicon | `app/favicon.ico` is the default Next.js “N” | 3G.4 replaces with Earthhitta brand icons |
 | Transactional email | Absent | Wave 3B |
 
 ---
