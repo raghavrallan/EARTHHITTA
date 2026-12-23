@@ -127,7 +127,7 @@ Ensure migrations `20261216193240_product_images_bucket.sql`, `20261216193245_pr
 
 ## Order Expiry & Jobs Strategy (pg_cron)
 
-Unpaid orders expire after 30 minutes and their stock is restored. Shipping/tracking jobs process every minute. Both are scheduled using **pg_cron** and work on Vercel Hobby plan.
+`placed` orders that stay `unpaid` or `failed` expire after 30 minutes and their stock is restored once (paid orders are never expired). Shipping/tracking jobs process every minute. Both are scheduled using **pg_cron** and work on Vercel Hobby plan.
 
 ### Implementation
 
