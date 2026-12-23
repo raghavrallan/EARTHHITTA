@@ -127,6 +127,10 @@
 - Re-based the design parity backlog from closed #15 onto `shop-on-supabase` after #13/#14: auditor gates, newsletter reuse, announcement sample-offer rule, items G1 (resolved) and 1–8; no G3/G4.
 - Follow-up wording on §6 items (filter-chip / PDP data vs UI labels / ingredients deferrals / journal drops / collections tabs) plus per-item PR links; moved this 2026-12-16 section below `# Changelog`.
 
+## 2026-12-10 (Phase 1 PR4 — review moderation)
+
+- Desk: `/admin/reviews` lists recent reviews (formulation, rating, excerpt, reviewer, date) with search. Remove confirms naming product and reviewer, then calls `delete_review` (hard delete). Nav link under Content. No migration; customer author-delete unchanged.
+
 ## 2026-12-10 (Phase 1 PR5 — product image upload)
 
 - Admin formulation dialog and journal editor upload JPEG/PNG/WebP/AVIF (max 5 MB) into Storage bucket `product-images` via browser-direct signed upload (`createCatalogImageUpload` + `uploadToSignedUrl`). Save confirms `imageStoragePath` under the folder prefix and that the object exists (HEAD/GET existence check uses a 5s `AbortSignal.timeout`), then stores the public HTTPS URL (`validateImageUrl`). Failed saves remove only validated orphan paths (never a raw client path that failed the prefix check); remove errors surface a safe message. When an orphan upload is removed, the restored desk draft clears `imageUrl` so a retry cannot save a dangling public URL.

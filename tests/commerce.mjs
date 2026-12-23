@@ -2270,6 +2270,121 @@ try {
   }
 
 
+  // delete_review: one SECURITY DEFINER overload, fixed search_path, execute revoked from PUBLIC/anon.
+  assert(pgScalar(`
+    SELECT COUNT(*)::text
+    FROM pg_proc
+    WHERE proname = 'delete_review'
+      AND pronamespace = 'public'::regnamespace
+  `) === "1", "Expected exactly one public.delete_review overload.");
+  // psql -tAc prints bare booleans as t/f; boolean::text is true/false.
+  assert(pgScalar(`
+    SELECT prosecdef
+    FROM pg_proc
+    WHERE proname = 'delete_review'
+      AND pronamespace = 'public'::regnamespace
+  `) === "t", "delete_review must be SECURITY DEFINER.");
+  assert(pgScalar(`
+    SELECT COALESCE(array_to_string(proconfig, ','), '')
+    FROM pg_proc
+    WHERE proname = 'delete_review'
+      AND pronamespace = 'public'::regnamespace
+  `).includes("search_path=public"), "delete_review must fix search_path to public.");
+  assert(
+    pgScalar(`SELECT has_function_privilege('public', 'public.delete_review(uuid)', 'EXECUTE')`) === "f",
+    "PUBLIC must not execute delete_review.",
+  );
+  assert(
+    pgScalar(`SELECT has_function_privilege('anon', 'public.delete_review(uuid)', 'EXECUTE')`) === "f",
+    "anon must not execute delete_review.",
+  );
+  assert(
+    pgScalar(`SELECT has_function_privilege('authenticated', 'public.delete_review(uuid)', 'EXECUTE')`) === "t",
+    "authenticated must execute delete_review.",
+  );
+
+  // Review moderation: admin may delete via delete_review; another customer may not.
+  // submit_review accepts any non-cancelled order (including the earlier expired one).
+  const { data: eligibleOrder } = await buyer
+    .from("orders")
+    .select("id, status")
+    .eq("status", "expired")
+    .limit(1)
+    .maybeSingle();
+  assert(eligibleOrder?.id, "Need a non-cancelled order before submitting a review.");
+
+  const reviewBody = "The tea settled the evening and the tin arrived warm from the kitchen.";
+  const { data: reviewId, error: submitReviewError } = await buyer.rpc("submit_review", {
+    p_product: productId,
+    p_rating: 5,
+    p_body: reviewBody,
+    p_location: "Kochi",
+  });
+  assert(!submitReviewError && reviewId, submitReviewError?.message ?? "Review was not submitted.");
+
+  const { data: ratingsBefore, error: ratingsBeforeError } = await buyer.rpc("review_rating_rows");
+  assert(!ratingsBeforeError, ratingsBeforeError?.message ?? "review_rating_rows failed before delete.");
+  const ratingCountBefore = (ratingsBefore ?? []).filter((row) => row.product_id === productId).length;
+  assert(ratingCountBefore >= 1, "Storefront rating rows missed the new review.");
+
+  // Reuse the suite-level stranger customer (already signed in); do not recreate.
+  const forbiddenDelete = await stranger.rpc("delete_review", { p_review: reviewId });
+  assert(forbiddenDelete.error, "Another customer deleted someone else's review.");
+
+  const guest = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const anonDelete = await guest.rpc("delete_review", { p_review: reviewId });
+  assert(anonDelete.error, "Anonymous visitor executed delete_review.");
+  const { data: stillThereAfterAnon } = await admin.from("product_reviews").select("id").eq("id", reviewId).maybeSingle();
+  assert(stillThereAfterAnon?.id === reviewId, "Anonymous delete_review removed the review row.");
+
+  // Desk list path uses product_reviews select under RLS: admin sees all; others stay as before.
+  const { data: adminDeskList, error: adminDeskError } = await other
+    .from("product_reviews")
+    .select("id, rating, body, user_id")
+    .eq("id", reviewId);
+  assert(!adminDeskError && (adminDeskList ?? []).some((row) => row.id === reviewId), adminDeskError?.message ?? "Admin could not list the review for the desk.");
+  const { data: ownerSeesOwn } = await buyer.from("product_reviews").select("id").eq("id", reviewId);
+  assert((ownerSeesOwn ?? []).some((row) => row.id === reviewId), "Author lost select on their own review.");
+  const { data: strangerHidden } = await stranger.from("product_reviews").select("id").eq("id", reviewId);
+  assert((strangerHidden ?? []).length === 0, "RLS let a non-owner customer read another person's review.");
+  const { data: anonReviews, error: anonReviewsError } = await guest.from("product_reviews").select("id");
+  assert(anonReviewsError || (anonReviews ?? []).length === 0, "Anonymous visitors can select product_reviews.");
+
+  const { data: listedBefore } = await buyer.rpc("list_reviews", { p_product: productId, p_limit: 50 });
+  assert(
+    (listedBefore ?? []).some((row) => row.id === reviewId),
+    "list_reviews did not include the new review.",
+  );
+
+  const adminReviewDelete = await other.rpc("delete_review", { p_review: reviewId });
+  assert(!adminReviewDelete.error, adminReviewDelete.error?.message ?? "Admin delete_review failed.");
+  const { data: listedAfter } = await buyer.rpc("list_reviews", { p_product: productId, p_limit: 50 });
+  assert(
+    !(listedAfter ?? []).some((row) => row.id === reviewId),
+    "list_reviews still returned the deleted review.",
+  );
+  const { data: reviewRow } = await admin.from("product_reviews").select("id").eq("id", reviewId).maybeSingle();
+  assert(!reviewRow, "delete_review left the review row in place.");
+
+  const { data: ratingsAfter, error: ratingsAfterError } = await buyer.rpc("review_rating_rows");
+  assert(!ratingsAfterError, ratingsAfterError?.message ?? "review_rating_rows failed after delete.");
+  const ratingCountAfter = (ratingsAfter ?? []).filter((row) => row.product_id === productId).length;
+  assert(
+    ratingCountAfter === ratingCountBefore - 1,
+    `Storefront rating aggregate did not drop after delete (before ${ratingCountBefore}, after ${ratingCountAfter}).`,
+  );
+
+  // Author path unchanged: after moderation, the buyer can submit again and delete their own review.
+  const { data: ownReviewId, error: ownSubmitError } = await buyer.rpc("submit_review", {
+    p_product: productId,
+    p_rating: 4,
+    p_body: "A second note after moderation cleared the first review from the shelf.",
+    p_location: "Kochi",
+  });
+  assert(!ownSubmitError && ownReviewId, ownSubmitError?.message ?? "Author could not submit again.");
+  const ownDelete = await buyer.rpc("delete_review", { p_review: ownReviewId });
+  assert(!ownDelete.error, ownDelete.error?.message ?? "Author could not delete own review.");
+
   // Demote the desk account: pack reads of other people's orders must fail again.
   const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
   assert(!demoteError, demoteError?.message ?? "Could not demote the desk role.");

@@ -28,13 +28,14 @@ import {
 } from "@/lib/storage/product-images";
 import { createClient } from "@/lib/supabase/server";
 import {
-  adminOrderIdSchema,
-  collectionFormSchema,
   journalFormSchema,
   productFormSchema,
+  reviewDeleteSchema,
   seoFormSchema,
   settingsFormSchema,
   settingsWrite,
+  adminOrderIdSchema,
+  collectionFormSchema,
   validateImageUrl,
 } from "@/lib/validation";
 
@@ -634,4 +635,22 @@ export async function cancelOrderAction(formData: FormData): Promise<void> {
   revalidatePath("/admin");
   revalidatePath("/", "layout");
   redirect(orderActionNotice("/admin/orders", "Order cancelled."));
+}
+
+export async function deleteReviewAction(formData: FormData): Promise<void> {
+  await requireAdmin();
+  const parsed = reviewDeleteSchema.safeParse({
+    reviewId: formData.get("reviewId"),
+  });
+  if (!parsed.success) {
+    notice("/admin/reviews", "Choose a review to remove.");
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("delete_review", { p_review: parsed.data.reviewId });
+  if (error) {
+    notice("/admin/reviews", "The review could not be removed.");
+  }
+  revalidatePath("/", "layout");
+  notice("/admin/reviews", "Review removed.");
 }
