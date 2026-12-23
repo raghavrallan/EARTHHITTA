@@ -4,7 +4,7 @@ Phased specs that Dev builds against, the auditor reviews against, and the test 
 
 | Phase | Document | Status |
 | --- | --- | --- |
-| 1 — Admin desk enhancements | [phase-1.md](phase-1.md) | Spec (five PRs) |
-| 2 — Keys, tracking, stock, pack page, SEO | [phase-2.md](phase-2.md) | Approved (owner sign-off 2026-12-17; five PRs) |
+| 1 — Admin desk enhancements | [phase-1.md](phase-1.md) | **Shipped** into `shop-on-supabase` (#30, #32, #23, #24, #25); data #29 |
+| 2 — Keys, tracking, stock, pack page, SEO | [phase-2.md](phase-2.md) | Approved (owner sign-off 2026-12-17). **Shipped:** PR1 (#56), PR2 (#61), PR3 (#59), PR5 (#62). **Open:** PR4 (admin order detail / print) |
 
 Earlier product notes for the desk live in [../audit/ADMIN_ROADMAP.md](../audit/ADMIN_ROADMAP.md). Phase docs narrow that roadmap into mergeable PR scopes.

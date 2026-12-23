@@ -1,16 +1,31 @@
 # Admin desk roadmap
 
-**Date:** 2026-12-09
+**Date:** 2026-12-09 (walk). **Status update:** 2026-12-23 on `shop-on-supabase`.
 **Branch reviewed:** `shop-on-supabase`
 **Scope:** product and UX of the admin desk. Catalog prices are seeded placeholders. This review does not propose price changes.
 
-Security findings that are already fixed (payment check on fulfill, self-role and last-admin guards, minimum order on the settings form, image host checks, `enqueue_ops_job` limited to the service role) stay in [ADMIN_AUDIT.md](ADMIN_AUDIT.md). This document is the follow-up from using the desk.
+## Shipped since this walk (do not re-open as bugs)
+
+Phase 1 ([phase-1.md](../phases/phase-1.md)) closed the walk bugs and the listed enhancements:
+
+| Item | Shipped |
+| --- | --- |
+| B1–B5 (address, fulfill/cancel UI, queue+cancel, paid revenue, journal `published_at`) | [#30](https://github.com/raghavrallan/EARTHHITTA/pull/30) |
+| B6–B10 (SEO rename/delete, draft/errors, role confirm, paging + id search + `product_units_sold`, sign out) | [#32](https://github.com/raghavrallan/EARTHHITTA/pull/32) |
+| 2.2 / 3.1 low-stock filter + badge; 3.2 id/date search + CSV (`DESK_PAGE_SIZE` 100, `fetchAllCsvRows`, search includes `line1` / `region` / `postal_code`) | [#23](https://github.com/raghavrallan/EARTHHITTA/pull/23) |
+| 3.4 review moderation (`/admin/reviews` → `delete_review`) | [#24](https://github.com/raghavrallan/EARTHHITTA/pull/24) |
+| 3.13 product image upload (`product-images`, 5 MB jpeg/png/webp/avif) | [#25](https://github.com/raghavrallan/EARTHHITTA/pull/25) |
+| Journal `author` + collection `headline` desk editors | [#29](https://github.com/raghavrallan/EARTHHITTA/pull/29) |
+
+Phase 2 shipped (not desk-roadmap bugs, but related): no anon→service-role fallback (#56), customer shipment tracking (#61), failed-payment expiry (#59), SEO foundations (#62). **Still open from this roadmap / Phase 2:** §2.1 / §3.5 admin order detail + print (Phase 2 PR4); §1.11–1.16 and other P2 items below.
+
+Security findings that are already fixed (payment check on fulfill, self-role and last-admin guards, minimum order on the settings form, image host checks, `enqueue_ops_job` limited to the service role) stay in [ADMIN_AUDIT.md](ADMIN_AUDIT.md). Sections below keep the original walk wording as the historical record.
 
 ## How this was reviewed
 
 The desk was walked in a browser against the local Supabase stack and `next dev` on `localhost:3000`. No hosted project keys were used. Screenshots are in [admin-screens/](admin-screens/). The red **N** mark in some shots is the local Next.js dev indicator.
 
-Routes that exist and were opened: `/admin`, `/admin/products` (new, edit, validation, slug clash, stock), `/admin/orders` (list, search, fulfill, cancel), `/admin/operations` (weights, queue shipment, jobs), `/admin/customers` (role change), `/admin/settings`, `/admin/journal`, `/admin/seo`, plus the same desk at 390px wide. There is no `/admin/orders/[id]`, no reviews screen, and no sign-out control in the desk chrome.
+Routes that existed and were opened on the walk: `/admin`, `/admin/products` (new, edit, validation, slug clash, stock), `/admin/orders` (list, search, fulfill, cancel), `/admin/operations` (weights, queue shipment, jobs), `/admin/customers` (role change), `/admin/settings`, `/admin/journal`, `/admin/seo`, plus the same desk at 390px wide. At walk time there was no `/admin/orders/[id]`, no reviews screen, and no sign-out control in the desk chrome. **Today on `shop-on-supabase`:** reviews and sign-out shipped; `/admin/orders/[id]` is still missing (Phase 2 PR4).
 
 Effort: **S** is one screen, a label, or a query filter, with no migration. **M** is a new screen or a careful change to an existing RPC. **L** is a new table, a checkout change, or new RLS.
 

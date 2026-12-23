@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-23 (docs — Phase 1 / Phase 2 shipped sync)
+
+- Docs only on `shop-on-supabase`: sync Markdown with merged Phase 1 (#30, #32, #23, #24, #25), data #29, and Phase 2 PR1–PR3 / PR5 (#56, #61, #59, #62). Phase 2 PR4 (admin pack page) remains open.
+- DEPLOYMENT_GUIDE: full migration list through `20261224010000`; document `npx supabase db push --include-all` for out-of-order pending hosted versions; accurate env **name** list (incl. publishable alternate, `CRON_SECRET`, `JOBS_URL`, platform ignore-build vars). OPERATIONS / SUPABASE_CONFIGURATION match.
+- DATABASE_SCHEMA: `order_attempts`, 8-arg `place_order`, `check_order_rate_limit`, cancel / `get_own_order_shipment` / paid-only `product_units_sold` / Storage bucket notes aligned with migrations.
+- BUSINESS_LOGIC / APPLICATION_WORKFLOWS / APPLICATION_ARCHITECTURE / API_AND_SERVICE_DOCUMENTATION: rate limit, service client before `createRazorpayOrder`, webhook 5xx on missing service role, `saveSettings` minimum order, image upload orphan-on-dismiss minor.
+- ADMIN_ROADMAP / phases README + phase-1/2 status headers / docs README / BUGS open table / ISSUES_AND_RESOLUTIONS: mark shipped items; do not rewrite Phase 1 Open question 9 (already resolved in #42).
+
 ## 2026-12-23 (Phase 1 open question 9)
 
 - docs: phase 1 — resolved Open question 9: each blank/invalid `from`/`to` end on `/admin/orders` is open on its own side (both blank → full packing list; one-sided → half-open bound; both valid → that window), not `dashboardRange`’s 30-day default. PR3 scope, AC, and expected tests cover each case. After #23 merged into `shop-on-supabase`, wording matches shipped `ordersDateWindow` / `applyOrdersDateWindow` (null only when both ends blank; one-sided ends kept).

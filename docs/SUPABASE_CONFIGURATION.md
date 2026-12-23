@@ -12,7 +12,7 @@ Restart `pnpm dev` after changing that value.
 
 ## Hosted project
 
-Migrations `20261206180000_earthhitta.sql`, `20261207233000_operations.sql`, and `20261208013000_place_order_phone.sql` are applied, along with `supabase/seed.sql`. The catalog has the six formulations. `store_settings` is present. `desk@earthhitta.test` exists with role `admin`.
+The hosted project has the early base + operations + phone migrations and `supabase/seed.sql`. Later files on `shop-on-supabase` (cancel non-blocking shipment, `product_units_sold`, PDP images/variants/ritual/results, `orders.id_text`, `product-images` bucket trio, failed-payment expiry, `get_own_order_shipment`, journal `author`, collection `headline`, and others listed in [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md)) are applied by owner/devops with `npx supabase db push` (or `npx supabase db push --include-all` when the CLI reports out-of-order pending versions). The catalog has the six formulations. `store_settings` is present. `desk@earthhitta.test` exists with role `admin`.
 
 Hosted email confirmation is on. The desk account was confirmed by the admin script, so it can sign in. A person who registers through the site must confirm the email before the session is created.
 
@@ -30,6 +30,7 @@ Hosted email confirmation is on. The desk account was confirmed by the admin scr
 ```
 NEXT_PUBLIC_SUPABASE_URL=https://yagjnglohlhdazcabxvv.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
 NEXT_PUBLIC_SITE_URL=
 SUPABASE_SERVICE_ROLE_KEY=
 SUPABASE_DB_URL=
@@ -40,6 +41,8 @@ SHIPROCKET_EMAIL=
 SHIPROCKET_PASSWORD=
 SHIPROCKET_PICKUP_LOCATION=
 JOBS_SECRET=
+CRON_SECRET=
+JOBS_URL=
 ```
 
 `NEXT_PUBLIC_SITE_URL` is optional. When unset, production SEO uses `https://earthhitta.vercel.app` and preview deployments use `VERCEL_URL`.
