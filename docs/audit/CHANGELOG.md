@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23 (release workflow v1)
+
+- Package version set to `1.0.0`. CI `on.push.branches` now includes `main`, `shop-on-supabase`, and `release/**` (jobs unchanged).
+- Documented release branching/tagging in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`: annotated `v1.0.0` on `main` (`9f0cc1ca`) with `release/v1.0.0` hotfixes; `release/v2.0.0` for Phase 3; semver `v1.x.y` / `v2.0.0`; migrations verified before merge to `main`.
+
 ## 2026-12-23 (Phase 2 PR4 — admin order pack slip)
 
 - Read-only `/admin/orders/[id]` pack slip: address, lines, subtotal/delivery/tax/total, payment status, Razorpay ids, shipment status/courier/awb; Zod UUID gate before query; `requireAdmin()` + cookie-session client (no service role); print stylesheet hides desk chrome (`desk-chrome-print-hide` / `@media print`).

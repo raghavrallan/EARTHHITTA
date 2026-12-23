@@ -2,7 +2,16 @@
 
 Inventory, payment, and delivery stay in this app. There is no second worker process. Postgres holds the queue. The Next.js server does the HTTP calls to Razorpay and Shiprocket.
 
-**CI**: `.github/workflows/ci.yml` runs on pull requests into any base branch (and on pushes to `shop-on-supabase`). See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) and [TESTING_STRATEGY.md](TESTING_STRATEGY.md).
+**CI**: `.github/workflows/ci.yml` runs on pull requests into any base branch, and on pushes to `main`, `shop-on-supabase`, and `release/**`. See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) and [TESTING_STRATEGY.md](TESTING_STRATEGY.md).
+
+### Release branching and tagging
+
+Ops and deploy follow the same release cut as [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#release-branching-and-tagging):
+
+- Production tag **`v1.0.0`** is the annotated tag on `main` at `9f0cc1ca` (PR #65); hotfix work for that cut lives on **`release/v1.0.0`**.
+- Phase 3 major work integrates on **`release/v2.0.0`** and ships as **`v2.0.0`**.
+- Semver: **`v1.x.y`** for Phase 2 completion / minor & patch fixes; **`v2.0.0`** for the Phase 3 major release. Every production release to `main` gets a `release/vX.Y.Z` branch and an annotated `vX.Y.Z` tag.
+- **Hosted Supabase migrations must be applied and verified before merging to `main`.**
 
 `20261207233000_operations.sql`, `20261208013000_place_order_phone.sql`, and `20261208040000_catalog_inr.sql` are applied on the hosted database. Checkout calls `place_order`, which stores the delivery phone and leaves `payment_status` at `unpaid`. `store_settings.currency` is `INR`. Prices, shipping, and order totals are the stored paise shown as rupees. Checkout opens Razorpay only when both `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are set. Until then the page says no card is charged. `book_shipment` refuses unless the currency is `INR`, `payment_status` is `paid`, the phone has at least 10 digits, and the Shiprocket settings below are set.
 
