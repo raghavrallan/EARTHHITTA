@@ -5,6 +5,11 @@
 - `app/sitemap.ts` / `app/robots.ts` plus `lib/seo.ts`: published catalog + journal sitemap via anon client; robots disallow private prefixes; preview (`VERCEL_ENV !== production`) fully noindex.
 - Site origin: `NEXT_PUBLIC_SITE_URL`, else production default `https://earthhitta.vercel.app` when `VERCEL_ENV=production`, else `VERCEL_URL` on previews, else that same default. Root `metadataBase` + default OG; public pages get canonical/OG; Product JSON-LD with `\\u003c` escape; product/collection honour `seo_entries`; account, bag, checkout, admin, and auth are `noindex`.
 
+## 2026-12-16 (Phase 2 PR2 — customer order tracking)
+
+- New migration `20261217110000_customer_order_shipment.sql`: `get_own_order_shipment(uuid)` returns status/courier/awb for the latest shipment on an order owned by `auth.uid()` (`SECURITY DEFINER`, fixed `search_path`, PUBLIC/anon execute revoked, authenticated only). No owner select policy on `shipments` (avoids exposing `last_error` / `label_url`); `shipments_admin` unchanged.
+- Account order detail and cards: **Expired** via `orderStatusLabel`; **Failed** via `paymentLabel` on cards; shipment block (status/courier/awb) from the RPC; Cancel only when `canCancelAccountOrder` matches live `cancel_order` (placed, not paid, non-blocking shipment).
+
 ## 2026-12-17 (docs — phase 2 owner sign-off)
 
 - docs: `phases/phase-2.md` — status **Approved (owner sign-off 2026-12-17)** for all five PRs (supersedes the earlier same-day “approved for PR1 / pending confirmation” draft). PR2–PR5 calls approved by owner 2026-12-17 (PR2 SECURITY DEFINER RPC status/courier/tracking number; PR3 failed placed expire at 30 minutes on `earthhitta-expire-stale-orders`; PR4 no refund notes; PR5 honour `seo_entries` + origin `https://earthhitta.vercel.app`). Build order: PR1 → PR3 → PR5 → PR2; PR1 links #56 (tests #57); PR4 may draft early outside `app/admin/desk.ts` until #23 merges. Indexed in `phases/README.md`. Spec only; no app code.

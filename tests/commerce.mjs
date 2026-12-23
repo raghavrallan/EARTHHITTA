@@ -972,6 +972,164 @@ try {
   const { data: fulfilledRow } = await admin.from("orders").select("status").eq("id", fulfillTargetId).single();
   assert(fulfilledRow?.status === "fulfilled", `Admin fulfill left status ${fulfilledRow?.status}.`);
 
+  // Phase 2 PR2: get_own_order_shipment — owner-only status/courier/awb (latest created_at).
+  const shipOwnerEmail = `ship.owner.${stamp}@earthhitta.test`;
+  const shipOtherEmail = `ship.other.${stamp}@earthhitta.test`;
+  for (const [email, fullName] of [
+    [shipOwnerEmail, "Ship Owner"],
+    [shipOtherEmail, "Ship Other"],
+  ]) {
+    const { data: shipAuth, error: shipCreateError } = await admin.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: fullName },
+    });
+    assert(!shipCreateError && shipAuth?.user, shipCreateError?.message ?? `Could not create ${email}.`);
+    created.push(shipAuth.user.id);
+  }
+  const shipOwner = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const shipOther = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const shipOwnerSignIn = await shipOwner.auth.signInWithPassword({ email: shipOwnerEmail, password });
+  const shipOtherSignIn = await shipOther.auth.signInWithPassword({ email: shipOtherEmail, password });
+  assert(!shipOwnerSignIn.error && !shipOtherSignIn.error, "Shipment fixture accounts could not sign in.");
+  const { data: shipOwnerUser } = await shipOwner.auth.getUser();
+  assert(shipOwnerUser?.user?.id, "Ship owner session missing.");
+  await admin.from("order_attempts").delete().eq("user_id", shipOwnerUser.user.id);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+  const { data: shipCart, error: shipCartError } = await shipOwner.from("carts").select("id").single();
+  assert(!shipCartError && shipCart, "Ship owner did not receive a bag.");
+  await shipOwner.from("cart_items").delete().eq("cart_id", shipCart.id);
+  await shipOwner.from("cart_items").insert({ cart_id: shipCart.id, product_id: productId, quantity: 7 });
+  const shipAddress = {
+    p_full_name: "Ship Owner",
+    p_line1: "12 Spice Lane",
+    p_city: "Kochi",
+    p_region: "Kerala",
+    p_postal_code: "682001",
+    p_country: "India",
+    p_phone: "9000000088",
+  };
+  const { data: shipOrderId, error: shipOrderError } = await shipOwner.rpc("place_order", {
+    ...shipAddress,
+    p_idempotency_key: `ship-track-${stamp}`,
+  });
+  assert(!shipOrderError && shipOrderId, shipOrderError?.message ?? "Shipment tracking order was not placed.");
+  const { data: shipOrderRow } = await admin.from("orders").select("total_cents, user_id").eq("id", shipOrderId).single();
+  assert(shipOrderRow?.total_cents >= 19900, `Tracking fixture must meet ₹199 minimum, saw ${shipOrderRow?.total_cents}.`);
+  assert(shipOrderRow?.user_id === shipOwnerUser.user.id, "Tracking order must belong to the ship owner.");
+
+  const shipOrderIdUnique = pgScalar(`
+    SELECT conname
+    FROM pg_constraint
+    WHERE conrelid = 'public.shipments'::regclass
+      AND contype = 'u'
+      AND pg_get_constraintdef(oid) ILIKE '%order_id%'
+    LIMIT 1
+  `);
+  assert(shipOrderIdUnique, "Expected a unique constraint on shipments.order_id.");
+  // Schema is one row per order; drop uniqueness only for this check so ORDER BY created_at DESC is exercised.
+  execFileSync(
+    "psql",
+    [resolveDbUrl(), "-v", "ON_ERROR_STOP=1", "-c", `ALTER TABLE public.shipments DROP CONSTRAINT ${shipOrderIdUnique};`],
+    { encoding: "utf8" },
+  );
+  let restoredShipOrderUnique = false;
+  try {
+    const olderCreatedAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const newerCreatedAt = new Date().toISOString();
+    const { error: olderShipError } = await admin.from("shipments").insert({
+      order_id: shipOrderId,
+      provider: "shiprocket",
+      status: "queued",
+      courier: "OldCourier",
+      awb: "OLD-AWB",
+      last_error: "should-not-leak",
+      label_url: "https://secret.example/old-label.pdf",
+      created_at: olderCreatedAt,
+      updated_at: olderCreatedAt,
+    });
+    assert(!olderShipError, olderShipError?.message ?? "Could not insert older shipment fixture.");
+    const { error: newerShipError } = await admin.from("shipments").insert({
+      order_id: shipOrderId,
+      provider: "shiprocket",
+      status: "in_transit",
+      courier: "NewCourier",
+      awb: "NEW-AWB",
+      last_error: "ops-only-error",
+      label_url: "https://secret.example/new-label.pdf",
+      created_at: newerCreatedAt,
+      updated_at: newerCreatedAt,
+    });
+    assert(!newerShipError, newerShipError?.message ?? "Could not insert newer shipment fixture.");
+
+    const { data: ownShipment, error: ownShipmentError } = await shipOwner
+      .rpc("get_own_order_shipment", { p_order: shipOrderId })
+      .maybeSingle();
+    assert(!ownShipmentError, ownShipmentError?.message ?? "Owner get_own_order_shipment failed.");
+    assert(ownShipment, "Owner should receive the latest shipment row.");
+    assert(ownShipment.status === "in_transit", `Expected latest status in_transit, saw ${ownShipment.status}.`);
+    assert(ownShipment.courier === "NewCourier", `Expected latest courier NewCourier, saw ${ownShipment.courier}.`);
+    assert(ownShipment.awb === "NEW-AWB", `Expected latest awb NEW-AWB, saw ${ownShipment.awb}.`);
+    const ownKeys = Object.keys(ownShipment).sort();
+    assert(
+      ownKeys.join(",") === "awb,courier,status",
+      `RPC must return only status/courier/awb keys, saw [${ownKeys.join(", ")}].`,
+    );
+    assert(ownShipment.last_error === undefined, "RPC must not return last_error.");
+    assert(ownShipment.label_url === undefined, "RPC must not return label_url.");
+
+    const { data: otherShipment, error: otherShipmentError } = await shipOther
+      .rpc("get_own_order_shipment", { p_order: shipOrderId })
+      .maybeSingle();
+    assert(!otherShipmentError, otherShipmentError?.message ?? "Non-owner get_own_order_shipment should not error.");
+    assert(otherShipment == null, "Non-owner must receive no shipment row.");
+
+    const guestShipClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+    const anonShip = await guestShipClient.rpc("get_own_order_shipment", { p_order: shipOrderId });
+    assert(anonShip.error, "Anonymous get_own_order_shipment must be denied.");
+    const anonShipMsg = String(anonShip.error.message).toLowerCase();
+    assert(
+      anonShipMsg.includes("permission") || anonShipMsg.includes("denied") || anonShipMsg.includes("not granted"),
+      `Anon ship RPC message unexpected: ${anonShip.error.message}`,
+    );
+    const anonShipExec = pgScalar(`
+      SELECT has_function_privilege('anon', 'public.get_own_order_shipment(uuid)', 'EXECUTE')::text
+    `);
+    assert(anonShipExec === "f" || anonShipExec === "false", `anon must not EXECUTE get_own_order_shipment, saw '${anonShipExec}'.`);
+    const publicShipExec = pgScalar(`
+      SELECT has_function_privilege('public', 'public.get_own_order_shipment(uuid)', 'EXECUTE')::text
+    `);
+    assert(
+      publicShipExec === "f" || publicShipExec === "false",
+      `PUBLIC must not EXECUTE get_own_order_shipment, saw '${publicShipExec}'.`,
+    );
+
+    const { data: directShipRows, error: directShipError } = await shipOwner
+      .from("shipments")
+      .select("id, status, courier, awb, last_error, label_url")
+      .eq("order_id", shipOrderId);
+    assert(!directShipError || (directShipRows ?? []).length === 0, directShipError?.message ?? "Direct shipments select unexpected error shape.");
+    assert((directShipRows ?? []).length === 0, "Customer must not read shipments rows under shipments_admin RLS.");
+  } finally {
+    await admin.from("shipments").delete().eq("order_id", shipOrderId);
+    execFileSync(
+      "psql",
+      [
+        resolveDbUrl(),
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-c",
+        `ALTER TABLE public.shipments ADD CONSTRAINT ${shipOrderIdUnique} UNIQUE (order_id);`,
+      ],
+      { encoding: "utf8" },
+    );
+    restoredShipOrderUnique = true;
+  }
+  assert(restoredShipOrderUnique, "shipments.order_id unique constraint was not restored.");
+  await admin.from("orders").update({ status: "cancelled" }).eq("id", shipOrderId);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+
   // Exactly one cancel_order(uuid) signature (no overload left)
   const dbUrl = resolveDbUrl();
   const cancelCount = execFileSync(
