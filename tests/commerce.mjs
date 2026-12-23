@@ -372,6 +372,381 @@ try {
   const { data: deletedProbe } = await admin.from("products").select("id").eq("id", probeId).maybeSingle();
   assert(!deletedProbe, "Admin delete left the probe in place.");
 
+  const visitor = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const seededProductId = "b0000000-0000-4000-8000-000000000001";
+  const { data: publicImages, error: publicImagesError } = await visitor
+    .from("product_images")
+    .select("id, url, alt, sort_order")
+    .eq("product_id", seededProductId);
+  assert(!publicImagesError, `Anon should read product_images: ${publicImagesError?.message}`);
+  assert((publicImages ?? []).length >= 1, "Seeded product_images were not readable anonymously.");
+
+  const { data: publicVariants, error: publicVariantsError } = await visitor
+    .from("product_variants")
+    .select("id, label, price_cents, sku, active")
+    .eq("product_id", seededProductId);
+  assert(!publicVariantsError, `Anon should read product_variants: ${publicVariantsError?.message}`);
+  assert((publicVariants ?? []).length >= 1, "Seeded product_variants were not readable anonymously.");
+
+  const { data: pdpFields, error: pdpFieldsError } = await visitor
+    .from("products")
+    .select("ritual_steps, results_panel")
+    .eq("id", seededProductId)
+    .single();
+  assert(!pdpFieldsError, `Anon should read PDP jsonb fields: ${pdpFieldsError?.message}`);
+  assert(pdpFields?.ritual_steps?.steps?.length >= 1, "Seeded ritual_steps missing for Kumkumadi.");
+  assert(pdpFields?.results_panel?.stats?.length >= 1, "Seeded results_panel missing for Kumkumadi.");
+
+  const anonImageWrite = await visitor.from("product_images").insert({
+    product_id: seededProductId,
+    url: "https://lh3.googleusercontent.com/rls-anon.png",
+    alt: "Anon probe",
+    sort_order: 99,
+  });
+  assert(anonImageWrite.error, "Anon should not insert product_images.");
+
+  const anonVariantWrite = await visitor.from("product_variants").insert({
+    product_id: seededProductId,
+    label: "Anon size",
+    price_cents: 100,
+    sku: "ANON-HACK",
+    sort_order: 99,
+    active: true,
+  });
+  assert(anonVariantWrite.error, "Anon should not insert product_variants.");
+
+  const customerImageWrite = await buyer.from("product_images").insert({
+    product_id: seededProductId,
+    url: "https://lh3.googleusercontent.com/rls-customer.png",
+    alt: "Customer probe",
+    sort_order: 98,
+  });
+  assert(customerImageWrite.error, "Customer should not insert product_images.");
+
+  const customerVariantWrite = await buyer.from("product_variants").insert({
+    product_id: seededProductId,
+    label: "Customer size",
+    price_cents: 100,
+    sku: "CUST-HACK",
+    sort_order: 98,
+    active: true,
+  });
+  assert(customerVariantWrite.error, "Customer should not insert product_variants.");
+
+  const adminImageId = "c9999999-9999-4999-8999-999999999999";
+  const adminVariantId = "d9999999-9999-4999-8999-999999999999";
+  const adminImageWrite = await other.from("product_images").insert({
+    id: adminImageId,
+    product_id: seededProductId,
+    url: "https://lh3.googleusercontent.com/rls-admin.png",
+    alt: "Admin probe image",
+    sort_order: 97,
+  });
+  assert(!adminImageWrite.error, `Admin should insert product_images: ${adminImageWrite.error?.message}`);
+
+  const adminVariantWrite = await other.from("product_variants").insert({
+    id: adminVariantId,
+    product_id: seededProductId,
+    label: "Admin probe size",
+    price_cents: 1500,
+    sku: "ADMIN-PROBE",
+    sort_order: 97,
+    active: true,
+  });
+  assert(!adminVariantWrite.error, `Admin should insert product_variants: ${adminVariantWrite.error?.message}`);
+
+  const adminImageUpdate = await other
+    .from("product_images")
+    .update({ alt: "Admin probe image updated" })
+    .eq("id", adminImageId);
+  assert(!adminImageUpdate.error, `Admin should update product_images: ${adminImageUpdate.error?.message}`);
+
+  const adminVariantUpdate = await other
+    .from("product_variants")
+    .update({ price_cents: 1600 })
+    .eq("id", adminVariantId);
+  assert(!adminVariantUpdate.error, `Admin should update product_variants: ${adminVariantUpdate.error?.message}`);
+
+  const adminImageDelete = await other.from("product_images").delete().eq("id", adminImageId);
+  assert(!adminImageDelete.error, `Admin should delete product_images: ${adminImageDelete.error?.message}`);
+  const adminVariantDelete = await other.from("product_variants").delete().eq("id", adminVariantId);
+  assert(!adminVariantDelete.error, `Admin should delete product_variants: ${adminVariantDelete.error?.message}`);
+
+  // Denied inserts must not leave rows behind (42501 or silent policy denial).
+  const { data: anonHackLeft } = await admin.from("product_variants").select("id").eq("sku", "ANON-HACK");
+  assert((anonHackLeft ?? []).length === 0, "Anon insert left a product_variants row.");
+  const { data: custHackLeft } = await admin.from("product_variants").select("id").eq("sku", "CUST-HACK");
+  assert((custHackLeft ?? []).length === 0, "Customer insert left a product_variants row.");
+  const { data: anonImageLeft } = await admin
+    .from("product_images")
+    .select("id")
+    .eq("url", "https://lh3.googleusercontent.com/rls-anon.png");
+  assert((anonImageLeft ?? []).length === 0, "Anon insert left a product_images row.");
+  const { data: custImageLeft } = await admin
+    .from("product_images")
+    .select("id")
+    .eq("url", "https://lh3.googleusercontent.com/rls-customer.png");
+  assert((custImageLeft ?? []).length === 0, "Customer insert left a product_images row.");
+
+  // Unpublished product: anon and customer see 0 images/variants; admin still sees them.
+  const unpublishedId = "b9999999-9999-4999-8999-999999999997";
+  const unpublishedImageId = "c9999999-9999-4999-8999-999999999998";
+  const unpublishedVariantId = "d9999999-9999-4999-8999-999999999998";
+  const unpublishedInsert = await other.from("products").insert({
+    ...productRow,
+    id: unpublishedId,
+    name: "Unpublished PDP Probe",
+    slug: "unpublished-pdp-probe",
+    price_cents: 2200,
+    stock: 3,
+    published: false,
+  });
+  assert(!unpublishedInsert.error, `Admin should insert unpublished probe: ${unpublishedInsert.error?.message}`);
+  const unpublishedImageInsert = await other.from("product_images").insert({
+    id: unpublishedImageId,
+    product_id: unpublishedId,
+    url: "https://lh3.googleusercontent.com/rls-unpublished.png",
+    alt: "Unpublished probe image",
+    sort_order: 1,
+  });
+  assert(
+    !unpublishedImageInsert.error,
+    `Admin should insert unpublished image: ${unpublishedImageInsert.error?.message}`,
+  );
+  const unpublishedVariantInsert = await other.from("product_variants").insert({
+    id: unpublishedVariantId,
+    product_id: unpublishedId,
+    label: "Unpublished size",
+    price_cents: 2200,
+    sku: "UNPUB-PROBE",
+    sort_order: 1,
+    active: true,
+  });
+  assert(
+    !unpublishedVariantInsert.error,
+    `Admin should insert unpublished variant: ${unpublishedVariantInsert.error?.message}`,
+  );
+
+  const { data: anonUnpubImages } = await visitor
+    .from("product_images")
+    .select("id")
+    .eq("product_id", unpublishedId);
+  assert((anonUnpubImages ?? []).length === 0, "Anon can read product_images for an unpublished product.");
+  const { data: anonUnpubVariants } = await visitor
+    .from("product_variants")
+    .select("id")
+    .eq("product_id", unpublishedId);
+  assert((anonUnpubVariants ?? []).length === 0, "Anon can read product_variants for an unpublished product.");
+
+  const { data: buyerUnpubImages } = await buyer
+    .from("product_images")
+    .select("id")
+    .eq("product_id", unpublishedId);
+  assert((buyerUnpubImages ?? []).length === 0, "Customer can read product_images for an unpublished product.");
+  const { data: buyerUnpubVariants } = await buyer
+    .from("product_variants")
+    .select("id")
+    .eq("product_id", unpublishedId);
+  assert(
+    (buyerUnpubVariants ?? []).length === 0,
+    "Customer can read product_variants for an unpublished product.",
+  );
+
+  const { data: adminUnpubImages } = await other
+    .from("product_images")
+    .select("id")
+    .eq("product_id", unpublishedId);
+  assert((adminUnpubImages ?? []).length >= 1, "Admin should read product_images for an unpublished product.");
+  const { data: adminUnpubVariants } = await other
+    .from("product_variants")
+    .select("id")
+    .eq("product_id", unpublishedId);
+  assert(
+    (adminUnpubVariants ?? []).length >= 1,
+    "Admin should read product_variants for an unpublished product.",
+  );
+
+  // Published product: inactive variants stay admin-only; active variants and images stay public.
+  const publishedProbeId = "b9999999-9999-4999-8999-999999999996";
+  const publishedImageId = "c9999999-9999-4999-8999-999999999997";
+  const activeVariantId = "d9999999-9999-4999-8999-999999999997";
+  const inactiveVariantId = "d9999999-9999-4999-8999-999999999996";
+  const publishedInsert = await other.from("products").insert({
+    ...productRow,
+    id: publishedProbeId,
+    name: "Published PDP Probe",
+    slug: "published-pdp-probe",
+    price_cents: 3300,
+    stock: 5,
+    published: true,
+  });
+  assert(!publishedInsert.error, `Admin should insert published probe: ${publishedInsert.error?.message}`);
+  const publishedImageInsert = await other.from("product_images").insert({
+    id: publishedImageId,
+    product_id: publishedProbeId,
+    url: "https://lh3.googleusercontent.com/rls-published.png",
+    alt: "Published probe image",
+    sort_order: 1,
+  });
+  assert(
+    !publishedImageInsert.error,
+    `Admin should insert published image: ${publishedImageInsert.error?.message}`,
+  );
+  const activeVariantInsert = await other.from("product_variants").insert({
+    id: activeVariantId,
+    product_id: publishedProbeId,
+    label: "Active size",
+    price_cents: 3300,
+    sku: "PUB-ACTIVE",
+    sort_order: 1,
+    active: true,
+  });
+  assert(!activeVariantInsert.error, `Admin should insert active variant: ${activeVariantInsert.error?.message}`);
+  const inactiveVariantInsert = await other.from("product_variants").insert({
+    id: inactiveVariantId,
+    product_id: publishedProbeId,
+    label: "Inactive size",
+    price_cents: 4400,
+    sku: "PUB-INACTIVE",
+    sort_order: 2,
+    active: false,
+  });
+  assert(
+    !inactiveVariantInsert.error,
+    `Admin should insert inactive variant: ${inactiveVariantInsert.error?.message}`,
+  );
+
+  const { data: anonPubImages } = await visitor
+    .from("product_images")
+    .select("id")
+    .eq("product_id", publishedProbeId);
+  assert((anonPubImages ?? []).length >= 1, "Anon should read product_images for a published product.");
+  const { data: anonActiveVariants } = await visitor
+    .from("product_variants")
+    .select("id")
+    .eq("product_id", publishedProbeId)
+    .eq("id", activeVariantId);
+  assert((anonActiveVariants ?? []).length === 1, "Anon should read active product_variants for a published product.");
+  const { data: anonInactiveVariants } = await visitor
+    .from("product_variants")
+    .select("id")
+    .eq("id", inactiveVariantId);
+  assert((anonInactiveVariants ?? []).length === 0, "Anon can read an inactive product_variant.");
+
+  const { data: buyerInactiveVariants } = await buyer
+    .from("product_variants")
+    .select("id")
+    .eq("id", inactiveVariantId);
+  assert((buyerInactiveVariants ?? []).length === 0, "Customer can read an inactive product_variant.");
+  const { data: adminInactiveVariants } = await other
+    .from("product_variants")
+    .select("id")
+    .eq("id", inactiveVariantId);
+  assert((adminInactiveVariants ?? []).length === 1, "Admin should read an inactive product_variant.");
+
+  // Non-admins cannot UPDATE or DELETE images/variants; service re-read must be unchanged.
+  const { data: imageBeforeWrite } = await admin
+    .from("product_images")
+    .select("id, alt, sort_order, url")
+    .eq("id", publishedImageId)
+    .single();
+  const { data: variantBeforeWrite } = await admin
+    .from("product_variants")
+    .select("id, label, price_cents, sku, active")
+    .eq("id", activeVariantId)
+    .single();
+  assert(imageBeforeWrite && variantBeforeWrite, "Probe image/variant missing before write-deny checks.");
+
+  const anonImageUpdate = await visitor
+    .from("product_images")
+    .update({ alt: "anon-mutated" })
+    .eq("id", publishedImageId)
+    .select("id");
+  assert(
+    anonImageUpdate.error || (anonImageUpdate.data ?? []).length === 0,
+    "Anon update of product_images should be refused or affect 0 rows.",
+  );
+  const anonVariantUpdate = await visitor
+    .from("product_variants")
+    .update({ price_cents: 1 })
+    .eq("id", activeVariantId)
+    .select("id");
+  assert(
+    anonVariantUpdate.error || (anonVariantUpdate.data ?? []).length === 0,
+    "Anon update of product_variants should be refused or affect 0 rows.",
+  );
+  const anonImageDelete = await visitor.from("product_images").delete().eq("id", publishedImageId).select("id");
+  assert(
+    anonImageDelete.error || (anonImageDelete.data ?? []).length === 0,
+    "Anon delete of product_images should be refused or affect 0 rows.",
+  );
+  const anonVariantDelete = await visitor
+    .from("product_variants")
+    .delete()
+    .eq("id", activeVariantId)
+    .select("id");
+  assert(
+    anonVariantDelete.error || (anonVariantDelete.data ?? []).length === 0,
+    "Anon delete of product_variants should be refused or affect 0 rows.",
+  );
+
+  const buyerImageUpdate = await buyer
+    .from("product_images")
+    .update({ alt: "customer-mutated" })
+    .eq("id", publishedImageId)
+    .select("id");
+  assert(
+    buyerImageUpdate.error || (buyerImageUpdate.data ?? []).length === 0,
+    "Customer update of product_images should be refused or affect 0 rows.",
+  );
+  const buyerVariantUpdate = await buyer
+    .from("product_variants")
+    .update({ price_cents: 2 })
+    .eq("id", activeVariantId)
+    .select("id");
+  assert(
+    buyerVariantUpdate.error || (buyerVariantUpdate.data ?? []).length === 0,
+    "Customer update of product_variants should be refused or affect 0 rows.",
+  );
+  const buyerImageDelete = await buyer.from("product_images").delete().eq("id", publishedImageId).select("id");
+  assert(
+    buyerImageDelete.error || (buyerImageDelete.data ?? []).length === 0,
+    "Customer delete of product_images should be refused or affect 0 rows.",
+  );
+  const buyerVariantDelete = await buyer
+    .from("product_variants")
+    .delete()
+    .eq("id", activeVariantId)
+    .select("id");
+  assert(
+    buyerVariantDelete.error || (buyerVariantDelete.data ?? []).length === 0,
+    "Customer delete of product_variants should be refused or affect 0 rows.",
+  );
+
+  const { data: imageAfterWrite } = await admin
+    .from("product_images")
+    .select("id, alt, sort_order, url")
+    .eq("id", publishedImageId)
+    .single();
+  assert(
+    imageAfterWrite?.alt === imageBeforeWrite.alt &&
+      imageAfterWrite?.url === imageBeforeWrite.url &&
+      imageAfterWrite?.sort_order === imageBeforeWrite.sort_order,
+    "Non-admin write changed a product_images row.",
+  );
+  const { data: variantAfterWrite } = await admin
+    .from("product_variants")
+    .select("id, label, price_cents, sku, active")
+    .eq("id", activeVariantId)
+    .single();
+  assert(
+    variantAfterWrite?.label === variantBeforeWrite.label &&
+      variantAfterWrite?.price_cents === variantBeforeWrite.price_cents &&
+      variantAfterWrite?.sku === variantBeforeWrite.sku &&
+      variantAfterWrite?.active === variantBeforeWrite.active,
+    "Non-admin write changed a product_variants row.",
+  );
+
   const seoPath = `/commerce-seo-${stamp}`;
   const seoRenamed = `${seoPath}-renamed`;
   const seoInsert = await other.from("seo_entries").insert({
@@ -1146,7 +1521,6 @@ try {
     { encoding: "utf8" },
   ).trim();
   assert(cancelArgs === "p_order uuid" || cancelArgs === "uuid", `Unexpected cancel_order args: ${cancelArgs}`);
-
   console.log(`commerce checks passed (${assertions} assertions)`);
 } finally {
   await admin.from("seo_entries").delete().like("path", `/commerce-seo-${stamp}%`);
@@ -1154,6 +1528,23 @@ try {
   await admin.from("products").delete().eq("slug", "hacked-product");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999999");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999998");
+  await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999997");
+  await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999996");
+  await admin.from("product_images").delete().eq("id", "c9999999-9999-4999-8999-999999999999");
+  await admin.from("product_images").delete().eq("id", "c9999999-9999-4999-8999-999999999998");
+  await admin.from("product_images").delete().eq("id", "c9999999-9999-4999-8999-999999999997");
+  await admin.from("product_images").delete().eq("url", "https://lh3.googleusercontent.com/rls-anon.png");
+  await admin.from("product_images").delete().eq("url", "https://lh3.googleusercontent.com/rls-customer.png");
+  await admin.from("product_variants").delete().eq("id", "d9999999-9999-4999-8999-999999999999");
+  await admin.from("product_variants").delete().eq("id", "d9999999-9999-4999-8999-999999999998");
+  await admin.from("product_variants").delete().eq("id", "d9999999-9999-4999-8999-999999999997");
+  await admin.from("product_variants").delete().eq("id", "d9999999-9999-4999-8999-999999999996");
+  await admin.from("product_variants").delete().eq("sku", "ANON-HACK");
+  await admin.from("product_variants").delete().eq("sku", "CUST-HACK");
+  await admin.from("product_variants").delete().eq("sku", "ADMIN-PROBE");
+  await admin.from("product_variants").delete().eq("sku", "UNPUB-PROBE");
+  await admin.from("product_variants").delete().eq("sku", "PUB-ACTIVE");
+  await admin.from("product_variants").delete().eq("sku", "PUB-INACTIVE");
   if (created.length > 0) {
     await admin.from("orders").delete().in("user_id", created);
   }
