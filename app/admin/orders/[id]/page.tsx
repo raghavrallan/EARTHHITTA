@@ -10,6 +10,8 @@ import {
   getAdminOrderDetail,
   parseAdminOrderId,
 } from "@/app/admin/orders/detail";
+import { getAdminOrderRefundNotes } from "@/app/admin/orders/refund-notes";
+import { OrderRefundNotesLedger } from "@/components/admin/order-refund-notes";
 import { PrintPackSlipButton } from "@/components/admin/print-pack-slip";
 import { formatOrderDate } from "@/components/account/order-card";
 import { Photo } from "@/components/storefront/photo";
@@ -18,22 +20,38 @@ import { quietButton } from "@/components/ui/forms";
 import { requireAdmin } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
 
-export default function AdminOrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default function AdminOrderDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ notice?: string }>;
+}) {
   return (
     <Suspense fallback={<RouteLoading label="Order" />}>
-      <AdminOrderDetail params={params} />
+      <AdminOrderDetail params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function AdminOrderDetail({ params }: { params: Promise<{ id: string }> }) {
+async function AdminOrderDetail({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ notice?: string }>;
+}) {
   await connection();
   await requireAdmin();
   const { id: rawId } = await params;
   if (!parseAdminOrderId(rawId)) {
     notFound();
   }
-  const order = await getAdminOrderDetail(rawId);
+  const [{ notice }, order, refundNotes] = await Promise.all([
+    searchParams,
+    getAdminOrderDetail(rawId),
+    getAdminOrderRefundNotes(rawId),
+  ]);
   if (!order) {
     notFound();
   }
@@ -146,6 +164,8 @@ async function AdminOrderDetail({ params }: { params: Promise<{ id: string }> })
               <dd>{shipment?.awb?.trim() || "None"}</dd>
             </dl>
           </section>
+
+          <OrderRefundNotesLedger orderId={order.id} notes={refundNotes} notice={notice} />
         </aside>
       </div>
     </div>
