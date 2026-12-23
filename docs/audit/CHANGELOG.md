@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-23 (design seed merge)
+
+- Merged `origin/shop-on-supabase` into `data/design-seed-content`. Commerce test kept both botanical/announcement seed checks and the incoming desk assertions. Reused the existing `guest` client so `pnpm test:db` no longer fails with a duplicate `const guest` declaration.
+
 ## 2026-12-10 (design seed content)
 
 - Seed-only design parity for catalog copy: sixth botanical **Amla** (`Phyllanthus emblica`), ingredients editorial title **The Living Pharmacopoeia: Sacred Botanicals of the Subcontinent.**, and `journal_posts.published_at` ordered so the three Stitch home teasers (Slow Evening Tea, Micro-Batches, Abhyanga) lead the public list.

@@ -12,6 +12,14 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Commerce test declared `guest` twice after base merge (2026-12-23)
+
+**Fixed**: `pnpm test:db` failed to parse `tests/commerce.mjs` with `SyntaxError: Identifier 'guest' has already been declared` after merging `shop-on-supabase`.
+
+**Fix**: Keep both assertion blocks. Botanical RLS and seed checks create `guest`; the later `product_units_sold` anon RPC reuses that client.
+
+---
+
 ## Stitch Global Section Spacing Mismatch (G1) (2026-12-10)
 
 **Fixed**: Storefront home sections did not match the Google Stitch spacing token.
@@ -155,6 +163,7 @@ alter table public.orders alter column user_id drop not null;
 | 2026-12-09 | Quote revalidation | Displayed checkout quote could differ from actual order if cart modified in another tab between viewing `/checkout` and clicking "Place order". | Added `cart_quote` revalidation at order placement. Ensures cart is not empty. |
 | 2026-12-09 | nextLineQuantity validation | Helper function didn't validate lower bound. Could theoretically return negative or zero if called with negative add value (not currently exploitable due to upstream validation). | Added defensive check `if (next < 1 || next > 10) return null` for defense-in-depth. |
 | --- | --- | --- | --- |
+| 2026-12-23 | Commerce tests | Merge with `shop-on-supabase` declared `const guest` twice in `tests/commerce.mjs`, so `pnpm test:db` failed to parse. | Reused the botanical-check guest client for the later `product_units_sold` anon RPC. |
 | 2026-12-10 | Announcement | Seed promised a complimentary ritual sample over ₹75 while checkout minimum is `minimum_order_cents` (19900 paise). | Announcement uses `{{minimum_order}}`; chrome resolves it from `store_settings.minimum_order_cents` via `formatAnnouncement`. |
 | 2026-12-08 | Prices | The shop printed dollars: product prices, bag, checkout, orders, the desk, the settings labels, and the banner’s “over $75”. | `formatMoney` uses rupees. Admin price and shipping fields say rupees. `store_settings.currency` is `INR`. The stored amounts are unchanged. Migration `20261208040000_catalog_inr.sql`. |
 | 2026-12-08 | Number fields | Native up and down arrows drew outside the box on Windows, on weights, stock, quantity, and settings. | `input[type=number]` no longer shows those arrows. The value is typed. |

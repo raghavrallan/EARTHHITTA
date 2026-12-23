@@ -465,7 +465,7 @@ try {
     `Home teasers should lead with the three Stitch flagship essays, saw "${homeSlugs}".`,
   );
 
-const seoPath = `/commerce-seo-${stamp}`;
+  const seoPath = `/commerce-seo-${stamp}`;
   const seoRenamed = `${seoPath}-renamed`;
   const seoInsert = await other.from("seo_entries").insert({
     path: seoPath,
@@ -599,7 +599,6 @@ const seoPath = `/commerce-seo-${stamp}`;
   `);
   assert(publicExec === "f" || publicExec === "false", `PUBLIC must not EXECUTE product_units_sold, saw '${publicExec}'.`);
 
-  const guest = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
   const { error: anonUnitsError } = await guest.rpc("product_units_sold");
   assert(anonUnitsError, "Anon must not call product_units_sold.");
 
