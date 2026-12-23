@@ -29,21 +29,32 @@ function assert(condition, message) {
   assertions += 1;
 }
 
-/** Local Supabase Postgres only. Used for pg_catalog checks that PostgREST cannot express. */
-function pgScalar(sql) {
-  const dbUrl =
-    process.env.SUPABASE_DB_URL ||
-    process.env.DB_URL ||
-    "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-  try {
-    return execFileSync("psql", [dbUrl, "-v", "ON_ERROR_STOP=1", "-tAc", sql], {
-      encoding: "utf8",
-    }).trim();
-  } catch (err) {
-    const detail = err.stderr?.toString?.() || err.message;
-    throw new Error(`pg catalog query failed: ${detail}`);
+function resolveDbUrl() {
+  if (process.env.DB_URL) {
+    return process.env.DB_URL.replace(/^"|"$/g, "");
   }
+  try {
+    const status = execFileSync("supabase", ["status", "-o", "env"], { encoding: "utf8" });
+    const match = status.match(/^DB_URL=(.*)$/m);
+    if (match) {
+      return match[1].trim().replace(/^"|"$/g, "").replace(/^'|'$/g, "");
+    }
+  } catch {
+    // Fall through when supabase status is unavailable locally.
+  }
+  if (process.env.CI) {
+    throw new Error("DB_URL is required in CI (supabase status did not provide one).");
+  }
+  return "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 }
+
+function pgScalar(sql) {
+  const out = execFileSync("psql", [resolveDbUrl(), "-v", "ON_ERROR_STOP=1", "-tAc", sql], {
+    encoding: "utf8",
+  });
+  return out.trim();
+}
+
 
 const productId = "b0000000-0000-4000-8000-000000000004";
 
@@ -58,6 +69,7 @@ const admin = createClient(url, service, { auth: { persistSession: false, autoRe
 const stamp = Date.now();
 const buyerEmail = `buyer.${stamp}@earthhitta.test`;
 const otherEmail = `other.${stamp}@earthhitta.test`;
+const strangerEmail = `stranger.${stamp}@earthhitta.test`;
 const password = "ritual-test-pass";
 
 const { data: before } = await admin.from("products").select("stock").eq("id", productId).single();
@@ -67,12 +79,18 @@ const startingStock = before.stock;
 const created = [];
 
 try {
-  for (const email of [buyerEmail, otherEmail]) {
+  for (const email of [buyerEmail, otherEmail, strangerEmail]) {
     const { data, error } = await admin.auth.admin.createUser({
       email,
       password,
       email_confirm: true,
-      user_metadata: { full_name: email.startsWith("buyer") ? "Buyer Test" : "Other Test" },
+      user_metadata: {
+        full_name: email.startsWith("buyer")
+          ? "Buyer Test"
+          : email.startsWith("other")
+            ? "Other Test"
+            : "Stranger Test",
+      },
     });
     if (error || !data.user) {
       throw new Error(error?.message ?? "Could not create a test account.");
@@ -82,9 +100,11 @@ try {
 
   const buyer = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
   const other = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const stranger = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
   const buyerSignIn = await buyer.auth.signInWithPassword({ email: buyerEmail, password });
   const otherSignIn = await other.auth.signInWithPassword({ email: otherEmail, password });
-  assert(!buyerSignIn.error && !otherSignIn.error, "Test accounts could not sign in.");
+  const strangerSignIn = await stranger.auth.signInWithPassword({ email: strangerEmail, password });
+  assert(!buyerSignIn.error && !otherSignIn.error && !strangerSignIn.error, "Test accounts could not sign in.");
 
   const { data: cart, error: cartError } = await buyer.from("carts").select("id").single();
   assert(!cartError && cart, "A new account did not receive a bag.");
@@ -181,8 +201,26 @@ try {
   const { error: minCancel } = await buyer.rpc("cancel_order", { p_order: minId });
   assert(!minCancel, minCancel?.message ?? "Order cancel failed.");
 
-  const { data: anonOrders, error: anonError } = await createClient(url, anon).from("orders").select("id");
+  const anonClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: anonOrders, error: anonError } = await anonClient.from("orders").select("id");
   assert(anonError || (anonOrders ?? []).length === 0, "Anonymous visitors can read orders.");
+
+  // Pack columns used by admin CSV / desk search must stay admin-or-owner under RLS.
+  const packSelect =
+    "id, email, full_name, phone, line1, city, region, postal_code, status, payment_status, total_cents, created_at";
+  const { data: anonPack, error: anonPackError } = await anonClient.from("orders").select(packSelect);
+  assert(anonPackError || (anonPack ?? []).length === 0, "Anonymous visitors can read order pack columns.");
+  const { data: anonShipments, error: anonShipError } = await anonClient.from("shipments").select("order_id, awb");
+  assert(anonShipError || (anonShipments ?? []).length === 0, "Anonymous visitors can read shipments.");
+  const { data: anonItems, error: anonItemsError } = await anonClient.from("order_items").select("order_id, name, quantity");
+  assert(anonItemsError || (anonItems ?? []).length === 0, "Anonymous visitors can read order items.");
+
+  const { data: foreignPack } = await other.from("orders").select(packSelect).eq("id", orderId);
+  assert((foreignPack ?? []).length === 0, "A non-admin customer can read another customer's order pack columns.");
+  const { data: foreignItems } = await other.from("order_items").select("order_id, name, quantity").eq("order_id", orderId);
+  assert((foreignItems ?? []).length === 0, "A non-admin customer can read another customer's order items.");
+  const { data: customerShipments, error: customerShipError } = await buyer.from("shipments").select("order_id, awb");
+  assert(customerShipError || (customerShipments ?? []).length === 0, "A non-admin customer can read shipments.");
 
   // Test: Idempotency - same key returns same order
   await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 7 });
@@ -238,6 +276,18 @@ try {
   
   const { data: stockAfterExpiry } = await admin.from("products").select("stock").eq("id", productId).single();
   assert(stockAfterExpiry.stock === stockBeforeExpiry.stock + 7, `Stock should increase by 7 after expiry, was ${stockBeforeExpiry.stock}, now ${stockAfterExpiry.stock}.`);
+
+  // Second expire run is a no-op for this order (stock and status unchanged).
+  const { data: expiredCountAgain, error: expireAgainError } = await admin.rpc("expire_stale_orders");
+  assert(!expireAgainError, expireAgainError?.message ?? "Second expire_stale_orders failed.");
+  const { data: expiredOrderAgain } = await buyer.from("orders").select("status").eq("id", expiryOrderId).single();
+  assert(expiredOrderAgain?.status === "expired", `Order should stay expired, got ${expiredOrderAgain?.status}.`);
+  const { data: stockAfterSecondExpiry } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterSecondExpiry.stock === stockAfterExpiry.stock,
+    `Second expire run changed stock from ${stockAfterExpiry.stock} to ${stockAfterSecondExpiry.stock}.`,
+  );
+  void expiredCountAgain;
 
   // Test: Rate limiting (5 orders per 10 minutes)
   await buyer.from("cart_items").delete().eq("cart_id", cart.id);
@@ -323,6 +373,54 @@ try {
   const { data: roleRow, error: roleReadError } = await admin.from("profiles").select("role").eq("id", created[1]).single();
   assert(!roleReadError && roleRow?.role === "admin", roleReadError?.message ?? "Desk role was not stored.");
 
+  // Refresh the desk session so is_admin() sees the new role for CSV/search RLS reads.
+  await other.auth.signOut();
+  const adminSignIn = await other.auth.signInWithPassword({ email: otherEmail, password });
+  assert(!adminSignIn.error, adminSignIn.error?.message ?? "Desk account could not sign in after promote.");
+
+  // Earlier rate-limit orders leave stock too low for another bag of 7; top up for the pack RLS check.
+  const { error: stockTopUpError } = await admin.from("products").update({ stock: startingStock + 20 }).eq("id", productId);
+  assert(!stockTopUpError, stockTopUpError?.message ?? "Could not restore stock for the pack RLS order.");
+
+  await buyer.from("cart_items").delete().eq("cart_id", cart.id);
+  const packCart = await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 7 });
+  assert(!packCart.error, packCart.error?.message ?? "Could not refill the bag for the pack RLS order.");
+  if (buyerUser) {
+    await admin.from("order_attempts").delete().eq("user_id", buyerUser.id);
+  }
+  const { data: packOrderId, error: packOrderError } = await buyer.rpc("place_order", {
+    ...address,
+    p_phone: "9000000010",
+    p_idempotency_key: `pack-rls-${Date.now()}`,
+  });
+  assert(!packOrderError && packOrderId, packOrderError?.message ?? "Pack RLS order was not placed.");
+
+  const { data: adminSeesOrder, error: adminOrderError } = await other
+    .from("orders")
+    .select(packSelect)
+    .eq("id", packOrderId)
+    .maybeSingle();
+  assert(!adminOrderError && adminSeesOrder?.id === packOrderId, adminOrderError?.message ?? "Admin cannot read another customer's order for CSV.");
+  assert(adminSeesOrder.email, "Admin search/CSV path missed email on the order row.");
+  assert(adminSeesOrder.city, "Admin list/CSV read missed city.");
+  assert(adminSeesOrder.phone === "9000000010" || adminSeesOrder.phone, "Admin list/CSV read missed phone.");
+
+  const { data: adminSeesItems, error: adminItemsError } = await other
+    .from("order_items")
+    .select("order_id, name, quantity")
+    .eq("order_id", packOrderId);
+  assert(!adminItemsError && (adminSeesItems ?? []).length > 0, adminItemsError?.message ?? "Admin cannot read order items for CSV.");
+
+  const { error: adminShipError } = await other.from("shipments").select("order_id, awb").limit(1);
+  assert(!adminShipError, adminShipError?.message ?? "Admin cannot read shipments for CSV airway bill.");
+
+  const { data: ownPack } = await buyer.from("orders").select(packSelect).eq("id", packOrderId).maybeSingle();
+  assert(ownPack?.id === packOrderId, "Owner lost read access to their own order.");
+  const { data: otherUsersOrders } = await buyer.from("orders").select(packSelect).neq("user_id", created[0]);
+  assert((otherUsersOrders ?? []).length === 0, "Non-admin can list other customers' orders with pack columns.");
+
+  await buyer.rpc("cancel_order", { p_order: packOrderId });
+
   const adminWrite = await other.from("products").insert({
     ...productRow,
     id: probeId,
@@ -333,6 +431,15 @@ try {
   });
   assert(!adminWrite.error, `Admin should be able to insert products: ${adminWrite.error?.message}`);
 
+  // Anonymous catalog must not see unpublished products (RLS on published; public anon key only).
+  const anonCatalog = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: anonUnpublished, error: anonUnpublishedError } = await anonCatalog
+    .from("products")
+    .select("id, slug")
+    .eq("id", probeId);
+  assert(!anonUnpublishedError, anonUnpublishedError?.message ?? "Anonymous product select failed.");
+  assert((anonUnpublished ?? []).length === 0, "Anonymous visitors can read unpublished products.");
+
   const adminUpdate = await other.from("products").update({ stock: 15 }).eq("id", probeId);
   assert(!adminUpdate.error, `Admin should be able to update products: ${adminUpdate.error?.message}`);
   const { data: updatedProbe } = await admin.from("products").select("stock").eq("id", probeId).single();
@@ -342,6 +449,1826 @@ try {
   assert(!adminDelete.error, `Admin should be able to delete products: ${adminDelete.error?.message}`);
   const { data: deletedProbe } = await admin.from("products").select("id").eq("id", probeId).maybeSingle();
   assert(!deletedProbe, "Admin delete left the probe in place.");
+
+  const teaId = "a0000000-0000-4000-8000-000000000001";
+  const { data: publicCollections, error: publicCollectionsError } = await anonCatalog
+    .from("collections")
+    .select("id, name, headline")
+    .eq("id", teaId)
+    .maybeSingle();
+  assert(!publicCollectionsError && publicCollections, publicCollectionsError?.message ?? "Anon cannot read collections.");
+  assert(
+    publicCollections.headline === "A Gentle Ritual in Every Sip.",
+    `Seeded tea headline missing, saw ${publicCollections.headline}.`,
+  );
+
+  const { data: publicPosts, error: publicPostsError } = await anonCatalog
+    .from("journal_posts")
+    .select("slug, author")
+    .eq("slug", "slowing-down")
+    .maybeSingle();
+  assert(!publicPostsError && publicPosts, publicPostsError?.message ?? "Anon cannot read journal posts.");
+  assert(
+    publicPosts.author === "Vaidya Rameshwar Shastri",
+    `Seeded journal author missing, saw ${publicPosts.author}.`,
+  );
+
+  const anonCollectionWrite = await anonCatalog
+    .from("collections")
+    .update({ headline: "Anon rewrite" })
+    .eq("id", teaId)
+    .select("id");
+  assert((anonCollectionWrite.data ?? []).length === 0, "Anon update returned a collection row.");
+  const { data: teaAfterAnon } = await admin.from("collections").select("headline").eq("id", teaId).single();
+  assert(
+    teaAfterAnon?.headline === "A Gentle Ritual in Every Sip.",
+    "Anon update changed a collection headline.",
+  );
+
+  const anonJournalWrite = await anonCatalog
+    .from("journal_posts")
+    .update({ author: "Anon rewrite" })
+    .eq("slug", "slowing-down")
+    .select("id");
+  assert((anonJournalWrite.data ?? []).length === 0, "Anon update returned a journal row.");
+  const { data: essayAfterAnon } = await admin.from("journal_posts").select("author").eq("slug", "slowing-down").single();
+  assert(
+    essayAfterAnon?.author === "Vaidya Rameshwar Shastri",
+    "Anon update changed a journal author.",
+  );
+
+  const adminCollectionUpdate = await other
+    .from("collections")
+    .update({ headline: "Admin collection headline" })
+    .eq("id", teaId);
+  assert(!adminCollectionUpdate.error, `Admin should update collections: ${adminCollectionUpdate.error?.message}`);
+  const { data: teaAfterAdmin } = await admin.from("collections").select("headline").eq("id", teaId).single();
+  assert(
+    teaAfterAdmin?.headline === "Admin collection headline",
+    `Admin collection update failed, saw ${teaAfterAdmin?.headline}.`,
+  );
+  await admin.from("collections").update({ headline: "A Gentle Ritual in Every Sip." }).eq("id", teaId);
+
+  const adminJournalUpdate = await other
+    .from("journal_posts")
+    .update({ author: "Admin Essay Author" })
+    .eq("slug", "slowing-down");
+  assert(!adminJournalUpdate.error, `Admin should update journal posts: ${adminJournalUpdate.error?.message}`);
+  const { data: essayAfterAdmin } = await admin.from("journal_posts").select("author").eq("slug", "slowing-down").single();
+  assert(
+    essayAfterAdmin?.author === "Admin Essay Author",
+    `Admin journal update failed, saw ${essayAfterAdmin?.author}.`,
+  );
+  await admin.from("journal_posts").update({ author: "Vaidya Rameshwar Shastri" }).eq("slug", "slowing-down");
+
+  // Botanicals: anon read, anon cannot write, admin can write. Reuse anonCatalog so this block
+  // does not redeclare guest if a later shop-on-supabase check needs an anon client.
+  const { data: botanicalRows, error: botanicalReadError } = await anonCatalog
+    .from("botanicals")
+    .select("id, name, sort_order")
+    .order("sort_order");
+  assert(!botanicalReadError, botanicalReadError?.message ?? "Anon could not read botanicals.");
+  assert((botanicalRows ?? []).length >= 6, `Expected at least 6 seeded botanicals, saw ${(botanicalRows ?? []).length}.`);
+  assert(
+    (botanicalRows ?? []).some((row) => row.name === "Amla"),
+    "Seeded Amla botanical is missing for anon readers.",
+  );
+
+  const guestInsert = await anonCatalog.from("botanicals").insert({
+    origin: "Probe Hills",
+    name: "RLS Botanical Probe",
+    latin: "Probea rls",
+    body: "Should be rejected for anonymous writers.",
+    icon: "spa",
+    sort_order: 999,
+  });
+  assert(guestInsert.error, "Anonymous visitors should not insert botanicals.");
+
+  const botanicalProbe = {
+    origin: "Admin Hills",
+    name: "Admin Botanical Probe",
+    latin: "Admina botanica",
+    body: "Admin write probe for botanicals RLS.",
+    icon: "forest",
+    sort_order: 998,
+  };
+  const { data: adminBotanical, error: adminBotanicalInsertError } = await other
+    .from("botanicals")
+    .insert(botanicalProbe)
+    .select("id")
+    .single();
+  assert(!adminBotanicalInsertError && adminBotanical?.id, adminBotanicalInsertError?.message ?? "Admin could not insert a botanical.");
+
+  const adminBotanicalUpdate = await other
+    .from("botanicals")
+    .update({ body: "Admin updated botanical probe." })
+    .eq("id", adminBotanical.id);
+  assert(!adminBotanicalUpdate.error, `Admin should be able to update botanicals: ${adminBotanicalUpdate.error?.message}`);
+
+  const adminBotanicalDelete = await other.from("botanicals").delete().eq("id", adminBotanical.id);
+  assert(!adminBotanicalDelete.error, `Admin should be able to delete botanicals: ${adminBotanicalDelete.error?.message}`);
+  const { data: deletedBotanical } = await admin.from("botanicals").select("id").eq("id", adminBotanical.id).maybeSingle();
+  assert(!deletedBotanical, "Admin delete left the botanical probe in place.");
+
+  const { data: settingsRow, error: settingsReadError } = await anonCatalog
+    .from("store_settings")
+    .select("announcement, minimum_order_cents")
+    .eq("id", 1)
+    .single();
+  assert(!settingsReadError && settingsRow, settingsReadError?.message ?? "Anon could not read store settings.");
+  assert(
+    settingsRow.minimum_order_cents >= 0,
+    "minimum_order_cents should be present for announcement rendering.",
+  );
+  assert(
+    !String(settingsRow.announcement).includes("₹75"),
+    "Announcement must not promise a complimentary sample over ₹75 when checkout minimum is higher.",
+  );
+  assert(
+    String(settingsRow.announcement).includes("{{minimum_order}}") ||
+      !/\bover\s*₹?\s*\d/i.test(String(settingsRow.announcement)),
+    "Announcement with a threshold should use {{minimum_order}} or omit a hardcoded amount.",
+  );
+
+  const { data: ingredientsPage, error: ingredientsError } = await anonCatalog
+    .from("editorial_pages")
+    .select("title")
+    .eq("slug", "ingredients")
+    .single();
+  assert(!ingredientsError && ingredientsPage, ingredientsError?.message ?? "Anon could not read ingredients editorial.");
+  assert(
+    String(ingredientsPage.title).includes("Living Pharmacopoeia"),
+    `Ingredients title should match the Stitch Living Pharmacopoeia copy, saw "${ingredientsPage.title}".`,
+  );
+
+  const { data: homePosts, error: homePostsError } = await anonCatalog
+    .from("journal_posts")
+    .select("slug")
+    .eq("published", true)
+    .order("published_at", { ascending: false })
+    .limit(3);
+  assert(!homePostsError && homePosts, homePostsError?.message ?? "Anon could not read journal posts.");
+  const homeSlugs = (homePosts ?? []).map((row) => row.slug).join(",");
+  assert(
+    homeSlugs === "slow-evening-tea,micro-batches,abhyanga",
+    `Home teasers should lead with the three Stitch flagship essays, saw "${homeSlugs}".`,
+  );
+
+  const visitor = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const seededProductId = "b0000000-0000-4000-8000-000000000001";
+  const { data: publicImages, error: publicImagesError } = await visitor
+    .from("product_images")
+    .select("id, url, alt, sort_order")
+    .eq("product_id", seededProductId);
+  assert(!publicImagesError, `Anon should read product_images: ${publicImagesError?.message}`);
+  assert((publicImages ?? []).length >= 1, "Seeded product_images were not readable anonymously.");
+
+  const { data: publicVariants, error: publicVariantsError } = await visitor
+    .from("product_variants")
+    .select("id, label, price_cents, sku, active")
+    .eq("product_id", seededProductId);
+  assert(!publicVariantsError, `Anon should read product_variants: ${publicVariantsError?.message}`);
+  assert((publicVariants ?? []).length >= 1, "Seeded product_variants were not readable anonymously.");
+
+  const { data: pdpFields, error: pdpFieldsError } = await visitor
+    .from("products")
+    .select("ritual_steps, results_panel")
+    .eq("id", seededProductId)
+    .single();
+  assert(!pdpFieldsError, `Anon should read PDP jsonb fields: ${pdpFieldsError?.message}`);
+  assert(pdpFields?.ritual_steps?.steps?.length >= 1, "Seeded ritual_steps missing for Kumkumadi.");
+  assert(pdpFields?.results_panel?.stats?.length >= 1, "Seeded results_panel missing for Kumkumadi.");
+
+  const anonImageWrite = await visitor.from("product_images").insert({
+    product_id: seededProductId,
+    url: "https://lh3.googleusercontent.com/rls-anon.png",
+    alt: "Anon probe",
+    sort_order: 99,
+  });
+  assert(anonImageWrite.error, "Anon should not insert product_images.");
+
+  const anonVariantWrite = await visitor.from("product_variants").insert({
+    product_id: seededProductId,
+    label: "Anon size",
+    price_cents: 100,
+    sku: "ANON-HACK",
+    sort_order: 99,
+    active: true,
+  });
+  assert(anonVariantWrite.error, "Anon should not insert product_variants.");
+
+  const customerImageWrite = await buyer.from("product_images").insert({
+    product_id: seededProductId,
+    url: "https://lh3.googleusercontent.com/rls-customer.png",
+    alt: "Customer probe",
+    sort_order: 98,
+  });
+  assert(customerImageWrite.error, "Customer should not insert product_images.");
+
+  const customerVariantWrite = await buyer.from("product_variants").insert({
+    product_id: seededProductId,
+    label: "Customer size",
+    price_cents: 100,
+    sku: "CUST-HACK",
+    sort_order: 98,
+    active: true,
+  });
+  assert(customerVariantWrite.error, "Customer should not insert product_variants.");
+
+  const adminImageId = "c9999999-9999-4999-8999-999999999999";
+  const adminVariantId = "d9999999-9999-4999-8999-999999999999";
+  const adminImageWrite = await other.from("product_images").insert({
+    id: adminImageId,
+    product_id: seededProductId,
+    url: "https://lh3.googleusercontent.com/rls-admin.png",
+    alt: "Admin probe image",
+    sort_order: 97,
+  });
+  assert(!adminImageWrite.error, `Admin should insert product_images: ${adminImageWrite.error?.message}`);
+
+  const adminVariantWrite = await other.from("product_variants").insert({
+    id: adminVariantId,
+    product_id: seededProductId,
+    label: "Admin probe size",
+    price_cents: 1500,
+    sku: "ADMIN-PROBE",
+    sort_order: 97,
+    active: true,
+  });
+  assert(!adminVariantWrite.error, `Admin should insert product_variants: ${adminVariantWrite.error?.message}`);
+
+  const adminImageUpdate = await other
+    .from("product_images")
+    .update({ alt: "Admin probe image updated" })
+    .eq("id", adminImageId);
+  assert(!adminImageUpdate.error, `Admin should update product_images: ${adminImageUpdate.error?.message}`);
+
+  const adminVariantUpdate = await other
+    .from("product_variants")
+    .update({ price_cents: 1600 })
+    .eq("id", adminVariantId);
+  assert(!adminVariantUpdate.error, `Admin should update product_variants: ${adminVariantUpdate.error?.message}`);
+
+  const adminImageDelete = await other.from("product_images").delete().eq("id", adminImageId);
+  assert(!adminImageDelete.error, `Admin should delete product_images: ${adminImageDelete.error?.message}`);
+  const adminVariantDelete = await other.from("product_variants").delete().eq("id", adminVariantId);
+  assert(!adminVariantDelete.error, `Admin should delete product_variants: ${adminVariantDelete.error?.message}`);
+
+  // Denied inserts must not leave rows behind (42501 or silent policy denial).
+  const { data: anonHackLeft } = await admin.from("product_variants").select("id").eq("sku", "ANON-HACK");
+  assert((anonHackLeft ?? []).length === 0, "Anon insert left a product_variants row.");
+  const { data: custHackLeft } = await admin.from("product_variants").select("id").eq("sku", "CUST-HACK");
+  assert((custHackLeft ?? []).length === 0, "Customer insert left a product_variants row.");
+  const { data: anonImageLeft } = await admin
+    .from("product_images")
+    .select("id")
+    .eq("url", "https://lh3.googleusercontent.com/rls-anon.png");
+  assert((anonImageLeft ?? []).length === 0, "Anon insert left a product_images row.");
+  const { data: custImageLeft } = await admin
+    .from("product_images")
+    .select("id")
+    .eq("url", "https://lh3.googleusercontent.com/rls-customer.png");
+  assert((custImageLeft ?? []).length === 0, "Customer insert left a product_images row.");
+
+  // Unpublished product: anon and customer see 0 images/variants; admin still sees them.
+  const unpublishedId = "b9999999-9999-4999-8999-999999999997";
+  const unpublishedImageId = "c9999999-9999-4999-8999-999999999998";
+  const unpublishedVariantId = "d9999999-9999-4999-8999-999999999998";
+  const unpublishedInsert = await other.from("products").insert({
+    ...productRow,
+    id: unpublishedId,
+    name: "Unpublished PDP Probe",
+    slug: "unpublished-pdp-probe",
+    price_cents: 2200,
+    stock: 3,
+    published: false,
+  });
+  assert(!unpublishedInsert.error, `Admin should insert unpublished probe: ${unpublishedInsert.error?.message}`);
+  const unpublishedImageInsert = await other.from("product_images").insert({
+    id: unpublishedImageId,
+    product_id: unpublishedId,
+    url: "https://lh3.googleusercontent.com/rls-unpublished.png",
+    alt: "Unpublished probe image",
+    sort_order: 1,
+  });
+  assert(
+    !unpublishedImageInsert.error,
+    `Admin should insert unpublished image: ${unpublishedImageInsert.error?.message}`,
+  );
+  const unpublishedVariantInsert = await other.from("product_variants").insert({
+    id: unpublishedVariantId,
+    product_id: unpublishedId,
+    label: "Unpublished size",
+    price_cents: 2200,
+    sku: "UNPUB-PROBE",
+    sort_order: 1,
+    active: true,
+  });
+  assert(
+    !unpublishedVariantInsert.error,
+    `Admin should insert unpublished variant: ${unpublishedVariantInsert.error?.message}`,
+  );
+
+  const { data: anonUnpubImages } = await visitor
+    .from("product_images")
+    .select("id")
+    .eq("product_id", unpublishedId);
+  assert((anonUnpubImages ?? []).length === 0, "Anon can read product_images for an unpublished product.");
+  const { data: anonUnpubVariants } = await visitor
+    .from("product_variants")
+    .select("id")
+    .eq("product_id", unpublishedId);
+  assert((anonUnpubVariants ?? []).length === 0, "Anon can read product_variants for an unpublished product.");
+
+  const { data: buyerUnpubImages } = await buyer
+    .from("product_images")
+    .select("id")
+    .eq("product_id", unpublishedId);
+  assert((buyerUnpubImages ?? []).length === 0, "Customer can read product_images for an unpublished product.");
+  const { data: buyerUnpubVariants } = await buyer
+    .from("product_variants")
+    .select("id")
+    .eq("product_id", unpublishedId);
+  assert(
+    (buyerUnpubVariants ?? []).length === 0,
+    "Customer can read product_variants for an unpublished product.",
+  );
+
+  const { data: adminUnpubImages } = await other
+    .from("product_images")
+    .select("id")
+    .eq("product_id", unpublishedId);
+  assert((adminUnpubImages ?? []).length >= 1, "Admin should read product_images for an unpublished product.");
+  const { data: adminUnpubVariants } = await other
+    .from("product_variants")
+    .select("id")
+    .eq("product_id", unpublishedId);
+  assert(
+    (adminUnpubVariants ?? []).length >= 1,
+    "Admin should read product_variants for an unpublished product.",
+  );
+
+  // Published product: inactive variants stay admin-only; active variants and images stay public.
+  const publishedProbeId = "b9999999-9999-4999-8999-999999999996";
+  const publishedImageId = "c9999999-9999-4999-8999-999999999997";
+  const activeVariantId = "d9999999-9999-4999-8999-999999999997";
+  const inactiveVariantId = "d9999999-9999-4999-8999-999999999996";
+  const publishedInsert = await other.from("products").insert({
+    ...productRow,
+    id: publishedProbeId,
+    name: "Published PDP Probe",
+    slug: "published-pdp-probe",
+    price_cents: 3300,
+    stock: 5,
+    published: true,
+  });
+  assert(!publishedInsert.error, `Admin should insert published probe: ${publishedInsert.error?.message}`);
+  const publishedImageInsert = await other.from("product_images").insert({
+    id: publishedImageId,
+    product_id: publishedProbeId,
+    url: "https://lh3.googleusercontent.com/rls-published.png",
+    alt: "Published probe image",
+    sort_order: 1,
+  });
+  assert(
+    !publishedImageInsert.error,
+    `Admin should insert published image: ${publishedImageInsert.error?.message}`,
+  );
+  const activeVariantInsert = await other.from("product_variants").insert({
+    id: activeVariantId,
+    product_id: publishedProbeId,
+    label: "Active size",
+    price_cents: 3300,
+    sku: "PUB-ACTIVE",
+    sort_order: 1,
+    active: true,
+  });
+  assert(!activeVariantInsert.error, `Admin should insert active variant: ${activeVariantInsert.error?.message}`);
+  const inactiveVariantInsert = await other.from("product_variants").insert({
+    id: inactiveVariantId,
+    product_id: publishedProbeId,
+    label: "Inactive size",
+    price_cents: 4400,
+    sku: "PUB-INACTIVE",
+    sort_order: 2,
+    active: false,
+  });
+  assert(
+    !inactiveVariantInsert.error,
+    `Admin should insert inactive variant: ${inactiveVariantInsert.error?.message}`,
+  );
+
+  const { data: anonPubImages } = await visitor
+    .from("product_images")
+    .select("id")
+    .eq("product_id", publishedProbeId);
+  assert((anonPubImages ?? []).length >= 1, "Anon should read product_images for a published product.");
+  const { data: anonActiveVariants } = await visitor
+    .from("product_variants")
+    .select("id")
+    .eq("product_id", publishedProbeId)
+    .eq("id", activeVariantId);
+  assert((anonActiveVariants ?? []).length === 1, "Anon should read active product_variants for a published product.");
+  const { data: anonInactiveVariants } = await visitor
+    .from("product_variants")
+    .select("id")
+    .eq("id", inactiveVariantId);
+  assert((anonInactiveVariants ?? []).length === 0, "Anon can read an inactive product_variant.");
+
+  const { data: buyerInactiveVariants } = await buyer
+    .from("product_variants")
+    .select("id")
+    .eq("id", inactiveVariantId);
+  assert((buyerInactiveVariants ?? []).length === 0, "Customer can read an inactive product_variant.");
+  const { data: adminInactiveVariants } = await other
+    .from("product_variants")
+    .select("id")
+    .eq("id", inactiveVariantId);
+  assert((adminInactiveVariants ?? []).length === 1, "Admin should read an inactive product_variant.");
+
+  // Non-admins cannot UPDATE or DELETE images/variants; service re-read must be unchanged.
+  const { data: imageBeforeWrite } = await admin
+    .from("product_images")
+    .select("id, alt, sort_order, url")
+    .eq("id", publishedImageId)
+    .single();
+  const { data: variantBeforeWrite } = await admin
+    .from("product_variants")
+    .select("id, label, price_cents, sku, active")
+    .eq("id", activeVariantId)
+    .single();
+  assert(imageBeforeWrite && variantBeforeWrite, "Probe image/variant missing before write-deny checks.");
+
+  const anonImageUpdate = await visitor
+    .from("product_images")
+    .update({ alt: "anon-mutated" })
+    .eq("id", publishedImageId)
+    .select("id");
+  assert(
+    anonImageUpdate.error || (anonImageUpdate.data ?? []).length === 0,
+    "Anon update of product_images should be refused or affect 0 rows.",
+  );
+  const anonVariantUpdate = await visitor
+    .from("product_variants")
+    .update({ price_cents: 1 })
+    .eq("id", activeVariantId)
+    .select("id");
+  assert(
+    anonVariantUpdate.error || (anonVariantUpdate.data ?? []).length === 0,
+    "Anon update of product_variants should be refused or affect 0 rows.",
+  );
+  const anonImageDelete = await visitor.from("product_images").delete().eq("id", publishedImageId).select("id");
+  assert(
+    anonImageDelete.error || (anonImageDelete.data ?? []).length === 0,
+    "Anon delete of product_images should be refused or affect 0 rows.",
+  );
+  const anonVariantDelete = await visitor
+    .from("product_variants")
+    .delete()
+    .eq("id", activeVariantId)
+    .select("id");
+  assert(
+    anonVariantDelete.error || (anonVariantDelete.data ?? []).length === 0,
+    "Anon delete of product_variants should be refused or affect 0 rows.",
+  );
+
+  const buyerImageUpdate = await buyer
+    .from("product_images")
+    .update({ alt: "customer-mutated" })
+    .eq("id", publishedImageId)
+    .select("id");
+  assert(
+    buyerImageUpdate.error || (buyerImageUpdate.data ?? []).length === 0,
+    "Customer update of product_images should be refused or affect 0 rows.",
+  );
+  const buyerVariantUpdate = await buyer
+    .from("product_variants")
+    .update({ price_cents: 2 })
+    .eq("id", activeVariantId)
+    .select("id");
+  assert(
+    buyerVariantUpdate.error || (buyerVariantUpdate.data ?? []).length === 0,
+    "Customer update of product_variants should be refused or affect 0 rows.",
+  );
+  const buyerImageDelete = await buyer.from("product_images").delete().eq("id", publishedImageId).select("id");
+  assert(
+    buyerImageDelete.error || (buyerImageDelete.data ?? []).length === 0,
+    "Customer delete of product_images should be refused or affect 0 rows.",
+  );
+  const buyerVariantDelete = await buyer
+    .from("product_variants")
+    .delete()
+    .eq("id", activeVariantId)
+    .select("id");
+  assert(
+    buyerVariantDelete.error || (buyerVariantDelete.data ?? []).length === 0,
+    "Customer delete of product_variants should be refused or affect 0 rows.",
+  );
+
+  const { data: imageAfterWrite } = await admin
+    .from("product_images")
+    .select("id, alt, sort_order, url")
+    .eq("id", publishedImageId)
+    .single();
+  assert(
+    imageAfterWrite?.alt === imageBeforeWrite.alt &&
+      imageAfterWrite?.url === imageBeforeWrite.url &&
+      imageAfterWrite?.sort_order === imageBeforeWrite.sort_order,
+    "Non-admin write changed a product_images row.",
+  );
+  const { data: variantAfterWrite } = await admin
+    .from("product_variants")
+    .select("id, label, price_cents, sku, active")
+    .eq("id", activeVariantId)
+    .single();
+  assert(
+    variantAfterWrite?.label === variantBeforeWrite.label &&
+      variantAfterWrite?.price_cents === variantBeforeWrite.price_cents &&
+      variantAfterWrite?.sku === variantBeforeWrite.sku &&
+      variantAfterWrite?.active === variantBeforeWrite.active,
+    "Non-admin write changed a product_variants row.",
+  );
+
+  const seoPath = `/commerce-seo-${stamp}`;
+  const seoRenamed = `${seoPath}-renamed`;
+  const seoInsert = await other.from("seo_entries").insert({
+    path: seoPath,
+    title: "Commerce SEO",
+    description: "Used by the commerce desk checks.",
+  });
+  assert(!seoInsert.error, `Admin should insert seo_entries: ${seoInsert.error?.message}`);
+  const seoDuplicate = await other.from("seo_entries").insert({
+    path: seoPath,
+    title: "Commerce SEO duplicate",
+    description: "Second insert of the same path must hit unique violation.",
+  });
+  assert(seoDuplicate.error, "Duplicate SEO path should fail.");
+  assert(
+    seoDuplicate.error.code === "23505",
+    `Duplicate SEO path should be 23505, saw ${seoDuplicate.error.code}: ${seoDuplicate.error.message}`,
+  );
+  const seoRename = await other
+    .from("seo_entries")
+    .update({
+      path: seoRenamed,
+      title: "Commerce SEO renamed",
+      description: "Used by the commerce desk checks.",
+      updated_at: new Date().toISOString(),
+    })
+    .eq("path", seoPath)
+    .select("path");
+  assert(!seoRename.error && (seoRename.data ?? []).length === 1, seoRename.error?.message ?? "SEO rename failed.");
+  const { data: oldSeo } = await admin.from("seo_entries").select("path").eq("path", seoPath).maybeSingle();
+  assert(!oldSeo, "SEO rename left the original path.");
+  const customerSeo = await buyer.from("seo_entries").insert({
+    path: `/customer-seo-${stamp}`,
+    title: "Nope",
+    description: "Customers must not write SEO rows.",
+  });
+  assert(customerSeo.error, "Customer should not insert seo_entries.");
+  const seoDelete = await other.from("seo_entries").delete().eq("path", seoRenamed);
+  assert(!seoDelete.error, `Admin should delete seo_entries: ${seoDelete.error?.message}`);
+
+  // Fresh buyer for every place_order after the rate-limit probe (buyer already used 5 attempts).
+  const fixtureEmail = `fixture.${stamp}@earthhitta.test`;
+  const { data: fixtureAuth, error: fixtureCreateError } = await admin.auth.admin.createUser({
+    email: fixtureEmail,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: "Fixture Buyer" },
+  });
+  assert(!fixtureCreateError && fixtureAuth?.user, fixtureCreateError?.message ?? "Could not create fixture buyer.");
+  created.push(fixtureAuth.user.id);
+  const fixtureBuyer = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const fixtureSignIn = await fixtureBuyer.auth.signInWithPassword({ email: fixtureEmail, password });
+  assert(!fixtureSignIn.error, fixtureSignIn.error?.message ?? "Fixture buyer could not sign in.");
+  const { data: fixtureCart, error: fixtureCartError } = await fixtureBuyer.from("carts").select("id").single();
+  assert(!fixtureCartError && fixtureCart, "Fixture buyer did not receive a bag.");
+  const fixtureAddress = {
+    ...address,
+    p_full_name: "Fixture Buyer",
+  };
+
+  // Desk order-id search relies on generated id_text (orderDeskSearchOr lives in TS; this .mjs asserts the column).
+  await admin.from("order_attempts").delete().eq("user_id", fixtureAuth.user.id);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+  await fixtureBuyer.from("cart_items").delete().eq("cart_id", fixtureCart.id);
+  await fixtureBuyer.from("cart_items").insert({ cart_id: fixtureCart.id, product_id: productId, quantity: 7 });
+  const { data: searchOrderId, error: searchOrderPlaceError } = await fixtureBuyer.rpc("place_order", {
+    ...fixtureAddress,
+    p_phone: "9000000093",
+    p_idempotency_key: `units-search-${stamp}`,
+  });
+  assert(!searchOrderPlaceError && searchOrderId, searchOrderPlaceError?.message ?? "Order-id search fixture was not placed.");
+  const idFragment = String(searchOrderId).slice(0, 8);
+  const { data: idHits, error: idSearchError } = await other
+    .from("orders")
+    .select("id")
+    .ilike("id_text", `%${idFragment}%`);
+  assert(!idSearchError, `Order id_text search failed: ${idSearchError?.message}`);
+  assert(
+    (idHits ?? []).some((row) => row.id === searchOrderId),
+    `Order id fragment ${idFragment} should find ${searchOrderId}.`,
+  );
+  const { data: garbageHits, error: garbageSearchError } = await other
+    .from("orders")
+    .select("id")
+    .ilike("id_text", "%zz-no-such-order-fragment%");
+  assert(!garbageSearchError, `Non-matching id_text search should not crash: ${garbageSearchError?.message}`);
+  assert(
+    !(garbageHits ?? []).some((row) => row.id === searchOrderId),
+    "Non-matching id_text search must not match the search fixture order.",
+  );
+  const { error: cancelSearchOrder } = await fixtureBuyer.rpc("cancel_order", { p_order: searchOrderId });
+  assert(!cancelSearchOrder, cancelSearchOrder?.message ?? "Could not cancel order-id search fixture.");
+  const { error: selfRoleError } = await other.rpc("set_customer_role", { p_user: created[1], p_role: "customer" });
+  assert(selfRoleError, "Admin must not change their own role.");
+  assert(String(selfRoleError.message).includes("own role"), `Self-role message unexpected: ${selfRoleError.message}`);
+
+  const { error: nonAdminRoleError } = await buyer.rpc("set_customer_role", {
+    p_user: created[1],
+    p_role: "customer",
+  });
+  assert(nonAdminRoleError, "Non-admin must not call set_customer_role.");
+  assert(
+    String(nonAdminRoleError.message).includes("administrator") || String(nonAdminRoleError.message).toLowerCase().includes("permission"),
+    `Non-admin role message unexpected: ${nonAdminRoleError.message}`,
+  );
+
+  const prosecdef = pgScalar(`
+    SELECT prosecdef::text
+    FROM pg_proc
+    WHERE proname = 'product_units_sold'
+      AND pronamespace = 'public'::regnamespace
+      AND pronargs = 0
+  `);
+  assert(prosecdef === "t" || prosecdef === "true", `product_units_sold must be SECURITY DEFINER, saw '${prosecdef}'.`);
+  const searchPath = pgScalar(`
+    SELECT coalesce(array_to_string(proconfig, ','), '')
+    FROM pg_proc
+    WHERE proname = 'product_units_sold'
+      AND pronamespace = 'public'::regnamespace
+      AND pronargs = 0
+  `);
+  assert(
+    searchPath.toLowerCase().includes("search_path=public") || searchPath.toLowerCase().includes("search_path = public"),
+    `product_units_sold must pin search_path, saw '${searchPath}'.`,
+  );
+  const anonExec = pgScalar(`
+    SELECT has_function_privilege('anon', 'public.product_units_sold()', 'EXECUTE')::text
+  `);
+  assert(anonExec === "f" || anonExec === "false", `anon must not EXECUTE product_units_sold, saw '${anonExec}'.`);
+  const publicExec = pgScalar(`
+    SELECT has_function_privilege('public', 'public.product_units_sold()', 'EXECUTE')::text
+  `);
+  assert(publicExec === "f" || publicExec === "false", `PUBLIC must not EXECUTE product_units_sold, saw '${publicExec}'.`);
+
+  const { error: anonUnitsError } = await anonCatalog.rpc("product_units_sold");
+  assert(anonUnitsError, "Anon must not call product_units_sold.");
+
+  const { error: customerUnitsError } = await buyer.rpc("product_units_sold");
+  assert(customerUnitsError, "Customer must not call product_units_sold.");
+  assert(
+    String(customerUnitsError.message).includes("administrator") || String(customerUnitsError.message).toLowerCase().includes("permission"),
+    `Customer units message unexpected: ${customerUnitsError.message}`,
+  );
+
+  // Baseline units for Mindful Herbal Tea (paid-only — ADMIN_ROADMAP B4 / payment_status = paid).
+  await admin.from("order_attempts").delete().eq("user_id", fixtureAuth.user.id);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+  await fixtureBuyer.from("cart_items").delete().eq("cart_id", fixtureCart.id);
+
+  const unitsBefore = await other.rpc("product_units_sold");
+  assert(!unitsBefore.error, `product_units_sold should run for admin: ${unitsBefore.error?.message}`);
+  assert(Array.isArray(unitsBefore.data), "product_units_sold should return rows.");
+  const teaUnits = (rows) => {
+    const row = (rows ?? []).find((entry) => entry.product_id === productId);
+    return Number(row?.units ?? 0);
+  };
+  const baselineTea = teaUnits(unitsBefore.data);
+
+  await fixtureBuyer.from("cart_items").insert({ cart_id: fixtureCart.id, product_id: productId, quantity: 7 });
+  const { data: countedOrderId, error: countedOrderError } = await fixtureBuyer.rpc("place_order", {
+    ...fixtureAddress,
+    p_phone: "9000000091",
+    p_idempotency_key: `units-active-${stamp}`,
+  });
+  assert(!countedOrderError && countedOrderId, countedOrderError?.message ?? "Units-sold active order was not placed.");
+
+  // Paid-only rule: mark the counted order paid before asserting +7 (cancel_order refuses paid).
+  const { error: markCountedPaid } = await admin
+    .from("orders")
+    .update({ payment_status: "paid" })
+    .eq("id", countedOrderId);
+  assert(!markCountedPaid, markCountedPaid?.message ?? "Could not mark counted units order paid.");
+
+  const unitsActive = await other.rpc("product_units_sold");
+  assert(!unitsActive.error, unitsActive.error?.message ?? "product_units_sold failed after place.");
+  assert(
+    teaUnits(unitsActive.data) === baselineTea + 7,
+    `Paid order should add 7 units, baseline ${baselineTea}, saw ${teaUnits(unitsActive.data)}.`,
+  );
+
+  await fixtureBuyer.from("cart_items").delete().eq("cart_id", fixtureCart.id);
+  await fixtureBuyer.from("cart_items").insert({ cart_id: fixtureCart.id, product_id: productId, quantity: 7 });
+  const { data: cancelledUnitsOrderId, error: cancelledUnitsError } = await fixtureBuyer.rpc("place_order", {
+    ...fixtureAddress,
+    p_phone: "9000000092",
+    p_idempotency_key: `units-cancel-${stamp}`,
+  });
+  assert(!cancelledUnitsError && cancelledUnitsOrderId, cancelledUnitsError?.message ?? "Units-sold cancel order was not placed.");
+  const { error: cancelUnitsOrder } = await fixtureBuyer.rpc("cancel_order", { p_order: cancelledUnitsOrderId });
+  assert(!cancelUnitsOrder, cancelUnitsOrder?.message ?? "Could not cancel units-sold probe order.");
+
+  const unitsAfterCancel = await other.rpc("product_units_sold");
+  assert(!unitsAfterCancel.error, unitsAfterCancel.error?.message ?? "product_units_sold failed after cancel.");
+  assert(
+    teaUnits(unitsAfterCancel.data) === baselineTea + 7,
+    `Cancelled order must not add units, expected ${baselineTea + 7}, saw ${teaUnits(unitsAfterCancel.data)}.`,
+  );
+
+  const { error: deleteCounted } = await admin.from("orders").delete().eq("id", countedOrderId);
+  assert(!deleteCounted, deleteCounted?.message ?? "Could not delete the paid counted units order.");
+  const unitsRestored = await other.rpc("product_units_sold");
+  assert(!unitsRestored.error, unitsRestored.error?.message ?? "product_units_sold failed after restore.");
+  assert(
+    teaUnits(unitsRestored.data) === baselineTea,
+    `After deleting the paid counted order, units should return to ${baselineTea}, saw ${teaUnits(unitsRestored.data)}.`,
+  );
+
+  // Paid-only units sold (owner Dec 10 / B4): same check as revenue and spentCents intend —
+  // payment_status = 'paid' (mirror fulfill_order / bookShipment / webhook writer).
+  await admin.from("order_attempts").delete().eq("user_id", fixtureAuth.user.id);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+  await fixtureBuyer.from("cart_items").delete().eq("cart_id", fixtureCart.id);
+
+  const unitsPaidBaseline = await other.rpc("product_units_sold");
+  assert(!unitsPaidBaseline.error, `product_units_sold baseline for paid-only: ${unitsPaidBaseline.error?.message}`);
+  const baselinePaidOnly = teaUnits(unitsPaidBaseline.data);
+
+  const placePaidOnlyFixture = async (quantity, phoneSuffix, keySuffix) => {
+    await fixtureBuyer.from("cart_items").delete().eq("cart_id", fixtureCart.id);
+    await fixtureBuyer.from("cart_items").insert({ cart_id: fixtureCart.id, product_id: productId, quantity });
+    const { data: fixtureOrderId, error: fixtureError } = await fixtureBuyer.rpc("place_order", {
+      ...fixtureAddress,
+      p_phone: `90000001${phoneSuffix}`,
+      p_idempotency_key: `units-paid-only-${keySuffix}-${stamp}`,
+    });
+    assert(!fixtureError && fixtureOrderId, fixtureError?.message ?? `Paid-only fixture ${keySuffix} was not placed.`);
+    return fixtureOrderId;
+  };
+
+  // 1. Pending (unpaid) placed order — must not count.
+  const unpaidUnitsOrderId = await placePaidOnlyFixture(7, "01", "unpaid");
+  const { data: unpaidRow } = await admin
+    .from("orders")
+    .select("status, payment_status")
+    .eq("id", unpaidUnitsOrderId)
+    .single();
+  assert(unpaidRow?.status === "placed" && unpaidRow?.payment_status === "unpaid", "Unpaid fixture must stay placed/unpaid.");
+
+  // 2. Failed payment, still placed (not cancelled) — must not count.
+  const failedUnitsOrderId = await placePaidOnlyFixture(7, "02", "failed");
+  const { error: markFailed } = await admin
+    .from("orders")
+    .update({ payment_status: "failed" })
+    .eq("id", failedUnitsOrderId);
+  assert(!markFailed, markFailed?.message ?? "Could not mark failed-payment fixture.");
+  const { data: failedRow } = await admin
+    .from("orders")
+    .select("status, payment_status")
+    .eq("id", failedUnitsOrderId)
+    .single();
+  assert(failedRow?.status === "placed" && failedRow?.payment_status === "failed", "Failed fixture must stay placed/failed.");
+
+  // 3. Cancelled unpaid order — must not count.
+  const cancelledUnpaidOrderId = await placePaidOnlyFixture(7, "03", "cancelled-unpaid");
+  const { error: cancelUnpaidOnlyFixture } = await fixtureBuyer.rpc("cancel_order", { p_order: cancelledUnpaidOrderId });
+  assert(!cancelUnpaidOnlyFixture, cancelUnpaidOnlyFixture?.message ?? "Could not cancel unpaid cancel fixture.");
+
+  // 4. Paid placed order — counts its quantity only.
+  const paidUnitsOrderId = await placePaidOnlyFixture(7, "04", "paid");
+  const { error: markPaid } = await admin
+    .from("orders")
+    .update({ payment_status: "paid" })
+    .eq("id", paidUnitsOrderId);
+  assert(!markPaid, markPaid?.message ?? "Could not mark paid fixture.");
+  const { data: paidRow } = await admin
+    .from("orders")
+    .select("status, payment_status, total_cents")
+    .eq("id", paidUnitsOrderId)
+    .single();
+  assert(paidRow?.status === "placed" && paidRow?.payment_status === "paid", "Paid fixture must stay placed/paid.");
+
+  // 5. Paid then status cancelled in two admin updates — must not count (same isPaidRevenueOrder rule).
+  // Kept instead of a one-shot cancelled-paid insert so this block stays within place_order's 5/10min rate limit.
+  const paidThenCancelledOrderId = await placePaidOnlyFixture(7, "05", "paid-cancelled");
+  const { error: markPaidThenCancelled } = await admin
+    .from("orders")
+    .update({ payment_status: "paid" })
+    .eq("id", paidThenCancelledOrderId);
+  assert(!markPaidThenCancelled, markPaidThenCancelled?.message ?? "Could not mark paid-then-cancelled fixture paid.");
+  const { error: setCancelledStatus } = await admin
+    .from("orders")
+    .update({ status: "cancelled" })
+    .eq("id", paidThenCancelledOrderId);
+  assert(!setCancelledStatus, setCancelledStatus?.message ?? "Could not set paid order status to cancelled.");
+  const { data: paidCancelledRow } = await admin
+    .from("orders")
+    .select("status, payment_status, total_cents")
+    .eq("id", paidThenCancelledOrderId)
+    .single();
+  assert(
+    paidCancelledRow?.status === "cancelled" && paidCancelledRow?.payment_status === "paid",
+    "Paid-then-cancelled fixture must stay payment_status paid with status cancelled.",
+  );
+
+  const unitsPaidOnly = await other.rpc("product_units_sold");
+  assert(!unitsPaidOnly.error, unitsPaidOnly.error?.message ?? "product_units_sold failed for paid-only fixtures.");
+  assert(
+    teaUnits(unitsPaidOnly.data) === baselinePaidOnly + 7,
+    `product_units_sold must equal paid non-cancelled quantity only (baseline ${baselinePaidOnly} + 7), saw ${teaUnits(unitsPaidOnly.data)}.`,
+  );
+
+  // Desk revenue / spentCents use isPaidRevenueOrder in app code; assert the same row filter here.
+  const { data: revenueProbeRows, error: revenueProbeError } = await admin
+    .from("orders")
+    .select("id, status, payment_status, total_cents")
+    .in("id", [
+      paidUnitsOrderId,
+      paidThenCancelledOrderId,
+      unpaidUnitsOrderId,
+      failedUnitsOrderId,
+      cancelledUnpaidOrderId,
+    ]);
+  assert(!revenueProbeError, revenueProbeError?.message ?? "Could not load revenue probe rows.");
+  const paidRevenueCents = (revenueProbeRows ?? [])
+    .filter((row) => row.payment_status === "paid" && row.status !== "cancelled")
+    .reduce((sum, row) => sum + Number(row.total_cents ?? 0), 0);
+  assert(
+    paidRevenueCents === Number(paidRow?.total_cents ?? 0),
+    `Paid non-cancelled revenue probe should equal the paid fixture only, expected ${paidRow?.total_cents}, saw ${paidRevenueCents}.`,
+  );
+  assert(
+    !(revenueProbeRows ?? []).some(
+      (row) => row.id === paidThenCancelledOrderId && row.payment_status === "paid" && row.status !== "cancelled",
+    ),
+    "Paid-then-cancelled order must be excluded from paid-revenue probe.",
+  );
+
+  // Non-admin refusal still holds with fixtures present.
+  const { error: customerUnitsWhileFixtures } = await buyer.rpc("product_units_sold");
+  assert(customerUnitsWhileFixtures, "Customer must not call product_units_sold with fixtures present.");
+
+  // Clean up paid-only fixtures (paid cannot cancel_order; paid+cancelled deleted via admin).
+  const { error: cancelUnpaidFixture } = await fixtureBuyer.rpc("cancel_order", { p_order: unpaidUnitsOrderId });
+  assert(!cancelUnpaidFixture, cancelUnpaidFixture?.message ?? "Could not cancel unpaid paid-only fixture.");
+  const { error: cancelFailedFixture } = await fixtureBuyer.rpc("cancel_order", { p_order: failedUnitsOrderId });
+  assert(!cancelFailedFixture, cancelFailedFixture?.message ?? "Could not cancel failed paid-only fixture.");
+  const { error: deletePaidFixture } = await admin.from("orders").delete().eq("id", paidUnitsOrderId);
+  assert(!deletePaidFixture, deletePaidFixture?.message ?? "Could not delete paid fixture order.");
+  const { error: deletePaidCancelledFixture } = await admin.from("orders").delete().eq("id", paidThenCancelledOrderId);
+  assert(!deletePaidCancelledFixture, deletePaidCancelledFixture?.message ?? "Could not delete paid-then-cancelled fixture.");
+  await admin.from("orders").delete().in("id", [unpaidUnitsOrderId, failedUnitsOrderId, cancelledUnpaidOrderId]);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+  await fixtureBuyer.from("cart_items").delete().eq("cart_id", fixtureCart.id);
+
+  const unitsAfterPaidOnlyCleanup = await other.rpc("product_units_sold");
+  assert(!unitsAfterPaidOnlyCleanup.error, unitsAfterPaidOnlyCleanup.error?.message ?? "product_units_sold failed after paid-only cleanup.");
+  assert(
+    teaUnits(unitsAfterPaidOnlyCleanup.data) === baselinePaidOnly,
+    `After paid-only fixture cleanup, units should return to ${baselinePaidOnly}, saw ${teaUnits(unitsAfterPaidOnlyCleanup.data)}.`,
+  );
+
+  // Phase 1 PR1 B3 option (b): cancel_order shipment rules
+  await buyer.from("cart_items").delete().eq("cart_id", cart.id);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+  if (buyerUser) {
+    await admin.from("order_attempts").delete().eq("user_id", buyerUser.id);
+  }
+
+  async function placeTestOrder(keySuffix) {
+    if (buyerUser) {
+      await admin.from("order_attempts").delete().eq("user_id", buyerUser.id);
+    }
+    await buyer.from("cart_items").delete().eq("cart_id", cart.id);
+    await buyer.from("cart_items").insert({ cart_id: cart.id, product_id: productId, quantity: 7 });
+    const { data: id, error } = await buyer.rpc("place_order", {
+      ...address,
+      p_phone: "9000000010",
+      p_idempotency_key: `p1b3-${Date.now()}-${keySuffix}`,
+    });
+    assert(!error && id, error?.message ?? `Could not place ${keySuffix} order.`);
+    return id;
+  }
+
+  // fulfill_order rejects unpaid
+  const unpaidFulfillId = await placeTestOrder("unpaid-fulfill");
+  const unpaidFulfill = await buyer.rpc("fulfill_order", { p_order: unpaidFulfillId });
+  assert(unpaidFulfill.error, "Unpaid fulfill should fail for a customer.");
+  const unpaidFulfillAdmin = await other.rpc("fulfill_order", { p_order: unpaidFulfillId });
+  assert(unpaidFulfillAdmin.error, "Unpaid fulfill should fail for an admin.");
+  assert(String(unpaidFulfillAdmin.error.message).includes("paid"), unpaidFulfillAdmin.error.message);
+  await buyer.rpc("cancel_order", { p_order: unpaidFulfillId });
+
+  // unpaid + queued + null awb → cancel succeeds; order+shipment cancelled; stock restored
+  const queuedCancelId = await placeTestOrder("queued-cancel");
+  const { data: stockBeforeQueued } = await admin.from("products").select("stock").eq("id", productId).single();
+  await admin.from("shipments").upsert({
+    order_id: queuedCancelId,
+    provider: "shiprocket",
+    status: "queued",
+    awb: null,
+    updated_at: new Date().toISOString(),
+  });
+  const { error: queuedCancelError } = await buyer.rpc("cancel_order", { p_order: queuedCancelId });
+  assert(!queuedCancelError, queuedCancelError?.message ?? "Unpaid queued cancel failed.");
+  const { data: queuedCancelled } = await buyer.from("orders").select("status").eq("id", queuedCancelId).single();
+  assert(queuedCancelled?.status === "cancelled", `Expected cancelled, got ${queuedCancelled?.status}.`);
+  const { data: queuedShipment } = await admin
+    .from("shipments")
+    .select("status, awb")
+    .eq("order_id", queuedCancelId)
+    .single();
+  assert(queuedShipment?.status === "cancelled", `Expected shipment cancelled, got ${queuedShipment?.status}.`);
+  assert(queuedShipment?.awb == null, "Queued cancel should leave awb null.");
+  const { data: stockAfterQueued } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(stockAfterQueued.stock === stockBeforeQueued.stock + 7, "Queued cancel did not restore stock.");
+
+  // unpaid + failed + null awb → cancel succeeds; order+shipment cancelled; stock restored
+  const failedCancelId = await placeTestOrder("failed-cancel");
+  const { data: stockBeforeFailed } = await admin.from("products").select("stock").eq("id", productId).single();
+  await admin.from("shipments").upsert({
+    order_id: failedCancelId,
+    provider: "shiprocket",
+    status: "failed",
+    awb: null,
+    updated_at: new Date().toISOString(),
+  });
+  const { error: failedCancelError } = await buyer.rpc("cancel_order", { p_order: failedCancelId });
+  assert(!failedCancelError, failedCancelError?.message ?? "Unpaid failed cancel failed.");
+  const { data: failedCancelled } = await buyer.from("orders").select("status").eq("id", failedCancelId).single();
+  assert(failedCancelled?.status === "cancelled", `Expected cancelled, got ${failedCancelled?.status}.`);
+  const { data: failedShipment } = await admin
+    .from("shipments")
+    .select("status, awb")
+    .eq("order_id", failedCancelId)
+    .single();
+  assert(failedShipment?.status === "cancelled", `Expected shipment cancelled, got ${failedShipment?.status}.`);
+  assert(failedShipment?.awb == null, "Failed cancel should leave awb null.");
+  const { data: stockAfterFailed } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(stockAfterFailed.stock === stockBeforeFailed.stock + 7, "Failed cancel did not restore stock.");
+
+  // unpaid + booked → cancel refused
+  const bookedCancelId = await placeTestOrder("booked-cancel");
+  const { data: stockBeforeBooked } = await admin.from("products").select("stock").eq("id", productId).single();
+  await admin.from("shipments").upsert({
+    order_id: bookedCancelId,
+    provider: "shiprocket",
+    status: "booked",
+    awb: null,
+    updated_at: new Date().toISOString(),
+  });
+  const bookedCancel = await buyer.rpc("cancel_order", { p_order: bookedCancelId });
+  assert(bookedCancel.error, "Booked shipment cancel should fail.");
+  assert(String(bookedCancel.error.message).includes("shipment"), bookedCancel.error.message);
+  const { data: stockAfterBooked } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(stockAfterBooked.stock === stockBeforeBooked.stock, "Booked cancel changed stock.");
+  await admin.from("orders").update({ status: "cancelled" }).eq("id", bookedCancelId);
+  await admin.from("products").update({ stock: stockBeforeBooked.stock + 7 }).eq("id", productId);
+
+  // unpaid + non-null awb → cancel refused; order and shipment unchanged
+  const awbCancelId = await placeTestOrder("awb-cancel");
+  const { data: stockBeforeAwb } = await admin.from("products").select("stock").eq("id", productId).single();
+  await admin.from("shipments").upsert({
+    order_id: awbCancelId,
+    provider: "shiprocket",
+    status: "queued",
+    awb: "TESTAWB1",
+    updated_at: new Date().toISOString(),
+  });
+  const awbCancel = await buyer.rpc("cancel_order", { p_order: awbCancelId });
+  assert(awbCancel.error, "AWB shipment cancel should fail.");
+  assert(String(awbCancel.error.message).includes("shipment"), awbCancel.error.message);
+  const { data: awbOrder } = await admin.from("orders").select("status").eq("id", awbCancelId).single();
+  assert(awbOrder?.status === "placed", `AWB refuse left order ${awbOrder?.status}.`);
+  const { data: awbShipment } = await admin
+    .from("shipments")
+    .select("status, awb")
+    .eq("order_id", awbCancelId)
+    .single();
+  assert(awbShipment?.status === "queued", `AWB refuse left shipment ${awbShipment?.status}.`);
+  assert(awbShipment?.awb === "TESTAWB1", `AWB refuse changed awb to ${awbShipment?.awb}.`);
+  const { data: stockAfterAwb } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(stockAfterAwb.stock === stockBeforeAwb.stock, "AWB cancel changed stock.");
+  await admin.from("orders").update({ status: "cancelled" }).eq("id", awbCancelId);
+  await admin.from("products").update({ stock: stockBeforeAwb.stock + 7 }).eq("id", productId);
+
+  // paid + queued + null awb → still refused; order and shipment unchanged
+  const paidQueuedId = await placeTestOrder("paid-queued");
+  const { data: stockBeforePaidQueued } = await admin.from("products").select("stock").eq("id", productId).single();
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", paidQueuedId);
+  await admin.from("shipments").upsert({
+    order_id: paidQueuedId,
+    provider: "shiprocket",
+    status: "queued",
+    awb: null,
+    updated_at: new Date().toISOString(),
+  });
+  const paidQueuedCancel = await buyer.rpc("cancel_order", { p_order: paidQueuedId });
+  assert(paidQueuedCancel.error, "Paid queued cancel should fail.");
+  assert(String(paidQueuedCancel.error.message).includes("paid"), paidQueuedCancel.error.message);
+  const { data: paidQueuedOrder } = await admin.from("orders").select("status, payment_status").eq("id", paidQueuedId).single();
+  assert(paidQueuedOrder?.status === "placed", `Paid refuse left order ${paidQueuedOrder?.status}.`);
+  assert(paidQueuedOrder?.payment_status === "paid", `Paid refuse left payment ${paidQueuedOrder?.payment_status}.`);
+  const { data: paidQueuedShipment } = await admin
+    .from("shipments")
+    .select("status, awb")
+    .eq("order_id", paidQueuedId)
+    .single();
+  assert(paidQueuedShipment?.status === "queued", `Paid refuse left shipment ${paidQueuedShipment?.status}.`);
+  assert(paidQueuedShipment?.awb == null, "Paid refuse should leave awb null.");
+  const { data: stockAfterPaidQueued } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(stockAfterPaidQueued.stock === stockBeforePaidQueued.stock, "Paid queued cancel changed stock.");
+
+  // paid + failed + null awb → still refused; order and shipment unchanged
+  const paidFailedId = await placeTestOrder("paid-failed");
+  const { data: stockBeforePaidFailed } = await admin.from("products").select("stock").eq("id", productId).single();
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", paidFailedId);
+  await admin.from("shipments").upsert({
+    order_id: paidFailedId,
+    provider: "shiprocket",
+    status: "failed",
+    awb: null,
+    updated_at: new Date().toISOString(),
+  });
+  const paidFailedCancel = await buyer.rpc("cancel_order", { p_order: paidFailedId });
+  assert(paidFailedCancel.error, "Paid failed cancel should fail.");
+  assert(String(paidFailedCancel.error.message).includes("paid"), paidFailedCancel.error.message);
+  const { data: paidFailedOrder } = await admin.from("orders").select("status, payment_status").eq("id", paidFailedId).single();
+  assert(paidFailedOrder?.status === "placed", `Paid failed refuse left order ${paidFailedOrder?.status}.`);
+  assert(paidFailedOrder?.payment_status === "paid", `Paid failed refuse left payment ${paidFailedOrder?.payment_status}.`);
+  const { data: paidFailedShipment } = await admin
+    .from("shipments")
+    .select("status, awb")
+    .eq("order_id", paidFailedId)
+    .single();
+  assert(paidFailedShipment?.status === "failed", `Paid failed refuse left shipment ${paidFailedShipment?.status}.`);
+  assert(paidFailedShipment?.awb == null, "Paid failed refuse should leave awb null.");
+  const { data: stockAfterPaidFailed } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(stockAfterPaidFailed.stock === stockBeforePaidFailed.stock, "Paid failed cancel changed stock.");
+
+  // paid with no shipment → cancel refused, stock unchanged
+  const paidPlainId = await placeTestOrder("paid-plain");
+  const { data: stockBeforePaidPlain } = await admin.from("products").select("stock").eq("id", productId).single();
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", paidPlainId);
+  const paidPlainCancel = await buyer.rpc("cancel_order", { p_order: paidPlainId });
+  assert(paidPlainCancel.error, "Paid order without shipment should not cancel.");
+  assert(String(paidPlainCancel.error.message).includes("paid"), paidPlainCancel.error.message);
+  const { data: stockAfterPaidPlain } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(stockAfterPaidPlain.stock === stockBeforePaidPlain.stock, "Paid plain cancel changed stock.");
+
+  // unpaid + other shipment statuses → cancel refused
+  for (const status of ["in_transit", "delivered", "returned", "cancelled"]) {
+    const blockedId = await placeTestOrder(`status-${status}`);
+    const { data: stockBeforeBlocked } = await admin.from("products").select("stock").eq("id", productId).single();
+    await admin.from("shipments").upsert({
+      order_id: blockedId,
+      provider: "shiprocket",
+      status,
+      awb: null,
+      updated_at: new Date().toISOString(),
+    });
+    const blockedCancel = await buyer.rpc("cancel_order", { p_order: blockedId });
+    assert(blockedCancel.error, `Cancel should fail for shipment status ${status}.`);
+    assert(String(blockedCancel.error.message).includes("shipment"), blockedCancel.error.message);
+    const { data: stockAfterBlocked } = await admin.from("products").select("stock").eq("id", productId).single();
+    assert(stockAfterBlocked.stock === stockBeforeBlocked.stock, `Cancel with ${status} changed stock.`);
+    await admin.from("orders").update({ status: "cancelled" }).eq("id", blockedId);
+    await admin.from("products").update({ stock: stockBeforeBlocked.stock + 7 }).eq("id", productId);
+  }
+
+  // non-owner / non-admin customer cannot cancel someone else's unpaid order
+  const foreignId = await placeTestOrder("foreign-owner");
+  const foreignCancel = await stranger.rpc("cancel_order", { p_order: foreignId });
+  assert(foreignCancel.error, "Non-owner customer cancelled someone else's order.");
+  const { data: foreignStillPlaced } = await admin.from("orders").select("status").eq("id", foreignId).single();
+  assert(foreignStillPlaced?.status === "placed", `Foreign cancel left status ${foreignStillPlaced?.status}.`);
+
+  // anon cannot cancel (reuses the earlier anonClient)
+  const anonCancel = await anonClient.rpc("cancel_order", { p_order: foreignId });
+  assert(anonCancel.error, "Anonymous cancel should fail.");
+  const { data: afterAnon } = await admin.from("orders").select("status").eq("id", foreignId).single();
+  assert(afterAnon?.status === "placed", "Anonymous cancel changed order status.");
+
+  // admin can cancel another user's unpaid order and stock is released
+  const { data: stockBeforeAdminCancel } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { error: adminCancelError } = await other.rpc("cancel_order", { p_order: foreignId });
+  assert(!adminCancelError, adminCancelError?.message ?? "Admin cancel of unpaid order failed.");
+  const { data: adminCancelled } = await admin.from("orders").select("status").eq("id", foreignId).single();
+  assert(adminCancelled?.status === "cancelled", `Admin cancel left status ${adminCancelled?.status}.`);
+  const { data: stockAfterAdminCancel } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterAdminCancel.stock === stockBeforeAdminCancel.stock + 7,
+    "Admin cancel did not restore stock.",
+  );
+
+  // non-admin and anon cannot fulfill a paid order; admin can
+  const fulfillTargetId = await placeTestOrder("fulfill-auth");
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", fulfillTargetId);
+  const customerFulfillPaid = await buyer.rpc("fulfill_order", { p_order: fulfillTargetId });
+  assert(customerFulfillPaid.error, "Customer fulfilled a paid order.");
+  const strangerFulfillPaid = await stranger.rpc("fulfill_order", { p_order: fulfillTargetId });
+  assert(strangerFulfillPaid.error, "Non-admin stranger fulfilled a paid order.");
+  const anonFulfill = await anonClient.rpc("fulfill_order", { p_order: fulfillTargetId });
+  assert(anonFulfill.error, "Anonymous fulfill should fail.");
+  const { error: adminFulfillError } = await other.rpc("fulfill_order", { p_order: fulfillTargetId });
+  assert(!adminFulfillError, adminFulfillError?.message ?? "Admin fulfill of paid order failed.");
+  const { data: fulfilledRow } = await admin.from("orders").select("status").eq("id", fulfillTargetId).single();
+  assert(fulfilledRow?.status === "fulfilled", `Admin fulfill left status ${fulfilledRow?.status}.`);
+
+  // Phase 2 PR2: get_own_order_shipment — owner-only status/courier/awb (latest created_at).
+  const shipOwnerEmail = `ship.owner.${stamp}@earthhitta.test`;
+  const shipOtherEmail = `ship.other.${stamp}@earthhitta.test`;
+  for (const [email, fullName] of [
+    [shipOwnerEmail, "Ship Owner"],
+    [shipOtherEmail, "Ship Other"],
+  ]) {
+    const { data: shipAuth, error: shipCreateError } = await admin.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: fullName },
+    });
+    assert(!shipCreateError && shipAuth?.user, shipCreateError?.message ?? `Could not create ${email}.`);
+    created.push(shipAuth.user.id);
+  }
+  const shipOwner = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const shipOther = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const shipOwnerSignIn = await shipOwner.auth.signInWithPassword({ email: shipOwnerEmail, password });
+  const shipOtherSignIn = await shipOther.auth.signInWithPassword({ email: shipOtherEmail, password });
+  assert(!shipOwnerSignIn.error && !shipOtherSignIn.error, "Shipment fixture accounts could not sign in.");
+  const { data: shipOwnerUser } = await shipOwner.auth.getUser();
+  assert(shipOwnerUser?.user?.id, "Ship owner session missing.");
+  await admin.from("order_attempts").delete().eq("user_id", shipOwnerUser.user.id);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+  const { data: shipCart, error: shipCartError } = await shipOwner.from("carts").select("id").single();
+  assert(!shipCartError && shipCart, "Ship owner did not receive a bag.");
+  await shipOwner.from("cart_items").delete().eq("cart_id", shipCart.id);
+  await shipOwner.from("cart_items").insert({ cart_id: shipCart.id, product_id: productId, quantity: 7 });
+  const shipAddress = {
+    p_full_name: "Ship Owner",
+    p_line1: "12 Spice Lane",
+    p_city: "Kochi",
+    p_region: "Kerala",
+    p_postal_code: "682001",
+    p_country: "India",
+    p_phone: "9000000088",
+  };
+  const { data: shipOrderId, error: shipOrderError } = await shipOwner.rpc("place_order", {
+    ...shipAddress,
+    p_idempotency_key: `ship-track-${stamp}`,
+  });
+  assert(!shipOrderError && shipOrderId, shipOrderError?.message ?? "Shipment tracking order was not placed.");
+  const { data: shipOrderRow } = await admin.from("orders").select("total_cents, user_id").eq("id", shipOrderId).single();
+  assert(shipOrderRow?.total_cents >= 19900, `Tracking fixture must meet ₹199 minimum, saw ${shipOrderRow?.total_cents}.`);
+  assert(shipOrderRow?.user_id === shipOwnerUser.user.id, "Tracking order must belong to the ship owner.");
+
+  const shipOrderIdUnique = pgScalar(`
+    SELECT conname
+    FROM pg_constraint
+    WHERE conrelid = 'public.shipments'::regclass
+      AND contype = 'u'
+      AND pg_get_constraintdef(oid) ILIKE '%order_id%'
+    LIMIT 1
+  `);
+  assert(shipOrderIdUnique, "Expected a unique constraint on shipments.order_id.");
+  // Schema is one row per order; drop uniqueness only for this check so ORDER BY created_at DESC is exercised.
+  execFileSync(
+    "psql",
+    [resolveDbUrl(), "-v", "ON_ERROR_STOP=1", "-c", `ALTER TABLE public.shipments DROP CONSTRAINT ${shipOrderIdUnique};`],
+    { encoding: "utf8" },
+  );
+  let restoredShipOrderUnique = false;
+  try {
+    const olderCreatedAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const newerCreatedAt = new Date().toISOString();
+    const { error: olderShipError } = await admin.from("shipments").insert({
+      order_id: shipOrderId,
+      provider: "shiprocket",
+      status: "queued",
+      courier: "OldCourier",
+      awb: "OLD-AWB",
+      last_error: "should-not-leak",
+      label_url: "https://secret.example/old-label.pdf",
+      created_at: olderCreatedAt,
+      updated_at: olderCreatedAt,
+    });
+    assert(!olderShipError, olderShipError?.message ?? "Could not insert older shipment fixture.");
+    const { error: newerShipError } = await admin.from("shipments").insert({
+      order_id: shipOrderId,
+      provider: "shiprocket",
+      status: "in_transit",
+      courier: "NewCourier",
+      awb: "NEW-AWB",
+      last_error: "ops-only-error",
+      label_url: "https://secret.example/new-label.pdf",
+      created_at: newerCreatedAt,
+      updated_at: newerCreatedAt,
+    });
+    assert(!newerShipError, newerShipError?.message ?? "Could not insert newer shipment fixture.");
+
+    const { data: ownShipment, error: ownShipmentError } = await shipOwner
+      .rpc("get_own_order_shipment", { p_order: shipOrderId })
+      .maybeSingle();
+    assert(!ownShipmentError, ownShipmentError?.message ?? "Owner get_own_order_shipment failed.");
+    assert(ownShipment, "Owner should receive the latest shipment row.");
+    assert(ownShipment.status === "in_transit", `Expected latest status in_transit, saw ${ownShipment.status}.`);
+    assert(ownShipment.courier === "NewCourier", `Expected latest courier NewCourier, saw ${ownShipment.courier}.`);
+    assert(ownShipment.awb === "NEW-AWB", `Expected latest awb NEW-AWB, saw ${ownShipment.awb}.`);
+    const ownKeys = Object.keys(ownShipment).sort();
+    assert(
+      ownKeys.join(",") === "awb,courier,status",
+      `RPC must return only status/courier/awb keys, saw [${ownKeys.join(", ")}].`,
+    );
+    assert(ownShipment.last_error === undefined, "RPC must not return last_error.");
+    assert(ownShipment.label_url === undefined, "RPC must not return label_url.");
+
+    const { data: otherShipment, error: otherShipmentError } = await shipOther
+      .rpc("get_own_order_shipment", { p_order: shipOrderId })
+      .maybeSingle();
+    assert(!otherShipmentError, otherShipmentError?.message ?? "Non-owner get_own_order_shipment should not error.");
+    assert(otherShipment == null, "Non-owner must receive no shipment row.");
+
+    const guestShipClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+    const anonShip = await guestShipClient.rpc("get_own_order_shipment", { p_order: shipOrderId });
+    assert(anonShip.error, "Anonymous get_own_order_shipment must be denied.");
+    const anonShipMsg = String(anonShip.error.message).toLowerCase();
+    assert(
+      anonShipMsg.includes("permission") || anonShipMsg.includes("denied") || anonShipMsg.includes("not granted"),
+      `Anon ship RPC message unexpected: ${anonShip.error.message}`,
+    );
+    const anonShipExec = pgScalar(`
+      SELECT has_function_privilege('anon', 'public.get_own_order_shipment(uuid)', 'EXECUTE')::text
+    `);
+    assert(anonShipExec === "f" || anonShipExec === "false", `anon must not EXECUTE get_own_order_shipment, saw '${anonShipExec}'.`);
+    const publicShipExec = pgScalar(`
+      SELECT has_function_privilege('public', 'public.get_own_order_shipment(uuid)', 'EXECUTE')::text
+    `);
+    assert(
+      publicShipExec === "f" || publicShipExec === "false",
+      `PUBLIC must not EXECUTE get_own_order_shipment, saw '${publicShipExec}'.`,
+    );
+
+    const { data: directShipRows, error: directShipError } = await shipOwner
+      .from("shipments")
+      .select("id, status, courier, awb, last_error, label_url")
+      .eq("order_id", shipOrderId);
+    assert(!directShipError || (directShipRows ?? []).length === 0, directShipError?.message ?? "Direct shipments select unexpected error shape.");
+    assert((directShipRows ?? []).length === 0, "Customer must not read shipments rows under shipments_admin RLS.");
+  } finally {
+    await admin.from("shipments").delete().eq("order_id", shipOrderId);
+    execFileSync(
+      "psql",
+      [
+        resolveDbUrl(),
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-c",
+        `ALTER TABLE public.shipments ADD CONSTRAINT ${shipOrderIdUnique} UNIQUE (order_id);`,
+      ],
+      { encoding: "utf8" },
+    );
+    restoredShipOrderUnique = true;
+  }
+  assert(restoredShipOrderUnique, "shipments.order_id unique constraint was not restored.");
+  await admin.from("orders").update({ status: "cancelled" }).eq("id", shipOrderId);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+
+  // Exactly one cancel_order(uuid) signature (no overload left)
+  const dbUrl = resolveDbUrl();
+  const cancelCount = execFileSync(
+    "psql",
+    [dbUrl, "-v", "ON_ERROR_STOP=1", "-tAc",
+      "SELECT COUNT(*) FROM pg_proc WHERE proname = 'cancel_order' AND pronamespace = 'public'::regnamespace;"],
+    { encoding: "utf8" },
+  ).trim();
+  assert(cancelCount === "1", `Expected exactly one public.cancel_order, found ${cancelCount}.`);
+  const cancelArgs = execFileSync(
+    "psql",
+    [dbUrl, "-v", "ON_ERROR_STOP=1", "-tAc",
+      "SELECT pg_get_function_identity_arguments(oid) FROM pg_proc WHERE proname = 'cancel_order' AND pronamespace = 'public'::regnamespace;"],
+    { encoding: "utf8" },
+  ).trim();
+  assert(cancelArgs === "p_order uuid" || cancelArgs === "uuid", `Unexpected cancel_order args: ${cancelArgs}`);
+
+  // Phase 2 PR3: expire_stale_orders covers failed+placed; paid never expires; grants stay service_role-only.
+  // Fresh fixture user so place_order's rate limit on the primary buyer is not hit.
+  const p2ExpiryEmail = `p2expiry.${stamp}@earthhitta.test`;
+  const p2ExpiryPassword = "ritual-test-pass";
+  const { data: p2ExpiryAuth, error: p2ExpiryAuthError } = await admin.auth.admin.createUser({
+    email: p2ExpiryEmail,
+    password: p2ExpiryPassword,
+    email_confirm: true,
+    user_metadata: { full_name: "P2 Expiry Fixture" },
+  });
+  assert(!p2ExpiryAuthError && p2ExpiryAuth.user, p2ExpiryAuthError?.message ?? "Could not create p2 expiry fixture user.");
+  created.push(p2ExpiryAuth.user.id);
+
+  const p2ExpiryBuyer = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { error: p2ExpirySignInError } = await p2ExpiryBuyer.auth.signInWithPassword({
+    email: p2ExpiryEmail,
+    password: p2ExpiryPassword,
+  });
+  assert(!p2ExpirySignInError, p2ExpirySignInError?.message ?? "p2 expiry fixture sign-in failed.");
+  const { data: p2ExpiryCart, error: p2ExpiryCartError } = await p2ExpiryBuyer
+    .from("carts")
+    .select("id")
+    .eq("user_id", p2ExpiryAuth.user.id)
+    .single();
+  assert(!p2ExpiryCartError && p2ExpiryCart, p2ExpiryCartError?.message ?? "p2 expiry fixture cart missing.");
+
+  // Mindful Herbal Tea is 3200 paise; qty 7 → 22400 paise meets the ₹199 (19900) minimum.
+  // Hold enough stock for concurrent P2 fixtures that stay placed (young/paid/race).
+  const p2ExpiryLineQty = 7;
+  await admin.from("products").update({ stock: Math.max(startingStock, 80) }).eq("id", productId);
+
+  async function placeP2ExpiryOrder(keySuffix, quantity = p2ExpiryLineQty) {
+    assert(
+      quantity * 3200 >= 19900,
+      `p2 expiry fixture qty ${quantity} is below the ₹199 minimum for Mindful Herbal Tea.`,
+    );
+    await admin.from("order_attempts").delete().eq("user_id", p2ExpiryAuth.user.id);
+    await p2ExpiryBuyer.from("cart_items").delete().eq("cart_id", p2ExpiryCart.id);
+    await p2ExpiryBuyer.from("cart_items").insert({
+      cart_id: p2ExpiryCart.id,
+      product_id: productId,
+      quantity,
+    });
+    const { data: id, error } = await p2ExpiryBuyer.rpc("place_order", {
+      ...address,
+      p_phone: "9000000091",
+      p_idempotency_key: `p2-pr3-${stamp}-${keySuffix}`,
+    });
+    assert(!error && id, error?.message ?? `Could not place p2 expiry order ${keySuffix}.`);
+    return id;
+  }
+
+  function minutesAgoIso(minutes) {
+    return new Date(Date.now() - minutes * 60 * 1000).toISOString();
+  }
+
+  // 1. failed + placed, older than 30 min → expired, stock +qty once; second run no-op
+  const failedOldQty = p2ExpiryLineQty;
+  const failedOldId = await placeP2ExpiryOrder("failed-old", failedOldQty);
+  await admin.from("orders").update({ payment_status: "failed", created_at: minutesAgoIso(31) }).eq("id", failedOldId);
+  const { data: stockBeforeFailedOld } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { error: expireFailedOldError } = await admin.rpc("expire_stale_orders");
+  assert(!expireFailedOldError, expireFailedOldError?.message ?? "expire_stale_orders failed for failed-old.");
+  const { data: failedOldRow } = await admin
+    .from("orders")
+    .select("status, payment_status, expired_at")
+    .eq("id", failedOldId)
+    .single();
+  assert(failedOldRow?.status === "expired", `failed-old should be expired, got ${failedOldRow?.status}.`);
+  assert(failedOldRow?.payment_status === "failed", `failed-old payment should stay failed, got ${failedOldRow?.payment_status}.`);
+  assert(failedOldRow?.expired_at, "failed-old should set expired_at.");
+  const { data: stockAfterFailedOld } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterFailedOld.stock === stockBeforeFailedOld.stock + failedOldQty,
+    `failed-old stock should rise by ${failedOldQty}, was ${stockBeforeFailedOld.stock}, now ${stockAfterFailedOld.stock}.`,
+  );
+  const { error: expireFailedOldAgainError } = await admin.rpc("expire_stale_orders");
+  assert(!expireFailedOldAgainError, expireFailedOldAgainError?.message ?? "Second expire for failed-old failed.");
+  const { data: failedOldRowAgain } = await admin
+    .from("orders")
+    .select("status, payment_status, expired_at")
+    .eq("id", failedOldId)
+    .single();
+  assert(failedOldRowAgain?.status === "expired", `failed-old second run status ${failedOldRowAgain?.status}.`);
+  assert(failedOldRowAgain?.payment_status === "failed", `failed-old second run payment ${failedOldRowAgain?.payment_status}.`);
+  assert(failedOldRowAgain?.expired_at === failedOldRow.expired_at, "failed-old expired_at changed on second run.");
+  const { data: stockAfterFailedOldAgain } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterFailedOldAgain.stock === stockAfterFailedOld.stock,
+    `failed-old second run changed stock from ${stockAfterFailedOld.stock} to ${stockAfterFailedOldAgain.stock}.`,
+  );
+
+  // 2. failed + placed, younger than 30 min → untouched, stock still held
+  const failedYoungQty = p2ExpiryLineQty;
+  const failedYoungId = await placeP2ExpiryOrder("failed-young", failedYoungQty);
+  await admin.from("orders").update({ payment_status: "failed", created_at: minutesAgoIso(10) }).eq("id", failedYoungId);
+  const { data: stockBeforeFailedYoung } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { error: expireFailedYoungError } = await admin.rpc("expire_stale_orders");
+  assert(!expireFailedYoungError, expireFailedYoungError?.message ?? "expire_stale_orders failed for failed-young.");
+  const { data: failedYoungRow } = await admin
+    .from("orders")
+    .select("status, payment_status, expired_at")
+    .eq("id", failedYoungId)
+    .single();
+  assert(failedYoungRow?.status === "placed", `failed-young should stay placed, got ${failedYoungRow?.status}.`);
+  assert(failedYoungRow?.payment_status === "failed", `failed-young payment ${failedYoungRow?.payment_status}.`);
+  assert(failedYoungRow?.expired_at == null, "failed-young should not set expired_at.");
+  const { data: stockAfterFailedYoung } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterFailedYoung.stock === stockBeforeFailedYoung.stock,
+    `failed-young should keep stock held, was ${stockBeforeFailedYoung.stock}, now ${stockAfterFailedYoung.stock}.`,
+  );
+
+  // 3. unpaid + placed, older than 30 min → still expires with stock restored (regression)
+  const unpaidOldQty = p2ExpiryLineQty;
+  const unpaidOldId = await placeP2ExpiryOrder("unpaid-old", unpaidOldQty);
+  await admin.from("orders").update({ created_at: minutesAgoIso(31) }).eq("id", unpaidOldId);
+  const { data: stockBeforeUnpaidOld } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { error: expireUnpaidOldError } = await admin.rpc("expire_stale_orders");
+  assert(!expireUnpaidOldError, expireUnpaidOldError?.message ?? "expire_stale_orders failed for unpaid-old.");
+  const { data: unpaidOldRow } = await admin
+    .from("orders")
+    .select("status, payment_status")
+    .eq("id", unpaidOldId)
+    .single();
+  assert(unpaidOldRow?.status === "expired", `unpaid-old should be expired, got ${unpaidOldRow?.status}.`);
+  assert(unpaidOldRow?.payment_status === "unpaid", `unpaid-old payment ${unpaidOldRow?.payment_status}.`);
+  const { data: stockAfterUnpaidOld } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterUnpaidOld.stock === stockBeforeUnpaidOld.stock + unpaidOldQty,
+    `unpaid-old stock should rise by ${unpaidOldQty}, was ${stockBeforeUnpaidOld.stock}, now ${stockAfterUnpaidOld.stock}.`,
+  );
+
+  // 4. paid + placed, older than 30 min → never touched
+  const paidOldQty = p2ExpiryLineQty;
+  const paidOldId = await placeP2ExpiryOrder("paid-old", paidOldQty);
+  await admin
+    .from("orders")
+    .update({ payment_status: "paid", created_at: minutesAgoIso(45) })
+    .eq("id", paidOldId);
+  const { data: stockBeforePaidOld } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { error: expirePaidOldError } = await admin.rpc("expire_stale_orders");
+  assert(!expirePaidOldError, expirePaidOldError?.message ?? "expire_stale_orders failed for paid-old.");
+  const { data: paidOldRow } = await admin
+    .from("orders")
+    .select("status, payment_status, expired_at")
+    .eq("id", paidOldId)
+    .single();
+  assert(paidOldRow?.status === "placed", `paid-old should stay placed, got ${paidOldRow?.status}.`);
+  assert(paidOldRow?.payment_status === "paid", `paid-old payment ${paidOldRow?.payment_status}.`);
+  assert(paidOldRow?.expired_at == null, "paid-old must not set expired_at.");
+  const { data: stockAfterPaidOld } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterPaidOld.stock === stockBeforePaidOld.stock,
+    `paid-old stock changed from ${stockBeforePaidOld.stock} to ${stockAfterPaidOld.stock}.`,
+  );
+
+  // 5. failed → captured while still placed and under 30 min → paid, not expired later; shipment enqueue still happens
+  const retryQty = p2ExpiryLineQty;
+  const retryId = await placeP2ExpiryOrder("failed-then-paid", retryQty);
+  const retryRazorpayOrderId = `order_p2pr3_retry_${stamp}`;
+  await admin
+    .from("orders")
+    .update({
+      payment_status: "failed",
+      razorpay_order_id: retryRazorpayOrderId,
+      created_at: minutesAgoIso(5),
+    })
+    .eq("id", retryId);
+  // Same predicates as app/api/razorpay/webhook/route.ts capture update.
+  const { data: captureRow, error: captureError } = await admin
+    .from("orders")
+    .update({ payment_status: "paid", razorpay_payment_id: `pay_p2pr3_retry_${stamp}` })
+    .eq("razorpay_order_id", retryRazorpayOrderId)
+    .neq("payment_status", "paid")
+    .eq("status", "placed")
+    .select("id")
+    .maybeSingle();
+  assert(!captureError && captureRow?.id === retryId, captureError?.message ?? "failed→paid capture update failed.");
+  // Smallest enqueue unit used by the webhook after capture.
+  const { error: shipmentUpsertError } = await admin.from("shipments").upsert(
+    {
+      order_id: retryId,
+      provider: "shiprocket",
+      status: "queued",
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "order_id" },
+  );
+  assert(!shipmentUpsertError, shipmentUpsertError?.message ?? "shipment upsert after capture failed.");
+  const { error: enqueueJobError } = await admin.rpc("enqueue_ops_job", {
+    p_kind: "book_shipment",
+    p_payload: { orderId: retryId },
+  });
+  assert(!enqueueJobError, enqueueJobError?.message ?? "enqueue_ops_job after capture failed.");
+  await admin.from("orders").update({ created_at: minutesAgoIso(45) }).eq("id", retryId);
+  const { data: stockBeforeRetryExpire } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { error: expireRetryError } = await admin.rpc("expire_stale_orders");
+  assert(!expireRetryError, expireRetryError?.message ?? "expire_stale_orders failed for failed-then-paid.");
+  const { data: retryRow } = await admin
+    .from("orders")
+    .select("status, payment_status, expired_at")
+    .eq("id", retryId)
+    .single();
+  assert(retryRow?.status === "placed", `failed-then-paid should stay placed, got ${retryRow?.status}.`);
+  assert(retryRow?.payment_status === "paid", `failed-then-paid payment ${retryRow?.payment_status}.`);
+  assert(retryRow?.expired_at == null, "failed-then-paid must not expire after capture.");
+  const { data: stockAfterRetryExpire } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterRetryExpire.stock === stockBeforeRetryExpire.stock,
+    `failed-then-paid expire changed stock from ${stockBeforeRetryExpire.stock} to ${stockAfterRetryExpire.stock}.`,
+  );
+  const { data: retryShipment } = await admin
+    .from("shipments")
+    .select("status")
+    .eq("order_id", retryId)
+    .single();
+  assert(retryShipment?.status === "queued", `capture should leave shipment queued, got ${retryShipment?.status}.`);
+  const { data: retryJobs, error: retryJobsError } = await admin
+    .from("ops_jobs")
+    .select("id, kind, payload")
+    .eq("kind", "book_shipment")
+    .contains("payload", { orderId: retryId });
+  assert(!retryJobsError, retryJobsError?.message ?? "ops_jobs lookup after capture failed.");
+  assert((retryJobs ?? []).length >= 1, "capture path should enqueue book_shipment.");
+
+  // 1b. 2+ expired orders (failed and unpaid) sharing one product → stock += sum(qty) once
+  const sharedFailedQty = p2ExpiryLineQty;
+  const sharedUnpaidQty = 8;
+  const sharedFailedId = await placeP2ExpiryOrder("shared-failed", sharedFailedQty);
+  const sharedUnpaidId = await placeP2ExpiryOrder("shared-unpaid", sharedUnpaidQty);
+  await admin
+    .from("orders")
+    .update({ payment_status: "failed", created_at: minutesAgoIso(40) })
+    .eq("id", sharedFailedId);
+  await admin.from("orders").update({ created_at: minutesAgoIso(40) }).eq("id", sharedUnpaidId);
+  const { data: stockBeforeShared } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { error: expireSharedError } = await admin.rpc("expire_stale_orders");
+  assert(!expireSharedError, expireSharedError?.message ?? "expire_stale_orders failed for shared-product orders.");
+  const { data: sharedFailedRow } = await admin.from("orders").select("status").eq("id", sharedFailedId).single();
+  const { data: sharedUnpaidRow } = await admin.from("orders").select("status").eq("id", sharedUnpaidId).single();
+  assert(sharedFailedRow?.status === "expired", `shared-failed should be expired, got ${sharedFailedRow?.status}.`);
+  assert(sharedUnpaidRow?.status === "expired", `shared-unpaid should be expired, got ${sharedUnpaidRow?.status}.`);
+  const sharedSum = sharedFailedQty + sharedUnpaidQty;
+  const { data: stockAfterShared } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterShared.stock === stockBeforeShared.stock + sharedSum,
+    `shared-product stock should rise by ${sharedSum} (sum of line qtys), was ${stockBeforeShared.stock}, now ${stockAfterShared.stock}.`,
+  );
+  const { error: expireSharedAgainError } = await admin.rpc("expire_stale_orders");
+  assert(!expireSharedAgainError, expireSharedAgainError?.message ?? "Second expire for shared-product orders failed.");
+  const { data: sharedFailedAgain } = await admin.from("orders").select("status").eq("id", sharedFailedId).single();
+  const { data: sharedUnpaidAgain } = await admin.from("orders").select("status").eq("id", sharedUnpaidId).single();
+  assert(sharedFailedAgain?.status === "expired", `shared-failed second run status ${sharedFailedAgain?.status}.`);
+  assert(sharedUnpaidAgain?.status === "expired", `shared-unpaid second run status ${sharedUnpaidAgain?.status}.`);
+  const { data: stockAfterSharedAgain } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterSharedAgain.stock === stockAfterShared.stock,
+    `shared-product second run changed stock from ${stockAfterShared.stock} to ${stockAfterSharedAgain.stock}.`,
+  );
+
+  // 6. race: already paid cannot be expired even if backdated
+  const raceQty = p2ExpiryLineQty;
+  const raceId = await placeP2ExpiryOrder("race-paid", raceQty);
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", raceId);
+  await admin.from("orders").update({ created_at: minutesAgoIso(60) }).eq("id", raceId);
+  const { data: stockBeforeRace } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { data: raceBefore } = await admin
+    .from("orders")
+    .select("status, payment_status, expired_at")
+    .eq("id", raceId)
+    .single();
+  const { error: expireRaceError } = await admin.rpc("expire_stale_orders");
+  assert(!expireRaceError, expireRaceError?.message ?? "expire_stale_orders failed for race-paid.");
+  const { data: raceAfter } = await admin
+    .from("orders")
+    .select("status, payment_status, expired_at")
+    .eq("id", raceId)
+    .single();
+  assert(raceAfter?.status === "placed", `race-paid status changed to ${raceAfter?.status}.`);
+  assert(raceAfter?.payment_status === "paid", `race-paid payment ${raceAfter?.payment_status}.`);
+  assert(raceAfter?.expired_at == null, "race-paid must not set expired_at.");
+  assert(raceBefore?.status === raceAfter?.status, "race-paid status drifted.");
+  const { data: stockAfterRace } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterRace.stock === stockBeforeRace.stock,
+    `race-paid stock changed from ${stockBeforeRace.stock} to ${stockAfterRace.stock}.`,
+  );
+
+  // 8. expire_stale_orders callable only by service_role
+  const anonExpireClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const anonExpire = await anonExpireClient.rpc("expire_stale_orders");
+  assert(anonExpire.error, "anon must not execute expire_stale_orders.");
+  assert(
+    /permission denied|not granted|403|42501/i.test(String(anonExpire.error.message)),
+    `anon expire error should be permission denied, got: ${anonExpire.error.message}`,
+  );
+  const authExpire = await p2ExpiryBuyer.rpc("expire_stale_orders");
+  assert(authExpire.error, "authenticated must not execute expire_stale_orders.");
+  assert(
+    /permission denied|not granted|403|42501/i.test(String(authExpire.error.message)),
+    `authenticated expire error should be permission denied, got: ${authExpire.error.message}`,
+  );
+  const serviceExpire = await admin.rpc("expire_stale_orders");
+  assert(!serviceExpire.error, serviceExpire.error?.message ?? "service_role expire_stale_orders failed.");
+
+  // Cleanup p2 expiry fixtures (orders cascade; restore stock to starting baseline later in finally).
+  await admin.from("ops_jobs").delete().contains("payload", { orderId: retryId });
+  await admin.from("shipments").delete().eq("order_id", retryId);
+  await admin
+    .from("orders")
+    .delete()
+    .in("id", [
+      failedOldId,
+      failedYoungId,
+      unpaidOldId,
+      paidOldId,
+      sharedFailedId,
+      sharedUnpaidId,
+      retryId,
+      raceId,
+    ]);
+  await p2ExpiryBuyer.from("cart_items").delete().eq("cart_id", p2ExpiryCart.id);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+
+  // Storage bucket product-images: declared by migration, public read, 5 MB, MIME allow-list.
+  const { data: imageBucket, error: imageBucketError } = await admin.storage.getBucket("product-images");
+  assert(!imageBucketError && imageBucket, imageBucketError?.message ?? "product-images bucket is missing.");
+  assert(imageBucket.public === true, `product-images should be public, saw public=${imageBucket.public}.`);
+  assert(
+    Number(imageBucket.file_size_limit) === 5242880,
+    `product-images file_size_limit should be 5242880, saw ${imageBucket.file_size_limit}.`,
+  );
+  const allowedMimes = [...(imageBucket.allowed_mime_types ?? [])].sort();
+  assert(
+    JSON.stringify(allowedMimes) === JSON.stringify(["image/avif", "image/jpeg", "image/png", "image/webp"]),
+    `product-images MIME allow-list should be jpeg/png/webp/avif, saw ${JSON.stringify(imageBucket.allowed_mime_types)}.`,
+  );
+
+  const tinyPng = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  const tinyPngAlt = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const productObjectPath = `products/rls-probe-${stamp}.png`;
+  const journalObjectPath = `journal/rls-probe-${stamp}.png`;
+  const anonVisitor = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  const anonInsert = await anonVisitor.storage.from("product-images").upload(productObjectPath, tinyPng, {
+    contentType: "image/png",
+    upsert: false,
+  });
+  assert(anonInsert.error, "Anonymous visitors should not insert into product-images.");
+
+  const customerInsert = await buyer.storage.from("product-images").upload(productObjectPath, tinyPng, {
+    contentType: "image/png",
+    upsert: false,
+  });
+  assert(customerInsert.error, "A non-admin customer should not insert into product-images.");
+
+  const adminInsert = await other.storage.from("product-images").upload(productObjectPath, tinyPng, {
+    contentType: "image/png",
+    upsert: false,
+  });
+  assert(!adminInsert.error, `Admin should insert into product-images: ${adminInsert.error?.message}`);
+
+  // Admin-only SELECT (migration 20261216193400): desk can list/download. Listing is what
+  // 93245/93400 lock down for anon/customers. The bucket is public on purpose: objects can be
+  // read by key (public URL / Storage GET) without SELECT; only listing storage.objects is gated.
+  const probeName = `rls-probe-${stamp}.png`;
+  const adminList = await other.storage.from("product-images").list("products", { search: probeName });
+  assert(
+    !adminList.error && (adminList.data ?? []).some((row) => row.name === probeName),
+    `Admin should list product-images keys via Storage API: ${adminList.error?.message ?? "object missing from list"}.`,
+  );
+  const adminSelect = await other.storage.from("product-images").download(productObjectPath);
+  assert(!adminSelect.error && adminSelect.data, `Admin should select/download product-images objects: ${adminSelect.error?.message}`);
+
+  const customerList = await buyer.storage.from("product-images").list("products", { search: probeName });
+  assert(
+    customerList.error || !(customerList.data ?? []).some((row) => row.name === probeName),
+    "A non-admin customer should not list product-images keys via Storage API.",
+  );
+
+  // Public-bucket design: customer and anon can download by key (same bytes as upload). Listing stays denied.
+  const customerDownload = await buyer.storage.from("product-images").download(productObjectPath);
+  assert(!customerDownload.error && customerDownload.data, `Customer should download public product-images by key: ${customerDownload.error?.message}`);
+  {
+    const bytes = Buffer.from(await customerDownload.data.arrayBuffer());
+    assert(bytes.equals(tinyPng), `Customer download bytes should match the uploaded PNG (${bytes.length} vs ${tinyPng.length}).`);
+    const type = customerDownload.data.type;
+    assert(!type || type === "image/png" || type === "application/octet-stream", `Customer download content-type unexpected: ${type}`);
+  }
+  const anonDownload = await anonVisitor.storage.from("product-images").download(productObjectPath);
+  assert(!anonDownload.error && anonDownload.data, `Anon should download public product-images by key: ${anonDownload.error?.message}`);
+  {
+    const bytes = Buffer.from(await anonDownload.data.arrayBuffer());
+    assert(bytes.equals(tinyPng), `Anon download bytes should match the uploaded PNG (${bytes.length} vs ${tinyPng.length}).`);
+    const type = anonDownload.data.type;
+    assert(!type || type === "image/png" || type === "application/octet-stream", `Anon download content-type unexpected: ${type}`);
+  }
+
+  // Public bucket URLs work without a world-readable storage.objects SELECT policy.
+  const publicProductUrl = `${url.replace(/\/$/, "")}/storage/v1/object/public/product-images/${productObjectPath}`;
+  const anonPublicRead = await fetch(publicProductUrl);
+  assert(anonPublicRead.ok, `Public URL should serve product-images objects, got ${anonPublicRead.status}.`);
+
+  const customerPublicRead = await fetch(publicProductUrl, {
+    headers: { Authorization: `Bearer ${(await buyer.auth.getSession()).data.session?.access_token ?? anon}` },
+  });
+  assert(customerPublicRead.ok, `Authenticated non-admin should fetch public product-images URL, got ${customerPublicRead.status}.`);
+
+  const listDenied = await anonVisitor.storage.from("product-images").list("products", { search: probeName });
+  assert(listDenied.error || !(listDenied.data ?? []).some((row) => row.name === probeName), "Anon should not list product-images keys via Storage API.");
+  const customerStorageUpdate = await buyer.storage.from("product-images").update(productObjectPath, tinyPngAlt, {
+    contentType: "image/png",
+  });
+  assert(customerStorageUpdate.error, "A non-admin customer should not update product-images objects.");
+
+  const anonUpdate = await anonVisitor.storage.from("product-images").update(productObjectPath, tinyPngAlt, {
+    contentType: "image/png",
+  });
+  assert(anonUpdate.error, "Anonymous visitors should not update product-images objects.");
+
+  const adminUpdateObject = await other.storage.from("product-images").update(productObjectPath, tinyPngAlt, {
+    contentType: "image/png",
+  });
+  assert(!adminUpdateObject.error, `Admin should update product-images objects: ${adminUpdateObject.error?.message}`);
+
+  const customerRemove = await buyer.storage.from("product-images").remove([productObjectPath]);
+  const { data: stillPresentAfterCustomer } = await admin.storage.from("product-images").download(productObjectPath);
+  assert(
+    customerRemove.error || stillPresentAfterCustomer,
+    "A non-admin customer should not delete product-images objects.",
+  );
+
+  const anonRemove = await anonVisitor.storage.from("product-images").remove([productObjectPath]);
+  const { data: stillPresentAfterAnon } = await admin.storage.from("product-images").download(productObjectPath);
+  assert(anonRemove.error || stillPresentAfterAnon, "Anonymous visitors should not delete product-images objects.");
+
+  const adminRemove = await other.storage.from("product-images").remove([productObjectPath]);
+  assert(!adminRemove.error, `Admin should delete product-images objects: ${adminRemove.error?.message}`);
+  const { data: goneAfterAdmin, error: goneError } = await admin.storage.from("product-images").download(productObjectPath);
+  assert(goneError || !goneAfterAdmin, "Admin delete left the product-images object in place.");
+
+  // Journal uploads share the same bucket and the same RLS rules.
+  const journalInsert = await other.storage.from("product-images").upload(journalObjectPath, tinyPng, {
+    contentType: "image/png",
+    upsert: false,
+  });
+  assert(!journalInsert.error, `Admin should insert journal objects into product-images: ${journalInsert.error?.message}`);
+  const journalCustomerInsert = await buyer.storage
+    .from("product-images")
+    .upload(`journal/blocked-${stamp}.png`, tinyPng, { contentType: "image/png", upsert: false });
+  assert(journalCustomerInsert.error, "A non-admin customer should not insert journal objects into product-images.");
+  const publicJournalUrl = `${url.replace(/\/$/, "")}/storage/v1/object/public/product-images/${journalObjectPath}`;
+  const journalAnonPublicRead = await fetch(publicJournalUrl);
+  assert(journalAnonPublicRead.ok, `Public URL should serve journal objects in product-images, got ${journalAnonPublicRead.status}.`);
+  const journalCustomerRemove = await buyer.storage.from("product-images").remove([journalObjectPath]);
+  const { data: journalStillThere } = await admin.storage.from("product-images").download(journalObjectPath);
+  assert(
+    journalCustomerRemove.error || journalStillThere,
+    "A non-admin customer should not delete journal objects in product-images.",
+  );
+  const journalAdminRemove = await other.storage.from("product-images").remove([journalObjectPath]);
+  assert(!journalAdminRemove.error, `Admin should delete journal objects in product-images: ${journalAdminRemove.error?.message}`);
+
+  // Bucket-level limits (file_size_limit + allowed_mime_types) apply even to admins.
+  const oversizePath = `products/oversize-${stamp}.png`;
+  const gifPath = `products/bad-mime-${stamp}.gif`;
+  const plainPath = `products/bad-plain-${stamp}.txt`;
+  const oversizeBytes = Buffer.alloc(5 * 1024 * 1024 + 1, 1);
+  const oversizeUpload = await other.storage.from("product-images").upload(oversizePath, oversizeBytes, {
+    contentType: "image/png",
+    upsert: false,
+  });
+  assert(oversizeUpload.error, "Admin upload over 5 MB should be rejected by the bucket file_size_limit.");
+  {
+    const status = Number(oversizeUpload.error.statusCode ?? oversizeUpload.error.status ?? 0);
+    const message = String(oversizeUpload.error.message ?? "");
+    assert(
+      status === 413 || /size|exceed|payload|large/i.test(message),
+      `Oversize reject should cite size/413, saw status=${status} message=${message}`,
+    );
+  }
+  const gifUpload = await other.storage.from("product-images").upload(gifPath, tinyPng, {
+    contentType: "image/gif",
+    upsert: false,
+  });
+  assert(gifUpload.error, "Admin upload with image/gif should be rejected by the bucket MIME allow-list.");
+  {
+    const message = String(gifUpload.error.message ?? "");
+    assert(/mime|type|not supported|allowed/i.test(message), `GIF reject should cite MIME/type, saw message=${message}`);
+  }
+  const plainUpload = await other.storage.from("product-images").upload(plainPath, Buffer.from("not an image"), {
+    contentType: "text/plain",
+    upsert: false,
+  });
+  assert(plainUpload.error, "Admin upload with text/plain should be rejected by the bucket MIME allow-list.");
+  {
+    const message = String(plainUpload.error.message ?? "");
+    assert(/mime|type|not supported|allowed/i.test(message), `text/plain reject should cite MIME/type, saw message=${message}`);
+  }
+
 
   // delete_review: one SECURITY DEFINER overload, fixed search_path, execute revoked from PUBLIC/anon.
   assert(pgScalar(`
@@ -400,18 +2327,7 @@ try {
   const ratingCountBefore = (ratingsBefore ?? []).filter((row) => row.product_id === productId).length;
   assert(ratingCountBefore >= 1, "Storefront rating rows missed the new review.");
 
-  const strangerEmail = `stranger.${stamp}@earthhitta.test`;
-  const strangerCreated = await admin.auth.admin.createUser({
-    email: strangerEmail,
-    password,
-    email_confirm: true,
-    user_metadata: { full_name: "Stranger Test" },
-  });
-  assert(!strangerCreated.error && strangerCreated.data.user, strangerCreated.error?.message ?? "Stranger missing.");
-  created.push(strangerCreated.data.user.id);
-  const stranger = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
-  const strangerSignIn = await stranger.auth.signInWithPassword({ email: strangerEmail, password });
-  assert(!strangerSignIn.error, "Stranger could not sign in.");
+  // Reuse the suite-level stranger customer (already signed in); do not recreate.
   const forbiddenDelete = await stranger.rpc("delete_review", { p_review: reviewId });
   assert(forbiddenDelete.error, "Another customer deleted someone else's review.");
 
@@ -469,11 +2385,49 @@ try {
   const ownDelete = await buyer.rpc("delete_review", { p_review: ownReviewId });
   assert(!ownDelete.error, ownDelete.error?.message ?? "Author could not delete own review.");
 
+  // Demote the desk account: pack reads of other people's orders must fail again.
+  const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
+  assert(!demoteError, demoteError?.message ?? "Could not demote the desk role.");
+  await other.auth.signOut();
+  const demotedSignIn = await other.auth.signInWithPassword({ email: otherEmail, password });
+  assert(!demotedSignIn.error, demotedSignIn.error?.message ?? "Demoted account could not sign in.");
+  const { data: demotedBlocked } = await other.from("orders").select(packSelect).eq("id", packOrderId);
+  assert((demotedBlocked ?? []).length === 0, "A demoted non-admin can still read another customer's order pack columns.");
+
   console.log(`commerce checks passed (${assertions} assertions)`);
 } finally {
+  await admin.from("seo_entries").delete().like("path", `/commerce-seo-${stamp}%`);
+  await admin.from("seo_entries").delete().eq("path", `/customer-seo-${stamp}`);
   await admin.from("products").delete().eq("slug", "hacked-product");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999999");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999998");
+  await admin.from("botanicals").delete().eq("name", "RLS Botanical Probe");
+  await admin.from("botanicals").delete().eq("name", "Admin Botanical Probe");
+  await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999997");
+  await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999996");
+  await admin.from("product_images").delete().eq("id", "c9999999-9999-4999-8999-999999999999");
+  await admin.from("product_images").delete().eq("id", "c9999999-9999-4999-8999-999999999998");
+  await admin.from("product_images").delete().eq("id", "c9999999-9999-4999-8999-999999999997");
+  await admin.from("product_images").delete().eq("url", "https://lh3.googleusercontent.com/rls-anon.png");
+  await admin.from("product_images").delete().eq("url", "https://lh3.googleusercontent.com/rls-customer.png");
+  await admin.from("product_variants").delete().eq("id", "d9999999-9999-4999-8999-999999999999");
+  await admin.from("product_variants").delete().eq("id", "d9999999-9999-4999-8999-999999999998");
+  await admin.from("product_variants").delete().eq("id", "d9999999-9999-4999-8999-999999999997");
+  await admin.from("product_variants").delete().eq("id", "d9999999-9999-4999-8999-999999999996");
+  await admin.from("product_variants").delete().eq("sku", "ANON-HACK");
+  await admin.from("product_variants").delete().eq("sku", "CUST-HACK");
+  await admin.from("product_variants").delete().eq("sku", "ADMIN-PROBE");
+  await admin.from("product_variants").delete().eq("sku", "UNPUB-PROBE");
+  await admin.from("product_variants").delete().eq("sku", "PUB-ACTIVE");
+  await admin.from("product_variants").delete().eq("sku", "PUB-INACTIVE");
+  await admin.storage.from("product-images").remove([
+    `products/rls-probe-${stamp}.png`,
+    `products/oversize-${stamp}.png`,
+    `products/bad-mime-${stamp}.gif`,
+    `products/bad-plain-${stamp}.txt`,
+    `journal/rls-probe-${stamp}.png`,
+    `journal/blocked-${stamp}.png`,
+  ]);
   if (created.length > 0) {
     await admin.from("orders").delete().in("user_id", created);
   }

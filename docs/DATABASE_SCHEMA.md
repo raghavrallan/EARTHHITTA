@@ -1,8 +1,7 @@
 # Database schema
 
-Migrations: `supabase/migrations/20261206180000_earthhitta.sql`, `supabase/migrations/20261207233000_operations.sql`, `supabase/migrations/20261208013000_place_order_phone.sql`  
-Catalog seed: `supabase/seed.sql`  
-All three migrations are applied on the hosted database.
+Migrations live in `supabase/migrations/`. Catalog seed: `supabase/seed.sql`.  
+Newer local-only files (including `20261224000000_journal_posts_author.sql` and `20261224010000_collections_headline.sql`) are applied on the hosted database by owner/devops after merge. This repo runs migrations only on the local stack.
 
 Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. Catalog tables use `uuid` plus a unique `slug`.
 
@@ -11,22 +10,25 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 | Table | Owns | Notes |
 | --- | --- | --- |
 | `profiles` | One row per `auth.users` id | `role` is `customer` or `admin` |
-| `store_settings` | Single row `id = 1` | Announcement, shipping, tax, low-stock threshold, currency `INR`, sanctuary and footer copy |
-| `collections` | Tea, face, hair | Public |
-| `products` | Formulations | `published`, `stock`, `price_cents`, `weight_grams` (default 250) |
+| `store_settings` | Single row `id = 1` | Announcement (may include `{{minimum_order}}`), shipping, `minimum_order_cents`, tax, low-stock threshold, currency `INR`, sanctuary and footer copy |
+| `collections` | Tea, face, hair | Public. Optional `headline` is the collection page h1; `name` stays the nav label. |
+| `products` | Formulations | `published`, `stock`, `price_cents`, `weight_grams` (default 250). Nullable `ritual_steps` and `results_panel` jsonb for the PDP |
+| `product_images` | PDP gallery | `product_id`, https `url` (host allow-list: `lh3.googleusercontent.com` or `*.supabase.co`), `alt`, `sort_order`. Read when the parent product is published (or caller is admin); admin write |
+| `product_variants` | PDP vessel / size options | `label`, `price_cents`, `sku`, `sort_order`, `active`. Read when the parent is published and the row is active (or caller is admin). Display-only; cart and stock stay on `products` |
 | `product_reviews` | One review per user per product | Written only by `submit_review` |
-| `botanicals` | Ingredient cards | Public |
+| `botanicals` | Ingredient cards | Public seed has six Stitch botanicals including Amla |
 | `craft_steps` | Home method section | Public |
-| `editorial_pages` | Story, policies, home section copy | `extra` jsonb for hero and philosophy fields |
-| `journal_posts` | Essays | `published` |
+| `editorial_pages` | Story, policies, home section copy | Ingredients title is the Living Pharmacopoeia line; `extra` jsonb for hero and philosophy fields |
+| `journal_posts` | Essays | `published`; seed `published_at` puts the three flagship home teasers first. Optional `author` byline for article screens. |
 | `seo_entries` | Path, title, description | Public read |
 | `carts` | One per profile | Created with the profile |
 | `cart_items` | Product and quantity | Unique per cart and product |
-| `orders` | Address snapshot, phone, and totals | Status `placed`, `fulfilled`, `cancelled`. Payment `unpaid`, `paid`, `failed`. `phone` is required on new checkout rows and null on older ones. `razorpay_order_id`, `razorpay_payment_id` |
+| `orders` | Address snapshot, phone, and totals | Status `placed`, `fulfilled`, `cancelled`, `expired`. Payment `unpaid`, `paid`, `failed`. `phone` is required on new checkout rows and null on older ones. `razorpay_order_id`, `razorpay_payment_id`, `idempotency_key`, `expired_at`. Generated `id_text` (`id::text`) for admin desk ilike search (`20261210180000_orders_id_text.sql`) |
 | `order_items` | Name and unit price at purchase | Survives later price edits |
 | `newsletter_subscribers` | Email | Unique lowercased email |
 | `shipments` | One courier row per order | Provider `shiprocket`. Status `queued` through `failed` |
 | `ops_jobs` | Background work | `book_shipment` and `sync_tracking`. Claimed with `for update skip locked` |
+| `storage.buckets` / `storage.objects` | Object storage | Bucket `product-images` (`20261216193240_product_images_bucket.sql`): public bucket (HTTPS public URLs), 5 MB, MIME jpeg/png/webp/avif; admin-only insert/update/delete; SELECT dropped (`20261216193245`) then restored admin-only (`20261216193400` via `is_admin()`) |
 
 ## Functions
 
@@ -36,17 +38,46 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 | `handle_new_user()` | Auth trigger | Inserts a customer profile and a cart |
 | `cart_quote()` | Signed-in user | Subtotal, shipping, tax, total |
 | `place_order(text × 7)` | Signed-in user | Address plus a phone with at least 10 digits. Writes the order, the phone, and the price snapshot, moves stock, clears the bag, and leaves `payment_status` `unpaid`. Execute is granted to `authenticated` only. The previous 6-argument function is dropped. |
-| `cancel_order(uuid)` | Owner of a placed order, or admin | Restores stock |
-| `fulfill_order(uuid)` | Admin | Moves `placed` to `fulfilled` |
+| `cancel_order(uuid)` | Owner of a placed unpaid order, or admin | Restores stock; refuses paid; allows only non-blocking pre-booking shipments (`queued`/`failed`, null awb); marks those pre-booking shipment rows `cancelled` |
+| `get_own_order_shipment(uuid)` | Authenticated owner of the order | Returns one row: `status`, `courier`, `awb` for the latest shipment on that order (`created_at` desc). Ownership via `auth.uid()` join—never trusts a caller user id. Does not return `last_error` or `label_url`. `SECURITY DEFINER`, fixed `search_path`, PUBLIC/anon execute revoked (`20261217110000_customer_order_shipment.sql`). No owner select policy on `shipments`. |
+| `fulfill_order(uuid)` | Admin | Moves `placed`+`paid` to `fulfilled` |
 | `submit_review(...)` | Buyer | Inserts one review |
 | `delete_review(uuid)` | Author or admin | Removes a review |
 | `list_reviews(...)` | Public | Review text and display name, not email |
 | `set_customer_role(uuid, text)` | Admin | Changes a role, and refuses to demote the last admin |
+| `product_units_sold()` | Admin | Units sold per product where `payment_status = paid` and `status <> cancelled` (same `isPaidRevenueOrder` rule as desk revenue / spentCents; `SECURITY DEFINER`, fixed `search_path`, PUBLIC execute revoked) |
+| `expire_stale_orders()` | Service role | Expires `placed` + `unpaid`/`failed` older than 30 minutes; restores stock once (`expired_at`). Paid never touched. Fixed `search_path`; PUBLIC/anon/authenticated execute revoked (`20261217100000_expire_failed_payment_orders.sql`) |
 | `enqueue_ops_job(...)` | Service role | Inserts a queued job |
 | `claim_ops_jobs(integer)` | Service role | Locks due jobs and marks them running |
 
 ## Access
 
-Row Level Security is on for every table above. Anon can read published catalog, editorial, journal, and SEO rows, and can insert a newsletter address. Customers read and write their own cart and read their own orders. They do not insert or update orders. Admins read and write the catalog, journal, SEO, settings, and customer roles, and can read `shipments` and `ops_jobs`. Customers cannot. Stock moves through `place_order` and `cancel_order`, which lock product rows. Authenticated `UPDATE` on `orders` is revoked, so the desk phone correction, `razorpay_order_id`, and `payment_status` are written with the service-role client. `payment_status = paid` is written only by the Razorpay webhook. Only the service role can enqueue or claim jobs.
+Row Level Security is on for every table above. Anon can read published catalog, editorial, journal, and SEO rows, and can insert a newsletter address. Anon can read `product_images` and `product_variants` only for published parent products; inactive variants are hidden from anon. Customers read and write their own cart and read their own orders. They do not insert or update orders. Admins read and write the catalog (including images, variants of unpublished products, inactive variants, and PDP jsonb fields), journal, SEO, settings, and customer roles, and can read `shipments` and `ops_jobs`. Customers cannot select `shipments` directly; they read status/courier/awb for their own order only through `get_own_order_shipment`. Stock moves through `place_order`, `cancel_order`, and `expire_stale_orders`, which lock product rows. Authenticated `UPDATE` on `orders` is revoked, so the desk phone correction, `razorpay_order_id`, and `payment_status` are written with the service-role client. `payment_status = paid` is written only by the Razorpay webhook. Only the service role can enqueue or claim jobs.
 
-Foreign keys are indexed. `orders(user_id, created_at desc)` supports the account history. `products(slug)` and `journal_posts(slug)` support routes.
+Foreign keys are indexed. `orders(user_id, created_at desc)` supports the account history. `products(slug)` and `journal_posts(slug)` support routes. `product_images(product_id)` and `product_variants(product_id)` support the PDP.
+
+## Product PDP jsonb shapes
+
+Validated in `lib/validation.ts` (`productRitualStepsSchema`, `productResultsPanelSchema`). Empty or invalid values parse to `null` so pages can omit the sections.
+
+`products.ritual_steps`:
+
+```json
+{
+  "title": "The Evening Radiance Ritual",
+  "intro": "…",
+  "steps": [{ "number": "1", "title": "…", "body": "…" }]
+}
+```
+
+`products.results_panel`:
+
+```json
+{
+  "eyebrow": "Documented Efficacy",
+  "title": "Observed Over 28 Lunar Days",
+  "intro": "…",
+  "attribution": "Independent Third-Party Dermatological Panel",
+  "stats": [{ "value": "96%", "body": "…" }]
+}
+```

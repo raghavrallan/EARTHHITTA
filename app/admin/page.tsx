@@ -1,10 +1,19 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { atOrUnderStock, dashboardFigures, dashboardRange, previousWindow, windowBounds, withQuery } from "@/app/admin/desk";
-import { DeskTable, deskCell, deskHead, EmptyNote, LowMark, MetricCard } from "@/app/admin/desk-ui";
+import {
+  atOrUnderStock,
+  dashboardFigures,
+  dashboardRange,
+  isPaidRevenueOrder,
+  previousWindow,
+  windowBounds,
+  withQuery,
+} from "@/app/admin/desk";
+import { DeskTable, deskCell, deskHead, EmptyNote, IncompleteNote, LowMark, MetricCard } from "@/app/admin/desk-ui";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { requireAdmin } from "@/lib/auth";
+import { DESK_PAGE_SIZE, listIsIncomplete } from "@/lib/desk-helpers";
 import { formatMoney } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 
@@ -22,6 +31,7 @@ interface EarlierOrder {
   id: string;
   status: string;
   total_cents: number;
+  payment_status: string;
 }
 
 interface StockRow {
@@ -76,10 +86,11 @@ async function AdminHome({
     await Promise.all([
       supabase
         .from("orders")
-        .select("id, status, total_cents, created_at, full_name, city, payment_status")
+        .select("id, status, total_cents, created_at, full_name, city, payment_status", { count: "exact" })
         .gte("created_at", start)
         .lte("created_at", end)
-        .order("created_at", { ascending: false }),
+        .order("created_at", { ascending: false })
+        .range(0, DESK_PAGE_SIZE - 1),
       supabase.from("profiles").select("id", { count: "exact", head: true }).gte("created_at", start).lte("created_at", end),
       supabase
         .from("newsletter_subscribers")
@@ -87,15 +98,20 @@ async function AdminHome({
         .gte("created_at", start)
         .lte("created_at", end),
       supabase.from("store_settings").select("low_stock_threshold").eq("id", 1).single(),
-      supabase.from("products").select("id, name, stock, slug, published, collection_id").order("stock"),
+      supabase
+        .from("products")
+        .select("id, name, stock, slug, published, collection_id", { count: "exact" })
+        .order("stock")
+        .range(0, DESK_PAGE_SIZE - 1),
       supabase.from("collections").select("id, name"),
       earlierBounds
         ? supabase
             .from("orders")
-            .select("id, status, total_cents")
+            .select("id, status, total_cents, payment_status", { count: "exact" })
             .gte("created_at", earlierBounds.start)
             .lte("created_at", earlierBounds.end)
-        : Promise.resolve({ data: [] as EarlierOrder[], error: null }),
+            .range(0, DESK_PAGE_SIZE - 1)
+        : Promise.resolve({ data: [] as EarlierOrder[], error: null, count: 0 }),
     ]);
 
   const failure =
@@ -111,13 +127,17 @@ async function AdminHome({
   }
 
   const orders = (ordersResult.data ?? []) as RangeOrder[];
+  const ordersIncomplete = listIsIncomplete(ordersResult.count, orders.length, 1);
   const active = orders.filter((order) => order.status !== "cancelled");
+  const paid = orders.filter(isPaidRevenueOrder);
   const figures = dashboardFigures(orders);
   const revenue = figures.revenue;
   const average = figures.average;
   const placed = figures.placed;
+  const awaitingPayment = figures.awaitingPayment;
   const threshold = settingsResult.data?.low_stock_threshold ?? 0;
   const products = (productsResult.data ?? []) as StockRow[];
+  const productsIncomplete = listIsIncomplete(productsResult.count, products.length, 1);
   const low = atOrUnderStock(products, threshold);
   const earlierRows = (earlierResult.data ?? []) as EarlierOrder[];
   const showComparison = earlierRows.length > 0;
@@ -127,7 +147,7 @@ async function AdminHome({
   const earlierAverage = earlierFigures.average;
 
   const byDay = new Map<string, number>();
-  for (const order of active) {
+  for (const order of paid) {
     const day = order.created_at.slice(0, 10);
     byDay.set(day, (byDay.get(day) ?? 0) + order.total_cents);
   }
@@ -136,13 +156,13 @@ async function AdminHome({
   const collectionName = new Map((collectionsResult.data as CollectionRow[] | null)?.map((row) => [row.id, row.name]) ?? []);
   const collectionByProduct = new Map(products.map((product) => [product.id, collectionName.get(product.collection_id) ?? "No collection"]));
   const byCollection = new Map<string, number>();
-  if (active.length > 0) {
+  if (paid.length > 0) {
     const itemsResult = await supabase
       .from("order_items")
       .select("order_id, quantity, unit_price_cents, product_id")
       .in(
         "order_id",
-        active.map((order) => order.id),
+        paid.map((order) => order.id),
       );
     if (itemsResult.error) {
       throw new Error(itemsResult.error.message);
@@ -156,6 +176,12 @@ async function AdminHome({
 
   return (
     <div className="flex flex-col gap-8">
+      {ordersIncomplete || productsIncomplete ? (
+        <div className="flex flex-col gap-2">
+          {ordersIncomplete ? <IncompleteNote loaded={orders.length} total={ordersResult.count} page={1} /> : null}
+          {productsIncomplete ? <IncompleteNote loaded={products.length} total={productsResult.count} page={1} /> : null}
+        </div>
+      ) : null}
       <form method="get" className="flex w-fit max-w-full flex-wrap items-end gap-3 rounded-full border border-outline-variant bg-surface-low px-4 py-2">
         <label className="font-body text-label-sm uppercase tracking-wider text-primary">
           From
@@ -172,22 +198,28 @@ async function AdminHome({
         <MetricCard
           label="Revenue"
           value={formatMoney(revenue)}
-          detail="Excludes cancelled"
+          detail="Paid orders only"
           comparison={showComparison ? priorMoney(revenue, earlierRevenue) : undefined}
         />
         <MetricCard
           label="Orders"
           value={String(active.length)}
-          detail="Excludes cancelled"
+          detail="Non-cancelled checkouts (includes unpaid; differs from revenue on purpose)"
           comparison={showComparison ? priorCount(active.length, earlierCount) : undefined}
         />
         <MetricCard
           label="Average order"
           value={formatMoney(average)}
+          detail="Paid orders only"
           comparison={showComparison ? priorMoney(average, earlierAverage) : undefined}
         />
         <MetricCard label="New accounts" value={String(customersResult.count ?? 0)} detail="Created in this range" />
         <MetricCard label="Still placed" value={String(placed)} detail="Placed in this range" />
+        <MetricCard
+          label="Awaiting payment"
+          value={String(awaitingPayment)}
+          detail="Placed and not paid"
+        />
         <MetricCard label="Low stock" value={String(low.length)} detail={`At or under ${threshold}`} />
       </dl>
       <p className="font-body text-body text-on-surface-variant">
@@ -197,17 +229,18 @@ async function AdminHome({
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-2xl border border-outline-variant/70 bg-surface-low p-5">
           <h2 className="font-display text-headline-sm text-primary">Revenue by day</h2>
+          <p className="mt-1 font-body text-body text-on-surface-variant">Paid orders only.</p>
           {days.length === 0 ? (
-            <EmptyNote className="mt-3">No orders in this range.</EmptyNote>
+            <EmptyNote className="mt-3">No paid orders in this range.</EmptyNote>
           ) : (
             <BarList rows={days.map(([day, cents]) => ({ key: day, label: day, cents }))} />
           )}
         </section>
         <section className="rounded-2xl border border-outline-variant/70 bg-surface-low p-5">
           <h2 className="font-display text-headline-sm text-primary">By collection</h2>
-          <p className="mt-1 font-body text-body text-on-surface-variant">Line totals from these orders, before delivery and tax.</p>
+          <p className="mt-1 font-body text-body text-on-surface-variant">Paid line totals, before delivery and tax.</p>
           {collections.length === 0 ? (
-            <EmptyNote className="mt-3">No line revenue in this range.</EmptyNote>
+            <EmptyNote className="mt-3">No paid line revenue in this range.</EmptyNote>
           ) : (
             <BarList rows={collections.map(([name, cents]) => ({ key: name, label: name, cents }))} />
           )}
@@ -256,7 +289,7 @@ async function AdminHome({
           <ul className="flex flex-col gap-2 font-body text-body">
             {low.map((product) => (
               <li key={product.id}>
-                <Link href="/admin/products" className="text-primary underline-offset-2 hover:underline">
+                <Link href="/admin/products?stock=low" className="text-primary underline-offset-2 hover:underline">
                   {product.name}
                 </Link>
                 <span className="text-on-surface-variant">

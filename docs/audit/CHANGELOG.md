@@ -1,5 +1,123 @@
 # Changelog
 
+## 2026-12-23 (data: journal author + collection headline)
+
+- After merging `shop-on-supabase`, `tests/commerce.mjs` kept both `const guest` declarations, so `test:db` failed. Journal/collection RLS checks and the later `product_units_sold` anon RPC now reuse `anonCatalog`.
+- Merged `shop-on-supabase` again (PDP images/variants, SEO foundations, Phase 1 PR3 low-stock/CSV, Phase 2 PR3 failed-payment expiry, PDP hosted-column fallback, and design seed content #31). Commerce tests keep the journal/collection RLS checks, botanical/announcement/teaser checks, and the later base checks. Seed keeps journal authors and the flagship `published_at` order. `pnpm test:db` passed (414 assertions).
+- Renamed the two additive migrations to `20261224000000_journal_posts_author.sql` and `20261224010000_collections_headline.sql` so they sort after the migrations already on `shop-on-supabase` (including `20261217100000` and `20261217110000`).
+
+## 2026-12-10 (data: journal author + collection headline)
+
+- Migrations: nullable `journal_posts.author` and nullable `collections.headline` (nav keeps `collections.name`). Files: `20261224000000_journal_posts_author.sql`, `20261224010000_collections_headline.sql`.
+- Seed: Stitch collection page h1s and journal bylines from the design (`abhyanga` author is Anita Bhalla).
+- Desk: journal editor gains optional author; new `/admin/collections` editor sets headline and related fields.
+- Reads: catalog, home, and journal queries expose the new nullable fields without requiring them on the public UI yet.
+- Tests: feature coverage for author/headline zod rules; `test:db` proves anon read / no write and admin write on both tables.
+
+## 2026-12-23 (design seed merge)
+
+- Merged `origin/shop-on-supabase` (`0374b43`, PDP UI #18) into `data/design-seed-content` with a merge commit (no rebase). Kept both CHANGELOG, BUGS, and ISSUES sides, the design-seed botanical/announcement/journal seed, and the incoming PDP UI.
+- `formatAnnouncement` drops the `"over {{minimum_order}}"` phrase when the minimum is missing or `<= 0`, instead of leaving a dangling preposition or printing `₹0.00`.
+
+## 2026-12-10 (design seed content)
+
+- Seed-only design parity for catalog copy: sixth botanical **Amla** (`Phyllanthus emblica`), ingredients editorial title **The Living Pharmacopoeia: Sacred Botanicals of the Subcontinent.**, and `journal_posts.published_at` ordered so the three Stitch home teasers (Slow Evening Tea, Micro-Batches, Abhyanga) lead the public list.
+- Announcement no longer promises a complimentary sample over ₹75 while checkout enforces `minimum_order_cents`. Seed uses `{{minimum_order}}`; `lib/announcement.ts` substitutes `formatMoney(minimum_order_cents)` in frame and home reads. Admin settings documents the token.
+- `pnpm test:db` covers botanicals anon read / anon cannot write / admin write, plus seed checks for Amla, Living Pharmacopoeia, announcement token, and journal teaser order. Feature tests cover `formatAnnouncement`.
+- No schema migration. Hosted seed refresh is owner/devops after merge.
+
+## 2026-12-23 (PDP read before hosted ritual/results columns)
+
+- `getProductBySlug` retries the product row without `ritual_steps` / `results_panel` when those columns are missing, so `/products/[slug]` still renders until the owner applies the #26 migrations on hosted.
+
+## 2026-12-16 (Phase 2 PR3 — failed-payment stock expiry)
+
+- `expire_stale_orders` now expires `placed` orders with `payment_status` `unpaid` **or** `failed` older than 30 minutes and restores stock exactly once (`expired_at`); paid orders are never selected. Stock restore aggregates `sum(quantity)` by `product_id` so multiple expired orders sharing a product do not drop qty (fixes inherited `UPDATE … FROM order_items` under-restore; BUGS + ISSUES). Same signature, fixed `search_path`, PUBLIC/anon/authenticated execute revoked, `service_role` execute granted. Migration `20261217100000_expire_failed_payment_orders.sql` (after hosted `20261216193400`). Reuses existing pg_cron job `earthhitta-expire-stale-orders` (no new schedule). No retry-payment window beyond the 30-minute gate.
+- Razorpay webhook (`app/api/razorpay/webhook/route.ts`): DB failure responses no longer include `details: error.message`; log server-side and return a plain error body. Capture that loses the race to expiry/cancel re-reads the order, logs REFUND REQUIRED, and returns 400 (no silent `{ ok: true }`). `enqueueShipment` failures are logged server-side.
+- Docs: OPERATIONS, BUSINESS_LOGIC, APPLICATION_WORKFLOWS, DEPLOYMENT_GUIDE, DATABASE_SCHEMA, FEATURE_MAP (`order-expiry` and `razorpay-webhook-error-body` marked `tested` after #60), BUGS, ISSUES_AND_RESOLUTIONS.
+- Merge with `shop-on-supabase` after #56: service-role stub throws `Missing SUPABASE_SERVICE_ROLE_KEY.` when that env name is unset so the PR1 webhook contract still holds alongside PR3 webhook stubs.
+
+## 2026-12-23 (Phase 1 PR3 — merge shop-on-supabase #26)
+
+- Merged `origin/shop-on-supabase` (`bbdd0a3`, data PDP images/variants/ritual) into `dev/p1-pr3-lowstock-search-csv` with a merge commit (no rebase). Kept both CHANGELOG sides and the PR3 demote pack RLS asserts in `tests/commerce.mjs`.
+
+## 2026-12-23 (Phase 1 PR3 — merge shop-on-supabase #62)
+
+- Merged `origin/shop-on-supabase` (`bd8c850`, Phase 2 PR5 SEO) into `dev/p1-pr3-lowstock-search-csv` with a merge commit (no rebase). Kept both CHANGELOG sides (PR3 desk/CSV + Phase 2 SEO).
+
+## 2026-12-23 (Phase 1 PR3 — merge shop-on-supabase before land)
+
+- Merged `origin/shop-on-supabase` (`1cc5693`, Phase 2 PR1–PR2) into `dev/p1-pr3-lowstock-search-csv` with a merge commit (no rebase). Kept both CHANGELOG and FEATURE_MAP sides (PR3 desk/CSV + Phase 2 auth-account / customer shipment).
+
+## 2026-12-16 (Phase 1 PR3 — merge #32 + desk paging rework)
+
+- Merged `origin/shop-on-supabase` (#32) into `dev/p1-pr3-lowstock-search-csv` with a merge commit (no rebase).
+- `/admin/orders` keeps #32 DB paging (`DESK_PAGE_SIZE` 100 from `lib/desk-helpers`) and applies PR3 `applyOrdersDateWindow` / `from`/`to` on the paged query; removed the in-memory full load and desk `DESK_PAGE_SIZE = 1000`.
+- CSV export-only pager renamed `fetchAllRows` → `fetchAllCsvRows` (`CSV_EXPORT_PAGE_SIZE` 1000); used only by `/admin/orders/export` (keeps `created_at, id` tiebreak and paged item reads).
+- Single shared `isCalendarDate` in `app/admin/desk.ts`. `/admin/products?stock=low` applies `.lte("stock", threshold)` on the paged products query.
+
+## 2026-12-16 (Phase 2 PR3 — failed-payment stock expiry)
+
+- `expire_stale_orders` now expires `placed` orders with `payment_status` `unpaid` **or** `failed` older than 30 minutes and restores stock exactly once (`expired_at`); paid orders are never selected. Stock restore aggregates `sum(quantity)` by `product_id` so multiple expired orders sharing a product do not drop qty (fixes inherited `UPDATE … FROM order_items` under-restore; BUGS + ISSUES). Same signature, fixed `search_path`, PUBLIC/anon/authenticated execute revoked, `service_role` execute granted. Migration `20261217100000_expire_failed_payment_orders.sql` (after hosted `20261216193400`). Reuses existing pg_cron job `earthhitta-expire-stale-orders` (no new schedule). No retry-payment window beyond the 30-minute gate.
+- Razorpay webhook (`app/api/razorpay/webhook/route.ts`): DB failure responses no longer include `details: error.message`; log server-side and return a plain error body. Capture that loses the race to expiry/cancel re-reads the order, logs REFUND REQUIRED, and returns 400 (no silent `{ ok: true }`). `enqueueShipment` failures are logged server-side.
+- Docs: OPERATIONS, BUSINESS_LOGIC, APPLICATION_WORKFLOWS, DEPLOYMENT_GUIDE, DATABASE_SCHEMA, FEATURE_MAP (`order-expiry` and `razorpay-webhook-error-body` marked `tested` after #60), BUGS, ISSUES_AND_RESOLUTIONS.
+- Merge with `shop-on-supabase` after #56: service-role stub throws `Missing SUPABASE_SERVICE_ROLE_KEY.` when that env name is unset so the PR1 webhook contract still holds alongside PR3 webhook stubs.
+
+## 2026-12-16 (Phase 2 PR5 — SEO foundations)
+
+- `app/sitemap.ts` / `app/robots.ts` plus `lib/seo.ts`: published catalog + journal sitemap via anon client; robots disallow private prefixes; preview (`VERCEL_ENV !== production`) fully noindex.
+- Site origin: `NEXT_PUBLIC_SITE_URL`, else production default `https://earthhitta.vercel.app` when `VERCEL_ENV=production`, else `VERCEL_URL` on previews, else that same default. Root `metadataBase` + default OG; public pages get canonical/OG; Product JSON-LD with `\\u003c` escape; product/collection honour `seo_entries`; account, bag, checkout, admin, and auth are `noindex`.
+
+## 2026-12-16 (Phase 2 PR2 — customer order tracking)
+
+- New migration `20261217110000_customer_order_shipment.sql`: `get_own_order_shipment(uuid)` returns status/courier/awb for the latest shipment on an order owned by `auth.uid()` (`SECURITY DEFINER`, fixed `search_path`, PUBLIC/anon execute revoked, authenticated only). No owner select policy on `shipments` (avoids exposing `last_error` / `label_url`); `shipments_admin` unchanged.
+- Account order detail and cards: **Expired** via `orderStatusLabel`; **Failed** via `paymentLabel` on cards; shipment block (status/courier/awb) from the RPC; Cancel only when `canCancelAccountOrder` matches live `cancel_order` (placed, not paid, non-blocking shipment).
+
+## 2026-12-17 (docs — phase 2 owner sign-off)
+
+- docs: `phases/phase-2.md` — status **Approved (owner sign-off 2026-12-17)** for all five PRs (supersedes the earlier same-day “approved for PR1 / pending confirmation” draft). PR2–PR5 calls approved by owner 2026-12-17 (PR2 SECURITY DEFINER RPC status/courier/tracking number; PR3 failed placed expire at 30 minutes on `earthhitta-expire-stale-orders`; PR4 no refund notes; PR5 honour `seo_entries` + origin `https://earthhitta.vercel.app`). Build order: PR1 → PR3 → PR5 → PR2; PR1 links #56 (tests #57); PR4 may draft early outside `app/admin/desk.ts` until #23 merges. Indexed in `phases/README.md`. Spec only; no app code.
+
+## 2026-12-16 (Phase 2 PR1 — no service-role anon fallback)
+
+- `supabaseAnonKey()` never returns `SUPABASE_SERVICE_ROLE_KEY`; missing anon and publishable throws naming `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+- `proxy.ts` resolves the public key the same way (anon, then publishable) and fails closed with a generic HTTP 500 when the URL is missing or neither public key is set (no `NextResponse.next()` skip).
+- Checkout `placeOrder` (razorpay stamp) and `markPaymentFailed`, plus desk `queueShipment`, catch a missing service-role key and return plain user-facing errors (no env names / stack). Razorpay webhook still throws → 5xx so Razorpay retries.
+- Auditor minor: `placeOrder` resolves `createServiceClient()` before `createRazorpayOrder()`, so a missing service-role key fails fast without creating an unlinked Razorpay order.
+- Docs: BUGS open anon-fallback row closed; hosted `SUPABASE_SERVICE_ROLE_KEY` gap left open; architecture / auth / Supabase config / deployment narratives updated.
+
+## 2026-12-16 (Phase 1 PR2 — auditor minors + paid units)
+
+- `product_units_sold` and desk `isPaidRevenueOrder` require `payment_status = 'paid'` and `status <> 'cancelled'` (edited `20261210130000_product_units_sold.sql` in place; not on hosted); revenue / spentCents / `unitsSold` share that helper so a later cancel counts 0.
+- Draft restore: essay and formulation editors use `useSyncExternalStore` with a module-level snapshot cache (`lib/session-draft-snapshot.ts`) so clearing sessionStorage after read does not drop the restored draft; save and intentional clear call `forgetSessionDraftSnapshot` / `forgetSessionDraftStorage` so a later reopen of the same row cannot restore a stale module-level entry.
+- SEO duplicate path uses exported `seoSaveMessage` in `lib/desk-helpers.ts` (imported by actions; no sync export from `"use server"`).
+- Orders desk: item-name pre-query `.limit(200)` with cap note; drop redundant in-memory `matchesQuery`.
+- Dashboard Orders card notes it includes unpaid on purpose (differs from revenue).
+
+## 2026-12-16 (devops)
+
+- Vercel Ignored Build Step: `vercel.json` `ignoreCommand` runs `bash scripts/vercel-ignore.sh`. Preview builds skip when changes since `VERCEL_GIT_PREVIOUS_SHA` are only under `docs/**`, `**/*.md`, or `tests/**` (Hobby daily deploy limit). Production always builds; empty or unknown previous SHA fails open to a build (no `HEAD^` fallback). Documented in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`.
+
+## 2026-12-16 (CI test-db DB_URL)
+
+- CI `test-db` exports `DB_URL` from `supabase status -o env` into `$GITHUB_ENV` (with the API URL and keys), so `pnpm test:db` / `tests/commerce.mjs` can resolve the local Postgres URL in CI.
+
+## 2026-12-16 (CI any PR base)
+
+- CI `pull_request` no longer filters by base branch, so PRs into any base (including `data/*`, `tests/*`, and other non-`dev/**` bases) run the full suite. Push triggers stay limited to `shop-on-supabase`.
+
+## 2026-12-16 (docs)
+
+- docs: phase 2 spec (draft) — added `docs/phases/phase-2.md` (five PRs into `shop-on-supabase`: no service-role anon fallback, customer shipment tracking, failed-payment stock expiry, admin order detail + print, SEO foundations), indexed from `docs/README.md` and `docs/phases/README.md`. Spec only; no app code. Status: draft, pending owner approval.
+- docs: OPERATIONS — leaked password protection marked skipped on the current plan (Supabase Pro feature), not required; decision trail in ISSUES_AND_RESOLUTIONS (2026-12-16).
+- docs: phase 2 devops facts — PR1 Vercel anon/URL confirmed; PR3 reuses `earthhitta-expire-stale-orders`; PR5 default origin `earthhitta.vercel.app` / `VERCEL_URL` previews; CI trigger note updated after `dev/**` widen (#38).
+- docs: phase 2 drift alignment — PR3 scopes only `placed`+`failed` stock hold (unpaid already fixed); PR1 `proxy.ts` accepts anon or publishable like `lib/env.ts`, fail-closed only when URL missing or neither key set (Vercel has URL+anon only); collection route `app/shop/[slug]`; Failed via `paymentLabel` / no Expired on card+status maps; PR5 origin `https://earthhitta.vercel.app`.
+- docs: phase 2 auditor request-changes — hosted `SUPABASE_SERVICE_ROLE_KEY` gap listed with every `createServiceClient` caller + BUGS open item; PR1 generic-500 fail-closed; webhook missing-key must stay 5xx (never 2xx) so Razorpay retries; checkout/desk missing-key → plain error (today throws unhandled at `:119`/`:156`/`:34`); PR3 failed→paid retry/race + webhook no DB `details`; PR4 cookie-session client (reaffirmed); leaked-password decision dated; PR5 preview noindex keyed on `VERCEL_ENV !== "production"`; status remains draft pending owner approval.
+
+## 2026-12-16 (data: PDP RLS tighten)
+
+- Scoped `product_images` / `product_variants` SELECT to published parents (admins still see drafts). Inactive variants are admin-only on read.
+- `product_images.url` check matches the Zod host allow-list. Catalog PDP reads treat image/variant errors as empty lists.
+
 ## 2026-12-16 (CI)
 
 - CI `pull_request` triggers now include `dev/**` alongside `main` and `shop-on-supabase`, so stacked test PRs into integration branches run the full suite. Push triggers stay limited to `shop-on-supabase`.
@@ -13,6 +131,73 @@
 
 - Desk: `/admin/reviews` lists recent reviews (formulation, rating, excerpt, reviewer, date) with search. Remove confirms naming product and reviewer, then calls `delete_review` (hard delete). Nav link under Content. No migration; customer author-delete unchanged.
 
+## 2026-12-10 (Phase 1 PR5 — product image upload)
+
+- Admin formulation dialog and journal editor upload JPEG/PNG/WebP/AVIF (max 5 MB) into Storage bucket `product-images` via browser-direct signed upload (`createCatalogImageUpload` + `uploadToSignedUrl`). Save confirms `imageStoragePath` under the folder prefix and that the object exists (HEAD/GET existence check uses a 5s `AbortSignal.timeout`), then stores the public HTTPS URL (`validateImageUrl`). Failed saves remove only validated orphan paths (never a raw client path that failed the prefix check); remove errors surface a safe message. When an orphan upload is removed, the restored desk draft clears `imageUrl` so a retry cannot save a dangling public URL.
+
+- Migrations match hosted `schema_migrations` versions: `20261216193240_product_images_bucket.sql` (public bucket + open SELECT + admin write), `20261216193245_product_images_drop_list_select.sql` (drop SELECT), `20261216193400_product_images_admin_select.sql` (admin-only SELECT via `is_admin()`). Public HTTPS URLs still serve objects. Do not fold these together. Journal and formulations share the bucket.
+- Docs: APPLICATION_ARCHITECTURE, SUPABASE_CONFIGURATION, DEPLOYMENT_GUIDE, PAGE_INVENTORY, APPLICATION_WORKFLOWS, API_AND_SERVICE_DOCUMENTATION, DATABASE_SCHEMA, FEATURE_MAP, BUGS.
+
+## 2026-12-16 (Phase 1 PR2 — auditor fixes on #32)
+
+- Orders desk: generated `orders.id_text` (`20261210180000_orders_id_text.sql`); search uses `orderDeskSearchOr` (id_text + fields + item-name `id.in`); items/shipments scoped with `.in("order_id", pageIds)`.
+- SEO: new rows `insert` with 23505 path message; `deleteSeo` requires a deleted path row.
+- Drafts: match edit key, clear cookie after apply, sessionStorage for oversized bodies; `formulationSaveMessage` exported; units-sold migration stays `20261210130000_product_units_sold.sql`.
+
+## 2026-12-16 (Phase 1 PR1 — auditor follow-ups)
+
+- Dashboard date params use `isCalendarDate` / `dayParam` (real UTC calendar days only); invalid `from`/`to` fall back to the default window so `/admin` never 500s.
+- `cancel_order` marks unpaid pre-booking `queued`/`failed` (null awb) shipment rows `cancelled` when the order cancels.
+- Operations `queueShipment` maps errors to short desk sentences; phone reuses the checkout 10-digit rule (blank keeps the stored phone).
+- `resolveDbUrl` CI `DB_URL` throw is owned by the test monitor (`tests/commerce.mjs`): throw when `CI` is set and `supabase status` did not provide a URL; local runs still fall back to the local Supabase default.
+
+## 2026-12-10 (Phase 1 PR2 — P1 bugs B6–B10)
+
+- Admin SEO: rename updates by `originalPath`; delete with confirm (`deleteSeo`).
+- Formulations / journal: surface first Zod message; slug unique vs generic DB failure; draft cookie restores the editor; Archive confirms.
+- Customers: role change confirms with the person and target role.
+- Desk lists: ranged pages + incomplete warning; order search includes order id; `product_units_sold` SECURITY DEFINER RPC (admin check, fixed `search_path`, PUBLIC execute revoked).
+- Desk chrome: Sign out via existing `signOut`.
+- Migration added (apply on hosted separately): `20261210130000_product_units_sold.sql` (renamed from `20261210120000` to avoid clashing with PR1 `cancel_order_nonblocking_shipment`).
+
+## 2026-12-10 (Phase 1 PR1 — P0 B1–B5)
+
+- Admin orders list shows email and packing address; shipment column shows status when awb is null (B1).
+- Fulfill/Cancel visibility matches `fulfill_order` / `cancel_order`; confirms name the customer; RPC errors map to short desk sentences; success revalidates the list (B2).
+- Queue shipment only for placed+paid with confirm. New migration `20261210120000_cancel_order_nonblocking_shipment.sql` (B3 option b): unpaid cancel allowed past queued/failed null-awb shipments; paid remains non-cancellable. Hosted still needs the owner/supabase bot to apply the migration.
+- Dashboard/customer/units-sold money figures are paid-only; checkout counts stay non-cancelled; awaiting-payment card and clear labels (B4).
+- Journal `published_at` set only on first publish; edits keep the prior timestamp; unpublish clears it (B5).
+- Phase 1 open questions 1–9 recorded as decided in `docs/phases/phase-1.md`. OWNER_DECISIONS unpaid stock hold marked resolved (`expire_stale_orders` + `pg_cron`).
+
+## 2026-12-16 (Phase 1 PR3 — paging minors)
+
+- Orders list and CSV export order by `created_at` then `id` so `range()` pages are stable. Order-item reads for each id chunk use `fetchAllRows` ordered by `order_id, id`. Restored `windowBounds(from: string, to: string)` (no optional/throw) for a cleaner merge with PR1.
+
+## 2026-12-16 (Phase 1 PR3 — one-sided order dates)
+
+- `/admin/orders` and `/admin/orders/export` treat each blank or invalid `from`/`to` end as open on that side (`from` alone = on or after; `to` alone = up to and including; both blank = no date limit). Shared exported `isCalendarDate` rejects impossible days (`2026-02-30`, `2026-13-40`); list and CSV share `applyOrdersDateWindow`. Fixed the bug where a one-sided range was ignored.
+
+## 2026-12-10 (Phase 1 PR3 — low-stock, order search, CSV)
+
+- Formulations nav shows a low-stock badge when any product is at or under `store_settings.low_stock_threshold`; the badge and dashboard low-stock links open `/admin/products?stock=low`.
+- `/admin/products?stock=low` filters with `atOrUnderStock` (not name search).
+- `/admin/orders` accepts `from` / `to`; each blank end is open on that side, both blank means no date limit, both set limits `created_at` (reversed ends swap). Order search includes order `id` (zod-capped `q`). Export CSV downloads the filtered set with pack columns (email + address) via admin-gated `/admin/orders/export`; formula-risk cells are prefixed with `'`; list/export page past PostgREST max_rows.
+- Docs: PAGE_INVENTORY, APPLICATION_WORKFLOWS, FEATURE_MAP, API_AND_SERVICE_DOCUMENTATION.
+
+## 2026-12-10 (Design — product detail)
+
+- `/products/[slug]` UI aligns with Stitch section chrome (visual only): Four Pillar Botanicals, Designed to Pair in Synergy, craft_steps rendered as phase cards from `notes.craft`, product-field fact chips near add to bag, botanicals accordion only when named in copy, richer reviews summary from existing review rows (distribution labeled from the reviews shown).
+- Hard-coded Kumkumadi scent, dosha, 26-herb composition, and 21-day Snehapaka copy removed from the shared component so tea and other PDPs do not inherit oil ingredients.
+- Add-to-bag / cart logic untouched. Catalog now returns gallery images, variants, ritual steps, and the results panel; this page still shows the primary photograph and does not render those panels.
+- Stock copy reads `Out of stock` when batch stock is 0 or below, and `{n} left in this batch` otherwise.
+
+## 2026-12-10 (data: PDP images, variants, ritual/results)
+
+- Added `product_images` and `product_variants` with RLS: public `SELECT`, admin-only `INSERT`/`UPDATE`/`DELETE` via `is_admin()`.
+- Added nullable `products.ritual_steps` and `products.results_panel` jsonb columns. Zod schemas document the shapes; empty or invalid values become `null`.
+- Seeded Kumkumadi gallery, vessel options, ritual steps, and results panel from the Stitch PDP screen. Variant prices are dummy display values.
+- `getProductBySlug` returns `images`, `variants`, `ritualSteps`, and `resultsPanel` without changing cart, checkout, or stock. Wiring variants into commerce is a separate change.
+- Migrations: `20261210140000_product_images.sql`, `20261210150000_product_variants.sql`, `20261210160000_products_ritual_steps.sql`, `20261210170000_products_results_panel.sql` (owner applies to hosted after merge). Renamed from `20261210120*` versions to avoid colliding with #30 (`20261210120000_cancel_order_nonblocking_shipment`) and #32 (`20261210130000_product_units_sold`).
 ## 2026-12-10 (Design source of truth)
 
 - Added `docs/design.md`: Stitch project as storefront UI source of truth, business-logic-over-design rule, verified design tokens with code citations, screen-to-route map, and first parity audit (0 of 14 screens → 13 in scope after `/journal` pick). Owner exceptions later recorded; open decisions cleared.

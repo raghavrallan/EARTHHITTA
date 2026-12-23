@@ -12,9 +12,10 @@ Server Actions are not in that file. Next.js posts them as a flight body with an
 | GET | `/api/cart` | The signed-in bag and quote. Empty when signed out. |
 | POST | `/api/cart` | `{ productId, quantity? }`. 401 when signed out. |
 | POST | `/api/newsletter` | `{ email }`. 400 for a bad address. Duplicate returns `{ created: false }`. |
-| POST | `/api/razorpay/webhook` | Checks `X-Razorpay-Signature`. `payment.captured` sets `payment_status` to `paid` and queues `book_shipment`. `payment.failed` sets `failed` on an unpaid match and does not queue a courier. |
+| POST | `/api/razorpay/webhook` | Checks `X-Razorpay-Signature`. `payment.captured` sets `payment_status` to `paid` and queues `book_shipment`. `payment.failed` sets `failed` on an unpaid match and does not queue a courier. DB failures return a plain error body (no `details` / Postgres message); details are logged server-side. |
 | POST | `/api/ops/jobs` | Bearer `JOBS_SECRET`. Claims up to 10 jobs and runs them. Returns `{ claimed, done, retried }`. |
 | GET | `/auth/callback` | Browser redirect. Exchanges the email `code` and sends the person to `next`. |
+| GET | `/admin/orders/export` | Admin session required (`requireAdmin()`). CSV of the filtered orders desk set (`status`, `q`, `from`, `to`; each blank or invalid date end is open on that side, both blank = no date limit; reversed ends swap). Uses the same `applyOrdersDateWindow` helper as `/admin/orders`. Pack columns include email and address; `fetchAllCsvRows` pages the full filtered set with stable `created_at, id` order past PostgREST max_rows; order-item reads are paged per id chunk; formula-risk cells are escaped. The orders list page itself uses `lib/desk-helpers` (`DESK_PAGE_SIZE` 100), not this CSV pager. |
 
 ## Server actions
 
@@ -25,11 +26,11 @@ Server Actions are not in that file. Next.js posts them as a flight body with an
 | `signIn`, `signUp`, `requestPasswordReset`, `updatePassword`, `signOut` | `app/auth/actions.ts` | Auth. |
 | `placeOrder`, `markPaymentFailed`, `refreshAfterCheckout`, `cancelOrder`, `submitReview` | `app/checkout/actions.ts` | `placeOrder` checks the address and phone, then calls `place_order`. It creates a Razorpay order only when the currency is INR and the key id and secret are set. `markPaymentFailed` sets `failed` on that person's unpaid Razorpay order and does not book a courier. `refreshAfterCheckout` revalidates the shop after checkout. |
 | `updateName`, `changePassword` | `app/account/actions.ts` | Profile and password. |
-| `saveProduct`, `deleteProduct`, `saveJournal`, `saveSeo`, `saveSettings`, `setRole`, `fulfillOrderAction`, `cancelOrderAction`, `deleteReviewAction` | `app/admin/actions.ts` | Desk. Admin only. `saveSettings` writes the announcement, shipping, tax basis points, and the low-stock threshold. It does not write `currency`. `deleteReviewAction` calls `delete_review` only (no direct table delete). |
+| `saveProduct`, `deleteProduct`, `setProductListed`, `saveCollection`, `saveJournal`, `saveSeo`, `deleteSeo`, `saveSettings`, `setRole`, `fulfillOrderAction`, `cancelOrderAction`, `deleteReviewAction`, `createCatalogImageUpload` | `app/admin/actions.ts` | Desk. Admin only. `deleteReviewAction` calls `delete_review` only (no direct table delete). `saveCollection` updates nav name, optional page headline, and the other collection fields. `saveJournal` accepts an optional author and sets `published_at` only on first publish. `saveSeo` updates by original path; `deleteSeo` removes a row. Failed product/journal saves preserve a short-lived draft cookie. Fulfill/cancel map RPC errors to desk sentences. `saveSettings` writes the announcement, shipping, tax basis points, and the low-stock threshold. It does not write `currency`. `createCatalogImageUpload` validates file metadata (name, MIME, size ≤ 5 MB) after `requireAdmin()` and returns a signed upload URL for the browser; it does not accept file bytes. `saveProduct` / `saveJournal` accept optional `imageStoragePath`, confirm the path under `products/` or `journal/` and that the object exists, then write the public HTTPS URL. |
 
 ## SQL functions
 
-`cart_quote`, `increment_cart_quantity`, `upsert_cart_item`, `place_order`, `cancel_order`, `fulfill_order`, `submit_review`, `delete_review`, `list_reviews`, `review_rating_rows`, `set_customer_role`.
+`cart_quote`, `increment_cart_quantity`, `upsert_cart_item`, `place_order`, `cancel_order`, `fulfill_order`, `expire_stale_orders`, `submit_review`, `delete_review`, `list_reviews`, `review_rating_rows`, `set_customer_role`, `product_units_sold`.
 
 ### upsert_cart_item
 
