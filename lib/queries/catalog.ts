@@ -1,5 +1,13 @@
+import { averageRating, catalogPage, catalogSearchTerm } from "@/lib/catalog";
 import { createPublicClient } from "@/lib/supabase/public";
-import type { BadgeTone, Product, Ritual } from "@/lib/types";
+import type {
+  BadgeTone,
+  Product,
+  ProductImage,
+  ProductVariant,
+  Ritual,
+} from "@/lib/types";
+import { parseResultsPanel, parseRitualSteps } from "@/lib/validation";
 
 export interface CatalogQuery {
   collectionSlug?: string;
@@ -14,7 +22,7 @@ export interface CatalogPage {
   total: number;
   page: number;
   pageSize: number;
-  collection: { slug: string; name: string; description: string } | null;
+  collection: { slug: string; name: string; headline: string | null; description: string } | null;
 }
 
 const pageSize = 12;
@@ -36,7 +44,6 @@ interface ProductRow {
 }
 
 export function mapProduct(row: ProductRow, ratings: { rating: number }[] = []): Product & { description: string } {
-  const reviewCount = ratings.length;
   return {
     id: row.id,
     slug: row.slug,
@@ -46,8 +53,8 @@ export function mapProduct(row: ProductRow, ratings: { rating: number }[] = []):
     latin: row.latin,
     badge: row.badge,
     badgeTone: row.badge_tone,
-    rating: reviewCount === 0 ? null : ratings.reduce((sum, review) => sum + review.rating, 0) / reviewCount,
-    reviewCount,
+    rating: averageRating(ratings),
+    reviewCount: ratings.length,
     summary: row.summary,
     description: row.description,
     image: row.image_url,
@@ -58,14 +65,14 @@ export function mapProduct(row: ProductRow, ratings: { rating: number }[] = []):
 
 export async function listCatalog(query: CatalogQuery): Promise<CatalogPage> {
   const supabase = createPublicClient();
-  const page = Math.max(1, query.page ?? 1);
+  const page = catalogPage(query.page);
   let collection: CatalogPage["collection"] = null;
   let collectionId: string | null = null;
 
   if (query.collectionSlug) {
     const { data, error } = await supabase
       .from("collections")
-      .select("id, slug, name, description")
+      .select("id, slug, name, headline, description")
       .eq("slug", query.collectionSlug)
       .maybeSingle();
     if (error) {
@@ -74,7 +81,12 @@ export async function listCatalog(query: CatalogQuery): Promise<CatalogPage> {
     if (!data) {
       return { products: [], total: 0, page, pageSize, collection: null };
     }
-    collection = { slug: data.slug, name: data.name, description: data.description };
+    collection = {
+      slug: data.slug,
+      name: data.name,
+      headline: data.headline ?? null,
+      description: data.description,
+    };
     collectionId = data.id;
   }
 
@@ -93,7 +105,7 @@ export async function listCatalog(query: CatalogQuery): Promise<CatalogPage> {
     request = request.eq("ritual", query.ritual);
   }
   if (query.q) {
-    const term = query.q.replace(/[%_,]/g, "").trim();
+    const term = catalogSearchTerm(query.q);
     if (term) {
       request = request.or(`name.ilike.%${term}%,summary.ilike.%${term}%,latin.ilike.%${term}%`);
     }
@@ -126,16 +138,39 @@ export async function listCatalog(query: CatalogQuery): Promise<CatalogPage> {
   };
 }
 
+const productPageColumns =
+  "id, slug, name, ritual, latin, badge, badge_tone, price_cents, stock, summary, description, image_url, image_alt, collection_id";
+
+function missingPdpColumns(message: string): boolean {
+  return message.includes("ritual_steps") || message.includes("results_panel");
+}
+
 export async function getProductBySlug(slug: string) {
   const supabase = createPublicClient();
-  const { data, error } = await supabase
+  const first = await supabase
     .from("products")
-    .select(
-      "id, slug, name, ritual, latin, badge, badge_tone, price_cents, stock, summary, description, image_url, image_alt, collection_id",
-    )
+    .select(`${productPageColumns}, ritual_steps, results_panel`)
     .eq("slug", slug)
     .eq("published", true)
     .maybeSingle();
+
+  let data: (ProductRow & {
+    collection_id: string;
+    ritual_steps?: unknown;
+    results_panel?: unknown;
+  }) | null = first.data;
+  let error = first.error;
+  if (error && missingPdpColumns(error.message)) {
+    console.error("products ritual/results columns missing", error.message);
+    const fallback = await supabase
+      .from("products")
+      .select(productPageColumns)
+      .eq("slug", slug)
+      .eq("published", true)
+      .maybeSingle();
+    data = fallback.data;
+    error = fallback.error;
+  }
 
   if (error) {
     throw new Error(error.message);
@@ -144,18 +179,83 @@ export async function getProductBySlug(slug: string) {
     return null;
   }
 
-  const { data: collection } = await supabase
-    .from("collections")
-    .select("slug, name")
-    .eq("id", data.collection_id)
-    .maybeSingle();
+  const [collectionResult, imagesResult, variantsResult, ratings] = await Promise.all([
+    supabase.from("collections").select("slug, name").eq("id", data.collection_id).maybeSingle(),
+    supabase
+      .from("product_images")
+      .select("id, url, alt, sort_order")
+      .eq("product_id", data.id)
+      .order("sort_order"),
+    supabase
+      .from("product_variants")
+      .select("id, label, price_cents, sku, sort_order, active")
+      .eq("product_id", data.id)
+      .eq("active", true)
+      .order("sort_order"),
+    ratingsFor([data.id]),
+  ]);
 
-  const ratings = await ratingsFor([data.id]);
+  // Missing tables or query failures must not leak Postgres/PostgREST text to the page.
+  // Empty galleries match "render fine when the new fields are empty" until migrations land.
+  if (imagesResult.error) {
+    console.error("product_images read failed", imagesResult.error.message);
+  }
+  if (variantsResult.error) {
+    console.error("product_variants read failed", variantsResult.error.message);
+  }
+
+  const images: ProductImage[] = (imagesResult.error ? [] : (imagesResult.data ?? [])).map((row) => ({
+    id: row.id,
+    url: row.url,
+    alt: row.alt,
+    sortOrder: row.sort_order,
+  }));
+  const variants: ProductVariant[] = (variantsResult.error ? [] : (variantsResult.data ?? [])).map((row) => ({
+    id: row.id,
+    label: row.label,
+    priceCents: row.price_cents,
+    sku: row.sku,
+    sortOrder: row.sort_order,
+    active: row.active,
+  }));
+
   return {
     ...mapProduct(data as ProductRow, ratings.get(data.id) ?? []),
-    collectionSlug: collection?.slug ?? "shop",
-    collectionName: collection?.name ?? "Shop",
+    collectionId: String(data.collection_id),
+    collectionSlug: collectionResult.data?.slug ?? "shop",
+    collectionName: collectionResult.data?.name ?? "Shop",
+    images,
+    variants,
+    ritualSteps: parseRitualSteps(data.ritual_steps ?? null),
+    resultsPanel: parseResultsPanel(data.results_panel ?? null),
   };
+}
+
+export async function listCompanionProducts(currentId: string, collectionId: string): Promise<Product[]> {
+  const supabase = createPublicClient();
+  const { data, error } = await supabase
+    .from("products")
+    .select(
+      "id, slug, name, ritual, latin, badge, badge_tone, price_cents, stock, summary, description, image_url, image_alt, collection_id",
+    )
+    .eq("published", true)
+    .neq("id", currentId)
+    .order("sort_order");
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const rows = [...((data ?? []) as (ProductRow & { collection_id: string })[])].sort((a, b) => {
+    const aSame = a.collection_id === collectionId ? 0 : 1;
+    const bSame = b.collection_id === collectionId ? 0 : 1;
+    return aSame - bSame;
+  });
+  const picked = rows.slice(0, 3);
+  const ratings = await ratingsFor(picked.map((row) => row.id));
+  return picked.map((row) => ({
+    ...mapProduct(row, ratings.get(row.id) ?? []),
+    collectionId: row.collection_id,
+  }));
 }
 
 async function ratingsFor(ids: string[]) {
@@ -178,7 +278,7 @@ async function ratingsFor(ids: string[]) {
 
 export async function searchJournal(term: string) {
   const supabase = createPublicClient();
-  const clean = term.replace(/[%_,]/g, "").trim();
+  const clean = catalogSearchTerm(term);
   if (!clean) {
     return [];
   }

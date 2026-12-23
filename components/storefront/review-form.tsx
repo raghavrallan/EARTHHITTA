@@ -11,7 +11,7 @@ export function ReviewForm({ productId }: { productId: string }) {
   const [state, action, pending] = useActionState(submitReview, idle);
 
   return (
-    <form action={action} className="flex max-w-xl flex-col gap-4">
+    <form action={action} className="grid gap-4 rounded-xl bg-surface p-6 shadow-sm md:grid-cols-2">
       <input type="hidden" name="productId" value={productId} />
       <label className="flex flex-col gap-1.5 font-body text-label-sm uppercase tracking-wider text-primary">
         Rating
@@ -23,13 +23,17 @@ export function ReviewForm({ productId }: { productId: string }) {
           <option value="1">1</option>
         </select>
       </label>
-      <label className="flex flex-col gap-1.5 font-body text-label-sm uppercase tracking-wider text-primary">
+      <Field label="Place, if you want it shown" name="location" required={false} />
+      <label className="flex flex-col gap-1.5 font-body text-label-sm uppercase tracking-wider text-primary md:col-span-2">
         Review
         <textarea name="body" required minLength={20} rows={4} className={fieldClass} />
       </label>
-      <Field label="Place, if you want it shown" name="location" required={false} />
-      {state.message ? <Notice tone={state.status === "success" ? "ok" : "error"}>{state.message}</Notice> : null}
-      <button className={primaryButton} disabled={pending}>
+      {state.message ? (
+        <div className="md:col-span-2">
+          <Notice tone={state.status === "success" ? "ok" : "error"}>{state.message}</Notice>
+        </div>
+      ) : null}
+      <button className={`${primaryButton} md:col-span-2 md:justify-self-start`} disabled={pending}>
         {pending ? "Saving" : "Publish review"}
       </button>
     </form>

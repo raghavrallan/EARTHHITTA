@@ -1,11 +1,14 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { adminPath, requiresSession, roleMayEnterDesk } from "@/lib/navigation";
 
 export async function proxy(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const key =
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key) {
-    return NextResponse.next();
+    console.error("Supabase public configuration missing for proxy (URL or anon/publishable key).");
+    return new NextResponse("Internal Server Error", { status: 500 });
   }
 
   let supabaseResponse = NextResponse.next({ request });
@@ -28,26 +31,21 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
   const path = request.nextUrl.pathname;
-  const needsSession =
-    path.startsWith("/account") ||
-    path.startsWith("/checkout") ||
-    path.startsWith("/cart") ||
-    path.startsWith("/admin");
 
-  if (!user && needsSession) {
+  if (!user && requiresSession(path)) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/login";
     redirectUrl.searchParams.set("next", path);
     return NextResponse.redirect(redirectUrl);
   }
 
-  if (user && path.startsWith("/admin")) {
+  if (user && adminPath(path)) {
     const { data: profile } = await supabase
       .from("profiles")
       .select("role")
       .eq("id", user.id)
       .maybeSingle();
-    if (profile?.role !== "admin") {
+    if (!roleMayEnterDesk(profile?.role)) {
       const redirectUrl = request.nextUrl.clone();
       redirectUrl.pathname = "/account";
       redirectUrl.search = "";

@@ -2,7 +2,7 @@
 
 The shop database is the hosted project `yagjnglohlhdazcabxvv`. `.env.local` holds the project URL, the server-only secret key, and the direct Postgres URL. That file is gitignored.
 
-The publishable key (`sb_publishable_...`) still belongs in the browser variable below. Copy it from the project's Connect dialog or Settings → API Keys. Until that value is set, server code uses the secret key, and a signed-in request still sends the person's session so row level security applies. Do not put the secret key in the variable below.
+The publishable key (`sb_publishable_...`) belongs in the browser variable below. Copy it from the project's Connect dialog or Settings → API Keys. `lib/env.ts` and `proxy.ts` require `NEXT_PUBLIC_SUPABASE_ANON_KEY` or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and never fall back to the secret key. Do not put the secret key in the variable below.
 
 ```
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
@@ -23,17 +23,16 @@ Hosted email confirmation is on. The desk account was confirmed by the admin scr
 
 ## Local stack
 
-`npx supabase start` still runs a separate database on this machine. Its keys are not the hosted keys.
+`npx supabase start` still runs a separate database on this machine. Its keys are not the hosted keys. `pnpm test:db` and the CI `test-db` job use that stack. CI reads the URL and keys from `supabase status` and does not use the hosted project. A variable already set in the environment wins over `.env.local`.
 
 ## Environment
 
 ```
 NEXT_PUBLIC_SUPABASE_URL=https://yagjnglohlhdazcabxvv.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
+NEXT_PUBLIC_SITE_URL=
 SUPABASE_SERVICE_ROLE_KEY=
 SUPABASE_DB_URL=
-LOCAL_ADMIN_EMAIL=desk@earthhitta.test
-LOCAL_ADMIN_PASSWORD=
 RAZORPAY_KEY_ID=
 RAZORPAY_KEY_SECRET=
 RAZORPAY_WEBHOOK_SECRET=
@@ -43,19 +42,21 @@ SHIPROCKET_PICKUP_LOCATION=
 JOBS_SECRET=
 ```
 
+`NEXT_PUBLIC_SITE_URL` is optional. When unset, production SEO uses `https://earthhitta.vercel.app` and preview deployments use `VERCEL_URL`.
+
 The Razorpay, Shiprocket, and jobs values are explained in [OPERATIONS.md](OPERATIONS.md). Leave them empty until those accounts exist.
 
-`NEXT_PUBLIC_SUPABASE_ANON_KEY` is the publishable key. `SUPABASE_SERVICE_ROLE_KEY` is the secret key. The browser bundle must not contain the secret. `lib/env.ts` and `proxy.ts` read the publishable key when it is set, and the secret key on the server when it is not. `scripts/create-admin.mjs`, `scripts/create-superadmin.mjs`, and `tests/commerce.mjs` read the secret key on purpose. `SUPABASE_DB_URL` is only for applying migrations.
+`NEXT_PUBLIC_SUPABASE_ANON_KEY` is the publishable key (or set `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` instead). `SUPABASE_SERVICE_ROLE_KEY` is the secret key. The browser bundle must not contain the secret. `lib/env.ts` and `proxy.ts` read only the anon/publishable public key; missing URL or both public keys fails closed. `createServiceClient()` and scripts/tests that need elevated access read `SUPABASE_SERVICE_ROLE_KEY` on purpose (`scripts/create-admin.mjs`, `scripts/create-superadmin.mjs`, `tests/commerce.mjs`). `SUPABASE_DB_URL` is only for applying migrations.
 
-`scripts/create-superadmin.mjs` has been run. `SUPERADMIN_EMAIL` is a second `admin` user. The phone migration does not rewrite the two placed orders from 2026-12-07: Mindful Herbal Tea for that account (₹40) and Kumkumadi Face Oil for the desk account (₹76). Their phones stay null and both stay unpaid. Re-running the script does not add another order when that user already has one. The script now passes a phone because `place_order` requires one. `20261208040000_catalog_inr.sql` sets `store_settings.currency` to `INR` and replaces the banner’s `$75` with `₹75`. The price integers are unchanged.
+The two placed orders from 2026-12-07 stay as they are: Mindful Herbal Tea (₹40) and Kumkumadi Face Oil (₹76). Their phones stay null and both stay unpaid. `20261208040000_catalog_inr.sql` sets `store_settings.currency` to `INR` and replaces the banner’s `$75` with `₹75`. The price integers are unchanged. Admin email and password are not stored in `.env.local`.
 
 ## First admin
 
 ```powershell
-node scripts/create-admin.mjs
+node scripts/create-admin.mjs you@example.com "a long password" "Your Name"
 ```
 
-The script creates `LOCAL_ADMIN_EMAIL` if needed and sets `profiles.role` to `admin`. A person who registers through the site is always a customer. That script has already been run against the hosted project.
+The script creates that account if needed and sets `profiles.role` to `admin`. `scripts/create-superadmin.mjs` does the same thing. There is no separate superadmin role, and the script does not place an order. A person who registers through the site is always a customer. Pass the email and password on the command. Do not put them in `.env.local`.
 
 ## Mail
 
@@ -64,6 +65,12 @@ Hosted mail is Supabase's own mailer. Password reset and signup confirmation go 
 ## Studio
 
 https://supabase.com/dashboard/project/yagjnglohlhdazcabxvv
+
+## Storage bucket
+
+Migration `20261216193240_product_images_bucket.sql` inserts bucket `product-images` into `storage.buckets` (public, 5 MB `file_size_limit`, MIME allow-list `image/jpeg` / `image/png` / `image/webp` / `image/avif`) and adds RLS on `storage.objects`: open SELECT plus `insert` / `update` / `delete` only when `is_admin()`. Follow-up `20261216193245_product_images_drop_list_select.sql` drops the open SELECT so anon cannot list keys via the Storage API; `20261216193400_product_images_admin_select.sql` restores admin-only SELECT (`is_admin()`) so desk update/delete work under RLS. Shoppers still load objects via public URLs (`/storage/v1/object/public/...`). Filenames match hosted `schema_migrations`. Journal and formulation uploads share the bucket. The bucket is **not** declared in `supabase/config.jsonc`. Env names already used for clients: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (no new secret names). Public object URLs look like `{NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/product-images/...` and must stay HTTPS for `validateImageUrl` and `next/image`.
+
+Apply this migration on hosted the same way as other migrations (owner / supabase bot). Do not put key values in docs.
 
 ## Local reset
 

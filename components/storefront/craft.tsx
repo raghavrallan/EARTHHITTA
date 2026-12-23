@@ -7,7 +7,7 @@ interface CraftProps {
 
 export function Craft({ craft }: CraftProps) {
   return (
-    <section className="bg-surface-high px-5 py-16 md:px-10 lg:px-16 lg:py-24">
+    <section className="bg-surface-high px-5 py-space-xl md:px-10 lg:px-16">
       <div className="mx-auto flex max-w-7xl flex-col gap-12">
         <div className="mx-auto max-w-2xl text-center">
           <span className="font-body text-label uppercase text-secondary">{craft.eyebrow}</span>

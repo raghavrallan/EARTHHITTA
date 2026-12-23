@@ -35,3 +35,51 @@ export function safeNext(value: unknown, fallback = "/account"): string {
   }
   return value;
 }
+
+const policySlugs = new Set(policyLinks.map((link) => link.href.slice("/pages/".length)));
+
+export function isPolicySlug(slug: string): boolean {
+  return policySlugs.has(slug);
+}
+
+export function requiresSession(pathname: string): boolean {
+  return (
+    pathname.startsWith("/account") ||
+    pathname.startsWith("/checkout") ||
+    pathname.startsWith("/cart") ||
+    pathname.startsWith("/admin")
+  );
+}
+
+export function adminPath(pathname: string): boolean {
+  return pathname.startsWith("/admin");
+}
+
+export function loginPath(nextPath: string): string {
+  return `/login?next=${encodeURIComponent(nextPath)}`;
+}
+
+export function profileEntry(profile: unknown, nextPath: string): string | null {
+  if (!profile) {
+    return loginPath(nextPath);
+  }
+  return null;
+}
+
+export function adminEntry(profile: { role: string } | null): string | null {
+  if (!profile) {
+    return "/login?next=/admin";
+  }
+  if (profile.role !== "admin") {
+    return "/account";
+  }
+  return null;
+}
+
+export function roleMayEnterDesk(role: string | null | undefined): boolean {
+  return role === "admin";
+}
+
+export function assignedRole(value: unknown): "admin" | "customer" {
+  return value === "admin" ? "admin" : "customer";
+}

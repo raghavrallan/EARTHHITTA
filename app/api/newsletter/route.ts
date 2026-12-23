@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { newsletterResult } from "@/lib/errors";
 import { emailSchema } from "@/lib/validation";
 import { createClient } from "@/lib/supabase/server";
 
@@ -13,10 +14,11 @@ export async function POST(request: Request) {
 
   const supabase = await createClient();
   const { error } = await supabase.from("newsletter_subscribers").insert({ email: parsed.data });
-  if (error?.code === "23505") {
+  const outcome = newsletterResult(error?.code);
+  if (outcome === "already") {
     return NextResponse.json({ created: false });
   }
-  if (error) {
+  if (outcome === "failed") {
     return NextResponse.json({ error: "The harvest list could not be saved." }, { status: 500 });
   }
   return NextResponse.json({ created: true });

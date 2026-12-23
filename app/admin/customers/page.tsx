@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { setRole } from "@/app/admin/actions";
-import { matchesQuery } from "@/app/admin/desk";
-import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote } from "@/app/admin/desk-ui";
+import { customerOrderStats, customerPhoneLabel, roleChangeAllowed, withQuery } from "@/app/admin/desk";
+import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote, IncompleteNote } from "@/app/admin/desk-ui";
+import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { quietButton } from "@/components/ui/forms";
 import { requireAdmin } from "@/lib/auth";
+import { DESK_PAGE_SIZE, deskPage, listIsIncomplete, orIlike, pageRange } from "@/lib/desk-helpers";
 import { formatMoney } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 
@@ -22,21 +24,14 @@ interface CustomerOrder {
   phone: string | null;
   created_at: string;
   status: string;
+  payment_status: string;
   total_cents: number;
-}
-
-interface PersonStats {
-  hasOrder: boolean;
-  phone: string | null;
-  lastOrder: string | null;
-  orderCount: number;
-  spentCents: number;
 }
 
 export default function CustomersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; q?: string }>;
+  searchParams: Promise<{ notice?: string; q?: string; page?: string }>;
 }) {
   return (
     <Suspense fallback={<RouteLoading />}>
@@ -48,14 +43,29 @@ export default function CustomersPage({
 async function Customers({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; q?: string }>;
+  searchParams: Promise<{ notice?: string; q?: string; page?: string }>;
 }) {
   const admin = await requireAdmin();
-  const { notice, q } = await searchParams;
+  const { notice, q, page: pageParam } = await searchParams;
+  const query = q?.trim() ?? "";
+  const page = deskPage(pageParam);
+  const { from, to } = pageRange(page);
   const supabase = await createClient();
+  let peopleRequest = supabase
+    .from("profiles")
+    .select("id, email, full_name, role, created_at", { count: "exact" })
+    .order("created_at", { ascending: false })
+    .range(from, to);
+  if (query) {
+    peopleRequest = peopleRequest.or([orIlike("full_name", query), orIlike("email", query)].join(","));
+  }
   const [peopleResult, ordersResult] = await Promise.all([
-    supabase.from("profiles").select("id, email, full_name, role, created_at").order("created_at", { ascending: false }),
-    supabase.from("orders").select("user_id, phone, created_at, status, total_cents").order("created_at", { ascending: false }),
+    peopleRequest,
+    supabase
+      .from("orders")
+      .select("user_id, phone, created_at, status, total_cents, payment_status", { count: "exact" })
+      .order("created_at", { ascending: false })
+      .range(0, DESK_PAGE_SIZE - 1),
   ]);
   if (peopleResult.error) {
     throw new Error(peopleResult.error.message);
@@ -64,11 +74,11 @@ async function Customers({
     throw new Error(ordersResult.error.message);
   }
 
-  const stats = statsFor((ordersResult.data ?? []) as CustomerOrder[]);
-  const people = ((peopleResult.data ?? []) as Person[]).filter((person) =>
-    matchesQuery(q, [person.full_name, person.email]),
-  );
-  const query = q?.trim() ?? "";
+  const stats = customerOrderStats((ordersResult.data ?? []) as CustomerOrder[]);
+  const people = (peopleResult.data ?? []) as Person[];
+  const incompletePeople = listIsIncomplete(peopleResult.count, people.length, page);
+  const hasMorePeople = (peopleResult.count ?? 0) > page * DESK_PAGE_SIZE;
+  const incompleteOrders = listIsIncomplete(ordersResult.count, (ordersResult.data ?? []).length, 1);
 
   return (
     <div className="flex flex-col gap-6">
@@ -81,8 +91,20 @@ async function Customers({
           </Link>
         </p>
       ) : null}
+      {incompletePeople ? (
+        <IncompleteNote
+          loaded={people.length}
+          total={peopleResult.count}
+          page={page}
+          prevHref={page > 1 ? withQuery("/admin/customers", { q: query, page: String(page - 1) }) : undefined}
+          nextHref={hasMorePeople ? withQuery("/admin/customers", { q: query, page: String(page + 1) }) : undefined}
+        />
+      ) : null}
+      {incompleteOrders ? (
+        <IncompleteNote loaded={(ordersResult.data ?? []).length} total={ordersResult.count} page={1} />
+      ) : null}
       {people.length === 0 ? (
-        <EmptyNote>{query ? "No accounts match that search." : "No accounts yet."}</EmptyNote>
+        <EmptyNote>{query ? "No accounts match that search. A filter or search is active." : "No accounts yet."}</EmptyNote>
       ) : (
         <DeskTable className="min-w-[56rem]">
           <thead>
@@ -90,8 +112,8 @@ async function Customers({
               <th scope="col" className={deskHead}>Name</th>
               <th scope="col" className={deskHead}>Email</th>
               <th scope="col" className={deskHead}>Phone</th>
-              <th scope="col" className={deskHead}>Orders</th>
-              <th scope="col" className={deskHead}>Spent</th>
+              <th scope="col" className={deskHead}>Checkouts</th>
+              <th scope="col" className={deskHead}>Paid spend</th>
               <th scope="col" className={deskHead}>Last order</th>
               <th scope="col" className={deskHead}>Role</th>
             </tr>
@@ -103,18 +125,26 @@ async function Customers({
                 <tr key={person.id}>
                   <td className={deskCell}>{person.full_name || "Unnamed"}</td>
                   <td className={deskCell}>{person.email}</td>
-                  <td className={deskCell}>{phoneLabel(row)}</td>
+                  <td className={deskCell}>{customerPhoneLabel(row)}</td>
                   <td className={`${deskCell} tabular-nums`}>{row?.orderCount ?? 0}</td>
                   <td className={`${deskCell} tabular-nums`}>{formatMoney(row?.spentCents ?? 0)}</td>
                   <td className={deskCell}>{row?.lastOrder ?? "—"}</td>
                   <td className={deskCell}>
                     <div className="flex flex-wrap items-center gap-3">
                       <span>{person.role}</span>
-                      {person.id !== admin.id ? (
+                      {roleChangeAllowed(admin.id, person.id) ? (
                         <form action={setRole}>
                           <input type="hidden" name="userId" value={person.id} />
                           <input type="hidden" name="role" value={person.role === "admin" ? "customer" : "admin"} />
-                          <button className={quietButton}>{person.role === "admin" ? "Make customer" : "Make admin"}</button>
+                          <ConfirmSubmit
+                            label={person.role === "admin" ? "Make customer" : "Make admin"}
+                            message={
+                              person.role === "admin"
+                                ? `Make ${person.full_name || person.email} a customer? They will lose desk access.`
+                                : `Make ${person.full_name || person.email} an admin? They will be able to change the catalog, orders, and roles.`
+                            }
+                            className={quietButton}
+                          />
                         </form>
                       ) : null}
                     </div>
@@ -129,35 +159,3 @@ async function Customers({
   );
 }
 
-function statsFor(orders: CustomerOrder[]): Map<string, PersonStats> {
-  const map = new Map<string, PersonStats>();
-  const sorted = [...orders].sort((left, right) => right.created_at.localeCompare(left.created_at));
-  for (const order of sorted) {
-    const current = map.get(order.user_id) ?? {
-      hasOrder: false,
-      phone: null,
-      lastOrder: null,
-      orderCount: 0,
-      spentCents: 0,
-    };
-    if (!current.hasOrder) {
-      current.hasOrder = true;
-      current.phone = order.phone;
-      current.lastOrder = order.created_at.slice(0, 10);
-    }
-    if (order.status !== "cancelled") {
-      current.orderCount += 1;
-      current.spentCents += order.total_cents;
-    }
-    map.set(order.user_id, current);
-  }
-  return map;
-}
-
-function phoneLabel(row: PersonStats | undefined): string {
-  if (!row?.hasOrder) {
-    return "No order";
-  }
-  const phone = row.phone?.trim();
-  return phone ? phone : "No phone";
-}

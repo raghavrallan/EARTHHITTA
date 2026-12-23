@@ -1,4 +1,8 @@
+import { awaitingPayment, orderFigures, type AccountShipmentTracking } from "@/lib/account";
 import { createClient } from "@/lib/supabase/server";
+
+export { awaitingPayment, orderFigures };
+export type { AccountShipmentTracking };
 
 export interface AccountOrderItem {
   name: string;
@@ -12,7 +16,7 @@ export interface AccountOrderItem {
 
 export interface AccountOrder {
   id: string;
-  status: "placed" | "fulfilled" | "cancelled";
+  status: "placed" | "fulfilled" | "cancelled" | "expired";
   totalCents: number;
   subtotalCents: number;
   shippingCents: number;
@@ -28,6 +32,8 @@ export interface AccountOrder {
   paymentStatus: "unpaid" | "paid" | "failed";
   awaitingRazorpay: boolean;
   items: AccountOrderItem[];
+  /** Status, courier, awb only — from get_own_order_shipment (never last_error / label_url). */
+  shipment: AccountShipmentTracking | null;
 }
 
 interface RawProduct {
@@ -74,7 +80,7 @@ function firstProduct(value: RawItem["products"]): RawProduct | null {
   return Array.isArray(value) ? (value[0] ?? null) : value;
 }
 
-function mapOrder(row: RawOrder): AccountOrder {
+function mapOrder(row: RawOrder, shipment: AccountShipmentTracking | null = null): AccountOrder {
   return {
     id: row.id,
     status: row.status,
@@ -91,7 +97,7 @@ function mapOrder(row: RawOrder): AccountOrder {
     country: row.country,
     phone: row.phone,
     paymentStatus: row.payment_status,
-    awaitingRazorpay: row.payment_status === "unpaid" && Boolean(row.razorpay_order_id),
+    awaitingRazorpay: awaitingPayment(row.payment_status, row.razorpay_order_id),
     items: (row.order_items ?? []).map((item) => {
       const product = firstProduct(item.products);
       return {
@@ -104,6 +110,26 @@ function mapOrder(row: RawOrder): AccountOrder {
         summary: product?.summary ?? null,
       };
     }),
+    shipment,
+  };
+}
+
+async function fetchOwnOrderShipment(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orderId: string,
+): Promise<AccountShipmentTracking | null> {
+  const { data, error } = await supabase.rpc("get_own_order_shipment", { p_order: orderId }).maybeSingle();
+  if (error) {
+    throw new Error(error.message);
+  }
+  if (!data) {
+    return null;
+  }
+  const row = data as { status: string; courier: string | null; awb: string | null };
+  return {
+    status: row.status,
+    courier: row.courier ?? null,
+    awb: row.awb ?? null,
   };
 }
 
@@ -117,7 +143,9 @@ export async function listAccountOrders(userId: string): Promise<AccountOrder[]>
   if (error) {
     throw new Error(error.message);
   }
-  return ((data ?? []) as RawOrder[]).map(mapOrder);
+  const rows = (data ?? []) as RawOrder[];
+  const shipments = await Promise.all(rows.map((row) => fetchOwnOrderShipment(supabase, row.id)));
+  return rows.map((row, index) => mapOrder(row, shipments[index] ?? null));
 }
 
 export async function getAccountOrder(userId: string, orderId: string): Promise<AccountOrder | null> {
@@ -131,7 +159,11 @@ export async function getAccountOrder(userId: string, orderId: string): Promise<
   if (error) {
     throw new Error(error.message);
   }
-  return data ? mapOrder(data as RawOrder) : null;
+  if (!data) {
+    return null;
+  }
+  const shipment = await fetchOwnOrderShipment(supabase, orderId);
+  return mapOrder(data as RawOrder, shipment);
 }
 
 export interface AccountReview {
@@ -164,13 +196,4 @@ export async function listAccountReviews(userId: string): Promise<AccountReview[
       productSlug: product?.slug ?? null,
     };
   });
-}
-
-export function orderFigures(orders: AccountOrder[]) {
-  const active = orders.filter((order) => order.status !== "cancelled");
-  return {
-    count: orders.length,
-    open: orders.filter((order) => order.status === "placed").length,
-    spentCents: active.reduce((sum, order) => sum + order.totalCents, 0),
-  };
 }
