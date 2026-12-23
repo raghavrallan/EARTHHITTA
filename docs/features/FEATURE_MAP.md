@@ -39,6 +39,14 @@ assertion: Shop keeps a known ritual and sort, falls back when they are unknown,
 ```
 
 ```feature
+id: collection-pages
+status: tested
+code: app/shop/[slug]/page.tsx, components/storefront/collection-view.tsx, components/storefront/collection-faq.tsx, lib/collection-pages.ts, lib/queries/catalog.ts
+test: tests/features/collection-pages.test.ts
+assertion: Teas, face oils, and hair and lip each have Stitch section copy, and the FAQ accordion splits /pages/faq body paragraphs on the first question mark.
+```
+
+```feature
 id: bag
 status: tested
 code: app/cart/page.tsx, app/actions.ts, app/api/cart/route.ts, components/storefront/cart-editor.tsx, components/storefront/bag-quote.tsx, components/storefront/add-button.tsx, lib/queries/commerce.ts, lib/validation.ts
