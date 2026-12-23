@@ -10,6 +10,7 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 
 | Issue | Resolution |
 | --- | --- |
+| Anon could read `product_images` / `product_variants` for unpublished products (and inactive variants). | SELECT policies require a published parent (or admin); variants also require `active` unless admin. |
 | Account order page hid shipment tracking; no Expired label; Cancel shown when `cancel_order` would fail (Phase 2 PR2). | Narrow `get_own_order_shipment` RPC (status/courier/awb); Expired/Failed labels; Cancel via `canCancelAccountOrder` aligned with live RPC. |
 | Empty anon/publishable keys made `lib/env.ts` and `proxy.ts` fall back to the service role (RLS bypass); missing proxy keys called `NextResponse.next()`. | Public clients use anon then publishable only; proxy fails closed with generic 500. Checkout/desk missing service-role → plain errors; webhook stays 5xx. |
 | Dashboard `from`/`to` with a shaped but impossible day (`2026-13-40`) threw in `windowBounds` and 500'd `/admin`. | `isCalendarDate` / `dayParam` accept only real UTC calendar days; invalid ends fall back to the default range. |

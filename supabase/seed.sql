@@ -168,6 +168,129 @@ insert into public.products (
   6
 );
 
+-- PDP gallery, vessel options, ritual steps, and results panel from the Stitch Kumkumadi detail screen.
+-- Variant prices are dummy display values; cart and stock stay on products.
+
+update public.products
+set
+  ritual_steps = '{
+    "title": "The Evening Radiance Ritual",
+    "intro": "Transform your skincare routine into an intentional sensory meditation for restorative sleep and luminous dawn awakening.",
+    "steps": [
+      {
+        "number": "1",
+        "title": "Awaken the Canvas",
+        "body": "Generously mist your face and decolletage with chilled Ruby Hibiscus Floral Mist or steam with a damp warm towel. Botanical face oils penetrate three times deeper when applied to a damp humectant-primed surface."
+      },
+      {
+        "number": "2",
+        "title": "Warm the Sacred Nectar",
+        "body": "Dispense precisely 3 to 4 drops into the hollow of your palm. Gently rub palms together for five seconds. The kinetic heat activates the saffron''s volatile terpenes and releases the grounding Mysore sandalwood notes."
+      },
+      {
+        "number": "3",
+        "title": "Marma Point Acupressure",
+        "body": "Press palms firmly into cheeks, forehead, and throat. Using the pads of your ring fingers, massage in sweeping upward motions across the jawline toward the temples, stimulating the Apana lymph nodes for deep drainage."
+      },
+      {
+        "number": "4",
+        "title": "Rest in Luminous Ojas",
+        "body": "Cup your hands over your nose and take three long, diaphragmatic breaths. Allow the bio-lipids to regenerate your lipid matrix uninterrupted while you sleep. Awaken to replenished, luminous clarity."
+      }
+    ]
+  }'::jsonb,
+  results_panel = '{
+    "eyebrow": "Documented Efficacy",
+    "title": "Observed Over 28 Lunar Days",
+    "intro": "Clinical sensory study conducted with 84 diverse ritualists practicing daily evening application over one full skin-turnover cycle.",
+    "attribution": "Independent Third-Party Dermatological Panel",
+    "stats": [
+      {
+        "value": "96%",
+        "body": "Noticed visibly luminous, lit-from-within complexion and healthy tone within 7 days."
+      },
+      {
+        "value": "94%",
+        "body": "Reported measurable reduction in post-inflammatory acne pigmentation and dark sun spots."
+      },
+      {
+        "value": "98%",
+        "body": "Confirmed their moisture barrier felt deeply cushioned and supple without residual greasiness."
+      },
+      {
+        "value": "100%",
+        "body": "Experienced zero pore congestion, non-comedogenic tolerance, and zero inflammatory flare-ups."
+      }
+    ]
+  }'::jsonb
+where id = 'b0000000-0000-4000-8000-000000000001';
+
+insert into public.product_images (id, product_id, url, alt, sort_order) values
+(
+  'c0000000-0000-4000-8000-000000000001',
+  'b0000000-0000-4000-8000-000000000001',
+  'https://lh3.googleusercontent.com/aida-public/AB6AXuDJWyELEuUBnkiBV6U22VfFGOtPhF_dQUF8NLityJ00QXtxPzGEZMQjlO49wO0U2wA6d5_9Y0yaEyf_4_WWXk5qUPp_9vIKRAv37PVFGa_IEckFdXULDOdpf3772UzyoK27PKBQZKtn1bgTBQObYAzZNNHobpfhdOsOFVMAnCxQEZ2hzp9jJ09C3RCy9Cy1JRicNpgp-r2zUmDOX-X7vI39tdEPAdVzPDocTBzvGGKz',
+  'Kumkumadi Miracle Face Elixir in handcrafted amber vessel',
+  1
+),
+(
+  'c0000000-0000-4000-8000-000000000002',
+  'b0000000-0000-4000-8000-000000000001',
+  'https://lh3.googleusercontent.com/aida-public/AB6AXuAz6vy8XDs-GvkZIdlqF3a_2p51pVqZCYpTB11w2L_hRt_RQIyrDuoGqF32asGRGM6InheBjM_lyEyPjT211AhRev-vejNfu6LWlMrB0Sgbjs2pDFNGKWGeUR0PEHiMcZdYza6QbSVAdf28PAENsMn-ZkGfO1BsYJlp1-Cw-8O4iAhn7QQmm1zOjZgiuk8hO6sX-es-LvOxqCosC3lgJYARgwOXBDWvbeLXwWXedQW_',
+  'Dropper pipette viscosity',
+  2
+),
+(
+  'c0000000-0000-4000-8000-000000000003',
+  'b0000000-0000-4000-8000-000000000001',
+  'https://lh3.googleusercontent.com/aida-public/AB6AXuCn_LTeqGidVIcCQwQrNj25jPfWW3Jl3NWiCEy7acTm5OIlPiGlp12mupImONJdo7IQixVzPo97fsEfwyliHu4afRJQ9OiiRwvJPr3_kQ58O7qK7Lo5IwWP6kOyRN4YAKTfDiEbxcfVBGJvuN99vNfzSdqamgkSOETyFoQXl_f5jc4SKaZBzPcY9wbagR3CMeGTxAmV1OJ-vj2qJBgRitk-YNwDugd9rpK-aGXxWYrm',
+  'Artisanal mortar slow maceration',
+  3
+),
+(
+  'c0000000-0000-4000-8000-000000000004',
+  'b0000000-0000-4000-8000-000000000001',
+  'https://lh3.googleusercontent.com/aida-public/AB6AXuB7UCcau2nXSHUlwf93IhUTGQNPyQil-lCzj6DPz3Wh81Cr5Bd8WYwSuDZNYELZDotEm6QJLVObjavqSAynEvtSZOmFa10q09U2b9_SceieV78v6RkCxofjzcJFK7oME_uD0JGuhkWv9JyEhxDz63MsGPMBCBn58a987sBtst27EwL2rJd5tcQma95X-B5E9xiAK1NJf9Pu49Yyi7esUfdeR8FTK2Mx5XZdvVsaXNr1',
+  'Ritual application on high cheekbone',
+  4
+),
+(
+  'c0000000-0000-4000-8000-000000000005',
+  'b0000000-0000-4000-8000-000000000001',
+  'https://lh3.googleusercontent.com/aida-public/AB6AXuCvLM_yE7_iADW5POnsoHUSYIEJUf9ktDjTvqp54fJc3gtcRq9C8XkNAzWsIBXw36_WGYPTyoscSt40mFwv4D_EBg1qw-scpk1o4yCGTGHYEgQdeDGTxdMd6oJzq9vFbyTDrmJi3cOCe6DyoAg_82gVWLoiWGFf98ptu8Z4cSMZBQLyF5T2Xj6-vtEC-FTy0UG2gHhb-YTA_oPWjXj5XWtv27JwIK9i_nAtxBlzKjm4',
+  'Unboxing artisanal gift packaging',
+  5
+);
+
+insert into public.product_variants (id, product_id, label, price_cents, sku, sort_order, active) values
+(
+  'd0000000-0000-4000-8000-000000000001',
+  'b0000000-0000-4000-8000-000000000001',
+  '10 ml / 0.3 fl oz',
+  3600,
+  'KK-10',
+  1,
+  true
+),
+(
+  'd0000000-0000-4000-8000-000000000002',
+  'b0000000-0000-4000-8000-000000000001',
+  '30 ml / 1.0 fl oz — Most Cherished',
+  8800,
+  'KK-30',
+  2,
+  true
+),
+(
+  'd0000000-0000-4000-8000-000000000003',
+  'b0000000-0000-4000-8000-000000000001',
+  '50 ml / 1.7 fl oz',
+  13200,
+  'KK-50',
+  3,
+  true
+);
+
 insert into public.botanicals (origin, name, latin, body, icon, sort_order) values
 ('Kashmir Valley', 'Saffron', 'Crocus sativus', 'Hand-plucked at dawn. Concentrated in crocin and safranal for rapid hyperpigmentation alleviation and radiant cell regeneration.', 'local_florist', 1),
 ('Mysore Highlands', 'Sandalwood', 'Santalum album', 'Aged heartwood ground into cooling micro-powders. Renowned for Pitta pacification, sebum balance, and meditative skin composure.', 'forest', 2),

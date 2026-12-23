@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-23 (Phase 1 PR3 — merge shop-on-supabase #26)
+
+- Merged `origin/shop-on-supabase` (`bbdd0a3`, data PDP images/variants/ritual) into `dev/p1-pr3-lowstock-search-csv` with a merge commit (no rebase). Kept both CHANGELOG sides and the PR3 demote pack RLS asserts in `tests/commerce.mjs`.
+
 ## 2026-12-23 (Phase 1 PR3 — merge shop-on-supabase #62)
 
 - Merged `origin/shop-on-supabase` (`bd8c850`, Phase 2 PR5 SEO) into `dev/p1-pr3-lowstock-search-csv` with a merge commit (no rebase). Kept both CHANGELOG sides (PR3 desk/CSV + Phase 2 SEO).
@@ -65,6 +69,11 @@
 - docs: phase 2 drift alignment — PR3 scopes only `placed`+`failed` stock hold (unpaid already fixed); PR1 `proxy.ts` accepts anon or publishable like `lib/env.ts`, fail-closed only when URL missing or neither key set (Vercel has URL+anon only); collection route `app/shop/[slug]`; Failed via `paymentLabel` / no Expired on card+status maps; PR5 origin `https://earthhitta.vercel.app`.
 - docs: phase 2 auditor request-changes — hosted `SUPABASE_SERVICE_ROLE_KEY` gap listed with every `createServiceClient` caller + BUGS open item; PR1 generic-500 fail-closed; webhook missing-key must stay 5xx (never 2xx) so Razorpay retries; checkout/desk missing-key → plain error (today throws unhandled at `:119`/`:156`/`:34`); PR3 failed→paid retry/race + webhook no DB `details`; PR4 cookie-session client (reaffirmed); leaked-password decision dated; PR5 preview noindex keyed on `VERCEL_ENV !== "production"`; status remains draft pending owner approval.
 
+## 2026-12-16 (data: PDP RLS tighten)
+
+- Scoped `product_images` / `product_variants` SELECT to published parents (admins still see drafts). Inactive variants are admin-only on read.
+- `product_images.url` check matches the Zod host allow-list. Catalog PDP reads treat image/variant errors as empty lists.
+
 ## 2026-12-16 (CI)
 
 - CI `pull_request` triggers now include `dev/**` alongside `main` and `shop-on-supabase`, so stacked test PRs into integration branches run the full suite. Push triggers stay limited to `shop-on-supabase`.
@@ -119,6 +128,14 @@
 - `/admin/products?stock=low` filters with `atOrUnderStock` (not name search).
 - `/admin/orders` accepts `from` / `to`; each blank end is open on that side, both blank means no date limit, both set limits `created_at` (reversed ends swap). Order search includes order `id` (zod-capped `q`). Export CSV downloads the filtered set with pack columns (email + address) via admin-gated `/admin/orders/export`; formula-risk cells are prefixed with `'`; list/export page past PostgREST max_rows.
 - Docs: PAGE_INVENTORY, APPLICATION_WORKFLOWS, FEATURE_MAP, API_AND_SERVICE_DOCUMENTATION.
+
+## 2026-12-10 (data: PDP images, variants, ritual/results)
+
+- Added `product_images` and `product_variants` with RLS: public `SELECT`, admin-only `INSERT`/`UPDATE`/`DELETE` via `is_admin()`.
+- Added nullable `products.ritual_steps` and `products.results_panel` jsonb columns. Zod schemas document the shapes; empty or invalid values become `null`.
+- Seeded Kumkumadi gallery, vessel options, ritual steps, and results panel from the Stitch PDP screen. Variant prices are dummy display values.
+- `getProductBySlug` returns `images`, `variants`, `ritualSteps`, and `resultsPanel` without changing cart, checkout, or stock. Wiring variants into commerce is a separate change.
+- Migrations: `20261210140000_product_images.sql`, `20261210150000_product_variants.sql`, `20261210160000_products_ritual_steps.sql`, `20261210170000_products_results_panel.sql` (owner applies to hosted after merge). Renamed from `20261210120*` versions to avoid colliding with #30 (`20261210120000_cancel_order_nonblocking_shipment`) and #32 (`20261210130000_product_units_sold`).
 
 ## 2026-12-10 (Design source of truth)
 
