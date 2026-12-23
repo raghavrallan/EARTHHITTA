@@ -1018,9 +1018,16 @@ try {
     .single();
   assert(!p2ExpiryCartError && p2ExpiryCart, p2ExpiryCartError?.message ?? "p2 expiry fixture cart missing.");
 
-  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+  // Mindful Herbal Tea is 3200 paise; qty 7 → 22400 paise meets the ₹199 (19900) minimum.
+  // Hold enough stock for concurrent P2 fixtures that stay placed (young/paid/race).
+  const p2ExpiryLineQty = 7;
+  await admin.from("products").update({ stock: Math.max(startingStock, 80) }).eq("id", productId);
 
-  async function placeP2ExpiryOrder(keySuffix, quantity = 3) {
+  async function placeP2ExpiryOrder(keySuffix, quantity = p2ExpiryLineQty) {
+    assert(
+      quantity * 3200 >= 19900,
+      `p2 expiry fixture qty ${quantity} is below the ₹199 minimum for Mindful Herbal Tea.`,
+    );
     await admin.from("order_attempts").delete().eq("user_id", p2ExpiryAuth.user.id);
     await p2ExpiryBuyer.from("cart_items").delete().eq("cart_id", p2ExpiryCart.id);
     await p2ExpiryBuyer.from("cart_items").insert({
@@ -1042,7 +1049,7 @@ try {
   }
 
   // 1. failed + placed, older than 30 min → expired, stock +qty once; second run no-op
-  const failedOldQty = 3;
+  const failedOldQty = p2ExpiryLineQty;
   const failedOldId = await placeP2ExpiryOrder("failed-old", failedOldQty);
   await admin.from("orders").update({ payment_status: "failed", created_at: minutesAgoIso(31) }).eq("id", failedOldId);
   const { data: stockBeforeFailedOld } = await admin.from("products").select("stock").eq("id", productId).single();
@@ -1078,7 +1085,7 @@ try {
   );
 
   // 2. failed + placed, younger than 30 min → untouched, stock still held
-  const failedYoungQty = 2;
+  const failedYoungQty = p2ExpiryLineQty;
   const failedYoungId = await placeP2ExpiryOrder("failed-young", failedYoungQty);
   await admin.from("orders").update({ payment_status: "failed", created_at: minutesAgoIso(10) }).eq("id", failedYoungId);
   const { data: stockBeforeFailedYoung } = await admin.from("products").select("stock").eq("id", productId).single();
@@ -1099,7 +1106,7 @@ try {
   );
 
   // 3. unpaid + placed, older than 30 min → still expires with stock restored (regression)
-  const unpaidOldQty = 4;
+  const unpaidOldQty = p2ExpiryLineQty;
   const unpaidOldId = await placeP2ExpiryOrder("unpaid-old", unpaidOldQty);
   await admin.from("orders").update({ created_at: minutesAgoIso(31) }).eq("id", unpaidOldId);
   const { data: stockBeforeUnpaidOld } = await admin.from("products").select("stock").eq("id", productId).single();
@@ -1119,7 +1126,7 @@ try {
   );
 
   // 4. paid + placed, older than 30 min → never touched
-  const paidOldQty = 2;
+  const paidOldQty = p2ExpiryLineQty;
   const paidOldId = await placeP2ExpiryOrder("paid-old", paidOldQty);
   await admin
     .from("orders")
@@ -1143,7 +1150,7 @@ try {
   );
 
   // 5. failed → captured while still placed and under 30 min → paid, not expired later; shipment enqueue still happens
-  const retryQty = 2;
+  const retryQty = p2ExpiryLineQty;
   const retryId = await placeP2ExpiryOrder("failed-then-paid", retryQty);
   const retryRazorpayOrderId = `order_p2pr3_retry_${stamp}`;
   await admin
@@ -1212,8 +1219,8 @@ try {
   assert((retryJobs ?? []).length >= 1, "capture path should enqueue book_shipment.");
 
   // 1b. 2+ expired orders (failed and unpaid) sharing one product → stock += sum(qty) once
-  const sharedFailedQty = 3;
-  const sharedUnpaidQty = 5;
+  const sharedFailedQty = p2ExpiryLineQty;
+  const sharedUnpaidQty = 8;
   const sharedFailedId = await placeP2ExpiryOrder("shared-failed", sharedFailedQty);
   const sharedUnpaidId = await placeP2ExpiryOrder("shared-unpaid", sharedUnpaidQty);
   await admin
@@ -1247,7 +1254,7 @@ try {
   );
 
   // 6. race: already paid cannot be expired even if backdated
-  const raceQty = 2;
+  const raceQty = p2ExpiryLineQty;
   const raceId = await placeP2ExpiryOrder("race-paid", raceQty);
   await admin.from("orders").update({ payment_status: "paid" }).eq("id", raceId);
   await admin.from("orders").update({ created_at: minutesAgoIso(60) }).eq("id", raceId);
