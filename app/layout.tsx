@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { Analytics } from "@vercel/analytics/next";
 import { Manrope, Playfair_Display } from "next/font/google";
+import { allowsSearchIndexing, noindexRobots, siteOrigin } from "@/lib/seo";
 import "./globals.css";
 
 const manrope = Manrope({
@@ -15,10 +17,21 @@ const playfair = Playfair_Display({
   weight: ["400", "500", "600"],
 });
 
+const defaultTitle = "EARTHHITTA — Botanical Apothecary";
+const defaultDescription =
+  "Handcrafted herbal teas, traditional skincare, and botanical rituals from the Western Ghats and Himalayas.";
+
 export const metadata: Metadata = {
-  title: "EARTHHITTA — Botanical Apothecary",
-  description:
-    "Handcrafted herbal teas, traditional skincare, and botanical rituals from the Western Ghats and Himalayas.",
+  metadataBase: new URL(siteOrigin()),
+  title: defaultTitle,
+  description: defaultDescription,
+  openGraph: {
+    title: defaultTitle,
+    description: defaultDescription,
+    siteName: "EARTHHITTA",
+    type: "website",
+  },
+  robots: allowsSearchIndexing() ? { index: true, follow: true } : noindexRobots,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -34,7 +47,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0..1,0&display=swap"
         />
       </head>
-      <body className="min-h-full bg-surface font-body text-on-surface">{children}</body>
+      <body className="min-h-full bg-surface font-body text-on-surface">
+        {children}
+        <Analytics />
+      </body>
     </html>
   );
 }

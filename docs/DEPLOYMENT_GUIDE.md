@@ -7,7 +7,7 @@ Earthhitta is deployed on Vercel and uses hosted Supabase (project `yagjnglohlhd
 **Continuous Integration**: All changes go through automated testing before merge.
 
 **Workflow**: `.github/workflows/ci.yml`  
-**Triggers**: Pull requests into any base branch; pushes to `shop-on-supabase` only  
+**Triggers**: Pull requests into any base branch; pushes to `main`, `shop-on-supabase`, and `release/**`  
 **Tests**: Lint, typecheck, build, feature tests, migration tests, and database tests against the local Supabase stack  
 **Status**: [![CI](https://github.com/raghavrallan/EARTHHITTA/actions/workflows/ci.yml/badge.svg)](https://github.com/raghavrallan/EARTHHITTA/actions/workflows/ci.yml)  
 **Details**: See [TESTING_STRATEGY.md](TESTING_STRATEGY.md)
@@ -17,6 +17,29 @@ Jobs use checkout, pnpm, and a local Supabase CLI stack only—no repository sec
 **Branch protection** (recommended):
 - Require CI passing before merge
 - Required checks: `lint`, `typecheck`, `build`, `test-features`, `migrations`, `test-db`, `status-check`
+
+---
+
+## Release branching and tagging
+
+Production on `main` is tagged with annotated semver tags. Package version in `package.json` tracks the current major.minor line (`1.0.0` for the v1 production line).
+
+### Current production line (v1)
+
+| Artifact | Purpose |
+| --- | --- |
+| Annotated tag `v1.0.0` on `main` at `9f0cc1ca` (PR #65) | First production release — Phase 1 complete + Phase 2 PR1/PR2/PR3/PR5; live at https://earthhitta.vercel.app |
+| Branch `release/v1.0.0` | Hotfix line for patches against the v1.0.0 production cut |
+| Branch `release/v2.0.0` | Integration branch for the Phase 3 major release (`v2.0.0`) |
+
+### Semver going forward
+
+- **`v1.x.y`** — Phase 2 completion work and minor/patch fixes on the v1 line
+- **`v2.0.0`** — Phase 3 major release
+- On every production release to `main`, cut a `release/vX.Y.Z` branch and an annotated `vX.Y.Z` tag on the production commit
+- **Hosted Supabase migrations must be applied and verified before merging to `main`**
+
+Example tag message shape: `vX.Y.Z — Earthhitta production release (…)`.
 
 ---
 
@@ -51,6 +74,7 @@ npx supabase db push
 4. Build command: `pnpm build` (auto-detected)
 5. Output directory: `.next` (auto-detected)
 6. Ignored Build Step: `bash scripts/vercel-ignore.sh` (set in `vercel.json` as `ignoreCommand`)
+7. Web Analytics: root layout includes `@vercel/analytics/next`; turn on **Web Analytics** for the project in the Vercel dashboard (no extra env vars; no CSP allowlist needed in this repo)
 
 ### Ignored Build Step (docs/tests)
 
@@ -77,6 +101,7 @@ Configure these environment variables in Vercel for each environment (Production
 | --- | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL | Yes | `https://yagjnglohlhdazcabxvv.supabase.co` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase publishable/anon key (from project settings) | Yes | `eyJhbGc...` |
+| `NEXT_PUBLIC_SITE_URL` | Canonical storefront origin for sitemap, robots, and metadata | No | Leave unset to use `https://earthhitta.vercel.app` in production; previews fall back to `VERCEL_URL` |
 
 #### Server-Only Secrets
 
@@ -120,13 +145,13 @@ In the Supabase dashboard for project `yagjnglohlhdazcabxvv`:
 
 The app is configured to serve images from:
 - `lh3.googleusercontent.com` — Stitch design images
-- `yagjnglohlhdazcabxvv.supabase.co/storage/v1/object/public/**` — Supabase Storage
+- `yagjnglohlhdazcabxvv.supabase.co/storage/v1/object/public/**` — Supabase Storage (bucket `product-images` for desk uploads; public read)
 
-Additional hosts can be added in `next.config.ts` → `images.remotePatterns`.
+Ensure migrations `20261216193240_product_images_bucket.sql`, `20261216193245_product_images_drop_list_select.sql`, and `20261216193400_product_images_admin_select.sql` are applied on hosted before relying on desk image upload. Additional hosts can be added in `next.config.ts` → `images.remotePatterns` only when the allow-list in `validateImageUrl` is updated to match.
 
 ## Order Expiry & Jobs Strategy (pg_cron)
 
-Unpaid orders expire after 30 minutes and their stock is restored. Shipping/tracking jobs process every minute. Both are scheduled using **pg_cron** and work on Vercel Hobby plan.
+`placed` orders that stay `unpaid` or `failed` expire after 30 minutes and their stock is restored once (paid orders are never expired). Shipping/tracking jobs process every minute. Both are scheduled using **pg_cron** and work on Vercel Hobby plan.
 
 ### Implementation
 

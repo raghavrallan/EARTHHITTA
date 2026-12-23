@@ -12,6 +12,7 @@ interface CollectionViewProps {
     slug: string;
     name: string;
     eyebrow: string;
+    headline: string | null;
     description: string;
     image: string;
     imageAlt: string;
@@ -30,7 +31,7 @@ export function CollectionView({ collection, copy, products, faqEntries }: Colle
             <span className="font-body text-label uppercase text-secondary">{collection.eyebrow}</span>
             <h1 className="font-display text-display tracking-tight text-primary">{collection.name}</h1>
             <p className="max-w-xl font-display text-headline-md italic text-primary-container">
-              {copy.heroAccent}
+              {collection.headline?.trim() || copy.heroAccent}
             </p>
             <p className="max-w-xl font-body text-body-lg leading-relaxed text-on-surface-variant">
               {collection.description}

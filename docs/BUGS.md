@@ -4,6 +4,96 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Admin pack slip print, error text, shipment label, and line keys (2026-12-23)
+
+**Fixed**: Landscape print of `/admin/orders/[id]` kept `lg:grid` on the desk frame, so hiding the rail left the slip in a 16rem column. A failed order query threw the raw PostgREST message. Shipment status `in_transit` rendered as `In_transit`. Two order lines with the same name and unit price shared a React key.
+
+**Fix**: `DeskFrame` adds `print:block`. `getAdminOrderDetail` logs the query error and throws `The order could not load.` `adminShipmentStatusLabel` replaces underscores with spaces before capitalizing. The pack slip selects `order_items.id` and keys each line on that id.
+
+**Blast radius**: Admin pack slip screen and print only.
+
+---
+
+## Journal category searchParams array crash (2026-12-16)
+
+**Fixed**: `/journal?category=a&category=b` arrived as `string[]`, so `rawCategory?.trim()` threw and the page 500’d.
+
+**Fix**: `parseJournalCategory` / `buildJournalIndex` in `lib/journal.ts` parse with Zod (`string | string[]`), take the first value, trim, and never throw. Missing/empty → all essays; an unknown category filters to an empty list. Covered in `tests/features/journal.test.ts`.
+
+**Blast radius**: `/journal` category filter only.
+
+---
+
+## Stitch Journal Index Mismatch (2026-12-10)
+
+**Fixed**: `/journal` did not match the Google Stitch screen **The Journal (Stories Inspired by Nature)** (`2da4bd456f99403aab4daedaa6cf1565`).
+
+**Issue**: The page used PageIntro title “Readings on rhythmic living” and a flat three-column grid of every essay. Stitch wants the title **The Journal (Stories Inspired by Nature)**, a featured hero for the first post, category chips from existing `journal_posts.category` values, a remaining-post grid, and an Apothecary Correspondence newsletter block.
+
+**Fix**: Rebuilt `app/journal/page.tsx` for that layout. Category filter uses `?category=` (no schema change). Newsletter reuses existing `NewsletterForm` (`banner` variant → `subscribeToSanctuary`). Live header kept via `StoreFrame`.
+
+**Design review (PR #27)**: h1 uses `text-headline-lg` with `lg:text-[68px]` and an italic `text-secondary` span for `(Stories Inspired by Nature)`; featured pill shows the category; “Featured Essay” sits on the image stamp; Read Article uses `bg-primary`; featured and newsletter h2s use the Stitch large lg sizes; grid cards use `text-secondary` category + a “Read Story →” row. Author byline stays deferred (waits on #29).
+
+**Blast radius**: Visual / layout on `/journal` only. No commerce, auth, or schema changes.
+
+---
+
+## Product image Server Action body caps (2026-12-16)
+
+**Fixed**: Desk image upload sent file bytes through a Server Action, so Next’s default **1 MB** `bodySizeLimit` and Vercel’s **4.5 MB** function request body cap rejected valid images under the documented 5 MB product-images limit.
+
+**Fix**: Browser-direct upload. `createCatalogImageUpload` (`requireAdmin`) validates name/MIME/size with zod and returns `createSignedUploadUrl` data; the client uploads with `uploadToSignedUrl`. `saveProduct` / `saveJournal` take `imageStoragePath`, confirm the path under `products/` or `journal/` and that the object exists, then store the public URL. Failed saves remove only validated orphan paths (never a raw client path that failed the prefix check); remove errors surface a safe message. Storage RLS was not weakened.
+
+**Blast radius**: Admin image upload UI and save path only.
+
+---
+
+## product-images Storage SELECT dropped too far (2026-12-16)
+
+**Fixed**: Hosted migration `20261216193245` dropped `product_images_select` with no replacement. Storage update/delete need SELECT under RLS, so admin update and orphan cleanup failed in Database Tests (run `49884865989`: “new row violates row-level security policy”).
+
+**Fix**: Hosted follow-up `20261216193400_product_images_admin_select.sql` creates an admin-only SELECT (`bucket_id = 'product-images' and is_admin()`). Repo filenames match hosted (`93240` / `93245` / `93400`); do not fold them. Public shop reads stay on public object URLs.
+
+**Blast radius**: Storage RLS for `product-images` only.
+
+---
+
+## Announcement promised a sample below checkout minimum (2026-12-10)
+
+**Fixed**: Seed announcement said complimentary ritual sample with orders over ₹75 while `minimum_order_cents` defaults to 19900 paise (₹199), so checkout never reaches that threshold.
+
+**Fix**: Seed stores `{{minimum_order}}` and sets `minimum_order_cents` explicitly. Storefront chrome resolves the token from `store_settings.minimum_order_cents` via `formatAnnouncement` (`lib/announcement.ts`, `lib/queries/frame.ts`, `lib/queries/home.ts`). No hardcoded ₹199 in copy.
+
+---
+
+## Commerce test declared `guest` twice after base merge (2026-12-23)
+
+**Fixed**: `pnpm test:db` failed to parse `tests/commerce.mjs` with `SyntaxError: Identifier 'guest' has already been declared` after merging `shop-on-supabase`.
+
+**Fix**: Keep both assertion blocks. Botanical RLS and seed checks reuse `anonCatalog`; the later `product_units_sold` anon RPC uses that same client.
+
+---
+
+## PDP product read failed before hosted ritual/results columns (2026-12-23)
+
+**Fixed**: `/products/[slug]` threw `column products.ritual_steps does not exist` on the hosted database, which has not received the #26 migrations yet.
+
+**Issue**: After #26, `getProductBySlug` selected `ritual_steps` and `results_panel`. Image and variant reads already treated missing tables as empty lists, but a missing jsonb column failed the whole product query.
+
+**Fix**: If that select reports a missing `ritual_steps` or `results_panel` column, the query retries without those fields and the parsers receive null.
+
+---
+## PDP images/variants SELECT leaked unpublished rows (2026-12-16)
+
+**Fixed**: `product_images` and `product_variants` SELECT policies used `using (true)`, so anon could read gallery URLs, SKUs, and prices for unpublished products, and inactive variants.
+
+**Issue**: `products_select` already hides unpublished products from anon, but the child-table policies did not follow the parent. Direct PostgREST reads exposed draft catalog media and vessel options.
+
+**Fix**: Scoped both SELECT policies to the parent product (`published` or `is_admin()`). Variants also require `active` unless the caller is admin. Tightened `product_images.url` to the same https host allow-list as Zod (`lh3.googleusercontent.com` / `*.supabase.co`). Catalog reads treat image/variant query failures as empty lists instead of leaking PostgREST messages.
+
+**Migrations** (edited in place; not yet on hosted / `shop-on-supabase`): `20261210140000_product_images.sql`, `20261210150000_product_variants.sql`.
+---
+
 ## Stitch Global Section Spacing Mismatch (G1) (2026-12-10)
 
 **Fixed**: Storefront home sections did not match the Google Stitch spacing token.
@@ -125,13 +215,24 @@ alter table public.orders alter column user_id drop not null;
 | Fixed | Where | What broke | Change |
 | --- | --- | --- | --- |
 | 2026-12-10 | `/shop/[slug]` | Collection pages used a plain `PageIntro` and product cards only. They did not match the Stitch teas, face oils, and hair and lip artboards (hero with collection image, value cards, ingredient story, ritual steps, dark brand band, FAQ). | Replaced the intro with a hero from `collections.image_url` and eyebrow, added Stitch section copy in `lib/collection-pages.ts`, kept the live product grid and ₹ prices, and reused `/pages/faq` for the accordion. |
+| 2026-12-10 | `/journal/[slug]` | Essay detail was a single narrow column and missed the Stitch article chrome (TOC, pull quote, related formulations, botanical archive, Letters from Nature). | `EditorialArticle` gains `layout="journal"`: two columns on desktop with TOC from optional `##` headings, Stitch pull quote, related products from existing catalog queries, archive strip of other posts, and reused `NewsletterForm` (banner → `subscribeToSanctuary`). Seasonal/pharmacopeia widgets left out (need structured content). Story uses `StoryScreen`; policy pages stay on the simple layout. |
+| 2026-12-10 | `/story` | Design mismatch: the route rendered one `EditorialArticle` instead of the Stitch Our Story six sections (hero with four stats, Kerala kitchen, Law of 40 Vessels band, terroir cards, founder notebooks, closing CTA). | `StoryScreen` in `components/storefront/story-screen.tsx` builds those sections from Stitch copy and patterns from `philosophy.tsx` / `sanctuary.tsx`. Still reads `editorial_pages` for kicker, subtitle, body, and image. Kitchen quote and founder notebooks name Anita Bhalla (live founder exception over the Stitch design name). No schema or commerce changes. |
+| 2026-12-23 | `tests/commerce.mjs` | After merging `shop-on-supabase`, `test:db` failed with `Identifier 'guest' has already been declared`. The journal/collection RLS block and the later `product_units_sold` anon check both declared `const guest`. | Journal/collection RLS checks and the later `product_units_sold` anon RPC reuse `anonCatalog`. After merging design seed content (#31), `pnpm test:db` passed (414 assertions). |
+| 2026-12-23 | `/products/[slug]` | After #26, the product read selected `ritual_steps` / `results_panel`, so hosted (migrations not applied) returned `column products.ritual_steps does not exist` and the page failed. | `getProductBySlug` retries without those columns and parses them as null. |
+| 2026-12-16 | `expire_stale_orders` stock restore | `UPDATE products … FROM order_items` applied only one joined row per product when several expired orders shared a `product_id`, so the other orders' quantities were never restored (inherited from `20261209200000`; caught in #59 review). | `20261217100000_expire_failed_payment_orders.sql` aggregates `sum(quantity)` by `product_id` before updating stock. |
+| 2026-12-16 | Failed-payment stock | `payment.failed` / `markPaymentFailed` left `placed`+`failed` holding stock forever; `expire_stale_orders` only expired `unpaid`. | Migration `20261217100000_expire_failed_payment_orders.sql` expires `placed` + `unpaid`/`failed` after 30 minutes and restores stock once; paid never touched; same `earthhitta-expire-stale-orders` cron. |
+| 2026-12-16 | Razorpay webhook errors | Capture/fail DB errors returned `details: error.message` in JSON. | Log server-side; response body is a plain `{ error: "..." }` with no Postgres details. |
+| 2026-12-16 | Account orders (Phase 2 PR2) | Account order detail had no shipment fields; status maps omitted Expired; Cancel showed for every placed order even when `cancel_order` would refuse. | `get_own_order_shipment` RPC (status/courier/awb only); Expired + Failed labels on detail and cards; Cancel gated with `canCancelAccountOrder` to match live cancel rules. |
 | 2026-12-16 | Supabase keys / proxy | `lib/env.ts` and `proxy.ts` fell back to `SUPABASE_SERVICE_ROLE_KEY` when anon/publishable were empty, so anonymous public reads bypassed RLS; missing keys in proxy called `NextResponse.next()`. | `supabaseAnonKey()` throws naming `NEXT_PUBLIC_SUPABASE_ANON_KEY` when neither public key is set; proxy accepts anon then publishable and fails closed with a generic 500. Checkout stamp / `markPaymentFailed` and desk `queueShipment` return plain errors when the service-role key is missing; webhook still 5xx. Hosted service-role gap stays open above. Phase 2 PR1. |
 | 2026-12-16 | Admin dashboard | `dashboardRange` accepted `YYYY-MM-DD` shape only, so `/admin?from=2026-13-40` made `windowBounds` throw a RangeError and return 500. | `isCalendarDate` / `dayParam` require a real UTC calendar day (round-trip year/month/day); nonsense days fall back to the default 30-day window and never throw. Fix #30; lock in `tests/features/admin-desk.test.ts` (isCalendarDate + dashboardRange cases ~170–220). |
+| 2026-12-10 | `/products/[slug]` | Product detail reused the home “Small Batches” craft block and mismatched Stitch section titles (Named in this formulation / Other formulations). Reviews showed only a thin rating line. A first UI pass then hard-coded Kumkumadi scent/dosha/composition and a 21-day method onto every PDP. | UI-only PDP: Four Pillar Botanicals and Designed to Pair in Synergy titles; craft_steps restored as the phase-card source; fact chips from product fields only; botanicals accordion only when notes match; richer review summary labeled from the reviews shown. Hard-coded Kumkumadi copy removed. Catalog now returns gallery, variants, ritual steps, and results; this page still shows the primary photograph. |
 | 2026-12-10 | Admin orders (B1) | Packing list had no street, region, postal code, or email; a queued shipment showed airway bill None. | `/admin/orders` shows email and a compact address; shipment column shows status when awb is null. |
 | 2026-12-10 | Admin orders (B2) | Fulfill and Cancel on every placed order; raw Postgres errors; stale Placed row after a successful fulfill. | Buttons match `fulfill_order` / `cancel_order`; confirms name the customer; RPC errors map to desk sentences; revalidate + notice after success. |
 | 2026-12-10 | Admin operations (B3) | Queue shipment on any of the latest 12 orders; unpaid queued rows blocked cancel. | Queue only for placed+paid with confirm. Migration `20261210120000_cancel_order_nonblocking_shipment.sql` lets unpaid cancel past queued/failed null-awb shipments (and marks those rows `cancelled`); paid stays blocked. |
 | 2026-12-10 | Admin dashboard (B4) | Revenue, average, units sold, and spend included unpaid and expired. | Money and units sold are paid-only; checkout counts stay non-cancelled; awaiting-payment card added; UI labels spell out the split. |
 | 2026-12-10 | Admin journal (B5) | Saving a published essay reset `published_at` and reordered the public journal. | `published_at` is set only on first publish; edits keep the prior timestamp; unpublish clears it. |
+| 2026-12-10 | Admin orders CSV | Formula-risk cells (`= + - @` tab CR) were exported raw. | `csvEscape` prefixes formula-risk values with `'` and quotes the cell. Covered by `tests/features/admin-desk.test.ts`. |
+| 2026-12-16 | Admin orders dates | A one-sided `from` or `to` was ignored: `ordersDateWindow` returned null unless both ends were set, so the list and CSV dropped the date the admin entered. | `ordersDateWindow` returns optional lower and/or upper bounds; null only when both ends are blank. List and CSV apply `gte`/`lte` only for the ends that exist via shared `applyOrdersDateWindow`. Impossible days are rejected by `isCalendarDate`. |
 | 2026-12-10 | `/admin/seo` (B6) | Renaming a path upserted the new path and left the old row; there was no delete. | Save updates by `originalPath`. Delete confirms and removes the row. |
 | 2026-12-10 | `/admin/products`, journal (B7) | Zod and DB failures used generic copy; the dialog closed and the draft was lost; Archive had no confirm. | First Zod message is shown; unique slug keeps the slug sentence; other DB errors are generic; failed saves reopen with a draft cookie; Archive confirms. |
 | 2026-12-10 | `/admin/customers` (B8) | Make admin / Make customer submitted with no confirm. | Confirm names the person and the target role. RPC guards unchanged. |
@@ -141,11 +242,14 @@ alter table public.orders alter column user_id drop not null;
 | 2026-12-16 | `/admin/seo` create/delete | New SEO rows used `upsert` (silent overwrite); `deleteSeo` reported success with 0 rows deleted. | `insert` + 23505 “path already exists”; delete `.select("path")` and not-found notice. |
 | 2026-12-16 | Formulation/essay drafts | Stale draft cookie could apply to the wrong edit; bodies over ~4 KB dropped the cookie. | Draft applies only when `draft.id` matches the edit key; cookie cleared after apply; oversized drafts use sessionStorage (cookie skipped with notice). |
 | 2026-12-10 | Desk chrome (B10) | No Sign out on the desk header. | Header form calls existing `signOut`. |
+| open | Desk date filters | `windowBounds` uses UTC midnight–end-of-day, so orders placed 00:00–05:29 IST can fall on the previous calendar day in `from`/`to` filters (dashboard and orders/CSV share this). | Deferred: Asia/Kolkata reporting window is Phase 1 out of scope (ADMIN_ROADMAP 1.14 / P2). |
 | 2026-12-09 | Cart additions | Concurrent additions of the same product could overwrite each other (read-modify-write race condition). Two simultaneous +1 operations would result in +1 instead of +2. | Added `increment_cart_quantity` SQL function that atomically increments quantity. Migration `20261209120000_atomic_cart_increment.sql`. |
 | 2026-12-09 | Order placement | Users could create duplicate orders by double-clicking "Place order", retrying on timeout, or using multiple tabs. No idempotency protection. | Added check for recent orders within 30-second window in `placeOrder` action. Returns existing order ID if too recent. |
 | 2026-12-09 | Payment webhook | Razorpay webhook marked orders as paid without verifying payment amount matched order total. Defense-in-depth issue. | Webhook now reads order `total_cents` and verifies it matches Razorpay payment entity amount and currency is INR before marking paid. Returns 400 on mismatch. |
 | 2026-12-09 | Quote revalidation | Displayed checkout quote could differ from actual order if cart modified in another tab between viewing `/checkout` and clicking "Place order". | Added `cart_quote` revalidation at order placement. Ensures cart is not empty. |
 | 2026-12-09 | nextLineQuantity validation | Helper function didn't validate lower bound. Could theoretically return negative or zero if called with negative add value (not currently exploitable due to upstream validation). | Added defensive check `if (next < 1 || next > 10) return null` for defense-in-depth. |
+| 2026-12-23 | Commerce tests | Merge with `shop-on-supabase` declared `const guest` twice in `tests/commerce.mjs`, so `pnpm test:db` failed to parse. | Botanical/seed checks and the later `product_units_sold` anon RPC share `anonCatalog`. |
+| 2026-12-10 | Announcement | Seed promised a complimentary ritual sample over ₹75 while checkout minimum is `minimum_order_cents` (19900 paise). | Announcement uses `{{minimum_order}}`; chrome resolves it from `store_settings.minimum_order_cents` via `formatAnnouncement`. |
 | 2026-12-08 | Prices | The shop printed dollars: product prices, bag, checkout, orders, the desk, the settings labels, and the banner’s “over $75”. | `formatMoney` uses rupees. Admin price and shipping fields say rupees. `store_settings.currency` is `INR`. The stored amounts are unchanged. Migration `20261208040000_catalog_inr.sql`. |
 | 2026-12-08 | Number fields | Native up and down arrows drew outside the box on Windows, on weights, stock, quantity, and settings. | `input[type=number]` no longer shows those arrows. The value is typed. |
 | 2026-12-08 | Inventory | Delivery inventory could only save grams. A formulation on an order could not be removed, and the message said to unpublish it without doing that. | New, edit, archive, and delete open in a dialog on Delivery and Formulations. Delete of an ordered formulation archives it. |
