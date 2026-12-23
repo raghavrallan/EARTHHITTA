@@ -10,6 +10,7 @@ import {
   orderIsPlaced,
   orderStatusLabel,
   paymentLabel,
+  shipmentBlocksCancel,
   shownPhone,
 } from "../../lib/account.ts";
 import {
@@ -155,17 +156,40 @@ test("orderStatusLabel maps expired to Expired, and cards keep status · payment
   );
 });
 
-test("canCancelAccountOrder matches cancel_order visibility rules", () => {
+test("shipmentBlocksCancel and canCancelAccountOrder match cancel_order visibility", () => {
+  assert.equal(shipmentBlocksCancel(null), false);
+  assert.equal(shipmentBlocksCancel(undefined), false);
+  assert.equal(shipmentBlocksCancel({ status: "queued", courier: null, awb: null }), false);
+  assert.equal(shipmentBlocksCancel({ status: "failed", courier: null, awb: null }), false);
+  assert.equal(shipmentBlocksCancel({ status: "queued", courier: null, awb: "AWB1" }), true);
+  assert.equal(shipmentBlocksCancel({ status: "failed", courier: null, awb: "  AWB2  " }), true);
+  assert.equal(shipmentBlocksCancel({ status: "booked", courier: null, awb: null }), true);
+  assert.equal(shipmentBlocksCancel({ status: "shipped", courier: null, awb: null }), true);
+  assert.equal(shipmentBlocksCancel({ status: "in_transit", courier: "BlueDart", awb: null }), true);
+  assert.equal(shipmentBlocksCancel({ status: "delivered", courier: null, awb: null }), true);
+
   assert.equal(canCancelAccountOrder({ status: "placed", paymentStatus: "unpaid" }, null), true);
   assert.equal(
     canCancelAccountOrder({ status: "placed", paymentStatus: "unpaid" }, { status: "queued", courier: null, awb: null }),
     true,
   );
   assert.equal(
+    canCancelAccountOrder({ status: "placed", paymentStatus: "unpaid" }, { status: "failed", courier: null, awb: null }),
+    true,
+  );
+  assert.equal(
     canCancelAccountOrder({ status: "placed", paymentStatus: "failed" }, { status: "failed", courier: null, awb: null }),
     true,
   );
+
   assert.equal(canCancelAccountOrder({ status: "placed", paymentStatus: "paid" }, null), false);
+  assert.equal(
+    canCancelAccountOrder(
+      { status: "placed", paymentStatus: "paid" },
+      { status: "queued", courier: null, awb: null },
+    ),
+    false,
+  );
   assert.equal(
     canCancelAccountOrder(
       { status: "placed", paymentStatus: "unpaid" },
@@ -183,21 +207,7 @@ test("canCancelAccountOrder matches cancel_order visibility rules", () => {
   assert.equal(
     canCancelAccountOrder(
       { status: "placed", paymentStatus: "unpaid" },
-      { status: "in_transit", courier: "BlueDart", awb: null },
-    ),
-    false,
-  );
-  assert.equal(
-    canCancelAccountOrder(
-      { status: "placed", paymentStatus: "unpaid" },
       { status: "shipped", courier: null, awb: null },
-    ),
-    false,
-  );
-  assert.equal(
-    canCancelAccountOrder(
-      { status: "placed", paymentStatus: "unpaid" },
-      { status: "delivered", courier: null, awb: null },
     ),
     false,
   );
