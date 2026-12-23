@@ -1,6 +1,7 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { canQueueShipment } from "@/app/admin/desk";
-import { queueShipment, saveWeight } from "@/app/admin/operations/actions";
+import { queueShipment, retryFailedJob, runJobsNow, saveWeight } from "@/app/admin/operations/actions";
 import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote, LowMark } from "@/app/admin/desk-ui";
 import { FormulationDialog, type FormulationDraft } from "@/components/admin/formulation-dialog";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
@@ -32,6 +33,12 @@ interface JobRow {
   status: string;
   attempts: number;
   last_error: string | null;
+  payload: { orderId?: string } | null;
+}
+
+function jobOrderId(payload: JobRow["payload"]): string | null {
+  const orderId = payload?.orderId;
+  return typeof orderId === "string" && orderId.length > 0 ? orderId : null;
 }
 
 export default function OperationsPage({
@@ -58,7 +65,11 @@ async function Operations({ searchParams }: { searchParams: Promise<{ notice?: s
       .select("id, full_name, city, postal_code, total_cents, payment_status, phone, status, created_at")
       .order("created_at", { ascending: false })
       .limit(12),
-    supabase.from("ops_jobs").select("id, kind, status, attempts, last_error, created_at").order("created_at", { ascending: false }).limit(12),
+    supabase
+      .from("ops_jobs")
+      .select("id, kind, status, attempts, last_error, payload, created_at")
+      .order("created_at", { ascending: false })
+      .limit(12),
     supabase.from("store_settings").select("currency, low_stock_threshold").eq("id", 1).single(),
   ]);
   const error = products.error ?? collectionsResult.error ?? orders.error ?? jobs.error ?? settings.error;
@@ -189,28 +200,66 @@ async function Operations({ searchParams }: { searchParams: Promise<{ notice?: s
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="font-display text-headline-sm text-primary">Jobs</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-headline-sm text-primary">Jobs</h2>
+          <form action={runJobsNow}>
+            <ConfirmSubmit
+              label="Run now"
+              message="Claim up to 10 ready ops jobs and run them now?"
+              className={quietButton}
+            />
+          </form>
+        </div>
         {jobRows.length === 0 ? (
           <EmptyNote>No jobs yet.</EmptyNote>
         ) : (
-          <DeskTable className="min-w-[36rem]">
+          <DeskTable className="min-w-[48rem]">
             <thead>
               <tr>
                 <th scope="col" className={deskHead}>Kind</th>
+                <th scope="col" className={deskHead}>Order</th>
                 <th scope="col" className={deskHead}>Status</th>
                 <th scope="col" className={deskHead}>Attempts</th>
                 <th scope="col" className={deskHead}>Last error</th>
+                <th scope="col" className={deskHead}>Retry</th>
               </tr>
             </thead>
             <tbody>
-              {jobRows.map((job) => (
-                <tr key={job.id}>
-                  <td className={deskCell}>{job.kind}</td>
-                  <td className={deskCell}>{job.status}</td>
-                  <td className={deskCell}>{job.attempts}</td>
-                  <td className={deskCell}>{job.last_error ?? "—"}</td>
-                </tr>
-              ))}
+              {jobRows.map((job) => {
+                const orderId = jobOrderId(job.payload);
+                const shortOrder = orderId ? orderId.slice(0, 8) : null;
+                return (
+                  <tr key={job.id}>
+                    <td className={deskCell}>{job.kind}</td>
+                    <td className={deskCell}>
+                      {orderId ? (
+                        <Link href={`/admin/orders/${orderId}`} className="underline underline-offset-2">
+                          {shortOrder}
+                        </Link>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className={deskCell}>{job.status}</td>
+                    <td className={deskCell}>{job.attempts}</td>
+                    <td className={deskCell}>{job.last_error ?? "—"}</td>
+                    <td className={deskCell}>
+                      {job.status === "failed" ? (
+                        <form action={retryFailedJob}>
+                          <input type="hidden" name="jobId" value={job.id} />
+                          <ConfirmSubmit
+                            label="Retry"
+                            message={`Re-queue failed ${job.kind}${shortOrder ? ` for order ${shortOrder}` : ""}?`}
+                            className={quietButton}
+                          />
+                        </form>
+                      ) : (
+                        <span className="text-on-surface-variant">—</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </DeskTable>
         )}

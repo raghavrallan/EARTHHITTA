@@ -22,8 +22,20 @@ function shipmentStatus(raw: string): "in_transit" | "delivered" | "returned" | 
   return "booked";
 }
 
+async function existingShipmentAwb(orderId: string): Promise<string | null> {
+  const supabase = createServiceClient();
+  const { data, error } = await supabase.from("shipments").select("awb").eq("order_id", orderId).maybeSingle();
+  if (error) throw new Error(error.message);
+  const awb = data?.awb;
+  return typeof awb === "string" && awb.trim() ? awb : null;
+}
+
 async function bookShipment(orderId: string): Promise<void> {
   const supabase = createServiceClient();
+  // Idempotency: never re-book Shiprocket when an airway bill already exists.
+  if (await existingShipmentAwb(orderId)) {
+    return;
+  }
   const { data: settings, error: settingsError } = await supabase
     .from("store_settings")
     .select("currency")
@@ -190,4 +202,60 @@ export async function enqueueShipment(orderId: string): Promise<void> {
     p_payload: { orderId },
   });
   if (error) throw new Error(error.message);
+}
+
+export type RetryFailedJobResult =
+  | { outcome: "requeued" }
+  | { outcome: "skipped_awb" }
+  | { outcome: "not_found" }
+  | { outcome: "not_failed" };
+
+/**
+ * Re-queue a failed ops job into the claimable set (status queued, attempts reset,
+ * run_after now). If this is book_shipment and a shipment awb already exists,
+ * mark the job done and do not re-queue — never re-book Shiprocket.
+ */
+export async function retryFailedOpsJob(jobId: string): Promise<RetryFailedJobResult> {
+  const supabase = createServiceClient();
+  const { data: job, error } = await supabase
+    .from("ops_jobs")
+    .select("id, kind, status, payload")
+    .eq("id", jobId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!job) return { outcome: "not_found" };
+  if (job.status !== "failed") return { outcome: "not_failed" };
+
+  const payload = (job.payload ?? {}) as { orderId?: string };
+  const orderId = typeof payload.orderId === "string" ? payload.orderId : undefined;
+
+  if (job.kind === "book_shipment" && orderId && (await existingShipmentAwb(orderId))) {
+    const { error: doneError } = await supabase
+      .from("ops_jobs")
+      .update({
+        status: "done",
+        last_error: null,
+        locked_at: null,
+        run_after: new Date().toISOString(),
+      })
+      .eq("id", jobId)
+      .eq("status", "failed");
+    if (doneError) throw new Error(doneError.message);
+    return { outcome: "skipped_awb" };
+  }
+
+  // claim_ops_jobs only picks attempts < 5; failed rows usually sit at 5.
+  const { error: updateError } = await supabase
+    .from("ops_jobs")
+    .update({
+      status: "queued",
+      attempts: 0,
+      last_error: null,
+      locked_at: null,
+      run_after: new Date().toISOString(),
+    })
+    .eq("id", jobId)
+    .eq("status", "failed");
+  if (updateError) throw new Error(updateError.message);
+  return { outcome: "requeued" };
 }
