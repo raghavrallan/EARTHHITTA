@@ -2,6 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { saveJournal } from "@/app/admin/actions";
+import { ImageUrlField } from "@/components/admin/image-url-field";
 import { fieldClass, primaryButton } from "@/components/ui/forms";
 import { JOURNAL_DRAFT_STORAGE } from "@/lib/desk-helpers";
 import {
@@ -119,14 +120,7 @@ export function EssayForm({
       />
       <textarea name="excerpt" required defaultValue={values?.excerpt ?? post?.excerpt} rows={2} className={fieldClass} />
       <textarea name="body" required defaultValue={values?.body ?? post?.body} rows={8} className={fieldClass} />
-      <input
-        name="imageUrl"
-        type="url"
-        required
-        defaultValue={values?.imageUrl ?? post?.image_url}
-        placeholder="Image URL"
-        className={fieldClass}
-      />
+      <ImageUrlField folder="journal" defaultValue={values?.imageUrl ?? post?.image_url} />
       <input
         name="imageAlt"
         required

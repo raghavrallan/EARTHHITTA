@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -13,9 +14,18 @@ import {
   PRODUCT_DRAFT_COOKIE,
   seoSaveMessage,
 } from "@/lib/desk-helpers";
+import { supabaseUrl } from "@/lib/env";
 import { formulationRemoval, formulationReturn, publishedFlag } from "@/lib/errors";
 import { parseMoneyCents, rupeesToPaise } from "@/lib/money";
 import { assignedRole } from "@/lib/navigation";
+import {
+  PRODUCT_IMAGES_BUCKET,
+  type CatalogImageFolder,
+  catalogImageObjectPath,
+  isCatalogImagePathForFolder,
+  parseCatalogImageUploadMeta,
+  publicObjectUrl,
+} from "@/lib/storage/product-images";
 import { createClient } from "@/lib/supabase/server";
 import {
   adminOrderIdSchema,
@@ -25,6 +35,7 @@ import {
   seoFormSchema,
   settingsFormSchema,
   settingsWrite,
+  validateImageUrl,
 } from "@/lib/validation";
 
 function notice(path: string, message: string, query: Record<string, string | undefined> = {}): never {
@@ -35,7 +46,7 @@ function deskReturn(formData: FormData): "/admin/products" | "/admin/operations"
   return formulationReturn(formData.get("returnTo"));
 }
 
-function productDraftPayload(formData: FormData) {
+function productDraftPayload(formData: FormData, options?: { clearImageUrl?: boolean }) {
   return {
     id: String(formData.get("id") ?? ""),
     collectionId: String(formData.get("collectionId") ?? ""),
@@ -49,7 +60,8 @@ function productDraftPayload(formData: FormData) {
     stock: String(formData.get("stock") ?? ""),
     summary: String(formData.get("summary") ?? ""),
     description: String(formData.get("description") ?? ""),
-    imageUrl: String(formData.get("imageUrl") ?? ""),
+    // After orphan cleanup the Storage object is gone — do not restore its public URL.
+    imageUrl: options?.clearImageUrl ? "" : String(formData.get("imageUrl") ?? ""),
     imageAlt: String(formData.get("imageAlt") ?? ""),
     published: formData.get("published") === "on",
     sortOrder: String(formData.get("sortOrder") ?? "0"),
@@ -57,7 +69,7 @@ function productDraftPayload(formData: FormData) {
   };
 }
 
-function journalDraftPayload(formData: FormData) {
+function journalDraftPayload(formData: FormData, options?: { clearImageUrl?: boolean }) {
   return {
     id: String(formData.get("id") ?? ""),
     slug: String(formData.get("slug") ?? ""),
@@ -67,7 +79,7 @@ function journalDraftPayload(formData: FormData) {
     excerpt: String(formData.get("excerpt") ?? ""),
     body: String(formData.get("body") ?? ""),
     readMinutes: String(formData.get("readMinutes") ?? ""),
-    imageUrl: String(formData.get("imageUrl") ?? ""),
+    imageUrl: options?.clearImageUrl ? "" : String(formData.get("imageUrl") ?? ""),
     imageAlt: String(formData.get("imageAlt") ?? ""),
     published: formData.get("published") === "on",
   };
@@ -94,6 +106,108 @@ function draftNotice(message: string, stored: boolean): string {
   return `${message} The draft was too large to keep in the browser; re-enter long fields.`;
 }
 
+
+async function catalogImageObjectExists(publicUrl: string): Promise<boolean> {
+  try {
+    const signal = AbortSignal.timeout(5000);
+    const head = await fetch(publicUrl, { method: "HEAD", signal });
+    if (head.ok) {
+      return true;
+    }
+    if (head.status === 405 || head.status === 501) {
+      const ranged = await fetch(publicUrl, {
+        method: "GET",
+        headers: { Range: "bytes=0-0" },
+        signal,
+      });
+      return ranged.ok || ranged.status === 206;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/** Remove only paths that already passed folder validation. Never delete a raw client path. */
+async function removeValidatedCatalogImage(
+  folder: CatalogImageFolder,
+  objectPath: string | undefined,
+): Promise<string | null> {
+  if (!objectPath) {
+    return null;
+  }
+  if (!isCatalogImagePathForFolder(folder, objectPath)) {
+    return null;
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([objectPath]);
+  if (error) {
+    return "The uploaded image could not be cleaned up.";
+  }
+  return null;
+}
+
+/**
+ * Browser-direct upload: validate metadata only, return a signed upload URL.
+ * Bytes never enter the Server Action body (avoids the 1 MB / Vercel 4.5 MB caps).
+ */
+export async function createCatalogImageUpload(input: {
+  folder: string;
+  fileName: string;
+  type: string;
+  size: number;
+}): Promise<{ path: string; token: string; publicUrl: string } | { error: string }> {
+  await requireAdmin();
+
+  const parsed = parseCatalogImageUploadMeta(input);
+  if (!parsed.ok) {
+    return { error: parsed.error };
+  }
+
+  const objectPath = catalogImageObjectPath(parsed.data.folder, parsed.data.type, randomUUID());
+  const publicUrl = publicObjectUrl(supabaseUrl(), PRODUCT_IMAGES_BUCKET, objectPath);
+  if (!validateImageUrl(publicUrl)) {
+    return {
+      error: "The public storage URL is not https from an allowed host. Check NEXT_PUBLIC_SUPABASE_URL.",
+    };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.storage
+    .from(PRODUCT_IMAGES_BUCKET)
+    .createSignedUploadUrl(objectPath);
+  if (error || !data?.token || !data.path) {
+    return { error: "The upload could not be prepared." };
+  }
+
+  return { path: data.path, token: data.token, publicUrl };
+}
+
+async function resolveImageUrlForSave(
+  formData: FormData,
+  folder: CatalogImageFolder,
+): Promise<{ url: string; storagePath?: string } | { error: string }> {
+  const storagePath = String(formData.get("imageStoragePath") ?? "").trim();
+  if (!storagePath) {
+    return { url: String(formData.get("imageUrl") ?? "") };
+  }
+
+  if (!isCatalogImagePathForFolder(folder, storagePath)) {
+    return { error: "That image path is not allowed." };
+  }
+
+  const url = publicObjectUrl(supabaseUrl(), PRODUCT_IMAGES_BUCKET, storagePath);
+  if (!validateImageUrl(url)) {
+    return { error: "The public storage URL is not https from an allowed host." };
+  }
+
+  if (!(await catalogImageObjectExists(url))) {
+    return { error: "That image is missing from storage." };
+  }
+
+  return { url, storagePath };
+}
+
 export async function clearProductDraft(): Promise<void> {
   await requireAdmin();
   const jar = await cookies();
@@ -108,6 +222,15 @@ export async function clearJournalDraft(): Promise<void> {
 
 export async function saveProduct(formData: FormData): Promise<void> {
   await requireAdmin();
+  const back = deskReturn(formData);
+  const edit = String(formData.get("id") || "new");
+  const image = await resolveImageUrlForSave(formData, "products");
+  if ("error" in image) {
+    // Do not delete the client-sent path: it failed validation or is missing.
+    const stored = await storeDraft(PRODUCT_DRAFT_COOKIE, productDraftPayload(formData));
+    notice(back, draftNotice(image.error, stored), { edit });
+  }
+
   const price = rupeesToPaise(String(formData.get("price") ?? ""));
   const parsed = productFormSchema.safeParse({
     id: formData.get("id") || undefined,
@@ -122,21 +245,27 @@ export async function saveProduct(formData: FormData): Promise<void> {
     stock: formData.get("stock"),
     summary: formData.get("summary"),
     description: formData.get("description"),
-    imageUrl: formData.get("imageUrl"),
+    imageUrl: image.url,
     imageAlt: formData.get("imageAlt"),
     published: formData.get("published") === "on",
     sortOrder: formData.get("sortOrder") || 0,
     weightGrams: formData.get("weightGrams") || 250,
   });
-  const back = deskReturn(formData);
-  const edit = String(formData.get("id") || "new");
   if (!parsed.success) {
-    const stored = await storeDraft(PRODUCT_DRAFT_COOKIE, productDraftPayload(formData));
-    notice(back, draftNotice(formulationSaveMessage(parsed.error), stored), { edit });
+    const cleanupError = await removeValidatedCatalogImage("products", image.storagePath);
+    const stored = await storeDraft(
+      PRODUCT_DRAFT_COOKIE,
+      productDraftPayload(formData, { clearImageUrl: Boolean(image.storagePath) }),
+    );
+    notice(back, draftNotice(cleanupError ?? formulationSaveMessage(parsed.error), stored), { edit });
   }
   if (price === null) {
-    const stored = await storeDraft(PRODUCT_DRAFT_COOKIE, productDraftPayload(formData));
-    notice(back, draftNotice("Enter a price above zero.", stored), { edit });
+    const cleanupError = await removeValidatedCatalogImage("products", image.storagePath);
+    const stored = await storeDraft(
+      PRODUCT_DRAFT_COOKIE,
+      productDraftPayload(formData, { clearImageUrl: Boolean(image.storagePath) }),
+    );
+    notice(back, draftNotice(cleanupError ?? "Enter a price above zero.", stored), { edit });
   }
 
   const row = {
@@ -164,8 +293,12 @@ export async function saveProduct(formData: FormData): Promise<void> {
     : await supabase.from("products").insert(row);
 
   if (write.error) {
-    const stored = await storeDraft(PRODUCT_DRAFT_COOKIE, productDraftPayload(formData));
-    notice(back, draftNotice(formulationSaveMessage(write.error), stored), { edit });
+    const cleanupError = await removeValidatedCatalogImage("products", image.storagePath);
+    const stored = await storeDraft(
+      PRODUCT_DRAFT_COOKIE,
+      productDraftPayload(formData, { clearImageUrl: Boolean(image.storagePath) }),
+    );
+    notice(back, draftNotice(cleanupError ?? formulationSaveMessage(write.error), stored), { edit });
   }
 
   const jar = await cookies();
@@ -215,6 +348,14 @@ export async function setProductListed(formData: FormData): Promise<void> {
 
 export async function saveJournal(formData: FormData): Promise<void> {
   await requireAdmin();
+  const edit = String(formData.get("id") || "new");
+  const image = await resolveImageUrlForSave(formData, "journal");
+  if ("error" in image) {
+    // Do not delete the client-sent path: it failed validation or is missing.
+    const stored = await storeDraft(JOURNAL_DRAFT_COOKIE, journalDraftPayload(formData));
+    notice("/admin/journal", draftNotice(image.error, stored), { edit });
+  }
+
   const parsed = journalFormSchema.safeParse({
     id: formData.get("id") || undefined,
     slug: formData.get("slug"),
@@ -224,14 +365,21 @@ export async function saveJournal(formData: FormData): Promise<void> {
     excerpt: formData.get("excerpt"),
     body: formData.get("body"),
     readMinutes: formData.get("readMinutes"),
-    imageUrl: formData.get("imageUrl"),
+    imageUrl: image.url,
     imageAlt: formData.get("imageAlt"),
     published: formData.get("published") === "on",
   });
-  const edit = String(formData.get("id") || "new");
   if (!parsed.success) {
-    const stored = await storeDraft(JOURNAL_DRAFT_COOKIE, journalDraftPayload(formData));
-    notice("/admin/journal", draftNotice(firstZodMessage(parsed.error, "Check the essay fields."), stored), { edit });
+    const cleanupError = await removeValidatedCatalogImage("journal", image.storagePath);
+    const stored = await storeDraft(
+      JOURNAL_DRAFT_COOKIE,
+      journalDraftPayload(formData, { clearImageUrl: Boolean(image.storagePath) }),
+    );
+    notice(
+      "/admin/journal",
+      draftNotice(cleanupError ?? firstZodMessage(parsed.error, "Check the essay fields."), stored),
+      { edit },
+    );
   }
 
   const supabase = await createClient();
@@ -273,8 +421,12 @@ export async function saveJournal(formData: FormData): Promise<void> {
     ? await supabase.from("journal_posts").update(row).eq("id", parsed.data.id)
     : await supabase.from("journal_posts").insert(row);
   if (write.error) {
-    const stored = await storeDraft(JOURNAL_DRAFT_COOKIE, journalDraftPayload(formData));
-    notice("/admin/journal", draftNotice("The essay could not be saved.", stored), { edit });
+    const cleanupError = await removeValidatedCatalogImage("journal", image.storagePath);
+    const stored = await storeDraft(
+      JOURNAL_DRAFT_COOKIE,
+      journalDraftPayload(formData, { clearImageUrl: Boolean(image.storagePath) }),
+    );
+    notice("/admin/journal", draftNotice(cleanupError ?? "The essay could not be saved.", stored), { edit });
   }
   const jar = await cookies();
   jar.delete(JOURNAL_DRAFT_COOKIE);

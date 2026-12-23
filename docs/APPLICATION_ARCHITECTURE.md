@@ -47,6 +47,12 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 
 Tailwind 4 tokens live in `app/globals.css` under `@theme inline`. Stitch spacing `space-xl` is `--spacing-space-xl: 3rem` (48px), used as `py-space-xl` on home storefront sections.
 
+## Storage
+
+- Bucket `product-images` is created by migration `20261216193240_product_images_bucket.sql` on `storage.buckets` (not via `supabase/config.jsonc`). Objects are reachable via public HTTPS URLs for shop `next/image` (SELECT dropped in `20261216193245_product_images_drop_list_select.sql`, then admin-only SELECT in `20261216193400_product_images_admin_select.sql`), with a 5 MB cap and MIME allow-list `image/jpeg`, `image/png`, `image/webp`, `image/avif`.
+- Storage RLS on `storage.objects`: admin-only select/insert/update/delete via `is_admin()`. Public URLs still serve shop images; anon cannot list keys. Journal and formulation uploads share the bucket under `journal/` and `products/` prefixes.
+- Admin desk upload uses browser-direct Storage: `createCatalogImageUpload` (`requireAdmin()`) validates metadata with zod and returns a signed upload URL; the client calls `uploadToSignedUrl`. Save actions receive `imageStoragePath`, re-check the prefix, confirm the object exists, and store the public HTTPS URL. On failed saves, only paths that already passed folder validation are removed; remove errors surface a safe message (never a raw client path that failed the check). `validateImageUrl` still allows only `lh3.googleusercontent.com` and the hostname of `NEXT_PUBLIC_SUPABASE_URL`.
+
 ## SEO
 
 - `app/sitemap.ts` and `app/robots.ts` build `/sitemap.xml` and `/robots.txt` from `lib/seo.ts`.
@@ -57,9 +63,7 @@ Tailwind 4 tokens live in `app/globals.css` under `@theme inline`. Stitch spacin
 - Root `app/layout.tsx` sets `metadataBase` and default Open Graph. Public pages emit canonical and OG via `publicPageMetadata`. Product pages also embed Product JSON-LD (`serializeJsonLd` escapes `<`).
 - `seo_entries` via `getSeo(path)` still wins on paths that already used it; product (`/products/[slug]`) and collection (`/shop/[slug]`) pages honour overrides the same way.
 - Private surfaces (`/account`, `/cart`, `/checkout`, `/admin`) and auth pages (`/login`, `/register`, `/forgot-password`, `/reset-password`) are `noindex`.
-
 ## What is deliberately absent
 
-- No storage bucket. Photographs stay on the URLs stored with each product and essay.
 - No Edge Function. The transactional work is SQL.
 - No realtime channel. The bag refreshes after each action.

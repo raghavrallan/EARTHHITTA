@@ -103,7 +103,7 @@ function optionalCopy(max: number) {
     });
 }
 
-function getAllowedImageHosts(): string[] {
+export function getAllowedImageHosts(): string[] {
   const hosts = ["lh3.googleusercontent.com"];
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (supabaseUrl) {
@@ -117,7 +117,7 @@ function getAllowedImageHosts(): string[] {
   return hosts;
 }
 
-function validateImageUrl(url: string): boolean {
+export function validateImageUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== "https:") return false;
@@ -128,7 +128,7 @@ function validateImageUrl(url: string): boolean {
 }
 
 export const productImageUrlSchema = z.string().trim().url().refine(validateImageUrl, {
-  message: "Image must be https and from an allowed host (lh3.googleusercontent.com)",
+  message: "Image must be https and from an allowed host (Google or this project's storage).",
 });
 
 export const productFormSchema = z.object({
@@ -225,7 +225,7 @@ export const journalFormSchema = z.object({
   body: z.string().trim().min(20).max(8000),
   readMinutes: z.coerce.number().int().min(1).max(60),
   imageUrl: z.string().trim().url().refine(validateImageUrl, {
-    message: "Image must be https and from an allowed host (lh3.googleusercontent.com)",
+    message: "Image must be https and from an allowed host (Google or this project's storage).",
   }),
   imageAlt: z.string().trim().min(3).max(200),
   published: z.boolean(),
@@ -239,7 +239,7 @@ export const collectionFormSchema = z.object({
   eyebrow: z.string().trim().min(2).max(80),
   description: z.string().trim().min(10).max(800),
   imageUrl: z.string().trim().url().refine(validateImageUrl, {
-    message: "Image must be https and from an allowed host (lh3.googleusercontent.com)",
+    message: "Image must be https and from an allowed host (Google or this project's storage).",
   }),
   imageAlt: z.string().trim().min(3).max(200),
   sortOrder: z.coerce.number().int().min(0).max(999),

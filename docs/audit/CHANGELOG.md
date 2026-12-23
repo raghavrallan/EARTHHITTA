@@ -127,6 +127,13 @@
 - Re-based the design parity backlog from closed #15 onto `shop-on-supabase` after #13/#14: auditor gates, newsletter reuse, announcement sample-offer rule, items G1 (resolved) and 1–8; no G3/G4.
 - Follow-up wording on §6 items (filter-chip / PDP data vs UI labels / ingredients deferrals / journal drops / collections tabs) plus per-item PR links; moved this 2026-12-16 section below `# Changelog`.
 
+## 2026-12-10 (Phase 1 PR5 — product image upload)
+
+- Admin formulation dialog and journal editor upload JPEG/PNG/WebP/AVIF (max 5 MB) into Storage bucket `product-images` via browser-direct signed upload (`createCatalogImageUpload` + `uploadToSignedUrl`). Save confirms `imageStoragePath` under the folder prefix and that the object exists (HEAD/GET existence check uses a 5s `AbortSignal.timeout`), then stores the public HTTPS URL (`validateImageUrl`). Failed saves remove only validated orphan paths (never a raw client path that failed the prefix check); remove errors surface a safe message. When an orphan upload is removed, the restored desk draft clears `imageUrl` so a retry cannot save a dangling public URL.
+
+- Migrations match hosted `schema_migrations` versions: `20261216193240_product_images_bucket.sql` (public bucket + open SELECT + admin write), `20261216193245_product_images_drop_list_select.sql` (drop SELECT), `20261216193400_product_images_admin_select.sql` (admin-only SELECT via `is_admin()`). Public HTTPS URLs still serve objects. Do not fold these together. Journal and formulations share the bucket.
+- Docs: APPLICATION_ARCHITECTURE, SUPABASE_CONFIGURATION, DEPLOYMENT_GUIDE, PAGE_INVENTORY, APPLICATION_WORKFLOWS, API_AND_SERVICE_DOCUMENTATION, DATABASE_SCHEMA, FEATURE_MAP, BUGS.
+
 ## 2026-12-16 (Phase 1 PR2 — auditor fixes on #32)
 
 - Orders desk: generated `orders.id_text` (`20261210180000_orders_id_text.sql`); search uses `orderDeskSearchOr` (id_text + fields + item-name `id.in`); items/shipments scoped with `.in("order_id", pageIds)`.
@@ -187,7 +194,6 @@
 - Seeded Kumkumadi gallery, vessel options, ritual steps, and results panel from the Stitch PDP screen. Variant prices are dummy display values.
 - `getProductBySlug` returns `images`, `variants`, `ritualSteps`, and `resultsPanel` without changing cart, checkout, or stock. Wiring variants into commerce is a separate change.
 - Migrations: `20261210140000_product_images.sql`, `20261210150000_product_variants.sql`, `20261210160000_products_ritual_steps.sql`, `20261210170000_products_results_panel.sql` (owner applies to hosted after merge). Renamed from `20261210120*` versions to avoid colliding with #30 (`20261210120000_cancel_order_nonblocking_shipment`) and #32 (`20261210130000_product_units_sold`).
-
 ## 2026-12-10 (Design source of truth)
 
 - Added `docs/design.md`: Stitch project as storefront UI source of truth, business-logic-over-design rule, verified design tokens with code citations, screen-to-route map, and first parity audit (0 of 14 screens → 13 in scope after `/journal` pick). Owner exceptions later recorded; open decisions cleared.

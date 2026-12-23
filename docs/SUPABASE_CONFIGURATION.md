@@ -66,6 +66,12 @@ Hosted mail is Supabase's own mailer. Password reset and signup confirmation go 
 
 https://supabase.com/dashboard/project/yagjnglohlhdazcabxvv
 
+## Storage bucket
+
+Migration `20261216193240_product_images_bucket.sql` inserts bucket `product-images` into `storage.buckets` (public, 5 MB `file_size_limit`, MIME allow-list `image/jpeg` / `image/png` / `image/webp` / `image/avif`) and adds RLS on `storage.objects`: open SELECT plus `insert` / `update` / `delete` only when `is_admin()`. Follow-up `20261216193245_product_images_drop_list_select.sql` drops the open SELECT so anon cannot list keys via the Storage API; `20261216193400_product_images_admin_select.sql` restores admin-only SELECT (`is_admin()`) so desk update/delete work under RLS. Shoppers still load objects via public URLs (`/storage/v1/object/public/...`). Filenames match hosted `schema_migrations`. Journal and formulation uploads share the bucket. The bucket is **not** declared in `supabase/config.jsonc`. Env names already used for clients: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (no new secret names). Public object URLs look like `{NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/product-images/...` and must stay HTTPS for `validateImageUrl` and `next/image`.
+
+Apply this migration on hosted the same way as other migrations (owner / supabase bot). Do not put key values in docs.
+
 ## Local reset
 
 ```powershell

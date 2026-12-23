@@ -137,7 +137,7 @@ assertion: Desk search helpers cover order id_text fragments plus name email cit
 ```feature
 id: formulations-dialog
 status: tested
-code: components/admin/formulation-dialog.tsx, components/admin/essay-form.tsx, components/admin/clear-desk-draft.tsx, app/admin/actions.ts, app/admin/products/page.tsx, app/admin/operations/page.tsx, lib/errors.ts, lib/desk-helpers.ts
+code: components/admin/formulation-dialog.tsx, components/admin/image-url-field.tsx, components/admin/essay-form.tsx, components/admin/clear-desk-draft.tsx, app/admin/actions.ts, app/admin/products/page.tsx, app/admin/operations/page.tsx, lib/errors.ts, lib/desk-helpers.ts
 test: tests/features/formulations-dialog.test.ts
 assertion: The dialog archives a formulation when the delete hits a foreign key, deletes it otherwise, the slug stays lowercase, the first Zod image-host message is surfaced for a bad image URL, formulationSaveMessage maps Zod and unique-violation without raw codes, and draftMatchesEdit / deskDraftFitsCookie gate cookie restore.
 ```
@@ -156,6 +156,14 @@ status: tested
 code: supabase/migrations/20261210130000_product_units_sold.sql, app/admin/products/page.tsx
 test: tests/commerce.mjs
 assertion: product_units_sold counts payment_status paid and status not cancelled only; unpaid failed cancelled-unpaid and paid-then-cancelled contribute 0; non-admins are refused.
+```
+
+```feature
+id: product-images
+status: tested
+code: lib/storage/product-images.ts, lib/validation.ts, app/admin/actions.ts, components/admin/image-url-field.tsx, components/admin/formulation-dialog.tsx, components/admin/essay-form.tsx, app/admin/journal/page.tsx, supabase/migrations/20261216193240_product_images_bucket.sql, supabase/migrations/20261216193245_product_images_drop_list_select.sql, supabase/migrations/20261216193400_product_images_admin_select.sql
+test: tests/features/product-images.test.ts
+assertion: validateImageUrl accepts https Google and this project's storage product-images URLs when NEXT_PUBLIC_SUPABASE_URL is set, rejects http and foreign hosts, uploadImageRejection and parseCatalogImageUploadMeta reject oversize and disallowed MIME while accepting exactly 5 MB and each allow-listed type, and journal shares the product-images bucket under journal/.
 ```
 
 ```feature

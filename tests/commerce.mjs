@@ -2087,6 +2087,189 @@ try {
   await p2ExpiryBuyer.from("cart_items").delete().eq("cart_id", p2ExpiryCart.id);
   await admin.from("products").update({ stock: startingStock }).eq("id", productId);
 
+  // Storage bucket product-images: declared by migration, public read, 5 MB, MIME allow-list.
+  const { data: imageBucket, error: imageBucketError } = await admin.storage.getBucket("product-images");
+  assert(!imageBucketError && imageBucket, imageBucketError?.message ?? "product-images bucket is missing.");
+  assert(imageBucket.public === true, `product-images should be public, saw public=${imageBucket.public}.`);
+  assert(
+    Number(imageBucket.file_size_limit) === 5242880,
+    `product-images file_size_limit should be 5242880, saw ${imageBucket.file_size_limit}.`,
+  );
+  const allowedMimes = [...(imageBucket.allowed_mime_types ?? [])].sort();
+  assert(
+    JSON.stringify(allowedMimes) === JSON.stringify(["image/avif", "image/jpeg", "image/png", "image/webp"]),
+    `product-images MIME allow-list should be jpeg/png/webp/avif, saw ${JSON.stringify(imageBucket.allowed_mime_types)}.`,
+  );
+
+  const tinyPng = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  const tinyPngAlt = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const productObjectPath = `products/rls-probe-${stamp}.png`;
+  const journalObjectPath = `journal/rls-probe-${stamp}.png`;
+  const anonVisitor = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  const anonInsert = await anonVisitor.storage.from("product-images").upload(productObjectPath, tinyPng, {
+    contentType: "image/png",
+    upsert: false,
+  });
+  assert(anonInsert.error, "Anonymous visitors should not insert into product-images.");
+
+  const customerInsert = await buyer.storage.from("product-images").upload(productObjectPath, tinyPng, {
+    contentType: "image/png",
+    upsert: false,
+  });
+  assert(customerInsert.error, "A non-admin customer should not insert into product-images.");
+
+  const adminInsert = await other.storage.from("product-images").upload(productObjectPath, tinyPng, {
+    contentType: "image/png",
+    upsert: false,
+  });
+  assert(!adminInsert.error, `Admin should insert into product-images: ${adminInsert.error?.message}`);
+
+  // Admin-only SELECT (migration 20261216193400): desk can list/download. Listing is what
+  // 93245/93400 lock down for anon/customers. The bucket is public on purpose: objects can be
+  // read by key (public URL / Storage GET) without SELECT; only listing storage.objects is gated.
+  const probeName = `rls-probe-${stamp}.png`;
+  const adminList = await other.storage.from("product-images").list("products", { search: probeName });
+  assert(
+    !adminList.error && (adminList.data ?? []).some((row) => row.name === probeName),
+    `Admin should list product-images keys via Storage API: ${adminList.error?.message ?? "object missing from list"}.`,
+  );
+  const adminSelect = await other.storage.from("product-images").download(productObjectPath);
+  assert(!adminSelect.error && adminSelect.data, `Admin should select/download product-images objects: ${adminSelect.error?.message}`);
+
+  const customerList = await buyer.storage.from("product-images").list("products", { search: probeName });
+  assert(
+    customerList.error || !(customerList.data ?? []).some((row) => row.name === probeName),
+    "A non-admin customer should not list product-images keys via Storage API.",
+  );
+
+  // Public-bucket design: customer and anon can download by key (same bytes as upload). Listing stays denied.
+  const customerDownload = await buyer.storage.from("product-images").download(productObjectPath);
+  assert(!customerDownload.error && customerDownload.data, `Customer should download public product-images by key: ${customerDownload.error?.message}`);
+  {
+    const bytes = Buffer.from(await customerDownload.data.arrayBuffer());
+    assert(bytes.equals(tinyPng), `Customer download bytes should match the uploaded PNG (${bytes.length} vs ${tinyPng.length}).`);
+    const type = customerDownload.data.type;
+    assert(!type || type === "image/png" || type === "application/octet-stream", `Customer download content-type unexpected: ${type}`);
+  }
+  const anonDownload = await anonVisitor.storage.from("product-images").download(productObjectPath);
+  assert(!anonDownload.error && anonDownload.data, `Anon should download public product-images by key: ${anonDownload.error?.message}`);
+  {
+    const bytes = Buffer.from(await anonDownload.data.arrayBuffer());
+    assert(bytes.equals(tinyPng), `Anon download bytes should match the uploaded PNG (${bytes.length} vs ${tinyPng.length}).`);
+    const type = anonDownload.data.type;
+    assert(!type || type === "image/png" || type === "application/octet-stream", `Anon download content-type unexpected: ${type}`);
+  }
+
+  // Public bucket URLs work without a world-readable storage.objects SELECT policy.
+  const publicProductUrl = `${url.replace(/\/$/, "")}/storage/v1/object/public/product-images/${productObjectPath}`;
+  const anonPublicRead = await fetch(publicProductUrl);
+  assert(anonPublicRead.ok, `Public URL should serve product-images objects, got ${anonPublicRead.status}.`);
+
+  const customerPublicRead = await fetch(publicProductUrl, {
+    headers: { Authorization: `Bearer ${(await buyer.auth.getSession()).data.session?.access_token ?? anon}` },
+  });
+  assert(customerPublicRead.ok, `Authenticated non-admin should fetch public product-images URL, got ${customerPublicRead.status}.`);
+
+  const listDenied = await anonVisitor.storage.from("product-images").list("products", { search: probeName });
+  assert(listDenied.error || !(listDenied.data ?? []).some((row) => row.name === probeName), "Anon should not list product-images keys via Storage API.");
+  const customerStorageUpdate = await buyer.storage.from("product-images").update(productObjectPath, tinyPngAlt, {
+    contentType: "image/png",
+  });
+  assert(customerStorageUpdate.error, "A non-admin customer should not update product-images objects.");
+
+  const anonUpdate = await anonVisitor.storage.from("product-images").update(productObjectPath, tinyPngAlt, {
+    contentType: "image/png",
+  });
+  assert(anonUpdate.error, "Anonymous visitors should not update product-images objects.");
+
+  const adminUpdateObject = await other.storage.from("product-images").update(productObjectPath, tinyPngAlt, {
+    contentType: "image/png",
+  });
+  assert(!adminUpdateObject.error, `Admin should update product-images objects: ${adminUpdateObject.error?.message}`);
+
+  const customerRemove = await buyer.storage.from("product-images").remove([productObjectPath]);
+  const { data: stillPresentAfterCustomer } = await admin.storage.from("product-images").download(productObjectPath);
+  assert(
+    customerRemove.error || stillPresentAfterCustomer,
+    "A non-admin customer should not delete product-images objects.",
+  );
+
+  const anonRemove = await anonVisitor.storage.from("product-images").remove([productObjectPath]);
+  const { data: stillPresentAfterAnon } = await admin.storage.from("product-images").download(productObjectPath);
+  assert(anonRemove.error || stillPresentAfterAnon, "Anonymous visitors should not delete product-images objects.");
+
+  const adminRemove = await other.storage.from("product-images").remove([productObjectPath]);
+  assert(!adminRemove.error, `Admin should delete product-images objects: ${adminRemove.error?.message}`);
+  const { data: goneAfterAdmin, error: goneError } = await admin.storage.from("product-images").download(productObjectPath);
+  assert(goneError || !goneAfterAdmin, "Admin delete left the product-images object in place.");
+
+  // Journal uploads share the same bucket and the same RLS rules.
+  const journalInsert = await other.storage.from("product-images").upload(journalObjectPath, tinyPng, {
+    contentType: "image/png",
+    upsert: false,
+  });
+  assert(!journalInsert.error, `Admin should insert journal objects into product-images: ${journalInsert.error?.message}`);
+  const journalCustomerInsert = await buyer.storage
+    .from("product-images")
+    .upload(`journal/blocked-${stamp}.png`, tinyPng, { contentType: "image/png", upsert: false });
+  assert(journalCustomerInsert.error, "A non-admin customer should not insert journal objects into product-images.");
+  const publicJournalUrl = `${url.replace(/\/$/, "")}/storage/v1/object/public/product-images/${journalObjectPath}`;
+  const journalAnonPublicRead = await fetch(publicJournalUrl);
+  assert(journalAnonPublicRead.ok, `Public URL should serve journal objects in product-images, got ${journalAnonPublicRead.status}.`);
+  const journalCustomerRemove = await buyer.storage.from("product-images").remove([journalObjectPath]);
+  const { data: journalStillThere } = await admin.storage.from("product-images").download(journalObjectPath);
+  assert(
+    journalCustomerRemove.error || journalStillThere,
+    "A non-admin customer should not delete journal objects in product-images.",
+  );
+  const journalAdminRemove = await other.storage.from("product-images").remove([journalObjectPath]);
+  assert(!journalAdminRemove.error, `Admin should delete journal objects in product-images: ${journalAdminRemove.error?.message}`);
+
+  // Bucket-level limits (file_size_limit + allowed_mime_types) apply even to admins.
+  const oversizePath = `products/oversize-${stamp}.png`;
+  const gifPath = `products/bad-mime-${stamp}.gif`;
+  const plainPath = `products/bad-plain-${stamp}.txt`;
+  const oversizeBytes = Buffer.alloc(5 * 1024 * 1024 + 1, 1);
+  const oversizeUpload = await other.storage.from("product-images").upload(oversizePath, oversizeBytes, {
+    contentType: "image/png",
+    upsert: false,
+  });
+  assert(oversizeUpload.error, "Admin upload over 5 MB should be rejected by the bucket file_size_limit.");
+  {
+    const status = Number(oversizeUpload.error.statusCode ?? oversizeUpload.error.status ?? 0);
+    const message = String(oversizeUpload.error.message ?? "");
+    assert(
+      status === 413 || /size|exceed|payload|large/i.test(message),
+      `Oversize reject should cite size/413, saw status=${status} message=${message}`,
+    );
+  }
+  const gifUpload = await other.storage.from("product-images").upload(gifPath, tinyPng, {
+    contentType: "image/gif",
+    upsert: false,
+  });
+  assert(gifUpload.error, "Admin upload with image/gif should be rejected by the bucket MIME allow-list.");
+  {
+    const message = String(gifUpload.error.message ?? "");
+    assert(/mime|type|not supported|allowed/i.test(message), `GIF reject should cite MIME/type, saw message=${message}`);
+  }
+  const plainUpload = await other.storage.from("product-images").upload(plainPath, Buffer.from("not an image"), {
+    contentType: "text/plain",
+    upsert: false,
+  });
+  assert(plainUpload.error, "Admin upload with text/plain should be rejected by the bucket MIME allow-list.");
+  {
+    const message = String(plainUpload.error.message ?? "");
+    assert(/mime|type|not supported|allowed/i.test(message), `text/plain reject should cite MIME/type, saw message=${message}`);
+  }
+
+
   // Demote the desk account: pack reads of other people's orders must fail again.
   const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
   assert(!demoteError, demoteError?.message ?? "Could not demote the desk role.");
@@ -2122,6 +2305,14 @@ try {
   await admin.from("product_variants").delete().eq("sku", "UNPUB-PROBE");
   await admin.from("product_variants").delete().eq("sku", "PUB-ACTIVE");
   await admin.from("product_variants").delete().eq("sku", "PUB-INACTIVE");
+  await admin.storage.from("product-images").remove([
+    `products/rls-probe-${stamp}.png`,
+    `products/oversize-${stamp}.png`,
+    `products/bad-mime-${stamp}.gif`,
+    `products/bad-plain-${stamp}.txt`,
+    `journal/rls-probe-${stamp}.png`,
+    `journal/blocked-${stamp}.png`,
+  ]);
   if (created.length > 0) {
     await admin.from("orders").delete().in("user_id", created);
   }

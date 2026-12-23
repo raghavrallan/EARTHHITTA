@@ -4,6 +4,26 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Product image Server Action body caps (2026-12-16)
+
+**Fixed**: Desk image upload sent file bytes through a Server Action, so Next’s default **1 MB** `bodySizeLimit` and Vercel’s **4.5 MB** function request body cap rejected valid images under the documented 5 MB product-images limit.
+
+**Fix**: Browser-direct upload. `createCatalogImageUpload` (`requireAdmin`) validates name/MIME/size with zod and returns `createSignedUploadUrl` data; the client uploads with `uploadToSignedUrl`. `saveProduct` / `saveJournal` take `imageStoragePath`, confirm the path under `products/` or `journal/` and that the object exists, then store the public URL. Failed saves remove only validated orphan paths (never a raw client path that failed the prefix check); remove errors surface a safe message. Storage RLS was not weakened.
+
+**Blast radius**: Admin image upload UI and save path only.
+
+---
+
+## product-images Storage SELECT dropped too far (2026-12-16)
+
+**Fixed**: Hosted migration `20261216193245` dropped `product_images_select` with no replacement. Storage update/delete need SELECT under RLS, so admin update and orphan cleanup failed in Database Tests (run `49884865989`: “new row violates row-level security policy”).
+
+**Fix**: Hosted follow-up `20261216193400_product_images_admin_select.sql` creates an admin-only SELECT (`bucket_id = 'product-images' and is_admin()`). Repo filenames match hosted (`93240` / `93245` / `93400`); do not fold them. Public shop reads stay on public object URLs.
+
+**Blast radius**: Storage RLS for `product-images` only.
+
+---
+
 ## Announcement promised a sample below checkout minimum (2026-12-10)
 
 **Fixed**: Seed announcement said complimentary ritual sample with orders over ₹75 while `minimum_order_cents` defaults to 19900 paise (₹199), so checkout never reaches that threshold.
@@ -29,7 +49,6 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 **Fix**: If that select reports a missing `ritual_steps` or `results_panel` column, the query retries without those fields and the parsers receive null.
 
 ---
-
 ## PDP images/variants SELECT leaked unpublished rows (2026-12-16)
 
 **Fixed**: `product_images` and `product_variants` SELECT policies used `using (true)`, so anon could read gallery URLs, SKUs, and prices for unpublished products, and inactive variants.
@@ -39,7 +58,6 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 **Fix**: Scoped both SELECT policies to the parent product (`published` or `is_admin()`). Variants also require `active` unless the caller is admin. Tightened `product_images.url` to the same https host allow-list as Zod (`lh3.googleusercontent.com` / `*.supabase.co`). Catalog reads treat image/variant query failures as empty lists instead of leaking PostgREST messages.
 
 **Migrations** (edited in place; not yet on hosted / `shop-on-supabase`): `20261210140000_product_images.sql`, `20261210150000_product_variants.sql`.
-
 ---
 
 ## Stitch Global Section Spacing Mismatch (G1) (2026-12-10)
