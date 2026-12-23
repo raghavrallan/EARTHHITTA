@@ -117,6 +117,70 @@ test("getAdminOrderDetail returns null for a malformed or unknown id", async () 
   assert.equal(await getAdminOrderDetail(ORDER_ID), null);
 });
 
+test("getAdminOrderDetail keeps distinct line ids when two items share name and price", async () => {
+  stubs.__featureTest = {
+    supabase: {
+      from() {
+        return {
+          select() {
+            return {
+              eq() {
+                return {
+                  maybeSingle: async () => ({
+                    data: {
+                      id: ORDER_ID,
+                      status: "placed",
+                      total_cents: 6400,
+                      subtotal_cents: 6400,
+                      shipping_cents: 0,
+                      tax_cents: 0,
+                      created_at: "2026-12-07T00:00:00Z",
+                      email: "patron@example.test",
+                      full_name: "Asha Verma",
+                      line1: "14 Lotus Lane",
+                      city: "Bengaluru",
+                      region: "KA",
+                      postal_code: "560001",
+                      country: "IN",
+                      phone: "9876543210",
+                      payment_status: "paid",
+                      razorpay_order_id: "order_1",
+                      razorpay_payment_id: "pay_1",
+                      order_items: [
+                        {
+                          id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                          name: "Kumkumadi Face Oil",
+                          quantity: 1,
+                          unit_price_cents: 3200,
+                          products: null,
+                        },
+                        {
+                          id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                          name: "Kumkumadi Face Oil",
+                          quantity: 1,
+                          unit_price_cents: 3200,
+                          products: null,
+                        },
+                      ],
+                      shipments: [],
+                    },
+                    error: null,
+                  }),
+                };
+              },
+            };
+          },
+        };
+      },
+    },
+  };
+  const order = await getAdminOrderDetail(ORDER_ID);
+  assert.ok(order);
+  assert.equal(order.items.length, 2);
+  assert.equal(order.items[0]?.id, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+  assert.equal(order.items[1]?.id, "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+});
+
 test("getAdminOrderDetail logs a query error and throws a generic message", async () => {
   stubs.__featureTest = {
     supabase: {
@@ -161,6 +225,8 @@ test("pack slip page uses requireAdmin and the cookie-session client, with no se
   assert.match(page, /adminOrderPhoneLabel|Delivery/);
   assert.match(page, /Razorpay order/);
   assert.match(page, /Airway bill/);
+  assert.match(page, /key=\{item\.id\}/);
+  assert.match(detail, /order_items\(id, name, quantity, unit_price_cents/);
 });
 
 test("print CSS and desk chrome hide the rail and keep the slip full width", () => {

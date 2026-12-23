@@ -8,6 +8,7 @@ export type AdminOrderStatus = "placed" | "fulfilled" | "cancelled" | "expired";
 export type AdminPaymentStatus = "unpaid" | "paid" | "failed";
 
 export interface AdminOrderItem {
+  id: string;
   name: string;
   quantity: number;
   unitPriceCents: number;
@@ -55,6 +56,7 @@ interface RawProduct {
 }
 
 interface RawItem {
+  id: string;
   name: string;
   quantity: number;
   unit_price_cents: number;
@@ -92,7 +94,7 @@ interface RawOrder {
 }
 
 const orderSelect =
-  "id, status, total_cents, subtotal_cents, shipping_cents, tax_cents, created_at, email, full_name, line1, city, region, postal_code, country, phone, payment_status, razorpay_order_id, razorpay_payment_id, order_items(name, quantity, unit_price_cents, products(slug, image_url, image_alt, summary)), shipments(status, awb, courier, created_at)";
+  "id, status, total_cents, subtotal_cents, shipping_cents, tax_cents, created_at, email, full_name, line1, city, region, postal_code, country, phone, payment_status, razorpay_order_id, razorpay_payment_id, order_items(id, name, quantity, unit_price_cents, products(slug, image_url, image_alt, summary)), shipments(status, awb, courier, created_at)";
 
 const statusLabelMap: Record<string, string> = {
   placed: "Placed",
@@ -175,6 +177,7 @@ function mapOrder(row: RawOrder): AdminOrderDetail {
     items: (row.order_items ?? []).map((item) => {
       const product = firstProduct(item.products);
       return {
+        id: item.id,
         name: item.name,
         quantity: item.quantity,
         unitPriceCents: item.unit_price_cents,

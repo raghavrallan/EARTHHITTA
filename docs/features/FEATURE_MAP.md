@@ -139,7 +139,7 @@ id: admin-order-detail
 status: tested
 code: app/admin/orders/[id]/page.tsx, app/admin/orders/detail.ts, components/admin/print-pack-slip.tsx, app/admin/desk-chrome.tsx, app/globals.css
 test: tests/features/admin-order-detail.test.ts
-assertion: parseAdminOrderId rejects non-uuid strings; getAdminOrderDetail returns null for a malformed or unknown uuid and throws a generic message on query error; pack-slip labels cover status, payment, phone, and in_transit shipment status; requireAdmin + cookie-session client only; print stylesheet hides desk chrome and DeskFrame uses print:block; no mutations.
+assertion: parseAdminOrderId rejects non-uuid strings; getAdminOrderDetail returns null for a malformed or unknown uuid, keeps distinct order_items ids when two lines share name and price, and throws a generic message on query error; pack-slip labels cover status, payment, phone, and in_transit shipment status; requireAdmin + cookie-session client only; print stylesheet hides desk chrome and DeskFrame uses print:block; no mutations.
 ```
 
 ```feature

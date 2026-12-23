@@ -5,7 +5,7 @@
 - Read-only `/admin/orders/[id]` pack slip: address, lines, subtotal/delivery/tax/total, payment status, Razorpay ids, shipment status/courier/awb; Zod UUID gate before query; `requireAdmin()` + cookie-session client (no service role); print stylesheet hides desk chrome (`desk-chrome-print-hide` / `@media print`).
 - Dashboard recent-order names and orders-list names link to `/admin/orders/[id]` instead of `?q=` name search.
 - Helpers live in `app/admin/orders/detail.ts`; merged onto `shop-on-supabase` after Phase 1 (#23/#25/#24).
-- Review fixes: desk frame `print:block` so landscape print is not stuck in the 16rem rail column; `getAdminOrderDetail` logs query errors and throws `The order could not load.`; shipment status labels replace underscores with spaces (`in_transit` → `In transit`). Feature coverage in `tests/features/admin-order-detail.test.ts`; `admin-order-detail` is `tested`.
+- Review fixes: desk frame `print:block` so landscape print is not stuck in the 16rem rail column; `getAdminOrderDetail` logs query errors and throws `The order could not load.`; shipment status labels replace underscores with spaces (`in_transit` → `In transit`); pack-slip lines key on `order_items.id`. Feature coverage in `tests/features/admin-order-detail.test.ts`; `admin-order-detail` is `tested`.
 
 ## 2026-12-23 (Phase 1 open question 9)
 
