@@ -3,7 +3,7 @@
 ## 2026-12-23 (data: journal author + collection headline)
 
 - After merging `shop-on-supabase`, `tests/commerce.mjs` kept both `const guest` declarations, so `test:db` failed. The later `product_units_sold` anon check now reuses the earlier guest client.
-- Merged `shop-on-supabase` again (PDP images/variants and SEO foundations). Commerce tests keep the journal/collection RLS checks and the PDP image/variant checks.
+- Merged `shop-on-supabase` again (PDP images/variants, SEO foundations, and Phase 1 PR3 low-stock/CSV). Commerce tests keep the journal/collection RLS checks and the PDP image/variant checks.
 
 ## 2026-12-10 (data: journal author + collection headline)
 
@@ -12,6 +12,25 @@
 - Desk: journal editor gains optional author; new `/admin/collections` editor sets headline and related fields.
 - Reads: catalog, home, and journal queries expose the new nullable fields without requiring them on the public UI yet.
 - Tests: feature coverage for author/headline zod rules; `test:db` proves anon read / no write and admin write on both tables.
+
+## 2026-12-23 (Phase 1 PR3 — merge shop-on-supabase #26)
+
+- Merged `origin/shop-on-supabase` (`bbdd0a3`, data PDP images/variants/ritual) into `dev/p1-pr3-lowstock-search-csv` with a merge commit (no rebase). Kept both CHANGELOG sides and the PR3 demote pack RLS asserts in `tests/commerce.mjs`.
+
+## 2026-12-23 (Phase 1 PR3 — merge shop-on-supabase #62)
+
+- Merged `origin/shop-on-supabase` (`bd8c850`, Phase 2 PR5 SEO) into `dev/p1-pr3-lowstock-search-csv` with a merge commit (no rebase). Kept both CHANGELOG sides (PR3 desk/CSV + Phase 2 SEO).
+
+## 2026-12-23 (Phase 1 PR3 — merge shop-on-supabase before land)
+
+- Merged `origin/shop-on-supabase` (`1cc5693`, Phase 2 PR1–PR2) into `dev/p1-pr3-lowstock-search-csv` with a merge commit (no rebase). Kept both CHANGELOG and FEATURE_MAP sides (PR3 desk/CSV + Phase 2 auth-account / customer shipment).
+
+## 2026-12-16 (Phase 1 PR3 — merge #32 + desk paging rework)
+
+- Merged `origin/shop-on-supabase` (#32) into `dev/p1-pr3-lowstock-search-csv` with a merge commit (no rebase).
+- `/admin/orders` keeps #32 DB paging (`DESK_PAGE_SIZE` 100 from `lib/desk-helpers`) and applies PR3 `applyOrdersDateWindow` / `from`/`to` on the paged query; removed the in-memory full load and desk `DESK_PAGE_SIZE = 1000`.
+- CSV export-only pager renamed `fetchAllRows` → `fetchAllCsvRows` (`CSV_EXPORT_PAGE_SIZE` 1000); used only by `/admin/orders/export` (keeps `created_at, id` tiebreak and paged item reads).
+- Single shared `isCalendarDate` in `app/admin/desk.ts`. `/admin/products?stock=low` applies `.lte("stock", threshold)` on the paged products query.
 
 ## 2026-12-16 (Phase 2 PR5 — SEO foundations)
 
@@ -107,6 +126,21 @@
 - Dashboard/customer/units-sold money figures are paid-only; checkout counts stay non-cancelled; awaiting-payment card and clear labels (B4).
 - Journal `published_at` set only on first publish; edits keep the prior timestamp; unpublish clears it (B5).
 - Phase 1 open questions 1–9 recorded as decided in `docs/phases/phase-1.md`. OWNER_DECISIONS unpaid stock hold marked resolved (`expire_stale_orders` + `pg_cron`).
+
+## 2026-12-16 (Phase 1 PR3 — paging minors)
+
+- Orders list and CSV export order by `created_at` then `id` so `range()` pages are stable. Order-item reads for each id chunk use `fetchAllRows` ordered by `order_id, id`. Restored `windowBounds(from: string, to: string)` (no optional/throw) for a cleaner merge with PR1.
+
+## 2026-12-16 (Phase 1 PR3 — one-sided order dates)
+
+- `/admin/orders` and `/admin/orders/export` treat each blank or invalid `from`/`to` end as open on that side (`from` alone = on or after; `to` alone = up to and including; both blank = no date limit). Shared exported `isCalendarDate` rejects impossible days (`2026-02-30`, `2026-13-40`); list and CSV share `applyOrdersDateWindow`. Fixed the bug where a one-sided range was ignored.
+
+## 2026-12-10 (Phase 1 PR3 — low-stock, order search, CSV)
+
+- Formulations nav shows a low-stock badge when any product is at or under `store_settings.low_stock_threshold`; the badge and dashboard low-stock links open `/admin/products?stock=low`.
+- `/admin/products?stock=low` filters with `atOrUnderStock` (not name search).
+- `/admin/orders` accepts `from` / `to`; each blank end is open on that side, both blank means no date limit, both set limits `created_at` (reversed ends swap). Order search includes order `id` (zod-capped `q`). Export CSV downloads the filtered set with pack columns (email + address) via admin-gated `/admin/orders/export`; formula-risk cells are prefixed with `'`; list/export page past PostgREST max_rows.
+- Docs: PAGE_INVENTORY, APPLICATION_WORKFLOWS, FEATURE_MAP, API_AND_SERVICE_DOCUMENTATION.
 
 ## 2026-12-10 (data: PDP images, variants, ritual/results)
 
