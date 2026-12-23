@@ -127,7 +127,8 @@ export function adminShipmentStatusLabel(status: string | null | undefined): str
   if (!value) {
     return "None";
   }
-  return value.charAt(0).toUpperCase() + value.slice(1);
+  const spaced = value.replaceAll("_", " ");
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
 function firstProduct(value: RawItem["products"]): RawProduct | null {
@@ -200,7 +201,8 @@ export async function getAdminOrderDetail(orderId: string): Promise<AdminOrderDe
   const supabase = await createClient();
   const { data, error } = await supabase.from("orders").select(orderSelect).eq("id", id).maybeSingle();
   if (error) {
-    throw new Error(error.message);
+    console.error(error);
+    throw new Error("The order could not load.");
   }
   return data ? mapOrder(data as RawOrder) : null;
 }

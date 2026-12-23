@@ -10,6 +10,7 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 
 | Issue | Resolution |
 | --- | --- |
+| Admin pack slip print used the 16rem desk grid in landscape; a failed order query leaked the PostgREST message; `in_transit` printed with an underscore. | `print:block` on `DeskFrame`; generic `The order could not load.` after `console.error`; shipment labels replace `_` with spaces. |
 | Desk image upload sent bytes through a Server Action (1 MB Next default / 4.5 MB Vercel body caps) so valid ≤5 MB images failed. | Browser-direct signed upload (`createCatalogImageUpload` + `uploadToSignedUrl`); save verifies path prefix and object existence; orphans removed only when the path already passed folder validation; remove errors surface a safe message. |
 | Migration that only dropped `product_images_select` left no SELECT, so Storage update/delete failed under RLS (CI Database Tests run `49884865989`). | Hosted follow-up `20261216193400_product_images_admin_select.sql` recreates admin-only SELECT (`is_admin()`). Repo versions match hosted (`93240` / `93245` / `93400`). Public reads stay on public object URLs. |
 | After merging `shop-on-supabase`, `pnpm test:db` failed: `const guest` was declared twice in `tests/commerce.mjs`. | Journal/collection RLS checks and the later `product_units_sold` anon RPC reuse `anonCatalog`. |

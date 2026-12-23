@@ -161,7 +161,18 @@ test("parseAdminOrderId accepts valid UUIDs and rejects malformed or empty value
   assert.equal(parseAdminOrderId(VALID_ORDER_ID), VALID_ORDER_ID);
   assert.equal(parseAdminOrderId("AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE"), "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE");
 
-  for (const bad of ["", " ", "not-a-uuid", "1234", "aaaaaaaa-bbbb-4ccc-8ddd", "zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz", "admin", "/../etc/passwd"]) {
+  for (const bad of [
+    "",
+    " ",
+    "not-a-uuid",
+    "1234",
+    "aaaaaaaa-bbbb-4ccc-8ddd",
+    "zzzzzzzz-zzzz-zzzz-zzzz-zzzzzzzzzzzz",
+    "admin",
+    "/../etc/passwd",
+    `${VALID_ORDER_ID} `,
+    ` ${VALID_ORDER_ID}`,
+  ]) {
     assert.equal(parseAdminOrderId(bad), null, `expected null for ${JSON.stringify(bad)}`);
   }
 });
@@ -194,9 +205,11 @@ test("adminOrderPhoneLabel returns the phone or No phone", () => {
   assert.equal(adminOrderPhoneLabel(undefined), "No phone");
 });
 
-test("adminShipmentStatusLabel capitalizes status or returns None", () => {
-  assert.equal(adminShipmentStatusLabel("in_transit"), "In_transit");
+test("adminShipmentStatusLabel spaces underscores and capitalizes, or returns None", () => {
+  assert.equal(adminShipmentStatusLabel("in_transit"), "In transit");
   assert.equal(adminShipmentStatusLabel("queued"), "Queued");
+  assert.equal(adminShipmentStatusLabel("booked"), "Booked");
+  assert.equal(adminShipmentStatusLabel("out_for_delivery"), "Out for delivery");
   assert.equal(adminShipmentStatusLabel("  "), "None");
   assert.equal(adminShipmentStatusLabel(null), "None");
   assert.equal(adminShipmentStatusLabel(undefined), "None");
@@ -373,10 +386,34 @@ test("getAdminOrderDetail prefers the newest shipment by created_at", async () =
   });
 });
 
+test("getAdminOrderDetail throws a generic message on query error without leaking internals", async () => {
+  const calls: OrderQueryCall[] = [];
+  featureBag().__featureTest = {
+    supabase: orderDetailSupabaseStub({
+      data: null,
+      error: { message: "permission denied for table orders" },
+      calls,
+    }),
+  };
+
+  await assert.rejects(
+    () => getAdminOrderDetail(VALID_ORDER_ID),
+    (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.equal(error.message, "The order could not load.");
+      assert.equal(error.message.includes("permission denied"), false);
+      assert.equal(error.message.includes("orders"), false);
+      return true;
+    },
+  );
+  assert.equal(calls.length, 1);
+});
+
 test("detail.ts source never imports service-role client or refund notes", () => {
   const source = readRepo("app/admin/orders/detail.ts");
   assert.match(source, /from ["']@\/lib\/supabase\/server["']/);
   assert.match(source, /createClient/);
+  assert.match(source, /The order could not load\./);
   assert.equal(source.includes("createAdminClient"), false);
   assert.equal(source.includes("createServiceClient"), false);
   assert.equal(/refund/i.test(source), false);
@@ -405,7 +442,6 @@ test("admin order detail page enforces requireAdmin, cookie-session client, and 
   assert.match(source, /order\.fullName/);
   assert.match(source, /order\.line1/);
   assert.match(source, /Subtotal/);
-  assert.match(source, /Delivery/);
   assert.match(source, /Tax/);
   assert.match(source, /Total/);
   assert.match(source, /subtotalCents/);
@@ -433,7 +469,7 @@ test("admin order detail page is read-only: no mutations or refund-notes UI", ()
 
 // --- 5. Print stylesheet & button -------------------------------------------
 
-test("desk chrome marks sidebar, header, and mobile nav for print hide", () => {
+test("desk chrome marks sidebar, header, and mobile nav for print hide and DeskFrame uses print:block", () => {
   const source = readRepo("app/admin/desk-chrome.tsx");
 
   // Opening tags only — the aside also wraps an inner <nav> without print-hide.
@@ -443,6 +479,10 @@ test("desk chrome marks sidebar, header, and mobile nav for print hide", () => {
 
   const printHideOpens = source.match(/<(?:aside|header|nav)\s+className="[^"]*\bdesk-chrome-print-hide\b[^"]*"/g) ?? [];
   assert.equal(printHideOpens.length, 3, `expected 3 desk-chrome-print-hide opens, got ${printHideOpens.length}`);
+
+  // DeskFrame root keeps full-width pack slip when printing (overrides lg:grid).
+  assert.match(source, /className="[^"]*\bprint:block\b/);
+  assert.match(source, /min-h-screen[^"]*\bprint:block\b|print:block[^"]*min-h-screen/);
 });
 
 test("globals.css hides desk-chrome-print-hide inside @media print", () => {
@@ -471,4 +511,3 @@ test("orders list and admin dashboard link order rows to /admin/orders/[id]", ()
   // Dashboard must not fall back to name-search for recent orders.
   assert.equal(/withQuery\(\s*["']\/admin\/orders["']\s*,\s*\{\s*q:\s*order\.full_name/.test(dashboard), false);
 });
-

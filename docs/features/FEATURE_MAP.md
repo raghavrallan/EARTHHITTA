@@ -139,7 +139,7 @@ id: admin-order-detail
 status: tested
 code: app/admin/orders/[id]/page.tsx, app/admin/orders/detail.ts, components/admin/print-pack-slip.tsx, app/admin/desk-chrome.tsx, app/globals.css
 test: tests/features/admin-order-detail.test.ts
-assertion: parseAdminOrderId rejects non-uuid strings; getAdminOrderDetail returns null for unknown uuid and maps address, lines, money, payment + Razorpay ids, and latest shipment; requireAdmin + cookie-session client only; print stylesheet hides desk chrome; list and dashboard link to /admin/orders/[id]; no mutations or refund notes.
+assertion: parseAdminOrderId rejects non-uuid strings; getAdminOrderDetail returns null for malformed/unknown uuid, maps address/lines/money/payment/Razorpay/latest shipment, and throws a generic load error; in_transit labels as In transit; requireAdmin + cookie-session only; print hides desk chrome and DeskFrame uses print:block; list/dashboard link to /admin/orders/[id]; no mutations or refund notes.
 ```
 
 ```feature

@@ -98,7 +98,7 @@ export function DeskFrame({
   const title = sectionTitle(pathname);
 
   return (
-    <div className="min-h-screen bg-surface text-on-surface lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
+    <div className="min-h-screen bg-surface text-on-surface lg:grid lg:grid-cols-[16rem_minmax(0,1fr)] print:block">
       <aside className="desk-chrome-print-hide hidden border-r border-outline-variant/70 bg-surface-low print:hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto">
         <div className="px-5 pt-6 pb-4">
           <p className="font-display text-headline-sm text-primary">Earthhitta</p>
