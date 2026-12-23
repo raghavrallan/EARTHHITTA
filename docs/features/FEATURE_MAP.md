@@ -225,7 +225,7 @@ assertion: book_shipment refuses unless the order is paid in INR, the phone has 
 ```feature
 id: ops-jobs-desk-controls
 status: built
-code: app/admin/operations/page.tsx, app/admin/operations/actions.ts, lib/ops/jobs.ts
+code: app/admin/operations/page.tsx, app/admin/operations/job-actions.ts, lib/ops/jobs.ts
 test:
 assertion: Operations jobs table selects payload and links payload.orderId to /admin/orders/[id]; failed rows offer Retry; Run now triggers runOpsJobs(10) after requireAdmin.
 ```
