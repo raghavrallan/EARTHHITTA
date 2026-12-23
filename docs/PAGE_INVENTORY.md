@@ -13,7 +13,7 @@ Status values: planned, built, verified. Verified means a person or an automated
 | `/search` | Search shop and journal | Header search icon | Product, article | Query string | `products`, `journal_posts` | Public | Built |
 | `/cart` | Bag and delivery form | Cart and checkout | Checkout, product, order | Quantity steppers, remove, photos, quote, and the same delivery form as checkout. `noindex` | `carts`, `cart_items`, `place_order`, `seo_entries` | Session | Built |
 | `/checkout` | Delivery and place order | Cart and checkout | Order detail | Address and phone beside the bag. No card is charged unless the currency is INR and Razorpay keys are set. `noindex` | `place_order`, `seo_entries` | Session | Built |
-| `/story` | Brand story | Our Story | Home, shop | Read | `editorial_pages` | Public | Built |
+| `/story` | Brand story | Our Story | Home, shop, journal | Read six Stitch sections: hero with stats, Kerala kitchen, Law of 40 Vessels, terroir cards, founder notebooks, closing CTA. Still loads `editorial_pages` slug `story` for kicker, subtitle, body, and image | `editorial_pages` | Public | Built |
 | `/ingredients` | Provenance | Ingredients | Shop | Living Pharmacopoeia editorial and botanical cards (six seeded plants) | `editorial_pages`, `botanicals` | Public | Built |
 | `/journal` | Essay list (featured hero, category chips, newsletter) | The Journal (Stories Inspired by Nature) | Article | Filter by `?category=`, open an essay, join newsletter | `journal_posts`, `newsletter_subscribers` | Public | Built |
 | `/journal/[slug]` | Essay | Article detail | Journal | Read | `journal_posts` | Public | Built |

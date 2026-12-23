@@ -7,6 +7,11 @@
 - Helpers live in `app/admin/orders/detail.ts`; merged onto `shop-on-supabase` after Phase 1 (#23/#25/#24).
 - Review fixes: desk frame `print:block` so landscape print is not stuck in the 16rem rail column; `getAdminOrderDetail` logs query errors and throws `The order could not load.`; shipment status labels replace underscores with spaces (`in_transit` → `In transit`); pack-slip lines key on `order_items.id`. Feature coverage in `tests/features/admin-order-detail.test.ts`; `admin-order-detail` is `tested`.
 
+## 2026-12-10 (Story page Stitch layout)
+
+- `/story` renders the Stitch Our Story six sections: hero with four stats, Kerala kitchen, dark Law of 40 Vessels band, four terroir cards, founder notebooks (Anita Bhalla), and closing CTA to shop and journal.
+- Layout reuses philosophy and sanctuary storefront patterns. Editorial `story` row still supplies kicker, subtitle, body, and image. No schema or commerce changes.
+
 ## 2026-12-16 (Journal category searchParams)
 
 - `/journal` category filter uses `parseJournalCategory` / `buildJournalIndex` so repeated `?category=` values (string[]) no longer 500 the page; invented Botanical Circle / fortnightly cadence copy removed from the index.
