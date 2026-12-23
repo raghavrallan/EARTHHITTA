@@ -414,7 +414,7 @@ If your skin stings, wash it off. The plant list is on the formulation page for 
   'Warm golden oil in a bronze bowl surrounded by marigold flowers and sesame seeds.',
   true,
   now() - interval '1 day',
-  'Amma Ananya Varma'
+  'Anita Bhalla'
 ),
 (
   'slowing-down',
