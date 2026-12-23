@@ -10,6 +10,7 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 
 | Issue | Resolution |
 | --- | --- |
+| Admin pack slip print used the 16rem desk grid in landscape; a failed order query leaked the PostgREST message; `in_transit` printed with an underscore; duplicate name+price lines shared a React key. | `print:block` on `DeskFrame`; generic `The order could not load.` after `console.error`; shipment labels replace `_` with spaces; lines key on `order_items.id`. |
 | `/story` showed a single editorial article instead of the Stitch Our Story screen. | `StoryScreen` renders the six Stitch sections and still uses the `story` editorial row for kicker, subtitle, body, and image. |
 | `/journal?category=a&category=b` made `rawCategory?.trim()` throw (string[]) and 500’d the page. | `parseJournalCategory` / `buildJournalIndex` (Zod) accept string \| string[], take the first value, and never throw; unknown categories filter to an empty list. |
 | `/journal` used “Readings on rhythmic living” and a flat essay grid instead of the Stitch Journal screen. | Title is **The Journal (Stories Inspired by Nature)** with Stitch h1 sizing/italic subtitle. First post is a featured hero (category pill + Featured Essay stamp); remaining posts stay a grid with “Read Story →”. Category chips filter via `?category=`. Newsletter reuses `NewsletterForm` banner → `subscribeToSanctuary`. |

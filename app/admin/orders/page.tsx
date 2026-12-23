@@ -267,7 +267,7 @@ async function AdminOrders({
               return (
                 <tr key={order.id}>
                   <td className={`${deskCell} whitespace-nowrap`}>{order.created_at.slice(0, 10)}</td>
-                  <td className={deskCell}>{order.full_name}</td>
+                  <td className={deskCell}><Link href={`/admin/orders/${order.id}`} className="text-primary underline-offset-2 hover:underline">{order.full_name}</Link></td>
                   <td className={deskCell}>{order.email}</td>
                   <td className={`${deskCell} max-w-56`}>
                     <span className="block">{order.line1}</span>
