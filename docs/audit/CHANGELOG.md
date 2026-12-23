@@ -3,8 +3,8 @@
 ## 2026-12-23 (data: journal author + collection headline)
 
 - After merging `shop-on-supabase`, `tests/commerce.mjs` kept both `const guest` declarations, so `test:db` failed. The later `product_units_sold` anon check now reuses the earlier guest client.
-- Merged `shop-on-supabase` again (PDP images/variants, SEO foundations, and Phase 1 PR3 low-stock/CSV). Commerce tests keep the journal/collection RLS checks and the PDP image/variant checks.
-- Renamed the two additive migrations to `20261224000000_journal_posts_author.sql` and `20261224010000_collections_headline.sql` so they sort after the migrations already on `shop-on-supabase` (`20261217110000`).
+- Merged `shop-on-supabase` again (PDP images/variants, SEO foundations, Phase 1 PR3 low-stock/CSV, and Phase 2 PR3 failed-payment expiry). Commerce tests keep the journal/collection RLS checks and the later base checks.
+- Renamed the two additive migrations to `20261224000000_journal_posts_author.sql` and `20261224010000_collections_headline.sql` so they sort after the migrations already on `shop-on-supabase` (including `20261217100000` and `20261217110000`).
 
 ## 2026-12-10 (data: journal author + collection headline)
 
@@ -13,6 +13,13 @@
 - Desk: journal editor gains optional author; new `/admin/collections` editor sets headline and related fields.
 - Reads: catalog, home, and journal queries expose the new nullable fields without requiring them on the public UI yet.
 - Tests: feature coverage for author/headline zod rules; `test:db` proves anon read / no write and admin write on both tables.
+
+## 2026-12-16 (Phase 2 PR3 — failed-payment stock expiry)
+
+- `expire_stale_orders` now expires `placed` orders with `payment_status` `unpaid` **or** `failed` older than 30 minutes and restores stock exactly once (`expired_at`); paid orders are never selected. Stock restore aggregates `sum(quantity)` by `product_id` so multiple expired orders sharing a product do not drop qty (fixes inherited `UPDATE … FROM order_items` under-restore; BUGS + ISSUES). Same signature, fixed `search_path`, PUBLIC/anon/authenticated execute revoked, `service_role` execute granted. Migration `20261217100000_expire_failed_payment_orders.sql` (after hosted `20261216193400`). Reuses existing pg_cron job `earthhitta-expire-stale-orders` (no new schedule). No retry-payment window beyond the 30-minute gate.
+- Razorpay webhook (`app/api/razorpay/webhook/route.ts`): DB failure responses no longer include `details: error.message`; log server-side and return a plain error body. Capture that loses the race to expiry/cancel re-reads the order, logs REFUND REQUIRED, and returns 400 (no silent `{ ok: true }`). `enqueueShipment` failures are logged server-side.
+- Docs: OPERATIONS, BUSINESS_LOGIC, APPLICATION_WORKFLOWS, DEPLOYMENT_GUIDE, DATABASE_SCHEMA, FEATURE_MAP (`order-expiry` and `razorpay-webhook-error-body` marked `tested` after #60), BUGS, ISSUES_AND_RESOLUTIONS.
+- Merge with `shop-on-supabase` after #56: service-role stub throws `Missing SUPABASE_SERVICE_ROLE_KEY.` when that env name is unset so the PR1 webhook contract still holds alongside PR3 webhook stubs.
 
 ## 2026-12-23 (Phase 1 PR3 — merge shop-on-supabase #26)
 
