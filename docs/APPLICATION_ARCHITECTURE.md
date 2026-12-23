@@ -46,6 +46,17 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 
 Tailwind 4 tokens live in `app/globals.css` under `@theme inline`. Stitch spacing `space-xl` is `--spacing-space-xl: 3rem` (48px), used as `py-space-xl` on home storefront sections.
 
+## SEO
+
+- `app/sitemap.ts` and `app/robots.ts` build `/sitemap.xml` and `/robots.txt` from `lib/seo.ts`.
+- Absolute URLs use `NEXT_PUBLIC_SITE_URL` when set; otherwise production uses `https://earthhitta.vercel.app`, and non-production Vercel previews use `VERCEL_URL`.
+- Production indexing runs only when `VERCEL_ENV` is `production` and the resolved origin matches that production site. Preview and non-production hosts are fully noindex / disallow.
+- Sitemap lists static public pages, every collection, published products, and published journal posts. Catalog reads go through `createPublicClient()` (anon key + RLS); unpublished products stay out.
+- Robots disallow `/admin`, `/account`, `/cart`, `/checkout`, and `/api`, and point at the sitemap.
+- Root `app/layout.tsx` sets `metadataBase` and default Open Graph. Public pages emit canonical and OG via `publicPageMetadata`. Product pages also embed Product JSON-LD (`serializeJsonLd` escapes `<`).
+- `seo_entries` via `getSeo(path)` still wins on paths that already used it; product (`/products/[slug]`) and collection (`/shop/[slug]`) pages honour overrides the same way.
+- Private surfaces (`/account`, `/cart`, `/checkout`, `/admin`) and auth pages (`/login`, `/register`, `/forgot-password`, `/reset-password`) are `noindex`.
+
 ## What is deliberately absent
 
 - No storage bucket. Photographs stay on the URLs stored with each product and essay.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-23 (Phase 1 PR3 — merge shop-on-supabase #62)
+
+- Merged `origin/shop-on-supabase` (`bd8c850`, Phase 2 PR5 SEO) into `dev/p1-pr3-lowstock-search-csv` with a merge commit (no rebase). Kept both CHANGELOG sides (PR3 desk/CSV + Phase 2 SEO).
+
 ## 2026-12-23 (Phase 1 PR3 — merge shop-on-supabase before land)
 
 - Merged `origin/shop-on-supabase` (`1cc5693`, Phase 2 PR1–PR2) into `dev/p1-pr3-lowstock-search-csv` with a merge commit (no rebase). Kept both CHANGELOG and FEATURE_MAP sides (PR3 desk/CSV + Phase 2 auth-account / customer shipment).
@@ -10,6 +14,11 @@
 - `/admin/orders` keeps #32 DB paging (`DESK_PAGE_SIZE` 100 from `lib/desk-helpers`) and applies PR3 `applyOrdersDateWindow` / `from`/`to` on the paged query; removed the in-memory full load and desk `DESK_PAGE_SIZE = 1000`.
 - CSV export-only pager renamed `fetchAllRows` → `fetchAllCsvRows` (`CSV_EXPORT_PAGE_SIZE` 1000); used only by `/admin/orders/export` (keeps `created_at, id` tiebreak and paged item reads).
 - Single shared `isCalendarDate` in `app/admin/desk.ts`. `/admin/products?stock=low` applies `.lte("stock", threshold)` on the paged products query.
+
+## 2026-12-16 (Phase 2 PR5 — SEO foundations)
+
+- `app/sitemap.ts` / `app/robots.ts` plus `lib/seo.ts`: published catalog + journal sitemap via anon client; robots disallow private prefixes; preview (`VERCEL_ENV !== production`) fully noindex.
+- Site origin: `NEXT_PUBLIC_SITE_URL`, else production default `https://earthhitta.vercel.app` when `VERCEL_ENV=production`, else `VERCEL_URL` on previews, else that same default. Root `metadataBase` + default OG; public pages get canonical/OG; Product JSON-LD with `\\u003c` escape; product/collection honour `seo_entries`; account, bag, checkout, admin, and auth are `noindex`.
 
 ## 2026-12-16 (Phase 2 PR2 — customer order tracking)
 

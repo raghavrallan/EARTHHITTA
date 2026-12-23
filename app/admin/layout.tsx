@@ -1,9 +1,15 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { DeskFrame } from "@/app/admin/desk-chrome";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { requireAdmin } from "@/lib/auth";
+import { noindexRobots } from "@/lib/seo";
 import { createClient } from "@/lib/supabase/server";
+
+export const metadata: Metadata = {
+  robots: noindexRobots,
+};
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
