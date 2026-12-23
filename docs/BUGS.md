@@ -4,6 +4,16 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## PDP product read failed before hosted ritual/results columns (2026-12-23)
+
+**Fixed**: `/products/[slug]` threw `column products.ritual_steps does not exist` on the hosted database, which has not received the #26 migrations yet.
+
+**Issue**: After #26, `getProductBySlug` selected `ritual_steps` and `results_panel`. Image and variant reads already treated missing tables as empty lists, but a missing jsonb column failed the whole product query.
+
+**Fix**: If that select reports a missing `ritual_steps` or `results_panel` column, the query retries without those fields and the parsers receive null.
+
+---
+
 ## PDP images/variants SELECT leaked unpublished rows (2026-12-16)
 
 **Fixed**: `product_images` and `product_variants` SELECT policies used `using (true)`, so anon could read gallery URLs, SKUs, and prices for unpublished products, and inactive variants.
@@ -136,6 +146,7 @@ alter table public.orders alter column user_id drop not null;
 
 | Fixed | Where | What broke | Change |
 | --- | --- | --- | --- |
+| 2026-12-23 | `/products/[slug]` | After #26, the product read selected `ritual_steps` / `results_panel`, so hosted (migrations not applied) returned `column products.ritual_steps does not exist` and the page failed. | `getProductBySlug` retries without those columns and parses them as null. |
 | 2026-12-16 | Account orders (Phase 2 PR2) | Account order detail had no shipment fields; status maps omitted Expired; Cancel showed for every placed order even when `cancel_order` would refuse. | `get_own_order_shipment` RPC (status/courier/awb only); Expired + Failed labels on detail and cards; Cancel gated with `canCancelAccountOrder` to match live cancel rules. |
 | 2026-12-16 | Supabase keys / proxy | `lib/env.ts` and `proxy.ts` fell back to `SUPABASE_SERVICE_ROLE_KEY` when anon/publishable were empty, so anonymous public reads bypassed RLS; missing keys in proxy called `NextResponse.next()`. | `supabaseAnonKey()` throws naming `NEXT_PUBLIC_SUPABASE_ANON_KEY` when neither public key is set; proxy accepts anon then publishable and fails closed with a generic 500. Checkout stamp / `markPaymentFailed` and desk `queueShipment` return plain errors when the service-role key is missing; webhook still 5xx. Hosted service-role gap stays open above. Phase 2 PR1. |
 | 2026-12-16 | Admin dashboard | `dashboardRange` accepted `YYYY-MM-DD` shape only, so `/admin?from=2026-13-40` made `windowBounds` throw a RangeError and return 500. | `isCalendarDate` / `dayParam` require a real UTC calendar day (round-trip year/month/day); nonsense days fall back to the default 30-day window and never throw. Fix #30; lock in `tests/features/admin-desk.test.ts` (isCalendarDate + dashboardRange cases ~170–220). |

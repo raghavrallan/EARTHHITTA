@@ -10,6 +10,7 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 
 | Issue | Resolution |
 | --- | --- |
+| `/products/[slug]` failed on hosted with `column products.ritual_steps does not exist` because #26 migrations are not applied yet. | `getProductBySlug` retries without `ritual_steps` / `results_panel` and treats them as null. |
 | Product detail reused the home craft block and Stitch section titles did not match; a first pass then hard-coded Kumkumadi scent/dosha/composition onto every PDP. | `/products/[slug]` uses Four Pillar Botanicals and Designed to Pair titles, restores `craft_steps` as phase cards, shows fact chips from product fields only, and builds the review summary from stored ratings (bars labeled from the reviews shown). Hard-coded Kumkumadi panels removed. Catalog now returns gallery, variants, ritual steps, and results; this page still shows the primary photograph. |
 | Anon could read `product_images` / `product_variants` for unpublished products (and inactive variants). | SELECT policies require a published parent (or admin); variants also require `active` unless admin. |
 | Account order page hid shipment tracking; no Expired label; Cancel shown when `cancel_order` would fail (Phase 2 PR2). | Narrow `get_own_order_shipment` RPC (status/courier/awb); Expired/Failed labels; Cancel via `canCancelAccountOrder` aligned with live RPC. |

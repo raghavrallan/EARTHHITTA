@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-23 (PDP read before hosted ritual/results columns)
+
+- `getProductBySlug` retries the product row without `ritual_steps` / `results_panel` when those columns are missing, so `/products/[slug]` still renders until the owner applies the #26 migrations on hosted.
+
 ## 2026-12-16 (Phase 2 PR5 — SEO foundations)
 
 - `app/sitemap.ts` / `app/robots.ts` plus `lib/seo.ts`: published catalog + journal sitemap via anon client; robots disallow private prefixes; preview (`VERCEL_ENV !== production`) fully noindex.
