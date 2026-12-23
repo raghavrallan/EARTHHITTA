@@ -136,10 +136,10 @@ assertion: Desk search helpers cover order id_text fragments plus name email cit
 
 ```feature
 id: admin-order-detail
-status: built
+status: tested
 code: app/admin/orders/[id]/page.tsx, app/admin/orders/detail.ts, components/admin/print-pack-slip.tsx, app/admin/desk-chrome.tsx, app/globals.css
-test: 
-assertion: parseAdminOrderId rejects non-uuid strings; getAdminOrderDetail returns null for unknown uuid; pack slip shows address, lines, money breakdown, payment + Razorpay ids, shipment status/awb; requireAdmin + cookie-session client only; print stylesheet hides desk chrome; no mutations.
+test: tests/features/admin-order-detail.test.ts
+assertion: parseAdminOrderId rejects non-uuid strings; getAdminOrderDetail returns null for unknown uuid and maps address, lines, money, payment + Razorpay ids, and latest shipment; requireAdmin + cookie-session client only; print stylesheet hides desk chrome; list and dashboard link to /admin/orders/[id]; no mutations or refund notes.
 ```
 
 ```feature
