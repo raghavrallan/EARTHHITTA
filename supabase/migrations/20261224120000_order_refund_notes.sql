@@ -7,7 +7,7 @@ create table public.order_refund_notes (
   order_id uuid not null references public.orders (id) on delete cascade,
   amount_paise integer not null check (amount_paise > 0),
   note text not null check (length(trim(note)) > 0),
-  created_by uuid references auth.users (id),
+  created_by uuid references auth.users (id) on delete set null,
   created_at timestamptz not null default now()
 );
 

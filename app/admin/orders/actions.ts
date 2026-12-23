@@ -38,7 +38,7 @@ export async function appendOrderRefundNote(formData: FormData): Promise<void> {
   }
 
   const amountPaise = rupeesToPaise(parsed.data.amount);
-  if (amountPaise === null) {
+  if (amountPaise === null || !Number.isSafeInteger(amountPaise) || amountPaise > 2_147_483_647) {
     notice(parsed.data.orderId, "Enter a refund amount in rupees greater than zero.");
   }
 

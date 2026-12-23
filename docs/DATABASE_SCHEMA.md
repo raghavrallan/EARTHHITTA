@@ -25,7 +25,7 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 | `cart_items` | Product and quantity | Unique per cart and product |
 | `orders` | Address snapshot, phone, and totals | Status `placed`, `fulfilled`, `cancelled`, `expired`. Payment `unpaid`, `paid`, `failed`. `phone` is required on new checkout rows and null on older ones. `razorpay_order_id`, `razorpay_payment_id`, `idempotency_key`, `expired_at`. Generated `id_text` (`id::text`) for admin desk ilike search (`20261210180000_orders_id_text.sql`) |
 | `order_items` | Name and unit price at purchase | Survives later price edits |
-| `order_refund_notes` | Manual / out-of-band refund ledger | `amount_paise` (> 0), `note` (trimmed non-empty), optional `created_by`, `created_at`. Index `(order_id, created_at desc)`. Admin select + insert only via `is_admin()`; no anon/customer access; no update/delete policies. Does not call Razorpay (`20261224120000_order_refund_notes.sql`) |
+| `order_refund_notes` | Manual / out-of-band refund ledger | `amount_paise` (> 0), `note` (trimmed non-empty), optional `created_by` (`on delete set null`), `created_at`. Index `(order_id, created_at desc)`. Admin select + insert only via `is_admin()`; no anon/customer access; no update/delete policies. Does not call Razorpay (`20261224120000_order_refund_notes.sql`) |
 | `newsletter_subscribers` | Email | Unique lowercased email |
 | `shipments` | One courier row per order | Provider `shiprocket`. Status `queued` through `failed` |
 | `ops_jobs` | Background work | `book_shipment` and `sync_tracking`. Claimed with `for update skip locked` |
