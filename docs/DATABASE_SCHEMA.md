@@ -1,7 +1,7 @@
 # Database schema
 
 Migrations live in `supabase/migrations/`. Catalog seed: `supabase/seed.sql`.  
-Newer local-only files (including `20261224000000_journal_posts_author.sql` and `20261224010000_collections_headline.sql`) are applied on the hosted database by owner/devops after merge. This repo runs migrations only on the local stack.
+Newer local-only files (including `20261224000000_journal_posts_author.sql`, `20261224010000_collections_headline.sql`, and `20261224120000_order_refund_notes.sql`) are applied on the hosted database by owner/devops after merge. This repo runs migrations only on the local stack.
 
 Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. Catalog tables use `uuid` plus a unique `slug`.
 
@@ -25,6 +25,7 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 | `cart_items` | Product and quantity | Unique per cart and product |
 | `orders` | Address snapshot, phone, and totals | Status `placed`, `fulfilled`, `cancelled`, `expired`. Payment `unpaid`, `paid`, `failed`. `phone` is required on new checkout rows and null on older ones. `razorpay_order_id`, `razorpay_payment_id`, `idempotency_key`, `expired_at`. Generated `id_text` (`id::text`) for admin desk ilike search (`20261210180000_orders_id_text.sql`) |
 | `order_items` | Name and unit price at purchase | Survives later price edits |
+| `order_refund_notes` | Manual / out-of-band refund ledger | `amount_paise` (> 0), `note` (trimmed non-empty), optional `created_by`, `created_at`. Index `(order_id, created_at desc)`. Admin select + insert only via `is_admin()`; no anon/customer access; no update/delete policies. Does not call Razorpay (`20261224120000_order_refund_notes.sql`) |
 | `newsletter_subscribers` | Email | Unique lowercased email |
 | `shipments` | One courier row per order | Provider `shiprocket`. Status `queued` through `failed` |
 | `ops_jobs` | Background work | `book_shipment` and `sync_tracking`. Claimed with `for update skip locked` |
@@ -52,9 +53,9 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 
 ## Access
 
-Row Level Security is on for every table above. Anon can read published catalog, editorial, journal, and SEO rows, and can insert a newsletter address. Anon can read `product_images` and `product_variants` only for published parent products; inactive variants are hidden from anon. Customers read and write their own cart and read their own orders. They do not insert or update orders. Admins read and write the catalog (including images, variants of unpublished products, inactive variants, and PDP jsonb fields), journal, SEO, settings, and customer roles, and can read `shipments` and `ops_jobs`. Customers cannot select `shipments` directly; they read status/courier/awb for their own order only through `get_own_order_shipment`. Stock moves through `place_order`, `cancel_order`, and `expire_stale_orders`, which lock product rows. Authenticated `UPDATE` on `orders` is revoked, so the desk phone correction, `razorpay_order_id`, and `payment_status` are written with the service-role client. `payment_status = paid` is written only by the Razorpay webhook. Only the service role can enqueue or claim jobs.
+Row Level Security is on for every table above. Anon can read published catalog, editorial, journal, and SEO rows, and can insert a newsletter address. Anon can read `product_images` and `product_variants` only for published parent products; inactive variants are hidden from anon. Customers read and write their own cart and read their own orders. They do not insert or update orders. Admins read and write the catalog (including images, variants of unpublished products, inactive variants, and PDP jsonb fields), journal, SEO, settings, and customer roles, and can read `shipments` and `ops_jobs`. Admins can select and insert `order_refund_notes` (append-only ledger); anon and customers cannot. Customers cannot select `shipments` directly; they read status/courier/awb for their own order only through `get_own_order_shipment`. Stock moves through `place_order`, `cancel_order`, and `expire_stale_orders`, which lock product rows. Authenticated `UPDATE` on `orders` is revoked, so the desk phone correction, `razorpay_order_id`, and `payment_status` are written with the service-role client. `payment_status = paid` is written only by the Razorpay webhook. Only the service role can enqueue or claim jobs.
 
-Foreign keys are indexed. `orders(user_id, created_at desc)` supports the account history. `products(slug)` and `journal_posts(slug)` support routes. `product_images(product_id)` and `product_variants(product_id)` support the PDP.
+Foreign keys are indexed. `orders(user_id, created_at desc)` supports the account history. `order_refund_notes(order_id, created_at desc)` supports the desk ledger. `products(slug)` and `journal_posts(slug)` support routes. `product_images(product_id)` and `product_variants(product_id)` support the PDP.
 
 ## Product PDP jsonb shapes
 

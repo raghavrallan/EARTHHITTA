@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23 (Phase 3 PR 3A.3 — manual refund notes)
+
+- New migration `20261224120000_order_refund_notes.sql`: `order_refund_notes` table (`amount_paise`, `note`, `created_by`, `created_at`) with admin-only select/insert RLS via `is_admin()`; anon/customer denied; no update/delete policies. Local/CI only until owner applies on hosted.
+- `/admin/orders/[id]` shows a newest-first manual refund notes ledger and append form (amount in ₹ + note). `appendOrderRefundNote` requires `requireAdmin()`, validates with zod, inserts via the cookie-session client. UI copy states the ledger is out-of-band and does not trigger a Razorpay refund. `cancel_order` unpaid/paid rules unchanged.
+
 ## 2026-12-23 (Vercel Web Analytics)
 
 - Root `app/layout.tsx` renders `<Analytics />` from `@vercel/analytics/next` so page views are collected on Vercel deployments. No CSP/header changes (`next.config.ts` does not set a Content-Security-Policy). Enable Web Analytics for the project in the Vercel dashboard if it is not already on.
