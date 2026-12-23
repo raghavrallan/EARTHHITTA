@@ -997,7 +997,7 @@ test("desk search is case-insensitive, and blank search matches every row", () =
   assert.equal(orderStatusParam("cancelled"), "cancelled");
   assert.equal(orderStatusParam("shipped"), "");
   assert.equal(orderStatusParam(undefined), "");
-  assert.equal(orderStatusParam("expired"), "");
+  assert.equal(orderStatusParam("expired"), "expired");
   assert.equal(roleChangeAllowed("admin-id", "customer-id"), true);
   assert.equal(roleChangeAllowed("admin-id", "admin-id"), false);
 
