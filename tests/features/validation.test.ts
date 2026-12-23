@@ -168,3 +168,13 @@ test("ritual steps and results panels parse or become null when empty", () => {
   assert.deepEqual(parseResultsPanel({ eyebrow: "x" }), null);
   assert.equal(parseResultsPanel(results)?.stats.length, 1);
 });
+
+test("product image URLs must be https on an allow-listed host", () => {
+  const badHost = productFormSchema.safeParse({ ...product, imageUrl: "https://example.com/tea.jpg" });
+  assert.equal(badHost.success, false);
+  if (!badHost.success) {
+    assert.match(badHost.error.issues[0]?.message ?? "", /allowed host/i);
+  }
+  assert.equal(productFormSchema.safeParse({ ...product, imageUrl: "http://lh3.googleusercontent.com/tea.jpg" }).success, false);
+  assert.equal(productFormSchema.safeParse(product).success, true);
+});
