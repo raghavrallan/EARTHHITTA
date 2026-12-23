@@ -91,6 +91,18 @@ export function validWeightGrams(value: number): boolean {
 
 const slugSchema = z.string().trim().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use a lowercase slug.");
 
+/** Empty desk fields become null so public pages can omit the line. */
+function optionalCopy(max: number) {
+  return z
+    .string()
+    .trim()
+    .max(max)
+    .transform((value) => (value.length === 0 ? null : value))
+    .refine((value) => value === null || value.length >= 2, {
+      message: `Use at least 2 characters, or leave blank.`,
+    });
+}
+
 export function getAllowedImageHosts(): string[] {
   const hosts = ["lh3.googleusercontent.com"];
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -208,6 +220,7 @@ export const journalFormSchema = z.object({
   slug: slugSchema,
   category: z.string().trim().min(2).max(40),
   title: z.string().trim().min(2).max(160),
+  author: optionalCopy(120),
   excerpt: z.string().trim().min(10).max(300),
   body: z.string().trim().min(20).max(8000),
   readMinutes: z.coerce.number().int().min(1).max(60),
@@ -216,6 +229,20 @@ export const journalFormSchema = z.object({
   }),
   imageAlt: z.string().trim().min(3).max(200),
   published: z.boolean(),
+});
+
+export const collectionFormSchema = z.object({
+  id: z.uuid(),
+  slug: slugSchema,
+  name: z.string().trim().min(2).max(120),
+  headline: optionalCopy(160),
+  eyebrow: z.string().trim().min(2).max(80),
+  description: z.string().trim().min(10).max(800),
+  imageUrl: z.string().trim().url().refine(validateImageUrl, {
+    message: "Image must be https and from an allowed host (Google or this project's storage).",
+  }),
+  imageAlt: z.string().trim().min(3).max(200),
+  sortOrder: z.coerce.number().int().min(0).max(999),
 });
 
 export const seoFormSchema = z.object({

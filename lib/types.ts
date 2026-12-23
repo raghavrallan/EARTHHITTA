@@ -94,6 +94,7 @@ export interface JournalEntry {
   slug: string;
   category: string;
   title: string;
+  author: string | null;
   excerpt: string;
   readTime: string;
   image: string;
