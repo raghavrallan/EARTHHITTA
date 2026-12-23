@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { journalPublishedAt } from "../../app/admin/desk.ts";
+import { parseEditorialBody } from "../../lib/editorial.ts";
 import { buildJournalIndex, parseJournalCategory } from "../../lib/journal.ts";
 import { journalFormSchema } from "../../lib/validation.ts";
 
@@ -123,4 +124,32 @@ test("B5: first publish sets published_at; re-save keeps it; unpublish clears it
     nowIso: "2026-12-10T00:00:00.000Z",
   });
   assert.equal(cleared, null);
+});
+
+test("parseEditorialBody splits paragraphs and markdown headings for TOC", () => {
+  const { blocks, headings } = parseEditorialBody(
+    "Lead paragraph.\n\n## The Illusion of Efficiency\n\nBody of section one.\n\n### Nested note\n\nMore copy.",
+  );
+
+  assert.equal(blocks[0]?.type, "paragraph");
+  assert.equal(blocks[1]?.type, "heading");
+  assert.equal(headings.length, 2);
+  assert.equal(headings[0]?.id, "the-illusion-of-efficiency");
+  assert.equal(headings[1]?.text, "Nested note");
+});
+
+test("parseEditorialBody keeps plain essays without inventing headings", () => {
+  const { blocks, headings } = parseEditorialBody(
+    "Slowing down is not a longer to-do list.\n\nThe journal is where the workshop writes that down.",
+  );
+  assert.equal(headings.length, 0);
+  assert.equal(blocks.length, 2);
+  assert.ok(blocks.every((block) => block.type === "paragraph"));
+});
+
+test("parseEditorialBody slugifies non-latin headings to section, section-2", () => {
+  const { headings } = parseEditorialBody("## सौंदर्य\n\nCopy.\n\n## शांति\n\nMore.");
+  assert.equal(headings.length, 2);
+  assert.equal(headings[0]?.id, "section");
+  assert.equal(headings[1]?.id, "section-2");
 });

@@ -89,9 +89,9 @@ assertion: The harvest form stores a lowercased email and treats a duplicate as 
 ```feature
 id: journal
 status: tested
-code: app/journal/page.tsx, app/journal/[slug]/page.tsx, app/admin/journal/page.tsx, app/admin/actions.ts, app/admin/desk.ts, lib/validation.ts, lib/journal.ts
+code: app/journal/page.tsx, app/journal/[slug]/page.tsx, app/admin/journal/page.tsx, app/admin/actions.ts, app/admin/desk.ts, lib/validation.ts, lib/journal.ts, components/storefront/editorial-article.tsx, lib/editorial.ts, lib/queries/content.ts, lib/queries/catalog.ts
 test: tests/features/journal.test.ts
-assertion: An essay needs a lowercase slug, a body of at least 20 characters, a read time from 1 to 60 minutes, and an optional author that blanks to null; first publish sets published_at, a published re-save keeps it, and unpublish clears it; parseJournalCategory/buildJournalIndex accept string or string[] without throwing and split featured/rest.
+assertion: An essay needs a lowercase slug, a body of at least 20 characters, a read time from 1 to 60 minutes, and an optional author that blanks to null; first publish sets published_at, a published re-save keeps it, and unpublish clears it; parseJournalCategory/buildJournalIndex accept string or string[] without throwing and split featured/rest. The article layout parses optional `##` / `###` headings for a table of contents and does not invent headings for plain paragraphs.
 ```
 
 ```feature

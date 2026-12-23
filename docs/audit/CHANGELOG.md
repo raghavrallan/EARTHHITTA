@@ -16,6 +16,13 @@
 - Helpers live in `app/admin/orders/detail.ts`; merged onto `shop-on-supabase` after Phase 1 (#23/#25/#24).
 - Review fixes: desk frame `print:block` so landscape print is not stuck in the 16rem rail column; `getAdminOrderDetail` logs query errors and throws `The order could not load.`; shipment status labels replace underscores with spaces (`in_transit` → `In transit`); pack-slip lines key on `order_items.id`. Feature coverage in `tests/features/admin-order-detail.test.ts`; `admin-order-detail` is `tested`.
 
+## 2026-12-10 (Journal article layout)
+
+- `/journal/[slug]` uses `EditorialArticle` with `layout="journal"`: desktop two-column body + sticky aside (TOC from optional `##` / `###` headings, related formulations), Stitch pull quote, botanical archive strip, and Letters from Nature with existing `NewsletterForm` (banner → `subscribeToSanctuary`).
+- Added `lib/editorial.ts`, `listRelatedPosts`, and `listPublishedProducts`. Story, ingredients, and policy pages keep the simple layout.
+- Left out for owner: Seasonal Equilibrium and Pharmacopeial References widgets (need structured content). Author column exists via #29; article byline wiring can follow.
+- Related pairings aside currently lists the first three published products by `sort_order` (not essay-linked); follow-up noted in `docs/design.md`.
+
 ## 2026-12-10 (Story page Stitch layout)
 
 - `/story` renders the Stitch Our Story six sections: hero with four stats, Kerala kitchen, dark Law of 40 Vessels band, four terroir cards, founder notebooks (Anita Bhalla), and closing CTA to shop and journal.
@@ -246,6 +253,7 @@
 
 - Added Stitch `--spacing-space-xl: 3rem` (48px) to `app/globals.css`. The token was in the Stitch theme but absent from the CSS `@theme`.
 - Storefront home sections (`philosophy`, `collections`, `craft`, `product-grid`, `botanicals`, `testimonials`, `journal`, `sanctuary`) now use `py-space-xl` instead of `py-16` / `lg:py-24`.
+
 
 ## 2026-12-10 (docs)
 
