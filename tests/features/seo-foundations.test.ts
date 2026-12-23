@@ -8,11 +8,13 @@ import { afterEach, test } from "node:test";
 import { policyLinks } from "../../lib/navigation.ts";
 import {
   PRODUCTION_SITE_ORIGIN,
+  allowsSearchIndexing,
   buildRobots,
   buildSitemapEntries,
   noindexRobots,
   offerPriceFromCents,
   privatePageMetadata,
+  privatePath,
   productJsonLd,
   publicPageMetadata,
   robotsDisallowPaths,
@@ -184,6 +186,32 @@ test("siteOrigin: otherwise falls back to earthhitta.vercel.app", () => {
   assert.equal(siteOrigin(), "https://earthhitta.vercel.app");
 });
 
+test("allowsSearchIndexing: true only when VERCEL_ENV is production", () => {
+  delete process.env.NEXT_PUBLIC_SITE_URL;
+  delete process.env.VERCEL_URL;
+
+  process.env.VERCEL_ENV = "production";
+  assert.equal(allowsSearchIndexing(), true);
+
+  process.env.VERCEL_ENV = "preview";
+  assert.equal(allowsSearchIndexing(), false);
+
+  process.env.VERCEL_ENV = "development";
+  assert.equal(allowsSearchIndexing(), false);
+
+  delete process.env.VERCEL_ENV;
+  assert.equal(allowsSearchIndexing(), false);
+});
+
+test("privatePath: marks admin, account, cart, checkout, and api prefixes private", () => {
+  for (const path of ["/admin", "/admin/orders", "/account", "/account/orders", "/cart", "/checkout", "/api", "/api/ops/jobs"]) {
+    assert.equal(privatePath(path), true, path);
+  }
+  for (const path of ["/", "/shop", "/products/oil", "/login", "/journal"]) {
+    assert.equal(privatePath(path), false, path);
+  }
+});
+
 // --- 2. Robots --------------------------------------------------------------
 
 test("buildRobots: production allows / and disallows private prefixes with sitemap on origin", () => {
@@ -335,10 +363,12 @@ test("serializeJsonLd escapes < to \\u003c so script breakout text is safe", () 
 
 // --- 5. Private / auth page metadata ----------------------------------------
 
-test("noindexRobots and privatePageMetadata set robots index/follow false", () => {
+test("privatePageMetadata and noindexRobots set robots noindex, nofollow", () => {
   assert.deepEqual(noindexRobots, { index: false, follow: false });
-  const meta = privatePageMetadata({ path: "/login", title: "Sign in — EARTHHITTA" });
-  assert.deepEqual(meta.robots, { index: false, follow: false });
+  for (const path of ["/account", "/cart", "/checkout", "/admin", "/login", "/register", "/forgot-password", "/reset-password"]) {
+    const meta = privatePageMetadata({ path, title: `Private ${path}` });
+    assert.deepEqual(meta.robots, { index: false, follow: false }, path);
+  }
 });
 
 test("account, cart, checkout, admin, and auth routes wire noindex helpers", () => {
