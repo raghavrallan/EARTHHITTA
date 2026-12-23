@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
+import { signOut } from "@/app/auth/actions";
 import { Icon } from "@/components/storefront/icon";
 import { quietButton } from "@/components/ui/forms";
 
@@ -47,7 +48,7 @@ const groups = [
 const searchPlaceholders: Record<string, string> = {
   "/admin/customers": "Search name or email",
   "/admin/products": "Search formulations",
-  "/admin/orders": "Search orders",
+  "/admin/orders": "Search name, email, city, phone, or order id",
   "/admin/collections": "Search collections",
   "/admin/journal": "Search essays",
   "/admin/seo": "Search paths",
@@ -120,11 +121,18 @@ export function DeskFrame({
               <DeskSearch />
             </Suspense>
           </div>
-          <div className="ml-auto text-right">
-            <p className="font-body text-body text-primary">{profile.full_name || profile.email}</p>
-            {profile.full_name ? (
-              <p className="font-body text-label-sm text-on-surface-variant">{profile.email}</p>
-            ) : null}
+          <div className="ml-auto flex items-center gap-3">
+            <div className="text-right">
+              <p className="font-body text-body text-primary">{profile.full_name || profile.email}</p>
+              {profile.full_name ? (
+                <p className="font-body text-label-sm text-on-surface-variant">{profile.email}</p>
+              ) : null}
+            </div>
+            <form action={signOut}>
+              <button type="submit" className={quietButton}>
+                Sign out
+              </button>
+            </form>
           </div>
         </header>
         <nav className="flex gap-2 overflow-x-auto border-b border-outline-variant/70 px-4 py-3 lg:hidden" aria-label="Desk">

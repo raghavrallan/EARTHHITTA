@@ -2,8 +2,34 @@
 
 The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is the fixed set.
 
+## Recorded decisions
+
+| Decision | Date | Notes |
+| --- | --- | --- |
+| Skip Supabase Auth leaked-password protection (HaveIBeenPwned) on the current plan | 2026-12-16 | Pro-only feature. Owner/team decision. Documented in [../OPERATIONS.md](../OPERATIONS.md) Security Configuration. Revisit if the project moves to a plan that includes it. |
+
 | Issue | Resolution |
 | --- | --- |
+| Account order page hid shipment tracking; no Expired label; Cancel shown when `cancel_order` would fail (Phase 2 PR2). | Narrow `get_own_order_shipment` RPC (status/courier/awb); Expired/Failed labels; Cancel via `canCancelAccountOrder` aligned with live RPC. |
+| Empty anon/publishable keys made `lib/env.ts` and `proxy.ts` fall back to the service role (RLS bypass); missing proxy keys called `NextResponse.next()`. | Public clients use anon then publishable only; proxy fails closed with generic 500. Checkout/desk missing service-role → plain errors; webhook stays 5xx. |
+| Dashboard `from`/`to` with a shaped but impossible day (`2026-13-40`) threw in `windowBounds` and 500'd `/admin`. | `isCalendarDate` / `dayParam` accept only real UTC calendar days; invalid ends fall back to the default range. |
+| Orders desk hid street/email and labeled queued shipments as airway bill None (B1). | List shows email and address; shipment column shows status when awb is null. |
+| Fulfill/Cancel offered on every placed order with raw Postgres errors and a stale Placed row after success (B2). | Buttons match RPC rules; confirms name the customer; errors map to desk sentences; revalidate + success notice. |
+| Queue shipment on unpaid/fulfilled rows created a cancel-blocking shipment (B3). | Queue only for placed+paid with confirm. `cancel_order` allows unpaid cancel past queued/failed null-awb shipments and marks those rows `cancelled`; paid stays blocked. |
+| Dashboard revenue and units sold included unpaid and expired (B4). | Money/units/spend are paid-only; checkout counts stay non-cancelled; UI labels and awaiting-payment card. |
+| Saving a published essay overwrote `published_at` (B5). | Timestamp set only on first publish; re-save preserves it; unpublish clears it. |
+| SEO path rename left the old `seo_entries` row; there was no delete (ADMIN_ROADMAP B6). | `saveSeo` updates by `originalPath`. `deleteSeo` removes after confirm. |
+| Formulation and essay failures hid the Zod/DB reason and dropped the typed draft; Archive had no confirm (B7). | First Zod message is returned; slug unique stays specific; other DB errors are generic; draft cookie reopens the editor; Archive confirms. |
+| Make admin was one click with no confirm (B8). | Confirm names the person and role. `set_customer_role` self / last-admin guards unchanged. |
+| Desk lists could silently truncate at `max_rows`; order search missed order id; units sold loaded every line (B9). | Ranged pages + incomplete warning; order id in search; `product_units_sold` admin RPC. |
+| `product_units_sold` / `unitsSold` counted unpaid and failed-payment non-cancelled orders (auditor major). | `isPaidRevenueOrder`: `payment_status = paid` and `status <> cancelled` (shared with revenue / spentCents); migration `20261210130000_product_units_sold.sql` edited in place. |
+| Oversized draft restore hydrated with a client-only `useState` init (mismatch risk). | Essay and formulation editors read sessionStorage via `useSyncExternalStore` (server snapshot null) with a cached snapshot so clearing the key does not lose the draft; save/clear forget the cache key so a later reopen cannot restore a stale module-level entry. |
+| Orders desk item-name search could unbounded-expand `id.in`; in-memory `matchesQuery` duplicated server filters. | Item-name pre-query `.limit(200)` with a cap note; drop the redundant in-memory filter. |
+| Orders desk search used `id::text` in `.or()` (PostgREST rejects cast filters); items/shipments were unscoped; product-name search was server-side dead. | Generated `orders.id_text`; `orderDeskSearchOr` + item-name `id.in`; related rows `.in("order_id", pageIds)`. |
+| New SEO entry upserted over an existing path; delete reported success with 0 rows. | `insert` + unique-violation message; delete `.select` + not-found notice. |
+| Desk draft cookie could apply to the wrong edit and drop large bodies. | Match `draft.id` to edit key; clear after apply; sessionStorage when cookie is too large. |
+| Desk chrome had no Sign out (B10). | Header uses the existing `signOut` action. |
+| Stitch G1: home sections used 64px/96px vertical padding instead of space-xl (48px). | Added `--spacing-space-xl: 3rem` and switched those sections to `py-space-xl`. |
 | Prices, shipping, and the banner were shown in dollars. | `formatMoney` prints rupees. The formulation and settings fields say rupees. `store_settings.currency` is `INR`. The banner says over ₹75. The integers already stored were not multiplied by an exchange rate. |
 | Number fields drew the browser's up and down arrows outside the box. Delivery inventory could only change grams, and deleting an ordered formulation stopped with a message instead of archiving it. | Number inputs no longer show those arrows. Delivery and Formulations open a dialog to add, edit, archive, or delete. An ordered formulation is archived. |
 | The desk had no screen for `store_settings`, so shipping, tax, and the announcement could only be changed in SQL. | `/admin/settings` edits the announcement, free-shipping threshold, shipping amount, tax basis points, and low-stock threshold. The save does not write `currency`. |

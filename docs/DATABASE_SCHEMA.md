@@ -21,7 +21,7 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 | `seo_entries` | Path, title, description | Public read |
 | `carts` | One per profile | Created with the profile |
 | `cart_items` | Product and quantity | Unique per cart and product |
-| `orders` | Address snapshot, phone, and totals | Status `placed`, `fulfilled`, `cancelled`. Payment `unpaid`, `paid`, `failed`. `phone` is required on new checkout rows and null on older ones. `razorpay_order_id`, `razorpay_payment_id` |
+| `orders` | Address snapshot, phone, and totals | Status `placed`, `fulfilled`, `cancelled`, `expired`. Payment `unpaid`, `paid`, `failed`. `phone` is required on new checkout rows and null on older ones. `razorpay_order_id`, `razorpay_payment_id`. Generated `id_text` (`id::text`) for admin desk ilike search (`20261210180000_orders_id_text.sql`) |
 | `order_items` | Name and unit price at purchase | Survives later price edits |
 | `newsletter_subscribers` | Email | Unique lowercased email |
 | `shipments` | One courier row per order | Provider `shiprocket`. Status `queued` through `failed` |
@@ -35,17 +35,19 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 | `handle_new_user()` | Auth trigger | Inserts a customer profile and a cart |
 | `cart_quote()` | Signed-in user | Subtotal, shipping, tax, total |
 | `place_order(text × 7)` | Signed-in user | Address plus a phone with at least 10 digits. Writes the order, the phone, and the price snapshot, moves stock, clears the bag, and leaves `payment_status` `unpaid`. Execute is granted to `authenticated` only. The previous 6-argument function is dropped. |
-| `cancel_order(uuid)` | Owner of a placed order, or admin | Restores stock |
-| `fulfill_order(uuid)` | Admin | Moves `placed` to `fulfilled` |
+| `cancel_order(uuid)` | Owner of a placed unpaid order, or admin | Restores stock; refuses paid; allows only non-blocking pre-booking shipments (`queued`/`failed`, null awb); marks those pre-booking shipment rows `cancelled` |
+| `get_own_order_shipment(uuid)` | Authenticated owner of the order | Returns one row: `status`, `courier`, `awb` for the latest shipment on that order (`created_at` desc). Ownership via `auth.uid()` join—never trusts a caller user id. Does not return `last_error` or `label_url`. `SECURITY DEFINER`, fixed `search_path`, PUBLIC/anon execute revoked (`20261217110000_customer_order_shipment.sql`). No owner select policy on `shipments`. |
+| `fulfill_order(uuid)` | Admin | Moves `placed`+`paid` to `fulfilled` |
 | `submit_review(...)` | Buyer | Inserts one review |
 | `delete_review(uuid)` | Author or admin | Removes a review |
 | `list_reviews(...)` | Public | Review text and display name, not email |
 | `set_customer_role(uuid, text)` | Admin | Changes a role, and refuses to demote the last admin |
+| `product_units_sold()` | Admin | Units sold per product where `payment_status = paid` and `status <> cancelled` (same `isPaidRevenueOrder` rule as desk revenue / spentCents; `SECURITY DEFINER`, fixed `search_path`, PUBLIC execute revoked) |
 | `enqueue_ops_job(...)` | Service role | Inserts a queued job |
 | `claim_ops_jobs(integer)` | Service role | Locks due jobs and marks them running |
 
 ## Access
 
-Row Level Security is on for every table above. Anon can read published catalog, editorial, journal, and SEO rows, and can insert a newsletter address. Customers read and write their own cart and read their own orders. They do not insert or update orders. Admins read and write the catalog, journal, SEO, settings, and customer roles, and can read `shipments` and `ops_jobs`. Customers cannot. Stock moves through `place_order` and `cancel_order`, which lock product rows. Authenticated `UPDATE` on `orders` is revoked, so the desk phone correction, `razorpay_order_id`, and `payment_status` are written with the service-role client. `payment_status = paid` is written only by the Razorpay webhook. Only the service role can enqueue or claim jobs.
+Row Level Security is on for every table above. Anon can read published catalog, editorial, journal, and SEO rows, and can insert a newsletter address. Customers read and write their own cart and read their own orders. They do not insert or update orders. Admins read and write the catalog, journal, SEO, settings, and customer roles, and can read `shipments` and `ops_jobs`. Customers cannot select `shipments` directly; they read status/courier/awb for their own order only through `get_own_order_shipment`. Stock moves through `place_order` and `cancel_order`, which lock product rows. Authenticated `UPDATE` on `orders` is revoked, so the desk phone correction, `razorpay_order_id`, and `payment_status` are written with the service-role client. `payment_status = paid` is written only by the Razorpay webhook. Only the service role can enqueue or claim jobs.
 
 Foreign keys are indexed. `orders(user_id, created_at desc)` supports the account history. `products(slug)` and `journal_posts(slug)` support routes.
