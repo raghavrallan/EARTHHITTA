@@ -92,7 +92,8 @@
 
 ## 2026-12-10 (Phase 1 PR5 — product image upload)
 
-- Admin formulation dialog and journal editor upload JPEG/PNG/WebP/AVIF (max 5 MB) into Storage bucket `product-images` via browser-direct signed upload (`createCatalogImageUpload` + `uploadToSignedUrl`). Save confirms `imageStoragePath` under the folder prefix and that the object exists (HEAD/GET existence check uses a 5s `AbortSignal.timeout`), then stores the public HTTPS URL (`validateImageUrl`). Failed saves remove only validated orphan paths (never a raw client path that failed the prefix check); remove errors surface a safe message.
+- Admin formulation dialog and journal editor upload JPEG/PNG/WebP/AVIF (max 5 MB) into Storage bucket `product-images` via browser-direct signed upload (`createCatalogImageUpload` + `uploadToSignedUrl`). Save confirms `imageStoragePath` under the folder prefix and that the object exists (HEAD/GET existence check uses a 5s `AbortSignal.timeout`), then stores the public HTTPS URL (`validateImageUrl`). Failed saves remove only validated orphan paths (never a raw client path that failed the prefix check); remove errors surface a safe message. When an orphan upload is removed, the restored desk draft clears `imageUrl` so a retry cannot save a dangling public URL.
+
 - Migrations match hosted `schema_migrations` versions: `20261216193240_product_images_bucket.sql` (public bucket + open SELECT + admin write), `20261216193245_product_images_drop_list_select.sql` (drop SELECT), `20261216193400_product_images_admin_select.sql` (admin-only SELECT via `is_admin()`). Public HTTPS URLs still serve objects. Do not fold these together. Journal and formulations share the bucket.
 - Docs: APPLICATION_ARCHITECTURE, SUPABASE_CONFIGURATION, DEPLOYMENT_GUIDE, PAGE_INVENTORY, APPLICATION_WORKFLOWS, API_AND_SERVICE_DOCUMENTATION, DATABASE_SCHEMA, FEATURE_MAP, BUGS.
 

@@ -45,7 +45,7 @@ function deskReturn(formData: FormData): "/admin/products" | "/admin/operations"
   return formulationReturn(formData.get("returnTo"));
 }
 
-function productDraftPayload(formData: FormData) {
+function productDraftPayload(formData: FormData, options?: { clearImageUrl?: boolean }) {
   return {
     id: String(formData.get("id") ?? ""),
     collectionId: String(formData.get("collectionId") ?? ""),
@@ -59,7 +59,8 @@ function productDraftPayload(formData: FormData) {
     stock: String(formData.get("stock") ?? ""),
     summary: String(formData.get("summary") ?? ""),
     description: String(formData.get("description") ?? ""),
-    imageUrl: String(formData.get("imageUrl") ?? ""),
+    // After orphan cleanup the Storage object is gone — do not restore its public URL.
+    imageUrl: options?.clearImageUrl ? "" : String(formData.get("imageUrl") ?? ""),
     imageAlt: String(formData.get("imageAlt") ?? ""),
     published: formData.get("published") === "on",
     sortOrder: String(formData.get("sortOrder") ?? "0"),
@@ -67,7 +68,7 @@ function productDraftPayload(formData: FormData) {
   };
 }
 
-function journalDraftPayload(formData: FormData) {
+function journalDraftPayload(formData: FormData, options?: { clearImageUrl?: boolean }) {
   return {
     id: String(formData.get("id") ?? ""),
     slug: String(formData.get("slug") ?? ""),
@@ -76,7 +77,7 @@ function journalDraftPayload(formData: FormData) {
     excerpt: String(formData.get("excerpt") ?? ""),
     body: String(formData.get("body") ?? ""),
     readMinutes: String(formData.get("readMinutes") ?? ""),
-    imageUrl: String(formData.get("imageUrl") ?? ""),
+    imageUrl: options?.clearImageUrl ? "" : String(formData.get("imageUrl") ?? ""),
     imageAlt: String(formData.get("imageAlt") ?? ""),
     published: formData.get("published") === "on",
   };
@@ -224,7 +225,8 @@ export async function saveProduct(formData: FormData): Promise<void> {
   const image = await resolveImageUrlForSave(formData, "products");
   if ("error" in image) {
     // Do not delete the client-sent path: it failed validation or is missing.
-    notice(back, image.error, { edit });
+    const stored = await storeDraft(PRODUCT_DRAFT_COOKIE, productDraftPayload(formData));
+    notice(back, draftNotice(image.error, stored), { edit });
   }
 
   const price = rupeesToPaise(String(formData.get("price") ?? ""));
@@ -249,12 +251,18 @@ export async function saveProduct(formData: FormData): Promise<void> {
   });
   if (!parsed.success) {
     const cleanupError = await removeValidatedCatalogImage("products", image.storagePath);
-    const stored = await storeDraft(PRODUCT_DRAFT_COOKIE, productDraftPayload(formData));
+    const stored = await storeDraft(
+      PRODUCT_DRAFT_COOKIE,
+      productDraftPayload(formData, { clearImageUrl: Boolean(image.storagePath) }),
+    );
     notice(back, draftNotice(cleanupError ?? formulationSaveMessage(parsed.error), stored), { edit });
   }
   if (price === null) {
     const cleanupError = await removeValidatedCatalogImage("products", image.storagePath);
-    const stored = await storeDraft(PRODUCT_DRAFT_COOKIE, productDraftPayload(formData));
+    const stored = await storeDraft(
+      PRODUCT_DRAFT_COOKIE,
+      productDraftPayload(formData, { clearImageUrl: Boolean(image.storagePath) }),
+    );
     notice(back, draftNotice(cleanupError ?? "Enter a price above zero.", stored), { edit });
   }
 
@@ -284,7 +292,10 @@ export async function saveProduct(formData: FormData): Promise<void> {
 
   if (write.error) {
     const cleanupError = await removeValidatedCatalogImage("products", image.storagePath);
-    const stored = await storeDraft(PRODUCT_DRAFT_COOKIE, productDraftPayload(formData));
+    const stored = await storeDraft(
+      PRODUCT_DRAFT_COOKIE,
+      productDraftPayload(formData, { clearImageUrl: Boolean(image.storagePath) }),
+    );
     notice(back, draftNotice(cleanupError ?? formulationSaveMessage(write.error), stored), { edit });
   }
 
@@ -339,7 +350,8 @@ export async function saveJournal(formData: FormData): Promise<void> {
   const image = await resolveImageUrlForSave(formData, "journal");
   if ("error" in image) {
     // Do not delete the client-sent path: it failed validation or is missing.
-    notice("/admin/journal", image.error, { edit });
+    const stored = await storeDraft(JOURNAL_DRAFT_COOKIE, journalDraftPayload(formData));
+    notice("/admin/journal", draftNotice(image.error, stored), { edit });
   }
 
   const parsed = journalFormSchema.safeParse({
@@ -356,7 +368,10 @@ export async function saveJournal(formData: FormData): Promise<void> {
   });
   if (!parsed.success) {
     const cleanupError = await removeValidatedCatalogImage("journal", image.storagePath);
-    const stored = await storeDraft(JOURNAL_DRAFT_COOKIE, journalDraftPayload(formData));
+    const stored = await storeDraft(
+      JOURNAL_DRAFT_COOKIE,
+      journalDraftPayload(formData, { clearImageUrl: Boolean(image.storagePath) }),
+    );
     notice(
       "/admin/journal",
       draftNotice(cleanupError ?? firstZodMessage(parsed.error, "Check the essay fields."), stored),
@@ -403,7 +418,10 @@ export async function saveJournal(formData: FormData): Promise<void> {
     : await supabase.from("journal_posts").insert(row);
   if (write.error) {
     const cleanupError = await removeValidatedCatalogImage("journal", image.storagePath);
-    const stored = await storeDraft(JOURNAL_DRAFT_COOKIE, journalDraftPayload(formData));
+    const stored = await storeDraft(
+      JOURNAL_DRAFT_COOKIE,
+      journalDraftPayload(formData, { clearImageUrl: Boolean(image.storagePath) }),
+    );
     notice("/admin/journal", draftNotice(cleanupError ?? "The essay could not be saved.", stored), { edit });
   }
   const jar = await cookies();
