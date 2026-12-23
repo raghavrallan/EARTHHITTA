@@ -5,11 +5,13 @@ import { ProductDetail, type ProductReview } from "@/components/storefront/produ
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { getProfile } from "@/lib/auth";
-import { reviewAllowed } from "@/lib/validation";
 import { getProductBySlug, listCompanionProducts } from "@/lib/queries/catalog";
+import { getSeo } from "@/lib/queries/home";
 import { getFormulationNotes } from "@/lib/queries/product-page";
+import { productJsonLd, publicPageMetadata, serializeJsonLd } from "@/lib/seo";
 import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
+import { reviewAllowed } from "@/lib/validation";
 
 export async function generateMetadata({
   params,
@@ -17,11 +19,14 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const product = await getProductBySlug(slug);
-  return {
-    title: product ? `${product.name} — EARTHHITTA` : "Formulation",
-    description: product?.summary,
-  };
+  const path = `/products/${slug}`;
+  const [product, seo] = await Promise.all([getProductBySlug(slug), getSeo(path)]);
+  return publicPageMetadata({
+    path,
+    title: seo?.title ?? (product ? `${product.name} — EARTHHITTA` : "Formulation"),
+    description: seo?.description ?? product?.summary,
+    image: product?.image,
+  });
 }
 
 export default function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -71,8 +76,14 @@ async function Product({ params }: { params: Promise<{ slug: string }> }) {
     canReview = reviewAllowed(bought, Boolean(mine));
   }
 
+  const jsonLd = productJsonLd(product);
+
   return (
     <StoreFrame>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
+      />
       <ProductDetail
         product={product}
         reviews={reviews}

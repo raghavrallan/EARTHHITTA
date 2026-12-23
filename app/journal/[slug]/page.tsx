@@ -6,6 +6,7 @@ import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { listPublishedProducts } from "@/lib/queries/catalog";
 import { getPost, listRelatedPosts } from "@/lib/queries/content";
+import { publicPageMetadata } from "@/lib/seo";
 
 /** Pull quote from Stitch screen “The Beauty of Slowing Down” (article detail). */
 const journalPullQuote = {
@@ -20,7 +21,13 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const post = await getPost(slug);
-  return { title: post ? `${post.title} — EARTHHITTA` : "Essay", description: post?.excerpt };
+  return publicPageMetadata({
+    path: `/journal/${slug}`,
+    title: post ? `${post.title} — EARTHHITTA` : "Essay",
+    description: post?.excerpt,
+    image: post?.image_url,
+    type: "article",
+  });
 }
 
 export default function JournalArticlePage({ params }: { params: Promise<{ slug: string }> }) {
