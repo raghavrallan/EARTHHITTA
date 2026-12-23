@@ -2,6 +2,38 @@ export type Ritual = "skincare" | "teas";
 
 export type BadgeTone = "primary" | "secondary" | "tertiary";
 
+export interface ProductImage {
+  id: string;
+  url: string;
+  alt: string;
+  sortOrder: number;
+}
+
+export interface ProductVariant {
+  id: string;
+  label: string;
+  priceCents: number;
+  sku: string;
+  sortOrder: number;
+  active: boolean;
+}
+
+/** PDP ritual walkthrough stored on products.ritual_steps (jsonb). */
+export interface ProductRitualSteps {
+  title: string;
+  intro: string;
+  steps: { number: string; title: string; body: string }[];
+}
+
+/** PDP efficacy panel stored on products.results_panel (jsonb). */
+export interface ProductResultsPanel {
+  eyebrow: string;
+  title: string;
+  intro: string;
+  attribution: string;
+  stats: { value: string; body: string }[];
+}
+
 export interface Product {
   id: string;
   slug: string;
@@ -18,6 +50,10 @@ export interface Product {
   imageAlt: string;
   stock: number;
   collectionId?: string;
+  images?: ProductImage[];
+  variants?: ProductVariant[];
+  ritualSteps?: ProductRitualSteps | null;
+  resultsPanel?: ProductResultsPanel | null;
 }
 
 export interface CollectionTile {

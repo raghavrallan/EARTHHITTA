@@ -127,6 +127,10 @@ function validateImageUrl(url: string): boolean {
   }
 }
 
+export const productImageUrlSchema = z.string().trim().url().refine(validateImageUrl, {
+  message: "Image must be https and from an allowed host (lh3.googleusercontent.com)",
+});
+
 export const productFormSchema = z.object({
   id: z.uuid().optional(),
   collectionId: z.uuid(),
@@ -140,14 +144,76 @@ export const productFormSchema = z.object({
   stock: z.coerce.number().int().min(0).max(10000),
   summary: z.string().trim().min(10).max(400),
   description: z.string().trim().min(10).max(2000),
-  imageUrl: z.string().trim().url().refine(validateImageUrl, {
-    message: "Image must be https and from an allowed host (lh3.googleusercontent.com)",
-  }),
+  imageUrl: productImageUrlSchema,
   imageAlt: z.string().trim().min(3).max(200),
   published: z.boolean(),
   sortOrder: z.coerce.number().int().min(0).max(999),
   weightGrams: z.coerce.number().int().min(1).max(20000),
 });
+
+export const productImageFormSchema = z.object({
+  id: z.uuid().optional(),
+  productId: z.uuid(),
+  url: productImageUrlSchema,
+  alt: z.string().trim().min(3).max(200),
+  sortOrder: z.coerce.number().int().min(0).max(999),
+});
+
+export const productVariantFormSchema = z.object({
+  id: z.uuid().optional(),
+  productId: z.uuid(),
+  label: z.string().trim().min(1).max(80),
+  priceCents: z.coerce.number().int().min(1).max(10_000_000),
+  sku: z.string().trim().min(1).max(40),
+  sortOrder: z.coerce.number().int().min(0).max(999),
+  active: z.boolean(),
+});
+
+export const productRitualStepsSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  intro: z.string().trim().max(800).default(""),
+  steps: z
+    .array(
+      z.object({
+        number: z.string().trim().min(1).max(8),
+        title: z.string().trim().min(1).max(120),
+        body: z.string().trim().min(1).max(800),
+      }),
+    )
+    .max(12),
+});
+
+export const productResultsPanelSchema = z.object({
+  eyebrow: z.string().trim().min(1).max(80),
+  title: z.string().trim().min(1).max(120),
+  intro: z.string().trim().max(800).default(""),
+  attribution: z.string().trim().max(160).default(""),
+  stats: z
+    .array(
+      z.object({
+        value: z.string().trim().min(1).max(16),
+        body: z.string().trim().min(1).max(400),
+      }),
+    )
+    .max(12),
+});
+
+/** Parse nullable jsonb from products; empty or invalid values become null. */
+export function parseRitualSteps(value: unknown) {
+  if (value == null) {
+    return null;
+  }
+  const parsed = productRitualStepsSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+export function parseResultsPanel(value: unknown) {
+  if (value == null) {
+    return null;
+  }
+  const parsed = productResultsPanelSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
 
 export const journalFormSchema = z.object({
   id: z.uuid().optional(),

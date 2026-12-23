@@ -1,6 +1,13 @@
 import { averageRating, catalogPage, catalogSearchTerm } from "@/lib/catalog";
 import { createPublicClient } from "@/lib/supabase/public";
-import type { BadgeTone, Product, Ritual } from "@/lib/types";
+import type {
+  BadgeTone,
+  Product,
+  ProductImage,
+  ProductVariant,
+  Ritual,
+} from "@/lib/types";
+import { parseResultsPanel, parseRitualSteps } from "@/lib/validation";
 
 export interface CatalogQuery {
   collectionSlug?: string;
@@ -136,7 +143,7 @@ export async function getProductBySlug(slug: string) {
   const { data, error } = await supabase
     .from("products")
     .select(
-      "id, slug, name, ritual, latin, badge, badge_tone, price_cents, stock, summary, description, image_url, image_alt, collection_id",
+      "id, slug, name, ritual, latin, badge, badge_tone, price_cents, stock, summary, description, image_url, image_alt, collection_id, ritual_steps, results_panel",
     )
     .eq("slug", slug)
     .eq("published", true)
@@ -149,18 +156,55 @@ export async function getProductBySlug(slug: string) {
     return null;
   }
 
-  const { data: collection } = await supabase
-    .from("collections")
-    .select("slug, name")
-    .eq("id", data.collection_id)
-    .maybeSingle();
+  const [collectionResult, imagesResult, variantsResult, ratings] = await Promise.all([
+    supabase.from("collections").select("slug, name").eq("id", data.collection_id).maybeSingle(),
+    supabase
+      .from("product_images")
+      .select("id, url, alt, sort_order")
+      .eq("product_id", data.id)
+      .order("sort_order"),
+    supabase
+      .from("product_variants")
+      .select("id, label, price_cents, sku, sort_order, active")
+      .eq("product_id", data.id)
+      .eq("active", true)
+      .order("sort_order"),
+    ratingsFor([data.id]),
+  ]);
 
-  const ratings = await ratingsFor([data.id]);
+  // Missing tables or query failures must not leak Postgres/PostgREST text to the page.
+  // Empty galleries match "render fine when the new fields are empty" until migrations land.
+  if (imagesResult.error) {
+    console.error("product_images read failed", imagesResult.error.message);
+  }
+  if (variantsResult.error) {
+    console.error("product_variants read failed", variantsResult.error.message);
+  }
+
+  const images: ProductImage[] = (imagesResult.error ? [] : (imagesResult.data ?? [])).map((row) => ({
+    id: row.id,
+    url: row.url,
+    alt: row.alt,
+    sortOrder: row.sort_order,
+  }));
+  const variants: ProductVariant[] = (variantsResult.error ? [] : (variantsResult.data ?? [])).map((row) => ({
+    id: row.id,
+    label: row.label,
+    priceCents: row.price_cents,
+    sku: row.sku,
+    sortOrder: row.sort_order,
+    active: row.active,
+  }));
+
   return {
     ...mapProduct(data as ProductRow, ratings.get(data.id) ?? []),
     collectionId: String(data.collection_id),
-    collectionSlug: collection?.slug ?? "shop",
-    collectionName: collection?.name ?? "Shop",
+    collectionSlug: collectionResult.data?.slug ?? "shop",
+    collectionName: collectionResult.data?.name ?? "Shop",
+    images,
+    variants,
+    ritualSteps: parseRitualSteps(data.ritual_steps),
+    resultsPanel: parseResultsPanel(data.results_panel),
   };
 }
 
