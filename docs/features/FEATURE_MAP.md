@@ -129,9 +129,17 @@ assertion: The ingredients page reads the Living Pharmacopoeia editorial and the
 ```feature
 id: admin-desk
 status: tested
-code: app/admin/layout.tsx, app/admin/page.tsx, app/admin/desk-chrome.tsx, app/admin/desk.ts, app/admin/desk-ui.tsx, app/admin/customers/page.tsx, app/admin/orders/page.tsx, app/admin/orders/export/route.ts, app/admin/products/page.tsx, app/admin/reviews/page.tsx, app/admin/collections/page.tsx, app/admin/journal/page.tsx, app/admin/seo/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, lib/validation.ts, lib/desk-helpers.ts
+code: app/admin/layout.tsx, app/admin/page.tsx, app/admin/desk-chrome.tsx, app/admin/desk.ts, app/admin/desk-ui.tsx, app/admin/customers/page.tsx, app/admin/orders/page.tsx, app/admin/orders/[id]/page.tsx, app/admin/orders/detail.ts, app/admin/orders/export/route.ts, app/admin/products/page.tsx, app/admin/reviews/page.tsx, app/admin/collections/page.tsx, app/admin/journal/page.tsx, app/admin/seo/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, components/admin/print-pack-slip.tsx, lib/validation.ts, lib/desk-helpers.ts
 test: tests/features/admin-desk.test.ts
 assertion: Desk search helpers cover order id_text fragments plus name email city phone packing address and item-name order ids via orderDeskSearchOr; odd or oversized q stays clean; DESK_PAGE_SIZE is 100 with incomplete-list warnings on desk lists; isPaidRevenueOrder and revenue unitsSold spentCents require payment_status paid and status not cancelled matching product_units_sold while order counts stay non-cancelled; cancel visibility blocks in_transit delivered returned cancelled shipments; SEO 23505 maps via seoSaveMessage; formulationSaveMessage keeps the slug sentence; dashboard and orders date helpers cover from-only to-only both inclusive edges and reject impossible calendar days via shared isCalendarDate; orders date window keeps each valid end open-sided (both blank = no limit) via applyOrdersDateWindow; stock=low keeps stock 0 and threshold rows on the paged products query; orders CSV includes Email Street and Postal code, excludes user_id payment_id idempotency, escapes formula-risk fields, and fetchAllCsvRows (CSV_EXPORT_PAGE_SIZE 1000) pages the full filtered set with created_at+id tiebreak so tied created_at rows across a page stay once each and order_items past 1000 until a short page; a search path must start with a slash; roleChangeAllowed is false for self.
+```
+
+```feature
+id: admin-order-detail
+status: tested
+code: app/admin/orders/[id]/page.tsx, app/admin/orders/detail.ts, components/admin/print-pack-slip.tsx, app/admin/desk-chrome.tsx, app/globals.css
+test: tests/features/admin-order-detail.test.ts
+assertion: parseAdminOrderId rejects non-uuid strings; getAdminOrderDetail returns null for malformed/unknown uuid, maps address/lines/money/payment/Razorpay/latest shipment with distinct order_items ids, and throws a generic load error; in_transit labels as In transit; requireAdmin + cookie-session only; print hides desk chrome and DeskFrame uses print:block; pack-slip lines key on item.id; list/dashboard link to /admin/orders/[id]; no mutations or refund notes.
 ```
 
 ```feature
