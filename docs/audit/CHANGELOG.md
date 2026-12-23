@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-23 (Phase 3 PR 3A.2 — orders expired filter)
+
+- `/admin/orders` status filter accepts `expired` (`orderStatusParam` / `parseOrdersDeskQuery`); CSV export stays in sync.
+- Fulfill and cancel redirects keep active `status`, `q`, `from`, `to`, and `page` alongside the action notice (`ordersActionReturnQuery`).
+- Order status transitions unchanged (still `fulfill_order` / `cancel_order` RPCs). No migration.
+
 ## 2026-12-23 (release workflow v1)
 
 - Package version set to `1.0.0`. CI `on.push.branches` now includes `main`, `shop-on-supabase`, and `release/**` (jobs unchanged).
