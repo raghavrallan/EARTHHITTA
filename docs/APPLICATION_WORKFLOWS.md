@@ -3,11 +3,12 @@
 ## Visit and shop
 
 1. Home, shop, collection, ingredients, story, and journal load published rows through `createPublicClient()`. The query keeps `published = true`.
-2. A formulation card links to `/products/[slug]`. That page shows the photograph, the stored rupee price, the batch badge, stock, product-field fact chips near add to bag, the use notes, a botanicals accordion when botanicals are named in the copy, craft steps styled as phases, Four Pillar Botanicals from copy, Designed to Pair companions, a review summary built from stored ratings, and the review list. Catalog now returns gallery images, variants, ritual steps, and the results panel when those columns and tables exist; this page still shows the primary photograph and does not render those panels or scent/dosha copy.
-3. Add to bag requires a session. A visitor is sent to `/login?next=` and returns to the same path.
-4. The bag is one row in `carts` per profile, created when the account is created.
-5. Quantity is checked against current stock before it is saved.
-6. Cart changes stay in Postgres. The header count reads that cart.
+2. `/journal` shows published essays newest first. The first matching essay is a featured hero; the rest are a grid. Optional `?category=` filters by the essay’s existing `category` value. Category chips and the Apothecary Correspondence newsletter block are on this page; subscribe reuses `subscribeToSanctuary` / `NewsletterForm`.
+3. A formulation card links to `/products/[slug]`. That page shows the photograph, the stored rupee price, the batch badge, stock, product-field fact chips near add to bag, the use notes, a botanicals accordion when botanicals are named in the copy, craft steps styled as phases, Four Pillar Botanicals from copy, Designed to Pair companions, a review summary built from stored ratings, and the review list. Catalog now returns gallery images, variants, ritual steps, and the results panel when those columns and tables exist; this page still shows the primary photograph and does not render those panels or scent/dosha copy.
+4. Add to bag requires a session. A visitor is sent to `/login?next=` and returns to the same path.
+5. The bag is one row in `carts` per profile, created when the account is created.
+6. Quantity is checked against current stock before it is saved.
+7. Cart changes stay in Postgres. The header count reads that cart.
 
 ## Checkout
 

@@ -10,6 +10,8 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 
 | Issue | Resolution |
 | --- | --- |
+| `/journal?category=a&category=b` made `rawCategory?.trim()` throw (string[]) and 500’d the page. | `parseJournalCategory` / `buildJournalIndex` (Zod) accept string \| string[], take the first value, and never throw; unknown categories filter to an empty list. |
+| `/journal` used “Readings on rhythmic living” and a flat essay grid instead of the Stitch Journal screen. | Title is **The Journal (Stories Inspired by Nature)** with Stitch h1 sizing/italic subtitle. First post is a featured hero (category pill + Featured Essay stamp); remaining posts stay a grid with “Read Story →”. Category chips filter via `?category=`. Newsletter reuses `NewsletterForm` banner → `subscribeToSanctuary`. |
 | Desk image upload sent bytes through a Server Action (1 MB Next default / 4.5 MB Vercel body caps) so valid ≤5 MB images failed. | Browser-direct signed upload (`createCatalogImageUpload` + `uploadToSignedUrl`); save verifies path prefix and object existence; orphans removed only when the path already passed folder validation; remove errors surface a safe message. |
 | Migration that only dropped `product_images_select` left no SELECT, so Storage update/delete failed under RLS (CI Database Tests run `49884865989`). | Hosted follow-up `20261216193400_product_images_admin_select.sql` recreates admin-only SELECT (`is_admin()`). Repo versions match hosted (`93240` / `93245` / `93400`). Public reads stay on public object URLs. |
 | After merging `shop-on-supabase`, `pnpm test:db` failed: `const guest` was declared twice in `tests/commerce.mjs`. | Journal/collection RLS checks and the later `product_units_sold` anon RPC reuse `anonCatalog`. |

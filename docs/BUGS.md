@@ -4,6 +4,30 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Journal category searchParams array crash (2026-12-16)
+
+**Fixed**: `/journal?category=a&category=b` arrived as `string[]`, so `rawCategory?.trim()` threw and the page 500’d.
+
+**Fix**: `parseJournalCategory` / `buildJournalIndex` in `lib/journal.ts` parse with Zod (`string | string[]`), take the first value, trim, and never throw. Missing/empty → all essays; an unknown category filters to an empty list. Covered in `tests/features/journal.test.ts`.
+
+**Blast radius**: `/journal` category filter only.
+
+---
+
+## Stitch Journal Index Mismatch (2026-12-10)
+
+**Fixed**: `/journal` did not match the Google Stitch screen **The Journal (Stories Inspired by Nature)** (`2da4bd456f99403aab4daedaa6cf1565`).
+
+**Issue**: The page used PageIntro title “Readings on rhythmic living” and a flat three-column grid of every essay. Stitch wants the title **The Journal (Stories Inspired by Nature)**, a featured hero for the first post, category chips from existing `journal_posts.category` values, a remaining-post grid, and an Apothecary Correspondence newsletter block.
+
+**Fix**: Rebuilt `app/journal/page.tsx` for that layout. Category filter uses `?category=` (no schema change). Newsletter reuses existing `NewsletterForm` (`banner` variant → `subscribeToSanctuary`). Live header kept via `StoreFrame`.
+
+**Design review (PR #27)**: h1 uses `text-headline-lg` with `lg:text-[68px]` and an italic `text-secondary` span for `(Stories Inspired by Nature)`; featured pill shows the category; “Featured Essay” sits on the image stamp; Read Article uses `bg-primary`; featured and newsletter h2s use the Stitch large lg sizes; grid cards use `text-secondary` category + a “Read Story →” row. Author byline stays deferred (waits on #29).
+
+**Blast radius**: Visual / layout on `/journal` only. No commerce, auth, or schema changes.
+
+---
+
 ## Product image Server Action body caps (2026-12-16)
 
 **Fixed**: Desk image upload sent file bytes through a Server Action, so Next’s default **1 MB** `bodySizeLimit` and Vercel’s **4.5 MB** function request body cap rejected valid images under the documented 5 MB product-images limit.
