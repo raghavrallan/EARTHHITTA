@@ -6,6 +6,10 @@
 - Dashboard recent-order names and orders-list names link to `/admin/orders/[id]` instead of `?q=` name search.
 - Helpers live in `app/admin/orders/detail.ts`; merged onto `shop-on-supabase` after Phase 1 (#23/#25/#24).
 
+## 2026-12-23 (Phase 1 open question 9)
+
+- docs: phase 1 — resolved Open question 9: each blank/invalid `from`/`to` end on `/admin/orders` is open on its own side (both blank → full packing list; one-sided → half-open bound; both valid → that window), not `dashboardRange`’s 30-day default. PR3 scope, AC, and expected tests cover each case. After #23 merged into `shop-on-supabase`, wording matches shipped `ordersDateWindow` / `applyOrdersDateWindow` (null only when both ends blank; one-sided ends kept).
+
 ## 2026-12-23 (data: journal author + collection headline)
 
 - After merging `shop-on-supabase`, `tests/commerce.mjs` kept both `const guest` declarations, so `test:db` failed. Journal/collection RLS checks and the later `product_units_sold` anon RPC now reuse `anonCatalog`.
