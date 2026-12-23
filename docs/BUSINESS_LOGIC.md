@@ -14,7 +14,7 @@ Prices are integer paise and every screen prints them as rupees. The seed prices
 - Shipping is `shipping_cents` when the subtotal is above zero and below `free_shipping_threshold_cents`. Otherwise shipping is zero.
 - Tax is `subtotal * tax_rate_bps / 10000`.
 - The seeded shop charges ₹8 delivery under ₹75 and no tax. Both numbers are rows, so a later change does not require a code edit. Checkout also enforces `minimum_order_cents` (seed default 19900 paise). `/admin/settings` edits the announcement, the free-shipping threshold, the shipping amount, the minimum order, the tax basis points, and the low-stock threshold. That save does not write `currency`. `store_settings.currency` is `INR`.
-- Announcement copy may include `{{minimum_order}}`. `formatAnnouncement` in `lib/announcement.ts` replaces that token from `minimum_order_cents` when the chrome and home load settings. Seed does not hardcode a complimentary-sample threshold below the real minimum.
+- Announcement copy may include `{{minimum_order}}`. `formatAnnouncement` in `lib/announcement.ts` replaces that token from `minimum_order_cents` when the chrome and home load settings. If the minimum is missing or not positive, the helper drops the `over {{minimum_order}}` phrase. Seed does not hardcode a complimentary-sample threshold below the real minimum.
 
 ## Bag
 

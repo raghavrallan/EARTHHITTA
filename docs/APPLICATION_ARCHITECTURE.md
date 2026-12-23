@@ -25,12 +25,12 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 
 ## Data access
 
-- Public catalog, journal, and editorial reads use `createPublicClient()` in `lib/supabase/public.ts`. That client does not attach a user cookie. It uses `supabaseAnonKey()` (anon or publishable only), so RLS applies. They keep `.eq("published", true)` as a defense-in-depth filter.
+- Public catalog, journal, and editorial reads use `createPublicClient()` in `lib/supabase/public.ts`. That client does not attach a user cookie. It uses `supabaseAnonKey()` (anon or publishable only), so RLS applies. They keep `.eq("published", true)` as a defense-in-depth filter. Product detail also loads `product_images`, active `product_variants`, and nullable `ritual_steps` / `results_panel` jsonb (parsed in Zod; missing values stay null). RLS on those child tables follows published parents (and `active` for variants); image/variant query failures become empty lists. Variants are display-only until a later commerce change.
 - Signed-in reads and writes use `@supabase/ssr`. The session stays in cookies (`path=/`, `sameSite=lax`, not `httpOnly`). The app does not copy it into `localStorage`.
 - Account order queries also filter `.eq("user_id", profile.id)` as a second layer on top of RLS.
 - Mutations are Server Actions. JSON route handlers are `/api/home`, `/api/cart`, `/api/newsletter`, `/api/razorpay/webhook`, and `/api/ops/jobs`. The Apidog import for those routes is `docs/apidog/earthhitta.openapi.json`.
 - `formatMoney` in `lib/money.ts` prints stored paise as rupees (`en-IN`, `INR`). Product prices, shipping, and order totals use that one formatter. The shop does not apply an exchange rate.
-- `formatAnnouncement` in `lib/announcement.ts` resolves `{{minimum_order}}` in `store_settings.announcement` from `minimum_order_cents` for `getFrame` and `getHomeContent`. Missing settings leave the chrome blank-safe.
+- `formatAnnouncement` in `lib/announcement.ts` resolves `{{minimum_order}}` in `store_settings.announcement` from `minimum_order_cents` for `getFrame` and `getHomeContent`. Missing settings leave the chrome blank-safe. A missing or non-positive minimum drops the `over {{minimum_order}}` phrase.
 - `scripts/create-admin.mjs` and `scripts/create-superadmin.mjs` use the secret key to set `profiles.role` to `admin` for an email and password passed on the command line. There is no `superadmin` role. Those values are not read from `.env.local`.
 
 ## Auth boundary
@@ -44,6 +44,17 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 ## Storefront theme tokens
 
 Tailwind 4 tokens live in `app/globals.css` under `@theme inline`. Stitch spacing `space-xl` is `--spacing-space-xl: 3rem` (48px), used as `py-space-xl` on home storefront sections.
+
+## SEO
+
+- `app/sitemap.ts` and `app/robots.ts` build `/sitemap.xml` and `/robots.txt` from `lib/seo.ts`.
+- Absolute URLs use `NEXT_PUBLIC_SITE_URL` when set; otherwise production uses `https://earthhitta.vercel.app`, and non-production Vercel previews use `VERCEL_URL`.
+- Production indexing runs only when `VERCEL_ENV` is `production` and the resolved origin matches that production site. Preview and non-production hosts are fully noindex / disallow.
+- Sitemap lists static public pages, every collection, published products, and published journal posts. Catalog reads go through `createPublicClient()` (anon key + RLS); unpublished products stay out.
+- Robots disallow `/admin`, `/account`, `/cart`, `/checkout`, and `/api`, and point at the sitemap.
+- Root `app/layout.tsx` sets `metadataBase` and default Open Graph. Public pages emit canonical and OG via `publicPageMetadata`. Product pages also embed Product JSON-LD (`serializeJsonLd` escapes `<`).
+- `seo_entries` via `getSeo(path)` still wins on paths that already used it; product (`/products/[slug]`) and collection (`/shop/[slug]`) pages honour overrides the same way.
+- Private surfaces (`/account`, `/cart`, `/checkout`, `/admin`) and auth pages (`/login`, `/register`, `/forgot-password`, `/reset-password`) are `noindex`.
 
 ## What is deliberately absent
 

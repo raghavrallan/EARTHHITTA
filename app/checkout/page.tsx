@@ -12,10 +12,15 @@ import { formatMoney } from "@/lib/money";
 import { checkoutChargesCard } from "@/lib/payments/checkout";
 import { getCart, getShippingRule, type CartLine } from "@/lib/queries/commerce";
 import { getSeo } from "@/lib/queries/home";
+import { privatePageMetadata } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getSeo("/checkout");
-  return { title: seo?.title ?? "Checkout", description: seo?.description };
+  return privatePageMetadata({
+    path: "/checkout",
+    title: seo?.title ?? "Checkout",
+    description: seo?.description,
+  });
 }
 
 export default function CheckoutPage() {

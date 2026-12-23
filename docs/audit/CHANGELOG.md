@@ -2,7 +2,8 @@
 
 ## 2026-12-23 (design seed merge)
 
-- Merged `origin/shop-on-supabase` into `data/design-seed-content`. Commerce test kept both botanical/announcement seed checks and the incoming desk assertions. Reused the existing `guest` client so `pnpm test:db` no longer fails with a duplicate `const guest` declaration.
+- Merged `origin/shop-on-supabase` into `data/design-seed-content` again after the base moved past `1cc5693`. Commerce test kept botanical/announcement seed checks plus incoming PDP/desk assertions. Anon botanical checks reuse `anonCatalog` so `pnpm test:db` does not redeclare `guest`.
+- `formatAnnouncement` drops the `"over {{minimum_order}}"` phrase when the minimum is missing or `<= 0`, instead of leaving a dangling preposition or printing `₹0.00`.
 
 ## 2026-12-10 (design seed content)
 
@@ -10,6 +11,11 @@
 - Announcement no longer promises a complimentary sample over ₹75 while checkout enforces `minimum_order_cents`. Seed uses `{{minimum_order}}`; `lib/announcement.ts` substitutes `formatMoney(minimum_order_cents)` in frame and home reads. Admin settings documents the token.
 - `pnpm test:db` covers botanicals anon read / anon cannot write / admin write, plus seed checks for Amla, Living Pharmacopoeia, announcement token, and journal teaser order. Feature tests cover `formatAnnouncement`.
 - No schema migration. Hosted seed refresh is owner/devops after merge.
+
+## 2026-12-16 (Phase 2 PR5 — SEO foundations)
+
+- `app/sitemap.ts` / `app/robots.ts` plus `lib/seo.ts`: published catalog + journal sitemap via anon client; robots disallow private prefixes; preview (`VERCEL_ENV !== production`) fully noindex.
+- Site origin: `NEXT_PUBLIC_SITE_URL`, else production default `https://earthhitta.vercel.app` when `VERCEL_ENV=production`, else `VERCEL_URL` on previews, else that same default. Root `metadataBase` + default OG; public pages get canonical/OG; Product JSON-LD with `\\u003c` escape; product/collection honour `seo_entries`; account, bag, checkout, admin, and auth are `noindex`.
 
 ## 2026-12-16 (Phase 2 PR2 — customer order tracking)
 
@@ -56,6 +62,11 @@
 - docs: phase 2 drift alignment — PR3 scopes only `placed`+`failed` stock hold (unpaid already fixed); PR1 `proxy.ts` accepts anon or publishable like `lib/env.ts`, fail-closed only when URL missing or neither key set (Vercel has URL+anon only); collection route `app/shop/[slug]`; Failed via `paymentLabel` / no Expired on card+status maps; PR5 origin `https://earthhitta.vercel.app`.
 - docs: phase 2 auditor request-changes — hosted `SUPABASE_SERVICE_ROLE_KEY` gap listed with every `createServiceClient` caller + BUGS open item; PR1 generic-500 fail-closed; webhook missing-key must stay 5xx (never 2xx) so Razorpay retries; checkout/desk missing-key → plain error (today throws unhandled at `:119`/`:156`/`:34`); PR3 failed→paid retry/race + webhook no DB `details`; PR4 cookie-session client (reaffirmed); leaked-password decision dated; PR5 preview noindex keyed on `VERCEL_ENV !== "production"`; status remains draft pending owner approval.
 
+## 2026-12-16 (data: PDP RLS tighten)
+
+- Scoped `product_images` / `product_variants` SELECT to published parents (admins still see drafts). Inactive variants are admin-only on read.
+- `product_images.url` check matches the Zod host allow-list. Catalog PDP reads treat image/variant errors as empty lists.
+
 ## 2026-12-16 (CI)
 
 - CI `pull_request` triggers now include `dev/**` alongside `main` and `shop-on-supabase`, so stacked test PRs into integration branches run the full suite. Push triggers stay limited to `shop-on-supabase`.
@@ -95,6 +106,14 @@
 - Dashboard/customer/units-sold money figures are paid-only; checkout counts stay non-cancelled; awaiting-payment card and clear labels (B4).
 - Journal `published_at` set only on first publish; edits keep the prior timestamp; unpublish clears it (B5).
 - Phase 1 open questions 1–9 recorded as decided in `docs/phases/phase-1.md`. OWNER_DECISIONS unpaid stock hold marked resolved (`expire_stale_orders` + `pg_cron`).
+
+## 2026-12-10 (data: PDP images, variants, ritual/results)
+
+- Added `product_images` and `product_variants` with RLS: public `SELECT`, admin-only `INSERT`/`UPDATE`/`DELETE` via `is_admin()`.
+- Added nullable `products.ritual_steps` and `products.results_panel` jsonb columns. Zod schemas document the shapes; empty or invalid values become `null`.
+- Seeded Kumkumadi gallery, vessel options, ritual steps, and results panel from the Stitch PDP screen. Variant prices are dummy display values.
+- `getProductBySlug` returns `images`, `variants`, `ritualSteps`, and `resultsPanel` without changing cart, checkout, or stock. Wiring variants into commerce is a separate change.
+- Migrations: `20261210140000_product_images.sql`, `20261210150000_product_variants.sql`, `20261210160000_products_ritual_steps.sql`, `20261210170000_products_results_panel.sql` (owner applies to hosted after merge). Renamed from `20261210120*` versions to avoid colliding with #30 (`20261210120000_cancel_order_nonblocking_shipment`) and #32 (`20261210130000_product_units_sold`).
 
 ## 2026-12-10 (Design source of truth)
 

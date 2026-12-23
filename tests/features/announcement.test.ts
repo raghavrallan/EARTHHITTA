@@ -30,17 +30,21 @@ test("missing or empty announcement stays safe for the chrome", () => {
   assert.equal(formatAnnouncement("   ", 19900), "");
 });
 
-test("a token with no usable minimum order is stripped instead of inventing ₹199", () => {
+test("a token with no usable minimum order drops the over-amount phrase", () => {
   assert.equal(
     formatAnnouncement(`Sample with all orders over ${MINIMUM_ORDER_TOKEN}`, null),
-    "Sample with all orders over",
+    "Sample with all orders",
   );
   assert.equal(
     formatAnnouncement(`Sample over ${MINIMUM_ORDER_TOKEN}`, undefined),
-    "Sample over",
+    "Sample",
   );
   assert.equal(
     formatAnnouncement(`Sample over ${MINIMUM_ORDER_TOKEN}`, -1),
-    "Sample over",
+    "Sample",
+  );
+  assert.equal(
+    formatAnnouncement(`Sample over ${MINIMUM_ORDER_TOKEN}`, 0),
+    "Sample",
   );
 });
