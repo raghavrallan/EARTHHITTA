@@ -450,9 +450,8 @@ try {
   const { data: deletedProbe } = await admin.from("products").select("id").eq("id", probeId).maybeSingle();
   assert(!deletedProbe, "Admin delete left the probe in place.");
 
-  const guest = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
   const teaId = "a0000000-0000-4000-8000-000000000001";
-  const { data: publicCollections, error: publicCollectionsError } = await guest
+  const { data: publicCollections, error: publicCollectionsError } = await anonCatalog
     .from("collections")
     .select("id, name, headline")
     .eq("id", teaId)
@@ -463,7 +462,7 @@ try {
     `Seeded tea headline missing, saw ${publicCollections.headline}.`,
   );
 
-  const { data: publicPosts, error: publicPostsError } = await guest
+  const { data: publicPosts, error: publicPostsError } = await anonCatalog
     .from("journal_posts")
     .select("slug, author")
     .eq("slug", "slowing-down")
@@ -474,7 +473,7 @@ try {
     `Seeded journal author missing, saw ${publicPosts.author}.`,
   );
 
-  const anonCollectionWrite = await guest
+  const anonCollectionWrite = await anonCatalog
     .from("collections")
     .update({ headline: "Anon rewrite" })
     .eq("id", teaId)
@@ -486,7 +485,7 @@ try {
     "Anon update changed a collection headline.",
   );
 
-  const anonJournalWrite = await guest
+  const anonJournalWrite = await anonCatalog
     .from("journal_posts")
     .update({ author: "Anon rewrite" })
     .eq("slug", "slowing-down")
@@ -521,6 +520,99 @@ try {
     `Admin journal update failed, saw ${essayAfterAdmin?.author}.`,
   );
   await admin.from("journal_posts").update({ author: "Vaidya Rameshwar Shastri" }).eq("slug", "slowing-down");
+
+  // Botanicals: anon read, anon cannot write, admin can write. Reuse anonCatalog so this block
+  // does not redeclare guest if a later shop-on-supabase check needs an anon client.
+  const { data: botanicalRows, error: botanicalReadError } = await anonCatalog
+    .from("botanicals")
+    .select("id, name, sort_order")
+    .order("sort_order");
+  assert(!botanicalReadError, botanicalReadError?.message ?? "Anon could not read botanicals.");
+  assert((botanicalRows ?? []).length >= 6, `Expected at least 6 seeded botanicals, saw ${(botanicalRows ?? []).length}.`);
+  assert(
+    (botanicalRows ?? []).some((row) => row.name === "Amla"),
+    "Seeded Amla botanical is missing for anon readers.",
+  );
+
+  const guestInsert = await anonCatalog.from("botanicals").insert({
+    origin: "Probe Hills",
+    name: "RLS Botanical Probe",
+    latin: "Probea rls",
+    body: "Should be rejected for anonymous writers.",
+    icon: "spa",
+    sort_order: 999,
+  });
+  assert(guestInsert.error, "Anonymous visitors should not insert botanicals.");
+
+  const botanicalProbe = {
+    origin: "Admin Hills",
+    name: "Admin Botanical Probe",
+    latin: "Admina botanica",
+    body: "Admin write probe for botanicals RLS.",
+    icon: "forest",
+    sort_order: 998,
+  };
+  const { data: adminBotanical, error: adminBotanicalInsertError } = await other
+    .from("botanicals")
+    .insert(botanicalProbe)
+    .select("id")
+    .single();
+  assert(!adminBotanicalInsertError && adminBotanical?.id, adminBotanicalInsertError?.message ?? "Admin could not insert a botanical.");
+
+  const adminBotanicalUpdate = await other
+    .from("botanicals")
+    .update({ body: "Admin updated botanical probe." })
+    .eq("id", adminBotanical.id);
+  assert(!adminBotanicalUpdate.error, `Admin should be able to update botanicals: ${adminBotanicalUpdate.error?.message}`);
+
+  const adminBotanicalDelete = await other.from("botanicals").delete().eq("id", adminBotanical.id);
+  assert(!adminBotanicalDelete.error, `Admin should be able to delete botanicals: ${adminBotanicalDelete.error?.message}`);
+  const { data: deletedBotanical } = await admin.from("botanicals").select("id").eq("id", adminBotanical.id).maybeSingle();
+  assert(!deletedBotanical, "Admin delete left the botanical probe in place.");
+
+  const { data: settingsRow, error: settingsReadError } = await anonCatalog
+    .from("store_settings")
+    .select("announcement, minimum_order_cents")
+    .eq("id", 1)
+    .single();
+  assert(!settingsReadError && settingsRow, settingsReadError?.message ?? "Anon could not read store settings.");
+  assert(
+    settingsRow.minimum_order_cents >= 0,
+    "minimum_order_cents should be present for announcement rendering.",
+  );
+  assert(
+    !String(settingsRow.announcement).includes("₹75"),
+    "Announcement must not promise a complimentary sample over ₹75 when checkout minimum is higher.",
+  );
+  assert(
+    String(settingsRow.announcement).includes("{{minimum_order}}") ||
+      !/\bover\s*₹?\s*\d/i.test(String(settingsRow.announcement)),
+    "Announcement with a threshold should use {{minimum_order}} or omit a hardcoded amount.",
+  );
+
+  const { data: ingredientsPage, error: ingredientsError } = await anonCatalog
+    .from("editorial_pages")
+    .select("title")
+    .eq("slug", "ingredients")
+    .single();
+  assert(!ingredientsError && ingredientsPage, ingredientsError?.message ?? "Anon could not read ingredients editorial.");
+  assert(
+    String(ingredientsPage.title).includes("Living Pharmacopoeia"),
+    `Ingredients title should match the Stitch Living Pharmacopoeia copy, saw "${ingredientsPage.title}".`,
+  );
+
+  const { data: homePosts, error: homePostsError } = await anonCatalog
+    .from("journal_posts")
+    .select("slug")
+    .eq("published", true)
+    .order("published_at", { ascending: false })
+    .limit(3);
+  assert(!homePostsError && homePosts, homePostsError?.message ?? "Anon could not read journal posts.");
+  const homeSlugs = (homePosts ?? []).map((row) => row.slug).join(",");
+  assert(
+    homeSlugs === "slow-evening-tea,micro-batches,abhyanga",
+    `Home teasers should lead with the three Stitch flagship essays, saw "${homeSlugs}".`,
+  );
 
   const visitor = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
   const seededProductId = "b0000000-0000-4000-8000-000000000001";
@@ -1031,7 +1123,7 @@ try {
   `);
   assert(publicExec === "f" || publicExec === "false", `PUBLIC must not EXECUTE product_units_sold, saw '${publicExec}'.`);
 
-  const { error: anonUnitsError } = await guest.rpc("product_units_sold");
+  const { error: anonUnitsError } = await anonCatalog.rpc("product_units_sold");
   assert(anonUnitsError, "Anon must not call product_units_sold.");
 
   const { error: customerUnitsError } = await buyer.rpc("product_units_sold");
@@ -2011,6 +2103,8 @@ try {
   await admin.from("products").delete().eq("slug", "hacked-product");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999999");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999998");
+  await admin.from("botanicals").delete().eq("name", "RLS Botanical Probe");
+  await admin.from("botanicals").delete().eq("name", "Admin Botanical Probe");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999997");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999996");
   await admin.from("product_images").delete().eq("id", "c9999999-9999-4999-8999-999999999999");

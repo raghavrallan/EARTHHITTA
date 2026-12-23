@@ -4,6 +4,22 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Announcement promised a sample below checkout minimum (2026-12-10)
+
+**Fixed**: Seed announcement said complimentary ritual sample with orders over ₹75 while `minimum_order_cents` defaults to 19900 paise (₹199), so checkout never reaches that threshold.
+
+**Fix**: Seed stores `{{minimum_order}}` and sets `minimum_order_cents` explicitly. Storefront chrome resolves the token from `store_settings.minimum_order_cents` via `formatAnnouncement` (`lib/announcement.ts`, `lib/queries/frame.ts`, `lib/queries/home.ts`). No hardcoded ₹199 in copy.
+
+---
+
+## Commerce test declared `guest` twice after base merge (2026-12-23)
+
+**Fixed**: `pnpm test:db` failed to parse `tests/commerce.mjs` with `SyntaxError: Identifier 'guest' has already been declared` after merging `shop-on-supabase`.
+
+**Fix**: Keep both assertion blocks. Botanical RLS and seed checks reuse `anonCatalog`; the later `product_units_sold` anon RPC uses that same client.
+
+---
+
 ## PDP product read failed before hosted ritual/results columns (2026-12-23)
 
 **Fixed**: `/products/[slug]` threw `column products.ritual_steps does not exist` on the hosted database, which has not received the #26 migrations yet.
@@ -146,7 +162,7 @@ alter table public.orders alter column user_id drop not null;
 
 | Fixed | Where | What broke | Change |
 | --- | --- | --- | --- |
-| 2026-12-23 | `tests/commerce.mjs` | After merging `shop-on-supabase`, `test:db` failed with `Identifier 'guest' has already been declared`. The journal/collection RLS block and the later `product_units_sold` anon check both declared `const guest`. | The later check reuses the earlier guest client. After merging Phase 2 PR3 expiry checks, `pnpm test:db` passed (398 assertions). |
+| 2026-12-23 | `tests/commerce.mjs` | After merging `shop-on-supabase`, `test:db` failed with `Identifier 'guest' has already been declared`. The journal/collection RLS block and the later `product_units_sold` anon check both declared `const guest`. | Journal/collection RLS checks and the later `product_units_sold` anon RPC reuse `anonCatalog`. After merging design seed content (#31), `pnpm test:db` passed (414 assertions). |
 | 2026-12-23 | `/products/[slug]` | After #26, the product read selected `ritual_steps` / `results_panel`, so hosted (migrations not applied) returned `column products.ritual_steps does not exist` and the page failed. | `getProductBySlug` retries without those columns and parses them as null. |
 | 2026-12-16 | `expire_stale_orders` stock restore | `UPDATE products … FROM order_items` applied only one joined row per product when several expired orders shared a `product_id`, so the other orders' quantities were never restored (inherited from `20261209200000`; caught in #59 review). | `20261217100000_expire_failed_payment_orders.sql` aggregates `sum(quantity)` by `product_id` before updating stock. |
 | 2026-12-16 | Failed-payment stock | `payment.failed` / `markPaymentFailed` left `placed`+`failed` holding stock forever; `expire_stale_orders` only expired `unpaid`. | Migration `20261217100000_expire_failed_payment_orders.sql` expires `placed` + `unpaid`/`failed` after 30 minutes and restores stock once; paid never touched; same `earthhitta-expire-stale-orders` cron. |
@@ -177,6 +193,8 @@ alter table public.orders alter column user_id drop not null;
 | 2026-12-09 | Payment webhook | Razorpay webhook marked orders as paid without verifying payment amount matched order total. Defense-in-depth issue. | Webhook now reads order `total_cents` and verifies it matches Razorpay payment entity amount and currency is INR before marking paid. Returns 400 on mismatch. |
 | 2026-12-09 | Quote revalidation | Displayed checkout quote could differ from actual order if cart modified in another tab between viewing `/checkout` and clicking "Place order". | Added `cart_quote` revalidation at order placement. Ensures cart is not empty. |
 | 2026-12-09 | nextLineQuantity validation | Helper function didn't validate lower bound. Could theoretically return negative or zero if called with negative add value (not currently exploitable due to upstream validation). | Added defensive check `if (next < 1 || next > 10) return null` for defense-in-depth. |
+| 2026-12-23 | Commerce tests | Merge with `shop-on-supabase` declared `const guest` twice in `tests/commerce.mjs`, so `pnpm test:db` failed to parse. | Botanical/seed checks and the later `product_units_sold` anon RPC share `anonCatalog`. |
+| 2026-12-10 | Announcement | Seed promised a complimentary ritual sample over ₹75 while checkout minimum is `minimum_order_cents` (19900 paise). | Announcement uses `{{minimum_order}}`; chrome resolves it from `store_settings.minimum_order_cents` via `formatAnnouncement`. |
 | 2026-12-08 | Prices | The shop printed dollars: product prices, bag, checkout, orders, the desk, the settings labels, and the banner’s “over $75”. | `formatMoney` uses rupees. Admin price and shipping fields say rupees. `store_settings.currency` is `INR`. The stored amounts are unchanged. Migration `20261208040000_catalog_inr.sql`. |
 | 2026-12-08 | Number fields | Native up and down arrows drew outside the box on Windows, on weights, stock, quantity, and settings. | `input[type=number]` no longer shows those arrows. The value is typed. |
 | 2026-12-08 | Inventory | Delivery inventory could only save grams. A formulation on an order could not be removed, and the message said to unpublish it without doing that. | New, edit, archive, and delete open in a dialog on Delivery and Formulations. Delete of an ordered formulation archives it. |

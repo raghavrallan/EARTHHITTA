@@ -1,3 +1,4 @@
+import { formatAnnouncement } from "@/lib/announcement";
 import { getProfile } from "@/lib/auth";
 import { wisdomLinks } from "@/lib/navigation";
 import { getCartCount } from "@/lib/queries/commerce";
@@ -15,7 +16,7 @@ export async function getFrame(): Promise<{
     supabase
       .from("store_settings")
       .select(
-        "announcement, footer_blurb, footer_origin_label, footer_origin, newsletter_title, newsletter_body",
+        "announcement, minimum_order_cents, footer_blurb, footer_origin_label, footer_origin, newsletter_title, newsletter_body",
       )
       .eq("id", 1)
       .single(),
@@ -33,7 +34,7 @@ export async function getFrame(): Promise<{
 
   const settings = settingsResult.data;
   return {
-    announcement: settings.announcement,
+    announcement: formatAnnouncement(settings.announcement, settings.minimum_order_cents),
     account: profile
       ? { name: profile.full_name || "Your account", email: profile.email, desk: profile.role === "admin" }
       : null,
