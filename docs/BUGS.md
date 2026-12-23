@@ -4,6 +4,16 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## PDP product read failed before hosted ritual/results columns (2026-12-23)
+
+**Fixed**: `/products/[slug]` threw `column products.ritual_steps does not exist` on the hosted database, which has not received the #26 migrations yet.
+
+**Issue**: After #26, `getProductBySlug` selected `ritual_steps` and `results_panel`. Image and variant reads already treated missing tables as empty lists, but a missing jsonb column failed the whole product query.
+
+**Fix**: If that select reports a missing `ritual_steps` or `results_panel` column, the query retries without those fields and the parsers receive null.
+
+---
+
 ## PDP images/variants SELECT leaked unpublished rows (2026-12-16)
 
 **Fixed**: `product_images` and `product_variants` SELECT policies used `using (true)`, so anon could read gallery URLs, SKUs, and prices for unpublished products, and inactive variants.
@@ -136,12 +146,14 @@ alter table public.orders alter column user_id drop not null;
 
 | Fixed | Where | What broke | Change |
 | --- | --- | --- | --- |
+| 2026-12-23 | `/products/[slug]` | After #26, the product read selected `ritual_steps` / `results_panel`, so hosted (migrations not applied) returned `column products.ritual_steps does not exist` and the page failed. | `getProductBySlug` retries without those columns and parses them as null. |
 | 2026-12-16 | `expire_stale_orders` stock restore | `UPDATE products … FROM order_items` applied only one joined row per product when several expired orders shared a `product_id`, so the other orders' quantities were never restored (inherited from `20261209200000`; caught in #59 review). | `20261217100000_expire_failed_payment_orders.sql` aggregates `sum(quantity)` by `product_id` before updating stock. |
 | 2026-12-16 | Failed-payment stock | `payment.failed` / `markPaymentFailed` left `placed`+`failed` holding stock forever; `expire_stale_orders` only expired `unpaid`. | Migration `20261217100000_expire_failed_payment_orders.sql` expires `placed` + `unpaid`/`failed` after 30 minutes and restores stock once; paid never touched; same `earthhitta-expire-stale-orders` cron. |
 | 2026-12-16 | Razorpay webhook errors | Capture/fail DB errors returned `details: error.message` in JSON. | Log server-side; response body is a plain `{ error: "..." }` with no Postgres details. |
 | 2026-12-16 | Account orders (Phase 2 PR2) | Account order detail had no shipment fields; status maps omitted Expired; Cancel showed for every placed order even when `cancel_order` would refuse. | `get_own_order_shipment` RPC (status/courier/awb only); Expired + Failed labels on detail and cards; Cancel gated with `canCancelAccountOrder` to match live cancel rules. |
 | 2026-12-16 | Supabase keys / proxy | `lib/env.ts` and `proxy.ts` fell back to `SUPABASE_SERVICE_ROLE_KEY` when anon/publishable were empty, so anonymous public reads bypassed RLS; missing keys in proxy called `NextResponse.next()`. | `supabaseAnonKey()` throws naming `NEXT_PUBLIC_SUPABASE_ANON_KEY` when neither public key is set; proxy accepts anon then publishable and fails closed with a generic 500. Checkout stamp / `markPaymentFailed` and desk `queueShipment` return plain errors when the service-role key is missing; webhook still 5xx. Hosted service-role gap stays open above. Phase 2 PR1. |
 | 2026-12-16 | Admin dashboard | `dashboardRange` accepted `YYYY-MM-DD` shape only, so `/admin?from=2026-13-40` made `windowBounds` throw a RangeError and return 500. | `isCalendarDate` / `dayParam` require a real UTC calendar day (round-trip year/month/day); nonsense days fall back to the default 30-day window and never throw. Fix #30; lock in `tests/features/admin-desk.test.ts` (isCalendarDate + dashboardRange cases ~170–220). |
+| 2026-12-10 | `/products/[slug]` | Product detail reused the home “Small Batches” craft block and mismatched Stitch section titles (Named in this formulation / Other formulations). Reviews showed only a thin rating line. A first UI pass then hard-coded Kumkumadi scent/dosha/composition and a 21-day method onto every PDP. | UI-only PDP: Four Pillar Botanicals and Designed to Pair in Synergy titles; craft_steps restored as the phase-card source; fact chips from product fields only; botanicals accordion only when notes match; richer review summary labeled from the reviews shown. Hard-coded Kumkumadi copy removed. Catalog now returns gallery, variants, ritual steps, and results; this page still shows the primary photograph. |
 | 2026-12-10 | Admin orders (B1) | Packing list had no street, region, postal code, or email; a queued shipment showed airway bill None. | `/admin/orders` shows email and a compact address; shipment column shows status when awb is null. |
 | 2026-12-10 | Admin orders (B2) | Fulfill and Cancel on every placed order; raw Postgres errors; stale Placed row after a successful fulfill. | Buttons match `fulfill_order` / `cancel_order`; confirms name the customer; RPC errors map to desk sentences; revalidate + notice after success. |
 | 2026-12-10 | Admin operations (B3) | Queue shipment on any of the latest 12 orders; unpaid queued rows blocked cancel. | Queue only for placed+paid with confirm. Migration `20261210120000_cancel_order_nonblocking_shipment.sql` lets unpaid cancel past queued/failed null-awb shipments (and marks those rows `cancelled`); paid stays blocked. |
