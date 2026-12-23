@@ -7,6 +7,19 @@
 - Helpers live in `app/admin/orders/detail.ts`; merged onto `shop-on-supabase` after Phase 1 (#23/#25/#24).
 - Review fixes: desk frame `print:block` so landscape print is not stuck in the 16rem rail column; `getAdminOrderDetail` logs query errors and throws `The order could not load.`; shipment status labels replace underscores with spaces (`in_transit` → `In transit`); pack-slip lines key on `order_items.id`. Feature coverage in `tests/features/admin-order-detail.test.ts`; `admin-order-detail` is `tested`.
 
+## 2026-12-16 (Journal category searchParams)
+
+- `/journal` category filter uses `parseJournalCategory` / `buildJournalIndex` so repeated `?category=` values (string[]) no longer 500 the page; invented Botanical Circle / fortnightly cadence copy removed from the index.
+
+## 2026-12-16 (Design — Journal index review)
+
+- PR #27 design review on `/journal`: h1 `text-headline-lg` + italic secondary subtitle span; featured category pill and Featured Essay image stamp; `bg-primary` Read Article; larger featured/newsletter h2 at lg; grid category `text-secondary` + “Read Story →”. Author byline still deferred (#29).
+
+## 2026-12-10 (Design — Journal index)
+
+- `/journal` matches Stitch **The Journal (Stories Inspired by Nature)**: new h1, featured hero for the first published post, category chips from existing post categories (`?category=`), remaining posts in a grid, and an Apothecary Correspondence block using `NewsletterForm` (`banner` / `subscribeToSanctuary`).
+- No schema, migration, or commerce changes.
+
 ## 2026-12-23 (Phase 1 open question 9)
 
 - docs: phase 1 — resolved Open question 9: each blank/invalid `from`/`to` end on `/admin/orders` is open on its own side (both blank → full packing list; one-sided → half-open bound; both valid → that window), not `dashboardRange`’s 30-day default. PR3 scope, AC, and expected tests cover each case. After #23 merged into `shop-on-supabase`, wording matches shipped `ordersDateWindow` / `applyOrdersDateWindow` (null only when both ends blank; one-sided ends kept).
