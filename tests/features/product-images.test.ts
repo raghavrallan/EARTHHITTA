@@ -37,6 +37,7 @@ const essay = {
   slug: "evening-tea",
   category: "Ritual",
   title: "Evening tea",
+  author: "",
   excerpt: "A short note on steeping.",
   body: "Leaves for a short steep after supper.",
   readMinutes: 4,
