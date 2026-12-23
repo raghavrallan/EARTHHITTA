@@ -516,7 +516,9 @@ export function orderActionNotice(
   message: string,
   query: Record<string, string | undefined> = {},
 ): string {
-  return withQuery(path, { ...query, notice: message });
+  const base = withQuery(path, query);
+  const sep = base.includes("?") ? "&" : "?";
+  return `${base}${sep}notice=${encodeURIComponent(message)}`;
 }
 
 /**
