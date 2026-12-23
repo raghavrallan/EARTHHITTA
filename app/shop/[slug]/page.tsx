@@ -9,6 +9,8 @@ import { StoreFrame } from "@/components/storefront/store-frame";
 import { PageIntro } from "@/components/ui/forms";
 import { formatMoney } from "@/lib/money";
 import { listCatalog } from "@/lib/queries/catalog";
+import { getSeo } from "@/lib/queries/home";
+import { publicPageMetadata } from "@/lib/seo";
 
 export async function generateMetadata({
   params,
@@ -16,11 +18,15 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const catalog = await listCatalog({ collectionSlug: slug });
-  return {
-    title: catalog.collection ? `${catalog.collection.name} — EARTHHITTA` : "Collection",
-    description: catalog.collection?.description,
-  };
+  const path = `/shop/${slug}`;
+  const [catalog, seo] = await Promise.all([listCatalog({ collectionSlug: slug }), getSeo(path)]);
+  return publicPageMetadata({
+    path,
+    title:
+      seo?.title ??
+      (catalog.collection ? `${catalog.collection.name} — EARTHHITTA` : "Collection"),
+    description: seo?.description ?? catalog.collection?.description,
+  });
 }
 
 export default function CollectionPage({ params }: { params: Promise<{ slug: string }> }) {

@@ -51,7 +51,12 @@ export async function queueShipment(formData: FormData): Promise<void> {
     back("Queue shipment only for placed, paid orders.");
   }
 
-  const service = createServiceClient();
+  let service;
+  try {
+    service = createServiceClient();
+  } catch {
+    back("The shipment could not be queued.");
+  }
   const phone = parsed.data.phone.trim();
   if (phone) {
     const { error } = await service.from("orders").update({ phone }).eq("id", parsed.data.orderId);
