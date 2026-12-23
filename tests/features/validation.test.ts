@@ -1,7 +1,20 @@
 // feature: validation
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addressSchema, nextLineQuantity, productFormSchema, quantitySchema, validWeightGrams } from "../../lib/validation.ts";
+import {
+  addressSchema,
+  nextLineQuantity,
+  parseResultsPanel,
+  parseRitualSteps,
+  productFormSchema,
+  productImageFormSchema,
+  productImageUrlSchema,
+  productResultsPanelSchema,
+  productRitualStepsSchema,
+  productVariantFormSchema,
+  quantitySchema,
+  validWeightGrams,
+} from "../../lib/validation.ts";
 
 const address = {
   fullName: "Buyer Test",
@@ -101,6 +114,59 @@ test("weight grams are a whole number from 1 to 20000", () => {
   assert.equal(validWeightGrams(0), false);
   assert.equal(validWeightGrams(1.5), false);
   assert.equal(validWeightGrams(20001), false);
+});
+
+test("product gallery urls use https on an allowed host", () => {
+  assert.equal(productImageUrlSchema.safeParse("https://lh3.googleusercontent.com/a.jpg").success, true);
+  assert.equal(productImageUrlSchema.safeParse("http://lh3.googleusercontent.com/a.jpg").success, false);
+  assert.equal(productImageUrlSchema.safeParse("https://example.com/a.jpg").success, false);
+  assert.equal(
+    productImageFormSchema.safeParse({
+      productId: product.collectionId,
+      url: "https://lh3.googleusercontent.com/a.jpg",
+      alt: "Amber bottle",
+      sortOrder: 1,
+    }).success,
+    true,
+  );
+});
+
+test("product variants need a label, positive price, and sku", () => {
+  const variant = {
+    productId: product.collectionId,
+    label: "30 ml / 1.0 fl oz",
+    priceCents: 8800,
+    sku: "KK-30",
+    sortOrder: 1,
+    active: true,
+  };
+  assert.equal(productVariantFormSchema.safeParse(variant).success, true);
+  assert.equal(productVariantFormSchema.safeParse({ ...variant, priceCents: 0 }).success, false);
+  assert.equal(productVariantFormSchema.safeParse({ ...variant, sku: "" }).success, false);
+});
+
+test("ritual steps and results panels parse or become null when empty", () => {
+  const ritual = {
+    title: "The Evening Radiance Ritual",
+    intro: "A short evening practice.",
+    steps: [{ number: "1", title: "Awaken", body: "Mist the skin first." }],
+  };
+  assert.equal(productRitualStepsSchema.safeParse(ritual).success, true);
+  assert.deepEqual(parseRitualSteps(null), null);
+  assert.deepEqual(parseRitualSteps({ title: "" }), null);
+  assert.equal(parseRitualSteps(ritual)?.title, ritual.title);
+
+  const results = {
+    eyebrow: "Documented Efficacy",
+    title: "Observed Over 28 Lunar Days",
+    intro: "A small panel study.",
+    attribution: "Independent panel",
+    stats: [{ value: "96%", body: "Noticed luminous tone." }],
+  };
+  assert.equal(productResultsPanelSchema.safeParse(results).success, true);
+  assert.deepEqual(parseResultsPanel(undefined), null);
+  assert.deepEqual(parseResultsPanel({ eyebrow: "x" }), null);
+  assert.equal(parseResultsPanel(results)?.stats.length, 1);
 });
 
 test("product image URLs must be https on an allow-listed host", () => {

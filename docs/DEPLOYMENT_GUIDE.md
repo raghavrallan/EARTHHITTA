@@ -77,6 +77,7 @@ Configure these environment variables in Vercel for each environment (Production
 | --- | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL | Yes | `https://yagjnglohlhdazcabxvv.supabase.co` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase publishable/anon key (from project settings) | Yes | `eyJhbGc...` |
+| `NEXT_PUBLIC_SITE_URL` | Canonical storefront origin for sitemap, robots, and metadata | No | Leave unset to use `https://earthhitta.vercel.app` in production; previews fall back to `VERCEL_URL` |
 
 #### Server-Only Secrets
 
@@ -120,13 +121,13 @@ In the Supabase dashboard for project `yagjnglohlhdazcabxvv`:
 
 The app is configured to serve images from:
 - `lh3.googleusercontent.com` — Stitch design images
-- `yagjnglohlhdazcabxvv.supabase.co/storage/v1/object/public/**` — Supabase Storage
+- `yagjnglohlhdazcabxvv.supabase.co/storage/v1/object/public/**` — Supabase Storage (bucket `product-images` for desk uploads; public read)
 
-Additional hosts can be added in `next.config.ts` → `images.remotePatterns`.
+Ensure migrations `20261216193240_product_images_bucket.sql`, `20261216193245_product_images_drop_list_select.sql`, and `20261216193400_product_images_admin_select.sql` are applied on hosted before relying on desk image upload. Additional hosts can be added in `next.config.ts` → `images.remotePatterns` only when the allow-list in `validateImageUrl` is updated to match.
 
 ## Order Expiry & Jobs Strategy (pg_cron)
 
-Unpaid orders expire after 30 minutes and their stock is restored. Shipping/tracking jobs process every minute. Both are scheduled using **pg_cron** and work on Vercel Hobby plan.
+`placed` orders that stay `unpaid` or `failed` expire after 30 minutes and their stock is restored once (paid orders are never expired). Shipping/tracking jobs process every minute. Both are scheduled using **pg_cron** and work on Vercel Hobby plan.
 
 ### Implementation
 

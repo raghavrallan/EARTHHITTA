@@ -2,6 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { saveJournal } from "@/app/admin/actions";
+import { ImageUrlField } from "@/components/admin/image-url-field";
 import { fieldClass, primaryButton } from "@/components/ui/forms";
 import { JOURNAL_DRAFT_STORAGE } from "@/lib/desk-helpers";
 import {
@@ -17,6 +18,7 @@ export interface EssayRow {
   slug: string;
   category: string;
   title: string;
+  author: string | null;
   excerpt: string;
   body: string;
   read_minutes: number;
@@ -30,6 +32,7 @@ export interface EssayFormDraft {
   slug?: string;
   category?: string;
   title?: string;
+  author?: string;
   excerpt?: string;
   body?: string;
   readMinutes?: string;
@@ -81,6 +84,7 @@ export function EssayForm({
           slug: String(data.get("slug") ?? ""),
           category: String(data.get("category") ?? ""),
           title: String(data.get("title") ?? ""),
+          author: String(data.get("author") ?? ""),
           excerpt: String(data.get("excerpt") ?? ""),
           body: String(data.get("body") ?? ""),
           readMinutes: String(data.get("readMinutes") ?? ""),
@@ -99,6 +103,12 @@ export function EssayForm({
       {post ? <input type="hidden" name="id" value={post.id} /> : null}
       <input name="title" required defaultValue={values?.title ?? post?.title} placeholder="Title" className={fieldClass} />
       <input name="slug" required defaultValue={values?.slug ?? post?.slug} placeholder="slug" className={fieldClass} />
+      <input
+        name="author"
+        defaultValue={values?.author ?? post?.author ?? ""}
+        placeholder="Author (optional)"
+        className={fieldClass}
+      />
       <input name="category" required defaultValue={values?.category ?? post?.category} placeholder="Category" className={fieldClass} />
       <input
         name="readMinutes"
@@ -110,14 +120,7 @@ export function EssayForm({
       />
       <textarea name="excerpt" required defaultValue={values?.excerpt ?? post?.excerpt} rows={2} className={fieldClass} />
       <textarea name="body" required defaultValue={values?.body ?? post?.body} rows={8} className={fieldClass} />
-      <input
-        name="imageUrl"
-        type="url"
-        required
-        defaultValue={values?.imageUrl ?? post?.image_url}
-        placeholder="Image URL"
-        className={fieldClass}
-      />
+      <ImageUrlField folder="journal" defaultValue={values?.imageUrl ?? post?.image_url} />
       <input
         name="imageAlt"
         required

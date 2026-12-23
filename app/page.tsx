@@ -6,13 +6,15 @@ import { RouteLoading } from "@/components/storefront/route-loading";
 import { getProfile } from "@/lib/auth";
 import { getCartCount } from "@/lib/queries/commerce";
 import { getHomeContent, getSeo } from "@/lib/queries/home";
+import { publicPageMetadata } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getSeo("/");
-  return {
+  return publicPageMetadata({
+    path: "/",
     title: seo?.title ?? "EARTHHITTA — Botanical Apothecary",
     description: seo?.description,
-  };
+  });
 }
 
 export default function HomePage() {

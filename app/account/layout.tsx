@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 import { AccountNav } from "@/components/account/account-nav";
 import { RouteLoading } from "@/components/storefront/route-loading";
@@ -5,7 +6,12 @@ import { StoreFrame } from "@/components/storefront/store-frame";
 import { requireProfile } from "@/lib/auth";
 import { listAccountOrders, orderFigures } from "@/lib/queries/account";
 import { getCartCount } from "@/lib/queries/commerce";
+import { noindexRobots } from "@/lib/seo";
 import { createClient } from "@/lib/supabase/server";
+
+export const metadata: Metadata = {
+  robots: noindexRobots,
+};
 
 export default function AccountLayout({ children }: { children: ReactNode }) {
   return (

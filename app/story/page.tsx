@@ -6,10 +6,15 @@ import { StoreFrame } from "@/components/storefront/store-frame";
 import { StoryScreen } from "@/components/storefront/story-screen";
 import { getEditorial } from "@/lib/queries/content";
 import { getSeo } from "@/lib/queries/home";
+import { publicPageMetadata } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getSeo("/story");
-  return { title: seo?.title ?? "Our story", description: seo?.description };
+  return publicPageMetadata({
+    path: "/story",
+    title: seo?.title ?? "Our story",
+    description: seo?.description,
+  });
 }
 
 export default function StoryPage() {
