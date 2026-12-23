@@ -59,7 +59,7 @@ id: auth-account
 status: tested
 code: app/login/page.tsx, app/register/page.tsx, app/forgot-password/page.tsx, app/reset-password/page.tsx, app/auth/actions.ts, app/auth/callback/route.ts, app/account/page.tsx, app/account/profile/page.tsx, app/account/orders/page.tsx, app/account/orders/[id]/page.tsx, app/account/actions.ts, components/account/order-card.tsx, lib/auth.ts, lib/queries/account.ts, lib/account.ts, lib/navigation.ts, lib/validation.ts, proxy.ts, supabase/migrations/20261217110000_customer_order_shipment.sql
 test: tests/features/auth-account.test.ts
-assertion: Sign-in stays on an in-app next path, account checkout cart and the desk require a session, only an admin enters the desk, cancelled orders are left out of the amount spent, orderStatusLabel maps expired to Expired, and canCancelAccountOrder matches cancel_order (unpaid placed without blocking shipment shows Cancel; paid or blocking shipment hides it).
+assertion: Sign-in stays on an in-app next path, account checkout cart and the desk require a session, only an admin enters the desk, and cancelled orders are left out of the amount spent.
 ```
 
 ```feature
