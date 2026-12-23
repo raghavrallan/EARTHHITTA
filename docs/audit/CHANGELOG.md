@@ -2,7 +2,7 @@
 
 ## 2026-12-23 (design seed merge)
 
-- Merged `origin/shop-on-supabase` (`9d11c67`, Phase 2 PR3 failed-payment expiry) into `data/design-seed-content` with a merge commit (no rebase). Kept both CHANGELOG and ISSUES sides, incoming expiry/webhook checks in `tests/commerce.mjs`, and the design-seed botanical/announcement/journal assertions. Anon botanical checks reuse `anonCatalog`.
+- Merged `origin/shop-on-supabase` (`0374b43`, PDP UI #18) into `data/design-seed-content` with a merge commit (no rebase). Kept both CHANGELOG, BUGS, and ISSUES sides, the design-seed botanical/announcement/journal seed, and the incoming PDP UI.
 - `formatAnnouncement` drops the `"over {{minimum_order}}"` phrase when the minimum is missing or `<= 0`, instead of leaving a dangling preposition or printing `₹0.00`.
 
 ## 2026-12-10 (design seed content)
@@ -11,6 +11,10 @@
 - Announcement no longer promises a complimentary sample over ₹75 while checkout enforces `minimum_order_cents`. Seed uses `{{minimum_order}}`; `lib/announcement.ts` substitutes `formatMoney(minimum_order_cents)` in frame and home reads. Admin settings documents the token.
 - `pnpm test:db` covers botanicals anon read / anon cannot write / admin write, plus seed checks for Amla, Living Pharmacopoeia, announcement token, and journal teaser order. Feature tests cover `formatAnnouncement`.
 - No schema migration. Hosted seed refresh is owner/devops after merge.
+
+## 2026-12-23 (PDP read before hosted ritual/results columns)
+
+- `getProductBySlug` retries the product row without `ritual_steps` / `results_panel` when those columns are missing, so `/products/[slug]` still renders until the owner applies the #26 migrations on hosted.
 
 ## 2026-12-16 (Phase 2 PR3 — failed-payment stock expiry)
 
@@ -37,6 +41,13 @@
 - `/admin/orders` keeps #32 DB paging (`DESK_PAGE_SIZE` 100 from `lib/desk-helpers`) and applies PR3 `applyOrdersDateWindow` / `from`/`to` on the paged query; removed the in-memory full load and desk `DESK_PAGE_SIZE = 1000`.
 - CSV export-only pager renamed `fetchAllRows` → `fetchAllCsvRows` (`CSV_EXPORT_PAGE_SIZE` 1000); used only by `/admin/orders/export` (keeps `created_at, id` tiebreak and paged item reads).
 - Single shared `isCalendarDate` in `app/admin/desk.ts`. `/admin/products?stock=low` applies `.lte("stock", threshold)` on the paged products query.
+
+## 2026-12-16 (Phase 2 PR3 — failed-payment stock expiry)
+
+- `expire_stale_orders` now expires `placed` orders with `payment_status` `unpaid` **or** `failed` older than 30 minutes and restores stock exactly once (`expired_at`); paid orders are never selected. Stock restore aggregates `sum(quantity)` by `product_id` so multiple expired orders sharing a product do not drop qty (fixes inherited `UPDATE … FROM order_items` under-restore; BUGS + ISSUES). Same signature, fixed `search_path`, PUBLIC/anon/authenticated execute revoked, `service_role` execute granted. Migration `20261217100000_expire_failed_payment_orders.sql` (after hosted `20261216193400`). Reuses existing pg_cron job `earthhitta-expire-stale-orders` (no new schedule). No retry-payment window beyond the 30-minute gate.
+- Razorpay webhook (`app/api/razorpay/webhook/route.ts`): DB failure responses no longer include `details: error.message`; log server-side and return a plain error body. Capture that loses the race to expiry/cancel re-reads the order, logs REFUND REQUIRED, and returns 400 (no silent `{ ok: true }`). `enqueueShipment` failures are logged server-side.
+- Docs: OPERATIONS, BUSINESS_LOGIC, APPLICATION_WORKFLOWS, DEPLOYMENT_GUIDE, DATABASE_SCHEMA, FEATURE_MAP (`order-expiry` and `razorpay-webhook-error-body` marked `tested` after #60), BUGS, ISSUES_AND_RESOLUTIONS.
+- Merge with `shop-on-supabase` after #56: service-role stub throws `Missing SUPABASE_SERVICE_ROLE_KEY.` when that env name is unset so the PR1 webhook contract still holds alongside PR3 webhook stubs.
 
 ## 2026-12-16 (Phase 2 PR5 — SEO foundations)
 
@@ -147,6 +158,13 @@
 - `/admin/products?stock=low` filters with `atOrUnderStock` (not name search).
 - `/admin/orders` accepts `from` / `to`; each blank end is open on that side, both blank means no date limit, both set limits `created_at` (reversed ends swap). Order search includes order `id` (zod-capped `q`). Export CSV downloads the filtered set with pack columns (email + address) via admin-gated `/admin/orders/export`; formula-risk cells are prefixed with `'`; list/export page past PostgREST max_rows.
 - Docs: PAGE_INVENTORY, APPLICATION_WORKFLOWS, FEATURE_MAP, API_AND_SERVICE_DOCUMENTATION.
+
+## 2026-12-10 (Design — product detail)
+
+- `/products/[slug]` UI aligns with Stitch section chrome (visual only): Four Pillar Botanicals, Designed to Pair in Synergy, craft_steps rendered as phase cards from `notes.craft`, product-field fact chips near add to bag, botanicals accordion only when named in copy, richer reviews summary from existing review rows (distribution labeled from the reviews shown).
+- Hard-coded Kumkumadi scent, dosha, 26-herb composition, and 21-day Snehapaka copy removed from the shared component so tea and other PDPs do not inherit oil ingredients.
+- Add-to-bag / cart logic untouched. Catalog now returns gallery images, variants, ritual steps, and the results panel; this page still shows the primary photograph and does not render those panels.
+- Stock copy reads `Out of stock` when batch stock is 0 or below, and `{n} left in this batch` otherwise.
 
 ## 2026-12-10 (data: PDP images, variants, ritual/results)
 
