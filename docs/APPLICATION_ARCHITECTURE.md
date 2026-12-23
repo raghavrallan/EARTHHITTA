@@ -7,6 +7,7 @@ app/                routes, loading and error UI, route handlers
 components/         storefront and admin presentation
 lib/supabase/       browser, cookie, and public clients
 lib/queries/        server reads
+lib/desk-helpers.ts desk list paging (DESK_PAGE_SIZE 100), search or-filters, draft cookies
 lib/commerce.ts     cart and order actions shared by the UI
 lib/validation.ts   Zod schemas
 proxy.ts            session refresh and route protection
@@ -29,6 +30,7 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 - Signed-in reads and writes use `@supabase/ssr`. The session stays in cookies (`path=/`, `sameSite=lax`, not `httpOnly`). The app does not copy it into `localStorage`.
 - Account order queries also filter `.eq("user_id", profile.id)` as a second layer on top of RLS.
 - Mutations are Server Actions. JSON route handlers are `/api/home`, `/api/cart`, `/api/newsletter`, `/api/razorpay/webhook`, and `/api/ops/jobs`. The Apidog import for those routes is `docs/apidog/earthhitta.openapi.json`.
+- Desk list pages use ranged selects from `lib/desk-helpers` (`DESK_PAGE_SIZE` 100) with incomplete warnings. Orders CSV export (`/admin/orders/export`) is the only caller of `fetchAllCsvRows` in `app/admin/desk.ts`, which pages past PostgREST `max_rows` for the full filtered set.
 - `formatMoney` in `lib/money.ts` prints stored paise as rupees (`en-IN`, `INR`). Product prices, shipping, and order totals use that one formatter. The shop does not apply an exchange rate.
 - `scripts/create-admin.mjs` and `scripts/create-superadmin.mjs` use the secret key to set `profiles.role` to `admin` for an email and password passed on the command line. There is no `superadmin` role. Those values are not read from `.env.local`.
 

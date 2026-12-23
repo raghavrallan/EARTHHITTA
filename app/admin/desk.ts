@@ -1,4 +1,18 @@
+import { z } from "zod";
+
 const dayPattern = /^\d{4}-\d{2}-\d{2}$/;
+const formulaRiskPattern = /^[=+\-@\t\r]/;
+
+/** Desk search `q`: trim, cap length; odd/oversized input becomes empty (no throw). */
+export const deskSearchQSchema = z
+  .string()
+  .max(200)
+  .transform((value) => value.trim())
+  .catch("");
+
+export function parseDeskSearchQ(raw: string | null | undefined): string {
+  return deskSearchQSchema.parse(raw ?? "");
+}
 
 const NON_BLOCKING_SHIPMENT_STATUSES = new Set(["queued", "failed"]);
 
@@ -28,7 +42,7 @@ export function dayParam(value: string | undefined): string | undefined {
 }
 
 export function matchesQuery(q: string | undefined, fields: Array<string | null | undefined>): boolean {
-  const needle = (q ?? "").trim().toLowerCase();
+  const needle = parseDeskSearchQ(q).toLowerCase();
   if (!needle) {
     return true;
   }
@@ -52,6 +66,259 @@ export function dashboardRange(params: { from?: string; to?: string }, today: Da
   const to = dayParam(params.to) ?? toDefault;
   const from = dayParam(params.from) ?? startDefault;
   return { from, to };
+}
+
+const orderStatusSchema = z.enum(["placed", "fulfilled", "cancelled"]);
+
+/** Parse orders desk query params with zod; odd values become clean unset defaults (never throws). */
+export function parseOrdersDeskQuery(input: {
+  q?: string | null;
+  status?: string | null;
+  from?: string | null;
+  to?: string | null;
+}): {
+  q: string;
+  status: "" | "placed" | "fulfilled" | "cancelled";
+  from: string | undefined;
+  to: string | undefined;
+} {
+  const q = parseDeskSearchQ(input.q);
+  const statusParsed = orderStatusSchema.safeParse(input.status ?? "");
+  return {
+    q,
+    status: statusParsed.success ? statusParsed.data : "",
+    from: dayParam(input.from ?? undefined),
+    to: dayParam(input.to ?? undefined),
+  };
+}
+
+/** Orders desk date window: each end is optional (blank = open on that side). */
+export type OrdersDateWindow = { from?: string; to?: string };
+
+/**
+ * Orders desk date window. An invalid or unparseable day counts as blank for that end only;
+ * the other end still applies. Returns null only when both ends are blank/invalid (no date limit).
+ * When both ends are valid and from > to, the ends are swapped.
+ */
+export function ordersDateWindow(params: { from: string; to: string }): { from: string; to: string } | null;
+export function ordersDateWindow(params: { from?: string; to?: string }): OrdersDateWindow | null;
+export function ordersDateWindow(params: { from?: string; to?: string }): OrdersDateWindow | null {
+  const from = dayParam(params.from);
+  const to = dayParam(params.to);
+  if (!from && !to) {
+    return null;
+  }
+  if (from && to) {
+    return from <= to ? { from, to } : { from: to, to: from };
+  }
+  return { ...(from ? { from } : {}), ...(to ? { to } : {}) };
+}
+
+/**
+ * Inclusive UTC day bounds for whichever ends the window has.
+ * `from` → start of that day; `to` → end of that day (same semantics as `windowBounds`).
+ */
+export function ordersDateIsoBounds(window: OrdersDateWindow): { start?: string; end?: string } {
+  return {
+    ...(window.from ? { start: new Date(`${window.from}T00:00:00.000Z`).toISOString() } : {}),
+    ...(window.to ? { end: new Date(`${window.to}T23:59:59.999Z`).toISOString() } : {}),
+  };
+}
+
+type CreatedAtFilterQuery<T> = {
+  gte: (column: "created_at", value: string) => T;
+  lte: (column: "created_at", value: string) => T;
+};
+
+/**
+ * Apply the orders date window to a PostgREST query. Shared by the orders page and CSV export
+ * so the list and download cannot drift. Null / empty window leaves the query unchanged.
+ */
+export function applyOrdersDateWindow<T extends CreatedAtFilterQuery<T>>(
+  request: T,
+  window: OrdersDateWindow | null,
+): T {
+  if (!window) {
+    return request;
+  }
+  const { start, end } = ordersDateIsoBounds(window);
+  let next = request;
+  if (start) {
+    next = next.gte("created_at", start);
+  }
+  if (end) {
+    next = next.lte("created_at", end);
+  }
+  return next;
+}
+
+/** PostgREST page size for CSV export readers that must page past api.max_rows. */
+export const CSV_EXPORT_PAGE_SIZE = 1000;
+
+/** Chunk size for `.in("order_id", ids)` filters on the CSV export path. */
+export const DESK_ID_CHUNK = 100;
+
+export function chunkIds(ids: string[], size = DESK_ID_CHUNK): string[][] {
+  if (ids.length === 0) {
+    return [];
+  }
+  const chunks: string[][] = [];
+  for (let index = 0; index < ids.length; index += size) {
+    chunks.push(ids.slice(index, index + size));
+  }
+  return chunks;
+}
+
+/**
+ * Page a PostgREST query past max_rows for the orders CSV export only.
+ * Desk list paging uses `lib/desk-helpers` (`DESK_PAGE_SIZE` = 100).
+ */
+export async function fetchAllCsvRows<T>(
+  fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<{ data: T[]; error: { message: string } | null }> {
+  const rows: T[] = [];
+  let from = 0;
+  for (;;) {
+    const to = from + CSV_EXPORT_PAGE_SIZE - 1;
+    const page = await fetchPage(from, to);
+    if (page.error) {
+      return { data: rows, error: page.error };
+    }
+    const batch = page.data ?? [];
+    rows.push(...batch);
+    if (batch.length < CSV_EXPORT_PAGE_SIZE) {
+      return { data: rows, error: null };
+    }
+    from += CSV_EXPORT_PAGE_SIZE;
+  }
+}
+
+export function stockFilterParam(stock: string | undefined): "" | "low" {
+  return z.literal("low").safeParse(stock).success ? "low" : "";
+}
+
+/** True when stock is at or under the threshold (includes 0 and exact threshold). */
+export function isAtOrUnderStock(stock: number, threshold: number): boolean {
+  return stock <= threshold;
+}
+
+export function filterByStock<T extends { stock: number }>(
+  products: T[],
+  stock: "" | "low",
+  threshold: number,
+): T[] {
+  if (stock === "low") {
+    return atOrUnderStock(products, threshold);
+  }
+  return products;
+}
+
+export function orderQueryFields(
+  order: {
+    id: string;
+    full_name: string;
+    email: string;
+    line1?: string;
+    city: string;
+    region?: string;
+    postal_code?: string;
+    phone: string | null;
+  },
+  itemNames: string[],
+): Array<string | null> {
+  return [
+    order.id,
+    order.full_name,
+    order.email,
+    order.line1 ?? null,
+    order.city,
+    order.region ?? null,
+    order.postal_code ?? null,
+    order.phone,
+    ...itemNames,
+  ];
+}
+
+/** Pack-relevant CSV columns (phase-1 PR3): date, name, email, phone, address, items, total, payment, status, airway bill. */
+export interface OrdersCsvRow {
+  created_at: string;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  line1: string;
+  city: string;
+  region: string;
+  postal_code: string;
+  items: string;
+  total_cents: number;
+  payment_status: string;
+  status: string;
+  awb: string | null;
+}
+
+const ordersCsvHeader = [
+  "Date",
+  "Name",
+  "Email",
+  "Phone",
+  "Street",
+  "City",
+  "Region",
+  "Postal code",
+  "Items",
+  "Total",
+  "Payment",
+  "Status",
+  "Airway bill",
+] as const;
+
+/** True when a CSV cell needs formula-injection guarding. */
+export function csvNeedsFormulaGuard(value: string): boolean {
+  return formulaRiskPattern.test(value);
+}
+
+/**
+ * Escape a CSV cell: prefix formula-risk values (`= + - @` tab CR) with `'`,
+ * then quote when required so spreadsheets treat the cell as text.
+ */
+export function csvEscape(value: string): string {
+  let cell = value;
+  const formulaRisk = csvNeedsFormulaGuard(cell);
+  if (formulaRisk) {
+    cell = `'${cell}`;
+  }
+  if (formulaRisk || /[",\n\r]/.test(cell)) {
+    return `"${cell.replaceAll('"', '""')}"`;
+  }
+  return cell;
+}
+
+/** CSV of the filtered desk order set (pack columns). Unpaid rows appear only when present in `rows`. */
+export function ordersCsv(rows: OrdersCsvRow[]): string {
+  const lines = [ordersCsvHeader.join(",")];
+  for (const row of rows) {
+    const totalRupees = (row.total_cents / 100).toFixed(2);
+    lines.push(
+      [
+        row.created_at.slice(0, 10),
+        row.full_name,
+        row.email,
+        row.phone?.trim() ?? "",
+        row.line1,
+        row.city,
+        row.region,
+        row.postal_code,
+        row.items,
+        totalRupees,
+        row.payment_status,
+        row.status,
+        row.awb?.trim() ?? "",
+      ]
+        .map((field) => csvEscape(field))
+        .join(","),
+    );
+  }
+  return `${lines.join("\n")}\n`;
 }
 
 export function windowBounds(from: string, to: string): { start: string; end: string } {
@@ -107,7 +374,7 @@ export function dashboardFigures(
 }
 
 export function atOrUnderStock<T extends { stock: number }>(products: T[], threshold: number): T[] {
-  return products.filter((product) => product.stock <= threshold);
+  return products.filter((product) => isAtOrUnderStock(product.stock, threshold));
 }
 
 export function orderStatusParam(status: string | undefined): "" | "placed" | "fulfilled" | "cancelled" {
