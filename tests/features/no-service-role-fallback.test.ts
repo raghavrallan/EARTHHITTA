@@ -8,7 +8,9 @@ type FeatureTestState = {
   profile?: { id: string; role: string };
   chargesCard?: boolean;
   supabase?: unknown;
+  serviceClient?: unknown;
   calls?: string[];
+  enqueueShipmentError?: string;
 };
 
 type FeatureStubControl = {
