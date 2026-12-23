@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-23 (Vercel Web Analytics)
+
+- Root `app/layout.tsx` renders `<Analytics />` from `@vercel/analytics/next` so page views are collected on Vercel deployments. No CSP/header changes (`next.config.ts` does not set a Content-Security-Policy). Enable Web Analytics for the project in the Vercel dashboard if it is not already on.
+
 ## 2026-12-23 (release workflow v1)
 
 - Package version set to `1.0.0`. CI `on.push.branches` now includes `main`, `shop-on-supabase`, and `release/**` (jobs unchanged).
