@@ -2,11 +2,19 @@
 
 ## 2026-12-23 (docs — Phase 1 / Phase 2 shipped sync)
 
-- Docs only: sync Markdown with merged Phase 1 (#30, #32, #23, #24, #25), data #29, and Phase 2 **5/5** (#56, #61, #59, #58, #62) after merging `shop-on-supabase` (including #19 / #58 / #68 / #70 / #69 / #20).
+- Docs only: sync Markdown with merged Phase 1 (#30, #32, #23, #24, #25), data #29, and Phase 2 **5/5** (#56, #61, #59, #58, #62) after merging `shop-on-supabase` (including #19 / #58 / #68 / #70 / #69 / #20 / #21).
 - DEPLOYMENT_GUIDE: full migration list through `20261224010000`; document `npx supabase db push --include-all` for out-of-order pending hosted versions; accurate env **name** list (incl. publishable alternate, `CRON_SECRET`, `JOBS_URL`, platform ignore-build vars). OPERATIONS / SUPABASE_CONFIGURATION match.
 - DATABASE_SCHEMA: `order_attempts`, 8-arg `place_order`, `check_order_rate_limit`, cancel / `get_own_order_shipment` / paid-only `product_units_sold` / Storage bucket notes aligned with migrations.
 - BUSINESS_LOGIC / APPLICATION_WORKFLOWS / APPLICATION_ARCHITECTURE / API_AND_SERVICE_DOCUMENTATION: rate limit, service client before `createRazorpayOrder`, webhook 5xx on missing service role, `saveSettings` minimum order, image upload orphan-on-dismiss minor; pack slip `/admin/orders/[id]` from #58.
-- ADMIN_ROADMAP / phases README + phase-1/2 status headers / docs README / BUGS open table / ISSUES_AND_RESOLUTIONS: mark Phase 1 and Phase 2 shipped (PR4 no longer open); Phase 3 index from #70 kept; Web Analytics (#69) and journal article layout (#20) notes kept; do not rewrite Phase 1 Open question 9 (already resolved in #42).
+- ADMIN_ROADMAP / phases README + phase-1/2 status headers / docs README / BUGS open table / ISSUES_AND_RESOLUTIONS: mark Phase 1 and Phase 2 shipped (PR4 no longer open); Phase 3 index from #70 kept; Web Analytics (#69), journal article layout (#20), and collection pages (#21) notes kept; do not rewrite Phase 1 Open question 9 (already resolved in #42).
+
+## 2026-12-10 (Collection pages design)
+
+- `/shop/teas`, `/shop/face-oils-ubtans`, and `/shop/hair-lip` follow the Stitch long-form collection layout: hero (DB name, eyebrow, description, `image_url`), value cards, product grid, ingredient story, ritual steps, dark brand band, and FAQ from `editorial_pages` slug `faq`.
+- `listCatalog` selects `eyebrow`, `headline`, `image_url`, and `image_alt` on collections (read-only; no schema change for this PR’s image/eyebrow fields; `headline` comes from the data migration on base).
+- Collection sections use `py-space-xl` (48px) after G1 landed the token.
+- Live header, ₹ pricing, login-required bag, and real catalog products stay as-is. Stitch product filter tabs and collection-specific FAQ wording are not implemented (need taxonomy / CMS content).
+
 
 ## 2026-12-23 (Vercel Web Analytics)
 

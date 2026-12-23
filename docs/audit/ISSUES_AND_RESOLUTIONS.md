@@ -10,6 +10,7 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 
 | Issue | Resolution |
 | --- | --- |
+| `/shop/[slug]` did not follow the Stitch collection artboards (plain PageIntro only). | Collection pages use a hero with `collections.image_url` and eyebrow, value cards, product grid, ingredient story, ritual steps, dark brand band, and FAQ from `/pages/faq`. |
 | Admin pack slip print used the 16rem desk grid in landscape; a failed order query leaked the PostgREST message; `in_transit` printed with an underscore; duplicate name+price lines shared a React key. | `print:block` on `DeskFrame`; generic `The order could not load.` after `console.error`; shipment labels replace `_` with spaces; lines key on `order_items.id`. |
 | `/journal/[slug]` did not match the Stitch article detail (two-column TOC, pull quote, related products, archive, newsletter). | Journal layout on `EditorialArticle`; TOC from optional markdown headings; products and posts from existing queries; `NewsletterForm` banner reused. Seasonal widgets waiting on owner. |
 | `/story` showed a single editorial article instead of the Stitch Our Story screen. | `StoryScreen` renders the six Stitch sections and still uses the `story` editorial row for kicker, subtitle, body, and image. |
