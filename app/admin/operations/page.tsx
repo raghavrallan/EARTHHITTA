@@ -3,6 +3,7 @@ import Link from "next/link";
 import { canQueueShipment } from "@/app/admin/desk";
 import { queueShipment, saveWeight } from "@/app/admin/operations/actions";
 import { retryFailedJob, runJobsNow } from "@/app/admin/operations/job-actions";
+import { parseAdminOrderId } from "@/app/admin/orders/detail";
 import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote, LowMark } from "@/app/admin/desk-ui";
 import { FormulationDialog, type FormulationDraft } from "@/components/admin/formulation-dialog";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
@@ -39,7 +40,10 @@ interface JobRow {
 
 function jobOrderId(payload: JobRow["payload"]): string | null {
   const orderId = payload?.orderId;
-  return typeof orderId === "string" && orderId.length > 0 ? orderId : null;
+  if (typeof orderId !== "string") {
+    return null;
+  }
+  return parseAdminOrderId(orderId);
 }
 
 export default function OperationsPage({

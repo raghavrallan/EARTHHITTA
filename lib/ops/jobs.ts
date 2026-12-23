@@ -230,7 +230,7 @@ export async function retryFailedOpsJob(jobId: string): Promise<RetryFailedJobRe
   const orderId = typeof payload.orderId === "string" ? payload.orderId : undefined;
 
   if (job.kind === "book_shipment" && orderId && (await existingShipmentAwb(orderId))) {
-    const { error: doneError } = await supabase
+    const { data: doneRow, error: doneError } = await supabase
       .from("ops_jobs")
       .update({
         status: "done",
@@ -239,13 +239,16 @@ export async function retryFailedOpsJob(jobId: string): Promise<RetryFailedJobRe
         run_after: new Date().toISOString(),
       })
       .eq("id", jobId)
-      .eq("status", "failed");
+      .eq("status", "failed")
+      .select("id")
+      .maybeSingle();
     if (doneError) throw new Error(doneError.message);
+    if (!doneRow) return { outcome: "not_failed" };
     return { outcome: "skipped_awb" };
   }
 
   // claim_ops_jobs only picks attempts < 5; failed rows usually sit at 5.
-  const { error: updateError } = await supabase
+  const { data: requeued, error: updateError } = await supabase
     .from("ops_jobs")
     .update({
       status: "queued",
@@ -255,7 +258,10 @@ export async function retryFailedOpsJob(jobId: string): Promise<RetryFailedJobRe
       run_after: new Date().toISOString(),
     })
     .eq("id", jobId)
-    .eq("status", "failed");
+    .eq("status", "failed")
+    .select("id")
+    .maybeSingle();
   if (updateError) throw new Error(updateError.message);
+  if (!requeued) return { outcome: "not_failed" };
   return { outcome: "requeued" };
 }

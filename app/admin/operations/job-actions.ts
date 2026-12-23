@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { mapQueueShipmentError } from "@/app/admin/desk";
 import { requireAdmin } from "@/lib/auth";
 import { retryFailedOpsJob, runOpsJobs } from "@/lib/ops/jobs";
 
@@ -23,8 +22,8 @@ export async function retryFailedJob(formData: FormData): Promise<void> {
   let result;
   try {
     result = await retryFailedOpsJob(parsed.data);
-  } catch (caught) {
-    back(caught instanceof Error ? mapQueueShipmentError(caught.message) : "The job could not be retried.");
+  } catch {
+    back("The job could not be retried.");
   }
 
   revalidatePath("/admin/operations");
