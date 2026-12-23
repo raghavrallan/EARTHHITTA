@@ -1,7 +1,7 @@
 # Database schema
 
 Migrations live in `supabase/migrations/`. Catalog seed: `supabase/seed.sql`.  
-Newer local-only files (including `journal_posts.author` and `collections.headline`) are applied on the hosted database by owner/devops after merge. This repo runs migrations only on the local stack.
+Newer local-only files (including `20261224000000_journal_posts_author.sql` and `20261224010000_collections_headline.sql`) are applied on the hosted database by owner/devops after merge. This repo runs migrations only on the local stack.
 
 Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. Catalog tables use `uuid` plus a unique `slug`.
 

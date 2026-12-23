@@ -4,10 +4,11 @@
 
 - After merging `shop-on-supabase`, `tests/commerce.mjs` kept both `const guest` declarations, so `test:db` failed. The later `product_units_sold` anon check now reuses the earlier guest client.
 - Merged `shop-on-supabase` again (PDP images/variants, SEO foundations, and Phase 1 PR3 low-stock/CSV). Commerce tests keep the journal/collection RLS checks and the PDP image/variant checks.
+- Renamed the two additive migrations to `20261224000000_journal_posts_author.sql` and `20261224010000_collections_headline.sql` so they sort after the migrations already on `shop-on-supabase` (`20261217110000`).
 
 ## 2026-12-10 (data: journal author + collection headline)
 
-- Migrations: nullable `journal_posts.author` and nullable `collections.headline` (nav keeps `collections.name`).
+- Migrations: nullable `journal_posts.author` and nullable `collections.headline` (nav keeps `collections.name`). Files: `20261224000000_journal_posts_author.sql`, `20261224010000_collections_headline.sql`.
 - Seed: Stitch collection page h1s and journal bylines from the design (`abhyanga` author is Anita Bhalla).
 - Desk: journal editor gains optional author; new `/admin/collections` editor sets headline and related fields.
 - Reads: catalog, home, and journal queries expose the new nullable fields without requiring them on the public UI yet.
