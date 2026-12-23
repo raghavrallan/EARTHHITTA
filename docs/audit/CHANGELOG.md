@@ -2,11 +2,42 @@
 
 ## 2026-12-23 (docs — Phase 1 / Phase 2 shipped sync)
 
-- Docs only on `shop-on-supabase`: sync Markdown with merged Phase 1 (#30, #32, #23, #24, #25), data #29, and Phase 2 PR1–PR3 / PR5 (#56, #61, #59, #62). Phase 2 PR4 (admin pack page) remains open.
+- Docs only: sync Markdown with merged Phase 1 (#30, #32, #23, #24, #25), data #29, and Phase 2 **5/5** (#56, #61, #59, #58, #62) after merging `shop-on-supabase` (`7a16606`, including #19 / #58 / #68 / #70).
 - DEPLOYMENT_GUIDE: full migration list through `20261224010000`; document `npx supabase db push --include-all` for out-of-order pending hosted versions; accurate env **name** list (incl. publishable alternate, `CRON_SECRET`, `JOBS_URL`, platform ignore-build vars). OPERATIONS / SUPABASE_CONFIGURATION match.
 - DATABASE_SCHEMA: `order_attempts`, 8-arg `place_order`, `check_order_rate_limit`, cancel / `get_own_order_shipment` / paid-only `product_units_sold` / Storage bucket notes aligned with migrations.
-- BUSINESS_LOGIC / APPLICATION_WORKFLOWS / APPLICATION_ARCHITECTURE / API_AND_SERVICE_DOCUMENTATION: rate limit, service client before `createRazorpayOrder`, webhook 5xx on missing service role, `saveSettings` minimum order, image upload orphan-on-dismiss minor.
-- ADMIN_ROADMAP / phases README + phase-1/2 status headers / docs README / BUGS open table / ISSUES_AND_RESOLUTIONS: mark shipped items; do not rewrite Phase 1 Open question 9 (already resolved in #42).
+- BUSINESS_LOGIC / APPLICATION_WORKFLOWS / APPLICATION_ARCHITECTURE / API_AND_SERVICE_DOCUMENTATION: rate limit, service client before `createRazorpayOrder`, webhook 5xx on missing service role, `saveSettings` minimum order, image upload orphan-on-dismiss minor; pack slip `/admin/orders/[id]` from #58.
+- ADMIN_ROADMAP / phases README + phase-1/2 status headers / docs README / BUGS open table / ISSUES_AND_RESOLUTIONS: mark Phase 1 and Phase 2 shipped (PR4 no longer open); Phase 3 index from #70 kept; do not rewrite Phase 1 Open question 9 (already resolved in #42).
+
+## 2026-12-23 (release workflow v1)
+
+- Package version set to `1.0.0`. CI `on.push.branches` now includes `main`, `shop-on-supabase`, and `release/**` (jobs unchanged).
+- Documented release branching/tagging in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`: annotated `v1.0.0` on `main` (`9f0cc1ca`) with `release/v1.0.0` hotfixes; `release/v2.0.0` for Phase 3; semver `v1.x.y` / `v2.0.0`; migrations verified before merge to `main`.
+
+## 2026-12-23 (Phase 2 PR4 — admin order pack slip)
+
+- Read-only `/admin/orders/[id]` pack slip: address, lines, subtotal/delivery/tax/total, payment status, Razorpay ids, shipment status/courier/awb; Zod UUID gate before query; `requireAdmin()` + cookie-session client (no service role); print stylesheet hides desk chrome (`desk-chrome-print-hide` / `@media print`).
+- Dashboard recent-order names and orders-list names link to `/admin/orders/[id]` instead of `?q=` name search.
+- Helpers live in `app/admin/orders/detail.ts`; merged onto `shop-on-supabase` after Phase 1 (#23/#25/#24).
+- Review fixes: desk frame `print:block` so landscape print is not stuck in the 16rem rail column; `getAdminOrderDetail` logs query errors and throws `The order could not load.`; shipment status labels replace underscores with spaces (`in_transit` → `In transit`); pack-slip lines key on `order_items.id`. Feature coverage in `tests/features/admin-order-detail.test.ts`; `admin-order-detail` is `tested`.
+
+## 2026-12-10 (Story page Stitch layout)
+
+- `/story` renders the Stitch Our Story six sections: hero with four stats, Kerala kitchen, dark Law of 40 Vessels band, four terroir cards, founder notebooks (Anita Bhalla), and closing CTA to shop and journal.
+- Layout reuses philosophy and sanctuary storefront patterns. Editorial `story` row still supplies kicker, subtitle, body, and image. No schema or commerce changes.
+
+## 2026-12-16 (Journal category searchParams)
+
+- `/journal` category filter uses `parseJournalCategory` / `buildJournalIndex` so repeated `?category=` values (string[]) no longer 500 the page; invented Botanical Circle / fortnightly cadence copy removed from the index.
+
+## 2026-12-16 (Design — Journal index review)
+
+- PR #27 design review on `/journal`: h1 `text-headline-lg` + italic secondary subtitle span; featured category pill and Featured Essay image stamp; `bg-primary` Read Article; larger featured/newsletter h2 at lg; grid category `text-secondary` + “Read Story →”. Author byline still deferred (#29).
+
+## 2026-12-10 (Design — Journal index)
+
+- `/journal` matches Stitch **The Journal (Stories Inspired by Nature)**: new h1, featured hero for the first published post, category chips from existing post categories (`?category=`), remaining posts in a grid, and an Apothecary Correspondence block using `NewsletterForm` (`banner` / `subscribeToSanctuary`).
+- No schema, migration, or commerce changes.
+
 
 ## 2026-12-23 (Phase 1 open question 9)
 

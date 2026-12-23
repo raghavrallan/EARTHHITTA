@@ -26,4 +26,5 @@ Start here, then read the document that matches the question.
 | What is done? | [audit/IMPLEMENTATION_MASTER_AUDIT.md](audit/IMPLEMENTATION_MASTER_AUDIT.md) |
 | What should the admin desk change next? | [audit/ADMIN_ROADMAP.md](audit/ADMIN_ROADMAP.md) |
 | What is Phase 1 (admin PRs) exactly? | [phases/phase-1.md](phases/phase-1.md) ([phases index](phases/README.md)) — five PRs shipped into `shop-on-supabase` (#30, #32, #23, #24, #25); plus data #29 |
-| What is Phase 2 (keys, tracking, stock, pack page, SEO)? | [phases/phase-2.md](phases/phase-2.md) ([phases index](phases/README.md)) — PR1–PR3 and PR5 shipped (#56, #61, #59, #62); PR4 (admin pack page) still open |
+| What is Phase 2 (keys, tracking, stock, pack page, SEO)? | [phases/phase-2.md](phases/phase-2.md) ([phases index](phases/README.md)) — all five PRs shipped (#56, #61, #59, #58, #62) |
+| What is Phase 3 (major release, waves 3A–3G)? | [phases/phase-3.md](phases/phase-3.md) ([phases index](phases/README.md)) |

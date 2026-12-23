@@ -8,7 +8,6 @@ import {
   isPaidRevenueOrder,
   previousWindow,
   windowBounds,
-  withQuery,
 } from "@/app/admin/desk";
 import { DeskTable, deskCell, deskHead, EmptyNote, IncompleteNote, LowMark, MetricCard } from "@/app/admin/desk-ui";
 import { RouteLoading } from "@/components/storefront/route-loading";
@@ -266,7 +265,7 @@ async function AdminHome({
               {orders.map((order) => (
                 <tr key={order.id}>
                   <td className={deskCell}>
-                    <Link href={withQuery("/admin/orders", { q: order.full_name })} className="text-primary underline-offset-2 hover:underline">
+                    <Link href={`/admin/orders/${order.id}`} className="text-primary underline-offset-2 hover:underline">
                       {order.full_name}
                     </Link>
                   </td>

@@ -1,6 +1,6 @@
 # Implementation master audit
 
-Updated 23 Dec 2026 against `shop-on-supabase` after Phase 1 and shipped Phase 2 PRs.
+Updated 23 Dec 2026 against `shop-on-supabase` after Phase 1, Phase 2 5/5, release workflow v1, and Phase 3 spec.
 
 ## Inspected
 
@@ -10,12 +10,12 @@ Next.js App Router storefront + admin desk on Supabase Auth/Postgres. Stitch pro
 
 Routes in [PAGE_INVENTORY.md](../PAGE_INVENTORY.md). Data from Supabase. Catalog seed is the shop’s formulations. Orders, reviews, newsletter, Shiprocket queue, and Razorpay webhook paths are in code.
 
-Phase 1 desk PRs (#30, #32, #23, #24, #25) and data #29 are on `shop-on-supabase`. Phase 2 PR1 (#56), PR2 (#61), PR3 (#59), and PR5 (#62) are on `shop-on-supabase`. Phase 2 PR4 (admin order detail + print) is still open.
+Phase 1 desk PRs (#30, #32, #23, #24, #25) and data #29 are on `shop-on-supabase`. Phase 2 **5/5** on `shop-on-supabase`: PR1 (#56), PR2 (#61), PR3 (#59), PR4 (#58 — `/admin/orders/[id]` pack slip + print), PR5 (#62). Also on the branch: `/story` Stitch layout (#19), release workflow v1 (#68), Phase 3 spec (#70).
 
 ## Files
 
 - `supabase/migrations/**` (through journal `author` / collection `headline`), `supabase/seed.sql`, `supabase/config.jsonc`
-- `proxy.ts`, `lib/supabase`, `lib/queries`, `lib/desk-helpers`, `app/**`
+- `proxy.ts`, `lib/supabase`, `lib/queries`, `lib/desk-helpers`, `app/**` (including `app/admin/orders/[id]` and `app/admin/orders/detail.ts`)
 - `docs/` for inventory, schema, phases, and this audit
 
 ## Migrations
@@ -30,10 +30,9 @@ See [TESTING_AUDIT.md](TESTING_AUDIT.md) and [TESTING_STRATEGY.md](../TESTING_ST
 
 - Hosted Vercel missing `SUPABASE_SERVICE_ROLE_KEY` (env **name** only in docs)—blocks hosted payment/ops. See [BUGS.md](../BUGS.md).
 - Razorpay / Shiprocket secrets may be unset until those accounts are wired ([OPERATIONS.md](../OPERATIONS.md)).
-- Phase 2 PR4: no `/admin/orders/[id]` pack page yet.
-- Later ADMIN_ROADMAP items (filter retention, phone layout, jobs retry, Asia/Kolkata window, etc.).
+- Later ADMIN_ROADMAP items (filter retention, phone layout, jobs retry, Asia/Kolkata window, etc.) and Phase 3 waves ([phases/phase-3.md](../phases/phase-3.md)).
 - Hosted Auth Site URL / redirect URLs and email confirmation behavior as noted in BUGS / SUPABASE_CONFIGURATION.
 
 ## Next
 
-Set the hosted service-role key before payment testing; finish Phase 2 PR4 when ready; keep docs in the same change as behavior ([keep-docs-current](../../.cursor/rules/keep-docs-current.mdc)).
+Set the hosted service-role key before payment testing; execute Phase 3 per the approved wave plan; keep docs in the same change as behavior ([keep-docs-current](../../.cursor/rules/keep-docs-current.mdc)).

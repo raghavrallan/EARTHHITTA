@@ -159,3 +159,18 @@ section[id] {
     opacity: 1;
   }
 }
+
+/* Admin pack slip: hide desk chrome and non-slip UI when printing. */
+@media print {
+  .desk-chrome-print-hide {
+    display: none !important;
+  }
+
+  .admin-pack-slip {
+    gap: 1rem;
+  }
+
+  .admin-pack-slip a[href]::after {
+    content: none;
+  }
+}

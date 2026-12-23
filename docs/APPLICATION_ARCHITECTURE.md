@@ -5,6 +5,7 @@ Next.js 16 App Router, React Server Components, TypeScript, Tailwind 4, pnpm. Su
 ```
 app/                routes, loading and error UI, route handlers
 components/         storefront and admin presentation
+app/admin/orders/   orders list + read-only `[id]` pack slip (`detail.ts` loaders; print hides desk chrome)
 lib/supabase/       browser, cookie, and public clients
 lib/queries/        server reads
 lib/desk-helpers.ts desk list paging (DESK_PAGE_SIZE 100), search or-filters, draft cookies
@@ -42,6 +43,8 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 ## Rendering
 
 `cacheComponents` is on. `connection()`, `cookies()`, and `new Date()` during a page render sit inside that page's `<Suspense>`. The account layout and the admin layout each wrap their shell the same way, and each page still wraps its own read. The fallback is `RouteLoading`: the wordmark leaf inside a thin ring, on the cream surface. `app/loading.tsx` uses the same mark for a full-page wait.
+
+`/story` loads `editorial_pages` slug `story` through `getEditorial`, then `StoryScreen` composes the Stitch Our Story layout: hero with four stats, Kerala kitchen (philosophy pattern), dark Law of 40 Vessels band, four terroir cards, founder notebooks (Anita Bhalla), and a sanctuary-style closing CTA. Stats, vessels cards, terroir, and notebooks are static Stitch copy in the component; there is no schema change for them.
 
 ## Storefront theme tokens
 

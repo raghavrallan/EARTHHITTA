@@ -1,10 +1,10 @@
 # Phase 2 — Security, customer tracking, stock release, admin pack page, SEO
 
-**Status:** Approved (owner sign-off 2026-12-17) for all five PRs. **Shipped into `shop-on-supabase`:** PR1 ([#56](https://github.com/raghavrallan/EARTHHITTA/pull/56)), PR2 ([#61](https://github.com/raghavrallan/EARTHHITTA/pull/61)), PR3 ([#59](https://github.com/raghavrallan/EARTHHITTA/pull/59)), PR5 ([#62](https://github.com/raghavrallan/EARTHHITTA/pull/62)). **Still open:** PR4 (admin order detail + print). Spec remains the acceptance record. Auditor approval of the spec text is separate from owner sign-off.
+**Status:** Approved (owner sign-off 2026-12-17) for all five PRs. **Shipped 5/5 into `shop-on-supabase`:** PR1 ([#56](https://github.com/raghavrallan/EARTHHITTA/pull/56)), PR2 ([#61](https://github.com/raghavrallan/EARTHHITTA/pull/61)), PR3 ([#59](https://github.com/raghavrallan/EARTHHITTA/pull/59)), PR4 ([#58](https://github.com/raghavrallan/EARTHHITTA/pull/58)), PR5 ([#62](https://github.com/raghavrallan/EARTHHITTA/pull/62)). Spec remains the acceptance record. Auditor approval of the spec text is separate from owner sign-off.
 
 **Base branch:** `shop-on-supabase`
 
-**Source of scope:** Open items in [docs/BUGS.md](../BUGS.md) (hosted `SUPABASE_SERVICE_ROLE_KEY` unset; anon-key service-role fallback was closed by PR1); customer shipment gap vs `shipments_admin` in `supabase/migrations/20261207233000_operations.sql` (closed by PR2); failed-payment stock hold vs `expire_stale_orders` (closed by PR3); [docs/audit/ADMIN_ROADMAP.md](../audit/ADMIN_ROADMAP.md) §2.1 / §3.5 (order pack page + print — PR4); missing `app/sitemap.ts` / `app/robots.ts` and root metadata (closed by PR5). Behavior under “Current behavior anchors” is the **pre-ship** snapshot; live code on `shop-on-supabase` is the post-merge state in APPLICATION_ARCHITECTURE / APPLICATION_WORKFLOWS / DATABASE_SCHEMA / PAGE_INVENTORY.
+**Source of scope:** Open items in [docs/BUGS.md](../BUGS.md) (hosted `SUPABASE_SERVICE_ROLE_KEY` unset; anon-key service-role fallback was closed by PR1); customer shipment gap vs `shipments_admin` in `supabase/migrations/20261207233000_operations.sql` (closed by PR2); failed-payment stock hold vs `expire_stale_orders` (closed by PR3); [docs/audit/ADMIN_ROADMAP.md](../audit/ADMIN_ROADMAP.md) §2.1 / §3.5 (order pack page + print — closed by PR4 / #58); missing `app/sitemap.ts` / `app/robots.ts` and root metadata (closed by PR5). Behavior under “Current behavior anchors” is the **pre-ship** snapshot; live code on `shop-on-supabase` is the post-merge state in APPLICATION_ARCHITECTURE / APPLICATION_WORKFLOWS / DATABASE_SCHEMA / PAGE_INVENTORY.
 
 **Owner ask:** Docs wrote `phase-2.md`. Owner signed off 2026-12-17 (Raghav Rallan, chat “approved” at 02:55 IST) for all five PRs and the [Owner decisions](#owner-decisions). Each Dev PR branches off `shop-on-supabase` as `dev/p2-prN-...`.
 
@@ -328,7 +328,9 @@ Anything not in the five PRs above is out of Phase 2, including:
 
 ### Problem and value
 
-There is no `/admin/orders/[id]` ([ADMIN_ROADMAP](../audit/ADMIN_ROADMAP.md) §2.1). Dashboard recent orders link to `?q=<full name>`, which matches several orders. Packers need one order: address, lines, money breakdown, payment + Razorpay ids, shipment status + awb, and a print stylesheet for the pack slip (§3.5)—no PDF library.
+**Pre-ship:** There was no `/admin/orders/[id]` ([ADMIN_ROADMAP](../audit/ADMIN_ROADMAP.md) §2.1). Dashboard recent orders linked to `?q=<full name>`, which matches several orders. Packers need one order: address, lines, money breakdown, payment + Razorpay ids, shipment status + awb, and a print stylesheet for the pack slip (§3.5)—no PDF library.
+
+**Shipped (#58):** Read-only pack slip at `app/admin/orders/[id]/page.tsx` with loaders in `app/admin/orders/detail.ts` (Zod UUID gate, cookie-session client, `requireAdmin()`); list and dashboard names link to the detail route; `PrintPackSlipButton` + desk chrome `print:hidden` / frame `print:block`.
 
 ### Affected code paths (real)
 
@@ -473,8 +475,9 @@ Build (and merge into `shop-on-supabase`) in this order:
 2. **PR3** (failed-payment expiry) — **shipped** [#59](https://github.com/raghavrallan/EARTHHITTA/pull/59).
 3. **PR5** (SEO) — **shipped** [#62](https://github.com/raghavrallan/EARTHHITTA/pull/62); origin `https://earthhitta.vercel.app`.
 4. **PR2** (customer tracking) — **shipped** [#61](https://github.com/raghavrallan/EARTHHITTA/pull/61).
+5. **PR4** (admin order detail) — **shipped** [#58](https://github.com/raghavrallan/EARTHHITTA/pull/58): read-only `/admin/orders/[id]` pack slip + print (`app/admin/orders/detail.ts`, `PrintPackSlipButton`, desk chrome `print:hidden` / `print:block`).
 
-**PR4** (admin order detail) — **still open**. Phase 1 PR [#23](https://github.com/raghavrallan/EARTHHITTA/pull/23) has merged; PR4 may proceed against `shop-on-supabase`. Each Phase 2 PR branches off `shop-on-supabase` as `dev/p2-prN-...`.
+Each Phase 2 PR branched off `shop-on-supabase` as `dev/p2-prN-...`.
 
 Do not open parallel merges that edit the same account query helpers or `expire_stale_orders` without rebasing onto the previous merged PR.
 
@@ -531,7 +534,7 @@ Historical pre-ship conflicts (kept for the audit trail). Post-merge state on `s
 | Leaked password protection | Skipped on current plan (OPERATIONS + ISSUES) | Unchanged |
 | Webhook DB error leakage | Plain `{ error }` body; details logged server-side | Closed by #59 |
 | SEO foundations | `app/sitemap.ts` / `app/robots.ts` / `lib/seo.ts` | Closed by #62 |
-| Admin pack page (PR4) | Still no `app/admin/orders/[id]` | **Open** — Phase 2 PR4 |
+| Admin pack page (PR4) | Read-only `/admin/orders/[id]` with UUID gate, cookie-session client, print stylesheet | Closed by #58 |
 
 ---
 
