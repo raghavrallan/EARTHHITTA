@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
-import { withQuery } from "@/app/admin/desk";
+import { stockFilterParam, withQuery } from "@/app/admin/desk";
 import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote, IncompleteNote, LowMark } from "@/app/admin/desk-ui";
 import { ClearDeskDraft } from "@/components/admin/clear-desk-draft";
 import { FormulationDialog, type FormulationDraft, type FormulationFormDraft } from "@/components/admin/formulation-dialog";
@@ -34,7 +34,7 @@ interface UnitsSoldRow {
 export default function AdminProductsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; q?: string; edit?: string; page?: string }>;
+  searchParams: Promise<{ notice?: string; q?: string; stock?: string; edit?: string; page?: string }>;
 }) {
   return (
     <Suspense fallback={<RouteLoading />}>
@@ -46,11 +46,12 @@ export default function AdminProductsPage({
 async function AdminProducts({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; q?: string; edit?: string; page?: string }>;
+  searchParams: Promise<{ notice?: string; q?: string; stock?: string; edit?: string; page?: string }>;
 }) {
   await requireAdmin();
   const params = await searchParams;
   const query = params.q?.trim() ?? "";
+  const stock = stockFilterParam(params.stock);
   const page = deskPage(params.page);
   const { from, to } = pageRange(page);
   const jar = await cookies();
@@ -65,6 +66,12 @@ async function AdminProducts({
   }
 
   const supabase = await createClient();
+  const settingsResult = await supabase.from("store_settings").select("low_stock_threshold").eq("id", 1).single();
+  if (settingsResult.error) {
+    throw new Error(settingsResult.error.message);
+  }
+  const threshold = settingsResult.data?.low_stock_threshold ?? 0;
+
   let productsRequest = supabase
     .from("products")
     .select("*", { count: "exact" })
@@ -73,13 +80,15 @@ async function AdminProducts({
   if (query) {
     productsRequest = productsRequest.or([orIlike("name", query), orIlike("slug", query)].join(","));
   }
-  const [productsResult, collectionsResult, unitsResult, settingsResult] = await Promise.all([
+  if (stock === "low") {
+    productsRequest = productsRequest.lte("stock", threshold);
+  }
+  const [productsResult, collectionsResult, unitsResult] = await Promise.all([
     productsRequest,
     supabase.from("collections").select("id, name").order("sort_order"),
     supabase.rpc("product_units_sold"),
-    supabase.from("store_settings").select("low_stock_threshold").eq("id", 1).single(),
   ]);
-  const failure = productsResult.error ?? collectionsResult.error ?? unitsResult.error ?? settingsResult.error;
+  const failure = productsResult.error ?? collectionsResult.error ?? unitsResult.error;
   if (failure) {
     throw new Error(failure.message);
   }
@@ -91,7 +100,6 @@ async function AdminProducts({
   for (const row of (unitsResult.data ?? []) as UnitsSoldRow[]) {
     sold.set(row.product_id, Number(row.units));
   }
-  const threshold = settingsResult.data?.low_stock_threshold ?? 0;
   const incomplete = listIsIncomplete(productsResult.count, products.length, page);
   const editKey = params.edit?.trim() ?? "";
   const openNew = editKey === "new";
@@ -103,6 +111,8 @@ async function AdminProducts({
   const draft =
     rawDraft && editKey && draftMatchesEdit(rawDraft.id, editKey) ? rawDraft : null;
   const hasMore = (productsResult.count ?? 0) > page * DESK_PAGE_SIZE;
+  const filterActive = Boolean(query) || stock === "low";
+  const listQuery = { q: query || undefined, stock: stock || undefined };
 
   return (
     <div className="flex flex-col gap-6">
@@ -116,9 +126,11 @@ async function AdminProducts({
           draft={openNew ? draft : null}
           autoOpen={openNew}
         />
-        {query ? (
+        {filterActive ? (
           <p className="font-body text-body text-on-surface-variant">
-            Matching “{query}”.{" "}
+            {stock === "low" ? `Showing stock at or under ${threshold}` : null}
+            {stock === "low" && query ? ". " : null}
+            {query ? `Matching “${query}”.` : null}{" "}
             <Link href="/admin/products" className="text-primary underline-offset-2 hover:underline">
               Clear
             </Link>
@@ -130,12 +142,18 @@ async function AdminProducts({
           loaded={products.length}
           total={productsResult.count}
           page={page}
-          prevHref={page > 1 ? withQuery("/admin/products", { q: query, page: String(page - 1) }) : undefined}
-          nextHref={hasMore ? withQuery("/admin/products", { q: query, page: String(page + 1) }) : undefined}
+          prevHref={page > 1 ? withQuery("/admin/products", { ...listQuery, page: String(page - 1) }) : undefined}
+          nextHref={hasMore ? withQuery("/admin/products", { ...listQuery, page: String(page + 1) }) : undefined}
         />
       ) : null}
       {products.length === 0 ? (
-        <EmptyNote>{query ? "No formulations match that search. A filter or search is active." : "No formulations yet."}</EmptyNote>
+        <EmptyNote>
+          {filterActive
+            ? stock === "low" && !query
+              ? `No formulations at or under ${threshold} units.`
+              : "No formulations match that filter."
+            : "No formulations yet."}
+        </EmptyNote>
       ) : (
         <DeskTable className="min-w-[52rem]">
           <thead>
