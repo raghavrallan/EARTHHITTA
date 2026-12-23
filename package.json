@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test:db": "node tests/commerce.mjs",
-    "test:features": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/features/*.test.ts && node tests/check-feature-map.mjs"
+    "test:features": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --import ./tests/loaders/register.mjs --test tests/features/*.test.ts && node tests/check-feature-map.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

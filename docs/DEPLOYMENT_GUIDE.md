@@ -7,9 +7,12 @@ Earthhitta is deployed on Vercel and uses hosted Supabase (project `yagjnglohlhd
 **Continuous Integration**: All changes go through automated testing before merge.
 
 **Workflow**: `.github/workflows/ci.yml`  
+**Triggers**: Pull requests into any base branch; pushes to `shop-on-supabase` only  
 **Tests**: Lint, typecheck, build, feature tests, migration tests, and database tests against the local Supabase stack  
 **Status**: [![CI](https://github.com/raghavrallan/EARTHHITTA/actions/workflows/ci.yml/badge.svg)](https://github.com/raghavrallan/EARTHHITTA/actions/workflows/ci.yml)  
 **Details**: See [TESTING_STRATEGY.md](TESTING_STRATEGY.md)
+
+Jobs use checkout, pnpm, and a local Supabase CLI stack only—no repository secrets. The `test-db` job exports `DB_URL` (plus API URL and keys) from `supabase status -o env` into `$GITHUB_ENV` so `pnpm test:db` can reach the local Postgres. Concurrency is keyed on `github.ref` (the PR merge ref), so base-branch shape does not affect cancel-in-progress behavior.
 
 **Branch protection** (recommended):
 - Require CI passing before merge
@@ -47,6 +50,22 @@ npx supabase db push
 3. Framework preset: Next.js (auto-detected)
 4. Build command: `pnpm build` (auto-detected)
 5. Output directory: `.next` (auto-detected)
+6. Ignored Build Step: `bash scripts/vercel-ignore.sh` (set in `vercel.json` as `ignoreCommand`)
+
+### Ignored Build Step (docs/tests)
+
+On the Vercel Hobby plan, every preview deployment counts toward the daily deployment limit. To avoid spending that quota on documentation or test-only pushes, `vercel.json` sets `ignoreCommand` to `bash scripts/vercel-ignore.sh`.
+
+The script diffs `$VERCEL_GIT_PREVIOUS_SHA..HEAD` (the last successfully deployed commit on the branch), not only `HEAD^`. That way a multi-commit push whose tip is docs-only still builds if an earlier commit in the range touched app code.
+
+| Outcome | When |
+| --- | --- |
+| Always build | `VERCEL_ENV=production` |
+| Always build | `VERCEL_GIT_PREVIOUS_SHA` is empty (first deploy on the branch), or `git cat-file -e "$VERCEL_GIT_PREVIOUS_SHA^{commit}"` fails (SHA outside the shallow clone) |
+| Skip (exit 0) | Preview only, and nothing outside `docs/**`, `**/*.md` via `:(exclude,glob)**/*.md` (including root `README.md`), and `tests/**` changed since `VERCEL_GIT_PREVIOUS_SHA` |
+| Build (exit 1) | Preview with changes under `app/`, `lib/`, `supabase/`, config, `package.json`, `pnpm-lock.yaml`, or any other non-excluded path since that previous SHA |
+
+Skipped builds do not produce a new preview URL. On GitHub, the Vercel check for that commit shows as skipped (Vercel deployment state `CANCELED`; GitHub commit status indicates a skipped deployment; repository_dispatch type `vercel.deployment.ignored`). Redeploy from the Vercel dashboard with “Use project's Ignore Build Step” unchecked if you need a build of a skipped commit.
 
 ### Environment Variables
 
@@ -78,7 +97,8 @@ Configure these environment variables in Vercel for each environment (Production
 **Security Note:** Never commit secret values to git. Never put service role keys in public client code.
 
 **Important:** 
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` must always be set on Vercel. While `lib/env.ts` and `proxy.ts` fall back to `SUPABASE_SERVICE_ROLE_KEY` when the anon key is missing (for local dev convenience), this fallback should never be relied upon in production. Always set the anon/publishable key explicitly.
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` must always be set on Vercel (or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` as the accepted alternate). `lib/env.ts` and `proxy.ts` never fall back to `SUPABASE_SERVICE_ROLE_KEY`; missing URL or both public keys fails closed with a generic 500.
+- `SUPABASE_SERVICE_ROLE_KEY` is **required** on Vercel production and preview for commerce and ops. Without it, `createServiceClient()` throws (`lib/supabase/service.ts`), so the Razorpay webhook cannot mark payments paid/failed, checkout cannot stamp `razorpay_order_id`, and `/api/ops/jobs` cannot book or track shipments. DevOps confirmed the public URL and anon key are set; the service-role env **name** is still missing on hosted Vercel (see [BUGS.md](BUGS.md)). Never put a value in docs or git.
 - `CRON_SECRET` in Vercel must exactly match the Vault secret `earthhitta_cron_secret` in Supabase. The pg_cron job reads from Vault and passes it to `/api/ops/jobs` as `Authorization: Bearer <value>`.
 
 ### Supabase Configuration

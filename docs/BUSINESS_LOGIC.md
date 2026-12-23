@@ -24,7 +24,7 @@ A line quantity is 1 to 10. The stock trigger rejects a quantity the batch canno
 
 New orders are `placed` with `payment_status` `unpaid`. Checkout stores a phone with at least 10 digits on the order. The catalog currency is INR. While the Razorpay key id or secret is missing, checkout does not open Razorpay and the page says no card is charged. When both keys are set, checkout creates a Razorpay order for `total_cents` paise and opens Checkout.js. The webhook is the only writer of `payment_status = paid`, and that is what queues the courier. A failed payment is `failed` and does not book a courier. The booking rules are in `docs/OPERATIONS.md`.
 
-The buyer or an admin can cancel a `placed` order. Stock goes back. An admin can mark a `placed` order `fulfilled`. Fulfilled and cancelled orders stay that way.
+The buyer or an admin can cancel a `placed` unpaid order. Stock goes back. Cancel is refused when `payment_status` is `paid`, or when a blocking shipment exists (any shipment that is not `queued`/`failed` with a null airway bill). An unpaid order with only a mistaken pre-booking shipment (`queued` or `failed`, null `awb`) can still be cancelled. An admin can mark a `placed` **paid** order `fulfilled`. Fulfilled and cancelled orders stay that way.
 
 ## Reviews
 
@@ -32,4 +32,4 @@ The buyer or an admin can cancel a `placed` order. Stock goes back. An admin can
 
 ## Stock
 
-Each seeded formulation starts at 40, the batch cap named on the flagship screen. That number is inventory, not a sold-unit count. Dashboard revenue is the sum of non-cancelled order totals in the selected dates.
+Each seeded formulation starts at 40, the batch cap named on the flagship screen. That number is inventory, not a sold-unit count. Dashboard revenue, average order value, customer spentCents, and units sold (`product_units_sold` / `unitsSold`) count only orders with `payment_status = paid` and `status <> cancelled` (`isPaidRevenueOrder`). A paid order that is later cancelled counts 0. Dashboard order count and customer checkout count still mean non-cancelled checkouts (including unpaid and expired), on purpose.

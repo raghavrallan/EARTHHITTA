@@ -7,6 +7,22 @@ Each feature is one `feature` block. The fields and the checker are documented i
 `tested` means the test file on that block exists. `built` means the behavior is in the app and no feature test covers it. `partial` means part of the behavior is still missing. `external` means the feature calls Razorpay or Shiprocket and those keys are unset, so the block is not marked tested.
 
 ```feature
+id: no-service-role-fallback
+status: tested
+code: lib/env.ts, proxy.ts, lib/supabase/service.ts, app/api/razorpay/webhook/route.ts, app/checkout/actions.ts, app/admin/operations/actions.ts
+test: tests/features/no-service-role-fallback.test.ts
+assertion: Public clients never use the service-role key; proxy fails closed with a generic 500; missing service-role yields webhook throw/5xx and plain checkout/desk errors without env names.
+```
+
+```feature
+id: catalog-anon-published-only
+status: tested
+code: lib/queries/catalog.ts, lib/supabase/public.ts, lib/env.ts
+test: tests/commerce.mjs
+assertion: An anonymous client cannot read an unpublished product row (RLS published gate under the anon key).
+```
+
+```feature
 id: catalog-home
 status: tested
 code: app/page.tsx, components/storefront/home-screen.tsx, components/storefront/product-grid.tsx, lib/queries/home.ts, lib/catalog.ts, app/api/home/route.ts
@@ -33,17 +49,25 @@ assertion: A new account receives a bag, Mindful Herbal Tea can be added to it, 
 ```feature
 id: checkout
 status: tested
-code: app/checkout/page.tsx, app/checkout/actions.ts, components/storefront/checkout-form.tsx, components/storefront/bag-quote.tsx, lib/queries/commerce.ts, supabase/migrations/20261208013000_place_order_phone.sql
+code: app/checkout/page.tsx, app/checkout/actions.ts, components/storefront/checkout-form.tsx, components/storefront/bag-quote.tsx, lib/queries/commerce.ts, supabase/migrations/20261208013000_place_order_phone.sql, supabase/migrations/20261210120000_cancel_order_nonblocking_shipment.sql
 test: tests/commerce.mjs
-assertion: place_order rejects a phone with fewer than 10 digits, stores a valid phone, reduces stock, hides the order from another customer, ships free at ₹75, and charges ₹8 below that.
+assertion: place_order rejects a phone with fewer than 10 digits, stores a valid phone, reduces stock, hides the order from another customer, ships free at ₹75, and charges ₹8 below that; unpaid cancel past a single queued or failed null-awb shipment marks that shipment cancelled and restores stock, while an AWB or a paid order leaves order and shipment unchanged.
 ```
 
 ```feature
 id: auth-account
 status: tested
-code: app/login/page.tsx, app/register/page.tsx, app/forgot-password/page.tsx, app/reset-password/page.tsx, app/auth/actions.ts, app/auth/callback/route.ts, app/account/page.tsx, app/account/profile/page.tsx, app/account/orders/page.tsx, app/account/orders/[id]/page.tsx, app/account/actions.ts, lib/auth.ts, lib/queries/account.ts, lib/account.ts, lib/navigation.ts, lib/validation.ts, proxy.ts
+code: app/login/page.tsx, app/register/page.tsx, app/forgot-password/page.tsx, app/reset-password/page.tsx, app/auth/actions.ts, app/auth/callback/route.ts, app/account/page.tsx, app/account/profile/page.tsx, app/account/orders/page.tsx, app/account/orders/[id]/page.tsx, app/account/actions.ts, components/account/order-card.tsx, lib/auth.ts, lib/queries/account.ts, lib/account.ts, lib/navigation.ts, lib/validation.ts, proxy.ts
 test: tests/features/auth-account.test.ts
-assertion: Sign-in stays on an in-app next path, account checkout cart and the desk require a session, only an admin enters the desk, and cancelled orders are left out of the amount spent.
+assertion: Sign-in stays on an in-app next path, account checkout cart and the desk require a session, only an admin enters the desk, cancelled orders are left out of the amount spent, orderStatusLabel maps expired/placed/fulfilled/cancelled, paymentLabel Failed pairs as status · payment on cards, and shipmentBlocksCancel plus canCancelAccountOrder match cancel_order (unpaid placed with null/queued/failed null-awb shows Cancel; paid, non-placed, awb, or booked/shipped hides it).
+```
+
+```feature
+id: customer-order-shipment
+status: tested
+code: supabase/migrations/20261217110000_customer_order_shipment.sql, lib/queries/account.ts
+test: tests/commerce.mjs
+assertion: get_own_order_shipment returns only status/courier/awb for the owner's latest shipment by created_at; non-owner gets no row; anon execute is denied; customer select on shipments stays empty under shipments_admin.
 ```
 
 ```feature
@@ -65,9 +89,9 @@ assertion: The harvest form stores a lowercased email and treats a duplicate as 
 ```feature
 id: journal
 status: tested
-code: app/journal/page.tsx, app/journal/[slug]/page.tsx, app/admin/journal/page.tsx, app/admin/actions.ts, lib/validation.ts
+code: app/journal/page.tsx, app/journal/[slug]/page.tsx, app/admin/journal/page.tsx, app/admin/actions.ts, app/admin/desk.ts, lib/validation.ts
 test: tests/features/journal.test.ts
-assertion: An essay needs a lowercase slug, a body of at least 20 characters, and a read time from 1 to 60 minutes.
+assertion: An essay needs a lowercase slug, a body of at least 20 characters, and a read time from 1 to 60 minutes; first publish sets published_at, a published re-save keeps it, and unpublish clears it.
 ```
 
 ```feature
@@ -97,17 +121,33 @@ assertion: The ingredients page reads the Living Pharmacopoeia editorial and the
 ```feature
 id: admin-desk
 status: tested
-code: app/admin/layout.tsx, app/admin/page.tsx, app/admin/desk-chrome.tsx, app/admin/desk.ts, app/admin/desk-ui.tsx, app/admin/customers/page.tsx, app/admin/orders/page.tsx, app/admin/products/page.tsx, app/admin/journal/page.tsx, app/admin/seo/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, lib/validation.ts
+code: app/admin/layout.tsx, app/admin/page.tsx, app/admin/desk-chrome.tsx, app/admin/desk.ts, app/admin/desk-ui.tsx, app/admin/customers/page.tsx, app/admin/orders/page.tsx, app/admin/products/page.tsx, app/admin/journal/page.tsx, app/admin/seo/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, lib/validation.ts, lib/desk-helpers.ts
 test: tests/features/admin-desk.test.ts
-assertion: Desk search is case-insensitive, revenue and units sold skip cancelled orders, the date window defaults to thirty days ending today, stock at the threshold is low, and a search path must start with a slash.
+assertion: Desk search helpers cover order id_text fragments plus name email city phone packing address and item-name order ids via orderDeskSearchOr, odd search input does not throw, DESK_PAGE_SIZE is 100 with incomplete-list warnings, isPaidRevenueOrder and revenue unitsSold spentCents require payment_status paid and status not cancelled matching product_units_sold (unpaid failed and cancelled add 0) while order counts stay non-cancelled, cancel visibility blocks in_transit delivered returned cancelled shipments, SEO 23505 maps via seoSaveMessage to That path already exists without raw errors, formulationSaveMessage keeps the slug sentence, date helpers cover from-only to-only both inclusive edges and reject impossible calendar days via isCalendarDate (direct cases plus dashboardRange fallback, no throw), the date window defaults to thirty days ending today, stock at the threshold is low, a search path must start with a slash, and roleChangeAllowed is false for self.
 ```
 
 ```feature
 id: formulations-dialog
 status: tested
-code: components/admin/formulation-dialog.tsx, app/admin/actions.ts, app/admin/products/page.tsx, app/admin/operations/page.tsx, lib/errors.ts
+code: components/admin/formulation-dialog.tsx, components/admin/essay-form.tsx, components/admin/clear-desk-draft.tsx, app/admin/actions.ts, app/admin/products/page.tsx, app/admin/operations/page.tsx, lib/errors.ts, lib/desk-helpers.ts
 test: tests/features/formulations-dialog.test.ts
-assertion: The dialog archives a formulation when the delete hits a foreign key, deletes it otherwise, and the slug stays lowercase.
+assertion: The dialog archives a formulation when the delete hits a foreign key, deletes it otherwise, the slug stays lowercase, the first Zod image-host message is surfaced for a bad image URL, formulationSaveMessage maps Zod and unique-violation without raw codes, and draftMatchesEdit / deskDraftFitsCookie gate cookie restore.
+```
+
+```feature
+id: session-draft-snapshot
+status: tested
+code: lib/session-draft-snapshot.ts, components/admin/formulation-dialog.tsx, components/admin/essay-form.tsx
+test: tests/features/session-draft-snapshot.test.ts
+assertion: After a matching draft is read once, getSessionDraftSnapshot still returns that same restored draft (stable reference) when the sessionStorage key is removed, and a missing key or invalid JSON returns null without throwing.
+```
+
+```feature
+id: product-units-sold
+status: tested
+code: supabase/migrations/20261210130000_product_units_sold.sql, app/admin/products/page.tsx
+test: tests/commerce.mjs
+assertion: product_units_sold counts payment_status paid and status not cancelled only; unpaid failed cancelled-unpaid and paid-then-cancelled contribute 0; non-admins are refused.
 ```
 
 ```feature
@@ -156,4 +196,12 @@ status: tested
 code: lib/validation.ts
 test: tests/features/validation.test.ts
 assertion: A phone needs at least 10 digits and at most 40 characters, a bag line stays between 1 and 10, the product price is a trimmed string, and the product form rejects a bad slug, name, stock, or weight.
+```
+
+```feature
+id: vercel-ignore-script
+status: tested
+code: scripts/vercel-ignore.sh, vercel.json
+test: tests/features/vercel-ignore-script.test.ts
+assertion: Preview builds skip when the range since VERCEL_GIT_PREVIOUS_SHA is only docs, markdown, or tests; app or mixed ranges, missing or unknown previous SHA, and production always build.
 ```

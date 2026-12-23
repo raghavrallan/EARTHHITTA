@@ -59,3 +59,42 @@ export function MetricCard({
 export function EmptyNote({ children, className }: { children: ReactNode; className?: string }) {
   return <p className={`font-body text-body text-on-surface-variant ${className ?? ""}`}>{children}</p>;
 }
+
+export function IncompleteNote({
+  loaded,
+  total,
+  page,
+  prevHref,
+  nextHref,
+}: {
+  loaded: number;
+  total: number | null | undefined;
+  page: number;
+  prevHref?: string;
+  nextHref?: string;
+}) {
+  const totalLabel = typeof total === "number" ? String(total) : "more than shown";
+  return (
+    <p role="status" className="font-body text-body text-on-surface-variant">
+      Showing {loaded} row{loaded === 1 ? "" : "s"} on page {page}
+      {typeof total === "number" ? ` of ${totalLabel}` : ""}. This list is incomplete — use search or another page so
+      rows are not silently omitted.
+      {prevHref || nextHref ? (
+        <>
+          {" "}
+          {prevHref ? (
+            <a href={prevHref} className="text-primary underline-offset-2 hover:underline">
+              Previous
+            </a>
+          ) : null}
+          {prevHref && nextHref ? " · " : null}
+          {nextHref ? (
+            <a href={nextHref} className="text-primary underline-offset-2 hover:underline">
+              Next
+            </a>
+          ) : null}
+        </>
+      ) : null}
+    </p>
+  );
+}
