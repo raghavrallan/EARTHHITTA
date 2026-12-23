@@ -4,6 +4,16 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Admin pack slip print, error text, shipment label, and line keys (2026-12-23)
+
+**Fixed**: Landscape print of `/admin/orders/[id]` kept `lg:grid` on the desk frame, so hiding the rail left the slip in a 16rem column. A failed order query threw the raw PostgREST message. Shipment status `in_transit` rendered as `In_transit`. Two order lines with the same name and unit price shared a React key.
+
+**Fix**: `DeskFrame` adds `print:block`. `getAdminOrderDetail` logs the query error and throws `The order could not load.` `adminShipmentStatusLabel` replaces underscores with spaces before capitalizing. The pack slip selects `order_items.id` and keys each line on that id.
+
+**Blast radius**: Admin pack slip screen and print only.
+
+---
+
 ## Journal category searchParams array crash (2026-12-16)
 
 **Fixed**: `/journal?category=a&category=b` arrived as `string[]`, so `rawCategory?.trim()` threw and the page 500’d.

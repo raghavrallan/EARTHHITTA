@@ -5,6 +5,13 @@
 - Package version set to `1.0.0`. CI `on.push.branches` now includes `main`, `shop-on-supabase`, and `release/**` (jobs unchanged).
 - Documented release branching/tagging in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`: annotated `v1.0.0` on `main` (`9f0cc1ca`) with `release/v1.0.0` hotfixes; `release/v2.0.0` for Phase 3; semver `v1.x.y` / `v2.0.0`; migrations verified before merge to `main`.
 
+## 2026-12-23 (Phase 2 PR4 — admin order pack slip)
+
+- Read-only `/admin/orders/[id]` pack slip: address, lines, subtotal/delivery/tax/total, payment status, Razorpay ids, shipment status/courier/awb; Zod UUID gate before query; `requireAdmin()` + cookie-session client (no service role); print stylesheet hides desk chrome (`desk-chrome-print-hide` / `@media print`).
+- Dashboard recent-order names and orders-list names link to `/admin/orders/[id]` instead of `?q=` name search.
+- Helpers live in `app/admin/orders/detail.ts`; merged onto `shop-on-supabase` after Phase 1 (#23/#25/#24).
+- Review fixes: desk frame `print:block` so landscape print is not stuck in the 16rem rail column; `getAdminOrderDetail` logs query errors and throws `The order could not load.`; shipment status labels replace underscores with spaces (`in_transit` → `In transit`); pack-slip lines key on `order_items.id`. Feature coverage in `tests/features/admin-order-detail.test.ts`; `admin-order-detail` is `tested`.
+
 ## 2026-12-10 (Story page Stitch layout)
 
 - `/story` renders the Stitch Our Story six sections: hero with four stats, Kerala kitchen, dark Law of 40 Vessels band, four terroir cards, founder notebooks (Anita Bhalla), and closing CTA to shop and journal.
