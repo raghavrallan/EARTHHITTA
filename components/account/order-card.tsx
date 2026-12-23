@@ -1,13 +1,8 @@
 import Link from "next/link";
 import { Photo } from "@/components/storefront/photo";
+import { orderStatusLabel, paymentLabel } from "@/lib/account";
 import { formatMoney } from "@/lib/money";
 import type { AccountOrder } from "@/lib/queries/account";
-
-const statusLabel = {
-  placed: "Placed",
-  fulfilled: "Fulfilled",
-  cancelled: "Cancelled",
-} as const;
 
 export function formatOrderDate(value: string) {
   return new Date(value).toLocaleDateString("en-US", {
@@ -19,6 +14,11 @@ export function formatOrderDate(value: string) {
 
 export function OrderCard({ order }: { order: AccountOrder }) {
   const lead = order.items[0];
+  const shipmentLine = order.shipment
+    ? [order.shipment.status, order.shipment.courier?.trim() || null, order.shipment.awb?.trim() || null]
+        .filter(Boolean)
+        .join(" · ")
+    : null;
 
   return (
     <article className="grid gap-4 border border-outline-variant/80 bg-surface-low p-4 sm:grid-cols-[112px_1fr] sm:p-5">
@@ -34,7 +34,12 @@ export function OrderCard({ order }: { order: AccountOrder }) {
           </Link>
           <p className="font-body text-title text-primary">{formatMoney(order.totalCents)}</p>
         </div>
-        <p className="font-body text-label uppercase text-secondary">{statusLabel[order.status]}</p>
+        <p className="font-body text-label uppercase text-secondary">
+          {orderStatusLabel(order.status)} · {paymentLabel(order)}
+        </p>
+        {shipmentLine ? (
+          <p className="font-body text-label-sm uppercase text-on-surface-variant">{shipmentLine}</p>
+        ) : null}
         <ul className="flex flex-col gap-1">
           {order.items.map((item) => (
             <li key={`${item.name}-${item.unitPriceCents}`} className="flex justify-between gap-4 font-body text-body">

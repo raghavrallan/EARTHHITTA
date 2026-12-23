@@ -1,7 +1,9 @@
 import { Suspense } from "react";
+import { canQueueShipment } from "@/app/admin/desk";
 import { queueShipment, saveWeight } from "@/app/admin/operations/actions";
 import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote, LowMark } from "@/app/admin/desk-ui";
 import { FormulationDialog, type FormulationDraft } from "@/components/admin/formulation-dialog";
+import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { quietButton } from "@/components/ui/forms";
 import { requireAdmin } from "@/lib/auth";
@@ -145,30 +147,42 @@ async function Operations({ searchParams }: { searchParams: Promise<{ notice?: s
               </tr>
             </thead>
             <tbody>
-              {queue.map((order) => (
-                <tr key={order.id}>
-                  <td className={deskCell}>{order.full_name}</td>
-                  <td className={deskCell}>
-                    {order.city} {order.postal_code}
-                  </td>
-                  <td className={deskCell}>{order.status}</td>
-                  <td className={deskCell}>{order.payment_status}</td>
-                  <td className={`${deskCell} tabular-nums`}>{formatMoney(order.total_cents)}</td>
-                  <td className={deskCell}>
-                    <form action={queueShipment} className="flex flex-wrap items-center gap-2">
-                      <input type="hidden" name="orderId" value={order.id} />
-                      <input
-                        name="phone"
-                        defaultValue={order.phone ?? ""}
-                        placeholder="Phone"
-                        aria-label="Phone for this delivery"
-                        className="w-40 border border-outline-variant bg-surface px-2 py-2 font-body text-body text-on-surface"
-                      />
-                      <button className={quietButton}>Queue shipment</button>
-                    </form>
-                  </td>
-                </tr>
-              ))}
+              {queue.map((order) => {
+                const allowQueue = canQueueShipment(order);
+                const shortId = order.id.slice(0, 8);
+                return (
+                  <tr key={order.id}>
+                    <td className={deskCell}>{order.full_name}</td>
+                    <td className={deskCell}>
+                      {order.city} {order.postal_code}
+                    </td>
+                    <td className={deskCell}>{order.status}</td>
+                    <td className={deskCell}>{order.payment_status}</td>
+                    <td className={`${deskCell} tabular-nums`}>{formatMoney(order.total_cents)}</td>
+                    <td className={deskCell}>
+                      {allowQueue ? (
+                        <form action={queueShipment} className="flex flex-wrap items-center gap-2">
+                          <input type="hidden" name="orderId" value={order.id} />
+                          <input
+                            name="phone"
+                            defaultValue={order.phone ?? ""}
+                            placeholder="Phone"
+                            aria-label="Phone for this delivery"
+                            className="w-40 border border-outline-variant bg-surface px-2 py-2 font-body text-body text-on-surface"
+                          />
+                          <ConfirmSubmit
+                            label="Queue shipment"
+                            message={`Queue Shiprocket for ${order.full_name}'s paid order ${shortId}?`}
+                            className={quietButton}
+                          />
+                        </form>
+                      ) : (
+                        <span className="text-on-surface-variant">Placed and paid only</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </DeskTable>
         )}

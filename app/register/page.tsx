@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AuthPanel } from "@/components/auth/auth-panel";
@@ -6,6 +7,12 @@ import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { getProfile } from "@/lib/auth";
 import { safeNext } from "@/lib/navigation";
+import { privatePageMetadata } from "@/lib/seo";
+
+export const metadata: Metadata = privatePageMetadata({
+  path: "/register",
+  title: "Create account — EARTHHITTA",
+});
 
 export default function RegisterPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   return (

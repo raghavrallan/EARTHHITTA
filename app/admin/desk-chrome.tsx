@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
+import { signOut } from "@/app/auth/actions";
 import { Icon } from "@/components/storefront/icon";
 import { quietButton } from "@/components/ui/forms";
 
@@ -16,14 +17,14 @@ interface NavItem {
   label: string;
   icon: string;
   exact?: boolean;
-  badge?: boolean;
+  badge?: "placed" | "lowStock";
 }
 
 const core: NavItem[] = [
   { href: "/admin", label: "Dashboard", icon: "dashboard", exact: true },
   { href: "/admin/customers", label: "Customers", icon: "group" },
-  { href: "/admin/products", label: "Formulations", icon: "spa" },
-  { href: "/admin/orders", label: "Orders", icon: "receipt_long", badge: true },
+  { href: "/admin/products", label: "Formulations", icon: "spa", badge: "lowStock" },
+  { href: "/admin/orders", label: "Orders", icon: "receipt_long", badge: "placed" },
   { href: "/admin/operations", label: "Delivery", icon: "local_shipping" },
 ];
 
@@ -46,7 +47,7 @@ const groups = [
 const searchPlaceholders: Record<string, string> = {
   "/admin/customers": "Search name or email",
   "/admin/products": "Search formulations",
-  "/admin/orders": "Search orders",
+  "/admin/orders": "Search name, email, city, phone, or order id",
   "/admin/journal": "Search essays",
   "/admin/seo": "Search paths",
 };
@@ -78,10 +79,12 @@ function sectionTitle(pathname: string): string {
 
 export function DeskFrame({
   placedCount,
+  lowStockCount,
   profile,
   children,
 }: {
   placedCount: number;
+  lowStockCount: number;
   profile: DeskProfile;
   children: ReactNode;
 }) {
@@ -100,7 +103,13 @@ export function DeskFrame({
             <div key={group.label} className="flex flex-col gap-1">
               <p className="px-3 font-body text-label-sm uppercase tracking-wider text-outline">{group.label}</p>
               {group.items.map((item) => (
-                <RailLink key={item.href} item={item} active={isActive(pathname, item)} placedCount={placedCount} />
+                <RailLink
+                  key={item.href}
+                  item={item}
+                  active={isActive(pathname, item)}
+                  placedCount={placedCount}
+                  lowStockCount={lowStockCount}
+                />
               ))}
             </div>
           ))}
@@ -117,16 +126,30 @@ export function DeskFrame({
               <DeskSearch />
             </Suspense>
           </div>
-          <div className="ml-auto text-right">
-            <p className="font-body text-body text-primary">{profile.full_name || profile.email}</p>
-            {profile.full_name ? (
-              <p className="font-body text-label-sm text-on-surface-variant">{profile.email}</p>
-            ) : null}
+          <div className="ml-auto flex items-center gap-3">
+            <div className="text-right">
+              <p className="font-body text-body text-primary">{profile.full_name || profile.email}</p>
+              {profile.full_name ? (
+                <p className="font-body text-label-sm text-on-surface-variant">{profile.email}</p>
+              ) : null}
+            </div>
+            <form action={signOut}>
+              <button type="submit" className={quietButton}>
+                Sign out
+              </button>
+            </form>
           </div>
         </header>
         <nav className="flex gap-2 overflow-x-auto border-b border-outline-variant/70 px-4 py-3 lg:hidden" aria-label="Desk">
           {groups.flatMap((group) => group.items).map((item) => (
-            <RailLink key={item.href} item={item} active={isActive(pathname, item)} placedCount={placedCount} compact />
+            <RailLink
+              key={item.href}
+              item={item}
+              active={isActive(pathname, item)}
+              placedCount={placedCount}
+              lowStockCount={lowStockCount}
+              compact
+            />
           ))}
         </nav>
         <div className="px-4 py-6 md:px-6">{children}</div>
@@ -139,16 +162,21 @@ function RailLink({
   item,
   active,
   placedCount,
+  lowStockCount,
   compact = false,
 }: {
   item: NavItem;
   active: boolean;
   placedCount: number;
+  lowStockCount: number;
   compact?: boolean;
 }) {
+  const badgeValue =
+    item.badge === "placed" ? placedCount : item.badge === "lowStock" && lowStockCount > 0 ? lowStockCount : null;
+
   return (
     <Link
-      href={item.href}
+      href={item.badge === "lowStock" && lowStockCount > 0 ? "/admin/products?stock=low" : item.href}
       aria-current={active ? "page" : undefined}
       className={`flex items-center gap-2 rounded-[0.125rem] font-body text-body ${
         compact ? "shrink-0 px-3 py-2" : "px-3 py-2"
@@ -156,13 +184,13 @@ function RailLink({
     >
       <Icon name={item.icon} className="text-[1.25rem]" />
       <span>{item.label}</span>
-      {item.badge ? (
+      {badgeValue !== null ? (
         <span
           className={`ml-auto rounded-full px-2 py-0.5 font-body text-label-sm tabular-nums ${
             active ? "bg-surface text-primary" : "bg-primary text-on-primary"
           }`}
         >
-          {placedCount}
+          {badgeValue}
         </span>
       ) : null}
     </Link>
