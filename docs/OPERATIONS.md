@@ -45,9 +45,11 @@ While a Razorpay key is missing, checkout skips Razorpay, says no card is charge
 
 `ops_jobs` is the queue. Kinds are `book_shipment` and `sync_tracking`. A job is `queued`, then `running`, then `done` or `failed`. Five attempts, one minute apart, then it stays failed.
 
-`claim_ops_jobs` locks a batch with `for update skip locked`, so two runners cannot take the same row. Only the service role can claim or enqueue. The desk can read the rows.
+`claim_ops_jobs` locks a batch with `for update skip locked`, so two runners cannot take the same row. Only the service role can claim or enqueue. Admins can select the rows (including `payload`); updates go through the service-role helpers. RLS is not weakened.
 
-The runner is the Next.js route `GET/POST /api/ops/jobs`, authorized with `Authorization: Bearer $CRON_SECRET` (or `Bearer $JOBS_SECRET` for backward compatibility). It claims up to 10 jobs and calls Shiprocket. Nothing in the browser can start it.
+The runner is the Next.js route `GET/POST /api/ops/jobs`, authorized with `Authorization: Bearer $CRON_SECRET` (or `Bearer $JOBS_SECRET` for backward compatibility). Missing or bad bearer still returns 401. It claims up to 10 jobs and calls Shiprocket. An admin on `/admin/operations` can also press **Run now**, which calls the same `runOpsJobs(10)` path after `requireAdmin()` via the service-role client (not the browser).
+
+`/admin/operations` shows `payload.orderId` as a link to `/admin/orders/[id]` when present. **Retry** on a failed row re-queues it (`status = queued`, `attempts = 0`, `run_after` now) so `claim_ops_jobs` can pick it up. If the job is `book_shipment` and the order already has a shipment `awb`, Retry marks the job `done` and does **not** re-book Shiprocket. `book_shipment` itself also short-circuits when an `awb` already exists.
 
 Run one pass against the dev server:
 
@@ -57,7 +59,7 @@ node scripts/run-jobs.mjs
 
 In production, pg_cron hits that URL once a minute via `pg_net` (see `docs/DEPLOYMENT_GUIDE.md` for setup). The pg_cron job reads the site URL and bearer token from Supabase Vault at runtime. The courier and Razorpay calls stay in the Next.js route because the API secrets live in the app environment.
 
-`book_shipment` reads the order and refuses unless the currency is INR, `payment_status` is `paid`, the phone has at least 10 digits, and `SHIPROCKET_EMAIL`, `SHIPROCKET_PASSWORD`, and `SHIPROCKET_PICKUP_LOCATION` are set. It then creates the Shiprocket order. A booked airway bill queues `sync_tracking` for 30 minutes later. Tracking keeps re-queueing until the status is delivered, returned, or cancelled.
+`book_shipment` reads the order and refuses unless the currency is INR, `payment_status` is `paid`, the phone has at least 10 digits, and `SHIPROCKET_EMAIL`, `SHIPROCKET_PASSWORD`, and `SHIPROCKET_PICKUP_LOCATION` are set. It then creates the Shiprocket order unless a shipment `awb` already exists for that order. A booked airway bill queues `sync_tracking` for 30 minutes later. Tracking keeps re-queueing until the status is delivered, returned, or cancelled.
 
 ## Environment
 

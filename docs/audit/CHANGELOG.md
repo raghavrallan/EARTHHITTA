@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-23 (Phase 3 PR 3A.1 — ops jobs desk controls)
+
+- `/admin/operations` selects `ops_jobs.payload` and links `payload.orderId` to `/admin/orders/[id]`.
+- Admin **Retry** re-queues a failed job (`queued`, `attempts` reset, `run_after` now) via the service-role client; if `book_shipment` already has a shipment `awb`, the job is marked `done` without re-booking Shiprocket. `bookShipment` also short-circuits on existing `awb`.
+- Admin **Run now** calls `runOpsJobs(10)` after `requireAdmin()`. `/api/ops/jobs` bearer auth (`CRON_SECRET` / `JOBS_SECRET`) unchanged (401 when missing/wrong). No migration; RLS not weakened; paid-only booking and 5 attempts / 1-min backoff unchanged.
+
 ## 2026-12-23 (Vercel Web Analytics)
 
 - Root `app/layout.tsx` renders `<Analytics />` from `@vercel/analytics/next` so page views are collected on Vercel deployments. No CSP/header changes (`next.config.ts` does not set a Content-Security-Policy). Enable Web Analytics for the project in the Vercel dashboard if it is not already on.
