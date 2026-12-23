@@ -57,9 +57,17 @@ assertion: place_order rejects a phone with fewer than 10 digits, stores a valid
 ```feature
 id: auth-account
 status: tested
-code: app/login/page.tsx, app/register/page.tsx, app/forgot-password/page.tsx, app/reset-password/page.tsx, app/auth/actions.ts, app/auth/callback/route.ts, app/account/page.tsx, app/account/profile/page.tsx, app/account/orders/page.tsx, app/account/orders/[id]/page.tsx, app/account/actions.ts, components/account/order-card.tsx, lib/auth.ts, lib/queries/account.ts, lib/account.ts, lib/navigation.ts, lib/validation.ts, proxy.ts, supabase/migrations/20261217110000_customer_order_shipment.sql
+code: app/login/page.tsx, app/register/page.tsx, app/forgot-password/page.tsx, app/reset-password/page.tsx, app/auth/actions.ts, app/auth/callback/route.ts, app/account/page.tsx, app/account/profile/page.tsx, app/account/orders/page.tsx, app/account/orders/[id]/page.tsx, app/account/actions.ts, components/account/order-card.tsx, lib/auth.ts, lib/queries/account.ts, lib/account.ts, lib/navigation.ts, lib/validation.ts, proxy.ts
 test: tests/features/auth-account.test.ts
-assertion: Sign-in stays on an in-app next path, account checkout cart and the desk require a session, only an admin enters the desk, and cancelled orders are left out of the amount spent.
+assertion: Sign-in stays on an in-app next path, account checkout cart and the desk require a session, only an admin enters the desk, cancelled orders are left out of the amount spent, orderStatusLabel maps expired/placed/fulfilled/cancelled, paymentLabel Failed pairs as status · payment on cards, and shipmentBlocksCancel plus canCancelAccountOrder match cancel_order (unpaid placed with null/queued/failed null-awb shows Cancel; paid, non-placed, awb, or booked/shipped hides it).
+```
+
+```feature
+id: customer-order-shipment
+status: tested
+code: supabase/migrations/20261217110000_customer_order_shipment.sql, lib/queries/account.ts
+test: tests/commerce.mjs
+assertion: get_own_order_shipment returns only status/courier/awb for the owner's latest shipment by created_at; non-owner gets no row; anon execute is denied; customer select on shipments stays empty under shipments_admin.
 ```
 
 ```feature
