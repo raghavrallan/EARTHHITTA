@@ -115,7 +115,7 @@ id: ingredients
 status: built
 code: app/ingredients/page.tsx, lib/queries/content.ts
 test:
-assertion: The ingredients page only reads the editorial and the botanical rows from the database, so this pass leaves it built.
+assertion: The ingredients page reads the Living Pharmacopoeia editorial and the botanical rows (including seeded Amla) from the database; design-parity layout wiring stays for a later UI pass.
 ```
 
 ```feature
@@ -156,6 +156,14 @@ status: tested
 code: app/admin/settings/page.tsx, app/admin/actions.ts, lib/validation.ts
 test: tests/features/settings.test.ts
 assertion: Settings saves the announcement, free-shipping threshold, shipping amount, tax basis points, and low-stock threshold, and the write does not include currency.
+```
+
+```feature
+id: announcement
+status: tested
+code: lib/announcement.ts, lib/queries/frame.ts, lib/queries/home.ts, app/admin/settings/page.tsx
+test: tests/features/announcement.test.ts
+assertion: Storefront announcement copy replaces {{minimum_order}} from store_settings.minimum_order_cents, stays blank-safe when settings are missing, drops the over-amount phrase when the minimum is missing or not positive, and never invents a hardcoded rupee threshold.
 ```
 
 ```feature
