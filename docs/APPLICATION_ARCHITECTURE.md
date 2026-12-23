@@ -28,6 +28,7 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 ## Data access
 
 - Public catalog, journal, and editorial reads use `createPublicClient()` in `lib/supabase/public.ts`. That client does not attach a user cookie. It uses `supabaseAnonKey()` (anon or publishable only), so RLS applies. They keep `.eq("published", true)` as a defense-in-depth filter. Collection reads may include nullable `headline`; journal reads may include nullable `author`. Empty values must not break pages. Product detail also loads `product_images`, active `product_variants`, and nullable `ritual_steps` / `results_panel` jsonb (parsed in Zod; missing values stay null). If those jsonb columns are not on `products` yet, the product row is read again without them. RLS on those child tables follows published parents (and `active` for variants); image/variant query failures become empty lists. Variants are display-only until a later commerce change.
+- `components/storefront/editorial-article.tsx` renders editorial pages. `layout="journal"` (only `/journal/[slug]`) adds the two-column article chrome, related products via `listPublishedProducts`, archive posts via `listRelatedPosts`, and the harvest newsletter form. `lib/editorial.ts` parses optional markdown headings for the TOC. Other callers keep `layout` unset (simple column).
 - Signed-in reads and writes use `@supabase/ssr`. The session stays in cookies (`path=/`, `sameSite=lax`, not `httpOnly`). The app does not copy it into `localStorage`.
 - Account order queries also filter `.eq("user_id", profile.id)` as a second layer on top of RLS.
 - Mutations are Server Actions. JSON route handlers are `/api/home`, `/api/cart`, `/api/newsletter`, `/api/razorpay/webhook`, and `/api/ops/jobs`. The Apidog import for those routes is `docs/apidog/earthhitta.openapi.json`.
@@ -48,7 +49,11 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 
 ## Storefront theme tokens
 
-Tailwind 4 tokens live in `app/globals.css` under `@theme inline`. Stitch spacing `space-xl` is `--spacing-space-xl: 3rem` (48px), used as `py-space-xl` on home storefront sections.
+Tailwind 4 tokens live in `app/globals.css` under `@theme inline`. Stitch spacing `space-xl` is `--spacing-space-xl: 3rem` (48px), used as `py-space-xl` on home storefront sections and collection page sections.
+
+## Collection pages
+
+`/shop/[slug]` keeps the live header and footer. For `teas`, `face-oils-ubtans`, and `hair-lip`, `CollectionView` replaces `PageIntro` with a hero that uses `collections.eyebrow`, `collections.name` as the `h1`, optional `collections.headline` (falls back to Stitch static accent copy), `collections.description`, and `collections.image_url`. Section copy under the hero (value cards, ingredient story, ritual steps, dark brand band) comes from static Stitch text in `lib/collection-pages.ts`. The product grid still reads published rows from `listCatalog`. Metadata uses `seo_entries` when present. The FAQ accordion reuses `editorial_pages` slug `faq` via `getEditorial("faq")`, not the Stitch collection FAQ wording.
 
 ## Storage
 

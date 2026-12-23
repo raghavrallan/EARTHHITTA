@@ -5,6 +5,13 @@
 - New migration `20261224120000_order_refund_notes.sql`: `order_refund_notes` table (`amount_paise`, `note`, `created_by`, `created_at`) with admin-only select/insert RLS via `is_admin()`; anon/customer denied; no update/delete policies. Local/CI only until owner applies on hosted.
 - `/admin/orders/[id]` shows a newest-first manual refund notes ledger and append form (amount in ₹ + note). `appendOrderRefundNote` requires `requireAdmin()`, validates with zod (amount capped at Postgres `int4` max), inserts via the cookie-session client. UI copy states the ledger is out-of-band and does not trigger a Razorpay refund. `created_by` uses `on delete set null`. `cancel_order` unpaid/paid rules unchanged.
 
+## 2026-12-10 (Collection pages design)
+
+- `/shop/teas`, `/shop/face-oils-ubtans`, and `/shop/hair-lip` follow the Stitch long-form collection layout: hero (DB name, eyebrow, description, `image_url`), value cards, product grid, ingredient story, ritual steps, dark brand band, and FAQ from `editorial_pages` slug `faq`.
+- `listCatalog` selects `eyebrow`, `headline`, `image_url`, and `image_alt` on collections (read-only; no schema change for this PR’s image/eyebrow fields; `headline` comes from the data migration on base).
+- Collection sections use `py-space-xl` (48px) after G1 landed the token.
+- Live header, ₹ pricing, login-required bag, and real catalog products stay as-is. Stitch product filter tabs and collection-specific FAQ wording are not implemented (need taxonomy / CMS content).
+
 ## 2026-12-23 (Vercel Web Analytics)
 
 - Root `app/layout.tsx` renders `<Analytics />` from `@vercel/analytics/next` so page views are collected on Vercel deployments. No CSP/header changes (`next.config.ts` does not set a Content-Security-Policy). Enable Web Analytics for the project in the Vercel dashboard if it is not already on.
@@ -20,6 +27,13 @@
 - Dashboard recent-order names and orders-list names link to `/admin/orders/[id]` instead of `?q=` name search.
 - Helpers live in `app/admin/orders/detail.ts`; merged onto `shop-on-supabase` after Phase 1 (#23/#25/#24).
 - Review fixes: desk frame `print:block` so landscape print is not stuck in the 16rem rail column; `getAdminOrderDetail` logs query errors and throws `The order could not load.`; shipment status labels replace underscores with spaces (`in_transit` → `In transit`); pack-slip lines key on `order_items.id`. Feature coverage in `tests/features/admin-order-detail.test.ts`; `admin-order-detail` is `tested`.
+
+## 2026-12-10 (Journal article layout)
+
+- `/journal/[slug]` uses `EditorialArticle` with `layout="journal"`: desktop two-column body + sticky aside (TOC from optional `##` / `###` headings, related formulations), Stitch pull quote, botanical archive strip, and Letters from Nature with existing `NewsletterForm` (banner → `subscribeToSanctuary`).
+- Added `lib/editorial.ts`, `listRelatedPosts`, and `listPublishedProducts`. Story, ingredients, and policy pages keep the simple layout.
+- Left out for owner: Seasonal Equilibrium and Pharmacopeial References widgets (need structured content). Author column exists via #29; article byline wiring can follow.
+- Related pairings aside currently lists the first three published products by `sort_order` (not essay-linked); follow-up noted in `docs/design.md`.
 
 ## 2026-12-10 (Story page Stitch layout)
 
@@ -251,6 +265,7 @@
 
 - Added Stitch `--spacing-space-xl: 3rem` (48px) to `app/globals.css`. The token was in the Stitch theme but absent from the CSS `@theme`.
 - Storefront home sections (`philosophy`, `collections`, `craft`, `product-grid`, `botanicals`, `testimonials`, `journal`, `sanctuary`) now use `py-space-xl` instead of `py-16` / `lg:py-24`.
+
 
 ## 2026-12-10 (docs)
 
