@@ -138,16 +138,39 @@ export async function listCatalog(query: CatalogQuery): Promise<CatalogPage> {
   };
 }
 
+const productPageColumns =
+  "id, slug, name, ritual, latin, badge, badge_tone, price_cents, stock, summary, description, image_url, image_alt, collection_id";
+
+function missingPdpColumns(message: string): boolean {
+  return message.includes("ritual_steps") || message.includes("results_panel");
+}
+
 export async function getProductBySlug(slug: string) {
   const supabase = createPublicClient();
-  const { data, error } = await supabase
+  const first = await supabase
     .from("products")
-    .select(
-      "id, slug, name, ritual, latin, badge, badge_tone, price_cents, stock, summary, description, image_url, image_alt, collection_id, ritual_steps, results_panel",
-    )
+    .select(`${productPageColumns}, ritual_steps, results_panel`)
     .eq("slug", slug)
     .eq("published", true)
     .maybeSingle();
+
+  let data: (ProductRow & {
+    collection_id: string;
+    ritual_steps?: unknown;
+    results_panel?: unknown;
+  }) | null = first.data;
+  let error = first.error;
+  if (error && missingPdpColumns(error.message)) {
+    console.error("products ritual/results columns missing", error.message);
+    const fallback = await supabase
+      .from("products")
+      .select(productPageColumns)
+      .eq("slug", slug)
+      .eq("published", true)
+      .maybeSingle();
+    data = fallback.data;
+    error = fallback.error;
+  }
 
   if (error) {
     throw new Error(error.message);
@@ -203,8 +226,8 @@ export async function getProductBySlug(slug: string) {
     collectionName: collectionResult.data?.name ?? "Shop",
     images,
     variants,
-    ritualSteps: parseRitualSteps(data.ritual_steps),
-    resultsPanel: parseResultsPanel(data.results_panel),
+    ritualSteps: parseRitualSteps(data.ritual_steps ?? null),
+    resultsPanel: parseResultsPanel(data.results_panel ?? null),
   };
 }
 
