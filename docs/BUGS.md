@@ -4,6 +4,18 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## PDP images/variants SELECT leaked unpublished rows (2026-12-16)
+
+**Fixed**: `product_images` and `product_variants` SELECT policies used `using (true)`, so anon could read gallery URLs, SKUs, and prices for unpublished products, and inactive variants.
+
+**Issue**: `products_select` already hides unpublished products from anon, but the child-table policies did not follow the parent. Direct PostgREST reads exposed draft catalog media and vessel options.
+
+**Fix**: Scoped both SELECT policies to the parent product (`published` or `is_admin()`). Variants also require `active` unless the caller is admin. Tightened `product_images.url` to the same https host allow-list as Zod (`lh3.googleusercontent.com` / `*.supabase.co`). Catalog reads treat image/variant query failures as empty lists instead of leaking PostgREST messages.
+
+**Migrations** (edited in place; not yet on hosted / `shop-on-supabase`): `20261210140000_product_images.sql`, `20261210150000_product_variants.sql`.
+
+---
+
 ## Stitch Global Section Spacing Mismatch (G1) (2026-12-10)
 
 **Fixed**: Storefront home sections did not match the Google Stitch spacing token.

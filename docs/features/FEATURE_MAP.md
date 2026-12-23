@@ -203,7 +203,23 @@ id: validation
 status: tested
 code: lib/validation.ts
 test: tests/features/validation.test.ts
-assertion: A phone needs at least 10 digits and at most 40 characters, a bag line stays between 1 and 10, the product price is a trimmed string, and the product form rejects a bad slug, name, stock, or weight.
+assertion: A phone needs at least 10 digits and at most 40 characters, a bag line stays between 1 and 10, the product price is a trimmed string, the product form rejects a bad slug, name, stock, or weight, gallery urls stay on allowed hosts, and ritual or results json parses or becomes null.
+```
+
+```feature
+id: pdp-content
+status: tested
+code: lib/queries/catalog.ts, lib/validation.ts, lib/types.ts, supabase/migrations/20261210140000_product_images.sql, supabase/migrations/20261210150000_product_variants.sql, supabase/migrations/20261210160000_products_ritual_steps.sql, supabase/migrations/20261210170000_products_results_panel.sql
+test: tests/features/pdp-content.test.ts
+assertion: Empty ritual_steps and results_panel values become null, and valid Stitch-shaped objects keep their steps and stats for the product page.
+```
+
+```feature
+id: pdp-images-variants-rls
+status: tested
+code: supabase/migrations/20261210140000_product_images.sql, supabase/migrations/20261210150000_product_variants.sql
+test: tests/commerce.mjs
+assertion: Anon and customers see images and active variants only for published products, admins also see unpublished and inactive rows, and non-admins cannot insert update or delete either table.
 ```
 
 ```feature
