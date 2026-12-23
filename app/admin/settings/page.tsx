@@ -55,6 +55,10 @@ async function Settings({ searchParams }: { searchParams: Promise<{ notice?: str
           <label className="flex flex-col gap-1.5 font-body text-label-sm uppercase tracking-wider text-primary">
             Announcement
             <textarea name="announcement" required rows={3} defaultValue={settings.announcement} className={fieldClass} />
+            <p className="font-body text-label-sm text-on-surface-variant">
+              Use <code className="font-mono">{"{{minimum_order}}"}</code> where an amount should
+              follow the minimum order setting. Do not hardcode a rupee threshold below that minimum.
+            </p>
           </label>
           <label className="flex flex-col gap-1.5 font-body text-label-sm uppercase tracking-wider text-primary">
             Free shipping from (rupees)

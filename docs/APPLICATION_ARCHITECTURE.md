@@ -32,6 +32,7 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 - Mutations are Server Actions. JSON route handlers are `/api/home`, `/api/cart`, `/api/newsletter`, `/api/razorpay/webhook`, and `/api/ops/jobs`. The Apidog import for those routes is `docs/apidog/earthhitta.openapi.json`.
 - Desk list pages use ranged selects from `lib/desk-helpers` (`DESK_PAGE_SIZE` 100) with incomplete warnings. Orders CSV export (`/admin/orders/export`) is the only caller of `fetchAllCsvRows` in `app/admin/desk.ts`, which pages past PostgREST `max_rows` for the full filtered set.
 - `formatMoney` in `lib/money.ts` prints stored paise as rupees (`en-IN`, `INR`). Product prices, shipping, and order totals use that one formatter. The shop does not apply an exchange rate.
+- `formatAnnouncement` in `lib/announcement.ts` resolves `{{minimum_order}}` in `store_settings.announcement` from `minimum_order_cents` for `getFrame` and `getHomeContent`. Missing settings leave the chrome blank-safe. A missing or non-positive minimum drops the `over {{minimum_order}}` phrase.
 - `scripts/create-admin.mjs` and `scripts/create-superadmin.mjs` use the secret key to set `profiles.role` to `admin` for an email and password passed on the command line. There is no `superadmin` role. Those values are not read from `.env.local`.
 
 ## Auth boundary
