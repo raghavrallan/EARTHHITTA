@@ -10,6 +10,8 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 
 | Issue | Resolution |
 | --- | --- |
+| Account order page hid shipment tracking; no Expired label; Cancel shown when `cancel_order` would fail (Phase 2 PR2). | Narrow `get_own_order_shipment` RPC (status/courier/awb); Expired/Failed labels; Cancel via `canCancelAccountOrder` aligned with live RPC. |
+| Empty anon/publishable keys made `lib/env.ts` and `proxy.ts` fall back to the service role (RLS bypass); missing proxy keys called `NextResponse.next()`. | Public clients use anon then publishable only; proxy fails closed with generic 500. Checkout/desk missing service-role → plain errors; webhook stays 5xx. |
 | Dashboard `from`/`to` with a shaped but impossible day (`2026-13-40`) threw in `windowBounds` and 500'd `/admin`. | `isCalendarDate` / `dayParam` accept only real UTC calendar days; invalid ends fall back to the default range. |
 | Orders list/CSV ignored a one-sided `from` or `to` (both ends required). | `ordersDateWindow` + shared `applyOrdersDateWindow`; invalid ends blank that side only. |
 | After #32, PR3 still loaded every matching order in memory (`DESK_PAGE_SIZE` 1000) before filtering. | Orders list uses #32 DB paging (`DESK_PAGE_SIZE` 100); date filter applies on the paged query; CSV-only `fetchAllCsvRows` keeps the full export path. |

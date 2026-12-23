@@ -7,6 +7,22 @@ Each feature is one `feature` block. The fields and the checker are documented i
 `tested` means the test file on that block exists. `built` means the behavior is in the app and no feature test covers it. `partial` means part of the behavior is still missing. `external` means the feature calls Razorpay or Shiprocket and those keys are unset, so the block is not marked tested.
 
 ```feature
+id: no-service-role-fallback
+status: tested
+code: lib/env.ts, proxy.ts, lib/supabase/service.ts, app/api/razorpay/webhook/route.ts, app/checkout/actions.ts, app/admin/operations/actions.ts
+test: tests/features/no-service-role-fallback.test.ts
+assertion: Public clients never use the service-role key; proxy fails closed with a generic 500; missing service-role yields webhook throw/5xx and plain checkout/desk errors without env names.
+```
+
+```feature
+id: catalog-anon-published-only
+status: tested
+code: lib/queries/catalog.ts, lib/supabase/public.ts, lib/env.ts
+test: tests/commerce.mjs
+assertion: An anonymous client cannot read an unpublished product row (RLS published gate under the anon key).
+```
+
+```feature
 id: catalog-home
 status: tested
 code: app/page.tsx, components/storefront/home-screen.tsx, components/storefront/product-grid.tsx, lib/queries/home.ts, lib/catalog.ts, app/api/home/route.ts
@@ -41,9 +57,17 @@ assertion: place_order rejects a phone with fewer than 10 digits, stores a valid
 ```feature
 id: auth-account
 status: tested
-code: app/login/page.tsx, app/register/page.tsx, app/forgot-password/page.tsx, app/reset-password/page.tsx, app/auth/actions.ts, app/auth/callback/route.ts, app/account/page.tsx, app/account/profile/page.tsx, app/account/orders/page.tsx, app/account/orders/[id]/page.tsx, app/account/actions.ts, lib/auth.ts, lib/queries/account.ts, lib/account.ts, lib/navigation.ts, lib/validation.ts, proxy.ts
+code: app/login/page.tsx, app/register/page.tsx, app/forgot-password/page.tsx, app/reset-password/page.tsx, app/auth/actions.ts, app/auth/callback/route.ts, app/account/page.tsx, app/account/profile/page.tsx, app/account/orders/page.tsx, app/account/orders/[id]/page.tsx, app/account/actions.ts, components/account/order-card.tsx, lib/auth.ts, lib/queries/account.ts, lib/account.ts, lib/navigation.ts, lib/validation.ts, proxy.ts
 test: tests/features/auth-account.test.ts
-assertion: Sign-in stays on an in-app next path, account checkout cart and the desk require a session, only an admin enters the desk including /admin/orders/export, and cancelled orders are left out of the amount spent.
+assertion: Sign-in stays on an in-app next path, account checkout cart and the desk require a session, only an admin enters the desk including /admin/orders/export, cancelled orders are left out of the amount spent, orderStatusLabel maps expired/placed/fulfilled/cancelled, paymentLabel Failed pairs as status · payment on cards, and shipmentBlocksCancel plus canCancelAccountOrder match cancel_order (unpaid placed with null/queued/failed null-awb shows Cancel; paid, non-placed, awb, or booked/shipped hides it).
+```
+
+```feature
+id: customer-order-shipment
+status: tested
+code: supabase/migrations/20261217110000_customer_order_shipment.sql, lib/queries/account.ts
+test: tests/commerce.mjs
+assertion: get_own_order_shipment returns only status/courier/awb for the owner's latest shipment by created_at; non-owner gets no row; anon execute is denied; customer select on shipments stays empty under shipments_admin.
 ```
 
 ```feature

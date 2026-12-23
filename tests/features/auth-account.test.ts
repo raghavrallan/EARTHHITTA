@@ -3,11 +3,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   awaitingPayment,
+  canCancelAccountOrder,
   keptFormulations,
   latestDeliveryOrder,
   orderFigures,
   orderIsPlaced,
+  orderStatusLabel,
   paymentLabel,
+  shipmentBlocksCancel,
   shownPhone,
 } from "../../lib/account.ts";
 import {
@@ -139,4 +142,83 @@ test("account totals skip cancelled orders, and a blank phone stays blank", () =
   assert.equal(paymentLabel({ paymentStatus: "failed", awaitingRazorpay: false }), "Failed");
   assert.equal(paymentLabel({ paymentStatus: "unpaid", awaitingRazorpay: true }), "Unpaid, waiting for Razorpay");
   assert.equal(paymentLabel({ paymentStatus: "unpaid", awaitingRazorpay: false }), "Unpaid");
+});
+
+test("orderStatusLabel maps expired to Expired, and cards keep status · payment", () => {
+  assert.equal(orderStatusLabel("expired"), "Expired");
+  assert.equal(orderStatusLabel("placed"), "Placed");
+  assert.equal(orderStatusLabel("fulfilled"), "Fulfilled");
+  assert.equal(orderStatusLabel("cancelled"), "Cancelled");
+  assert.equal(
+    `${orderStatusLabel("expired")} · ${paymentLabel({ paymentStatus: "failed", awaitingRazorpay: false })}`,
+    "Expired · Failed",
+  );
+  assert.equal(
+    `${orderStatusLabel("placed")} · ${paymentLabel({ paymentStatus: "unpaid", awaitingRazorpay: false })}`,
+    "Placed · Unpaid",
+  );
+});
+
+test("shipmentBlocksCancel and canCancelAccountOrder match cancel_order visibility", () => {
+  assert.equal(shipmentBlocksCancel(null), false);
+  assert.equal(shipmentBlocksCancel(undefined), false);
+  assert.equal(shipmentBlocksCancel({ status: "queued", courier: null, awb: null }), false);
+  assert.equal(shipmentBlocksCancel({ status: "failed", courier: null, awb: null }), false);
+  assert.equal(shipmentBlocksCancel({ status: "queued", courier: null, awb: "AWB1" }), true);
+  assert.equal(shipmentBlocksCancel({ status: "failed", courier: null, awb: "  AWB2  " }), true);
+  assert.equal(shipmentBlocksCancel({ status: "booked", courier: null, awb: null }), true);
+  assert.equal(shipmentBlocksCancel({ status: "shipped", courier: null, awb: null }), true);
+  assert.equal(shipmentBlocksCancel({ status: "in_transit", courier: "BlueDart", awb: null }), true);
+  assert.equal(shipmentBlocksCancel({ status: "delivered", courier: null, awb: null }), true);
+
+  assert.equal(canCancelAccountOrder({ status: "placed", paymentStatus: "unpaid" }, null), true);
+  assert.equal(
+    canCancelAccountOrder({ status: "placed", paymentStatus: "unpaid" }, { status: "queued", courier: null, awb: null }),
+    true,
+  );
+  assert.equal(
+    canCancelAccountOrder({ status: "placed", paymentStatus: "unpaid" }, { status: "failed", courier: null, awb: null }),
+    true,
+  );
+  assert.equal(
+    canCancelAccountOrder({ status: "placed", paymentStatus: "failed" }, { status: "failed", courier: null, awb: null }),
+    true,
+  );
+
+  assert.equal(canCancelAccountOrder({ status: "placed", paymentStatus: "paid" }, null), false);
+  assert.equal(
+    canCancelAccountOrder(
+      { status: "placed", paymentStatus: "paid" },
+      { status: "queued", courier: null, awb: null },
+    ),
+    false,
+  );
+  assert.equal(
+    canCancelAccountOrder(
+      { status: "placed", paymentStatus: "unpaid" },
+      { status: "queued", courier: null, awb: "AWB1" },
+    ),
+    false,
+  );
+  assert.equal(
+    canCancelAccountOrder(
+      { status: "placed", paymentStatus: "unpaid" },
+      { status: "booked", courier: null, awb: null },
+    ),
+    false,
+  );
+  assert.equal(
+    canCancelAccountOrder(
+      { status: "placed", paymentStatus: "unpaid" },
+      { status: "shipped", courier: null, awb: null },
+    ),
+    false,
+  );
+  for (const status of ["expired", "cancelled", "fulfilled", "shipped", "delivered"]) {
+    assert.equal(
+      canCancelAccountOrder({ status, paymentStatus: "unpaid" }, null),
+      false,
+      `Cancel must stay hidden for status ${status}`,
+    );
+  }
 });
