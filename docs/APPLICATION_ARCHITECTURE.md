@@ -62,7 +62,7 @@ Tailwind 4 tokens live in `app/globals.css` under `@theme inline`. Stitch spacin
 - Production indexing runs only when `VERCEL_ENV` is `production` and the resolved origin matches that production site. Preview and non-production hosts are fully noindex / disallow.
 - Sitemap lists static public pages, every collection, published products, and published journal posts. Catalog reads go through `createPublicClient()` (anon key + RLS); unpublished products stay out.
 - Robots disallow `/admin`, `/account`, `/cart`, `/checkout`, and `/api`, and point at the sitemap.
-- Root `app/layout.tsx` sets `metadataBase` and default Open Graph. Public pages emit canonical and OG via `publicPageMetadata`. Product pages also embed Product JSON-LD (`serializeJsonLd` escapes `<`).
+- Root `app/layout.tsx` sets `metadataBase` and default Open Graph, and renders Vercel Web Analytics (`@vercel/analytics/next`). Public pages emit canonical and OG via `publicPageMetadata`. Product pages also embed Product JSON-LD (`serializeJsonLd` escapes `<`).
 - `seo_entries` via `getSeo(path)` still wins on paths that already used it; product (`/products/[slug]`) and collection (`/shop/[slug]`) pages honour overrides the same way.
 - Private surfaces (`/account`, `/cart`, `/checkout`, `/admin`) and auth pages (`/login`, `/register`, `/forgot-password`, `/reset-password`) are `noindex`.
 ## What is deliberately absent
