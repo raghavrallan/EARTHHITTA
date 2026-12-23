@@ -100,6 +100,7 @@ function sampleRawOrder(overrides: Partial<Record<string, unknown>> = {}) {
     razorpay_payment_id: "pay_rzp_test",
     order_items: [
       {
+        id: "11111111-1111-4111-8111-111111111111",
         name: "Kumkumadi Face Oil",
         quantity: 2,
         unit_price_cents: 11000,
@@ -270,6 +271,7 @@ test("getAdminOrderDetail maps address, lines, money, payment, Razorpay ids, and
   assert.equal(detail.razorpayPaymentId, "pay_rzp_test");
   assert.equal(detail.items.length, 1);
   assert.deepEqual(detail.items[0], {
+    id: "11111111-1111-4111-8111-111111111111",
     name: "Kumkumadi Face Oil",
     quantity: 2,
     unitPriceCents: 11000,
@@ -288,8 +290,46 @@ test("getAdminOrderDetail maps address, lines, money, payment, Razorpay ids, and
   assert.match(select, /razorpay_order_id/);
   assert.match(select, /razorpay_payment_id/);
   assert.match(select, /shipments\(/);
-  assert.match(select, /order_items\(/);
+  assert.match(select, /order_items\(id, name, quantity, unit_price_cents/);
   assert.equal(/refund/i.test(select), false, "select must not query refund fields");
+});
+
+test("getAdminOrderDetail keeps distinct line ids when two items share name and price", async () => {
+  const lineA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const lineB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const calls: OrderQueryCall[] = [];
+  featureBag().__featureTest = {
+    supabase: orderDetailSupabaseStub({
+      data: sampleRawOrder({
+        order_items: [
+          {
+            id: lineA,
+            name: "Kumkumadi Face Oil",
+            quantity: 1,
+            unit_price_cents: 3200,
+            products: null,
+          },
+          {
+            id: lineB,
+            name: "Kumkumadi Face Oil",
+            quantity: 1,
+            unit_price_cents: 3200,
+            products: null,
+          },
+        ],
+        shipments: [],
+      }),
+      calls,
+    }),
+  };
+
+  const detail = await getAdminOrderDetail(VALID_ORDER_ID);
+  assert.ok(detail);
+  assert.equal(detail.items.length, 2);
+  assert.equal(detail.items[0]?.id, lineA);
+  assert.equal(detail.items[1]?.id, lineB);
+  assert.notEqual(detail.items[0]?.id, detail.items[1]?.id);
+  assert.match(calls[0]?.select ?? "", /order_items\(id, name, quantity, unit_price_cents/);
 });
 
 test("getAdminOrderDetail handles missing optional fields and empty relations", async () => {
@@ -303,6 +343,7 @@ test("getAdminOrderDetail handles missing optional fields and empty relations", 
         payment_status: "unpaid",
         order_items: [
           {
+            id: "22222222-2222-4222-8222-222222222222",
             name: "Loose tea",
             quantity: 1,
             unit_price_cents: 500,
@@ -323,6 +364,7 @@ test("getAdminOrderDetail handles missing optional fields and empty relations", 
   assert.equal(detail.awaitingRazorpay, false);
   assert.equal(detail.shipment, null);
   assert.deepEqual(detail.items[0], {
+    id: "22222222-2222-4222-8222-222222222222",
     name: "Loose tea",
     quantity: 1,
     unitPriceCents: 500,
@@ -457,6 +499,11 @@ test("admin order detail page enforces requireAdmin, cookie-session client, and 
   assert.match(source, /shipment\?\.awb/);
   assert.match(source, /PrintPackSlipButton/);
   assert.match(source, /order\.items\.map/);
+  assert.match(source, /key=\{item\.id\}/);
+  assert.equal(/key=\{`\$\{item\.name\}-\$\{item\.unitPriceCents\}`\}/.test(source), false);
+
+  const detailSource = readRepo("app/admin/orders/detail.ts");
+  assert.match(detailSource, /order_items\(id, name, quantity, unit_price_cents/);
 });
 
 test("admin order detail page is read-only: no mutations or refund-notes UI", () => {

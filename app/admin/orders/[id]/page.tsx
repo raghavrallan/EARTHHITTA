@@ -59,7 +59,7 @@ async function AdminOrderDetail({ params }: { params: Promise<{ id: string }> })
           </div>
           <ul className="flex flex-col gap-4">
             {order.items.map((item) => (
-              <li key={`${item.name}-${item.unitPriceCents}`} className="grid grid-cols-[72px_1fr] gap-4 print:grid-cols-1">
+              <li key={item.id} className="grid grid-cols-[72px_1fr] gap-4 print:grid-cols-1">
                 <div className="relative h-[72px] overflow-hidden bg-surface-container print:hidden">
                   {item.image ? <Photo src={item.image} alt={item.imageAlt ?? item.name} sizes="72px" /> : null}
                 </div>
