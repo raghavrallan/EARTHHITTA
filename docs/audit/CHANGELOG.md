@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-23 (data: journal author + collection headline)
+
+- After merging `shop-on-supabase`, `tests/commerce.mjs` kept both `const guest` declarations, so `test:db` failed. The later `product_units_sold` anon check now reuses the earlier guest client.
+
 ## 2026-12-10 (data: journal author + collection headline)
 
 - Migrations: nullable `journal_posts.author` and nullable `collections.headline` (nav keeps `collections.name`).
