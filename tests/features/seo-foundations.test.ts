@@ -327,7 +327,9 @@ test("serializeJsonLd escapes < to \\u003c so script breakout text is safe", () 
   const serialized = serializeJsonLd(data);
   assert.equal(serialized.includes("<"), false, "serialized JSON-LD must not contain raw <");
   assert.match(serialized, /\\u003c/);
-  assert.match(serialized, /\\u003c\/script\\u003e/);
+  // Only `<` is escaped (Next.js JSON-LD pattern); `>` remains literal.
+  assert.match(serialized, /\\u003c\/script>/);
+  assert.match(serialized, /\\u003cscript>/);
   assert.equal(JSON.parse(serialized).name, xssName);
 });
 
