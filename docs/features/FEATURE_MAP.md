@@ -248,9 +248,9 @@ assertion: Append-only stock_ledger rows are written in the same transaction by 
 
 ```feature
 id: bulk-catalog
-status: built
+status: tested
 code: lib/bulk-catalog.ts, app/admin/actions.ts, app/admin/products/page.tsx, components/admin/bulk-catalog-panel.tsx
-test:
+test: tests/features/bulk-catalog.test.ts
 assertion: Admin multi-select on /admin/products can publish, archive, or set stock for selected rows only; confirmation lists product names; negative or non-integer stock rejected; stock deltas call admin_adjust_product_stock with reason bulk; non-admin denied; pure helpers validate ids/actions/stock and compute deltas.
 ```
 
