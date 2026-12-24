@@ -298,19 +298,20 @@ export async function saveProduct(formData: FormData): Promise<void> {
   };
 
   const supabase = await createClient();
+  const imageStoragePath = image.storagePath;
 
   async function failFormulationSave(
     error: { message?: string; code?: string } | string | null | undefined,
   ): Promise<never> {
-    const cleanupError = await removeValidatedCatalogImage("products", image.storagePath);
+    const cleanupError = await removeValidatedCatalogImage("products", imageStoragePath);
     const stored = await storeDraft(
       PRODUCT_DRAFT_COOKIE,
-      productDraftPayload(formData, { clearImageUrl: Boolean(image.storagePath) }),
+      productDraftPayload(formData, { clearImageUrl: Boolean(imageStoragePath) }),
     );
     const message =
       typeof error === "string"
         ? error
-        : formulationSaveMessage(error ?? { message: "The formulation could not be saved." });
+        : formulationSaveMessage(error ?? { code: undefined });
     notice(back, draftNotice(cleanupError ?? message, stored), { edit });
   }
 
@@ -320,54 +321,54 @@ export async function saveProduct(formData: FormData): Promise<void> {
       .select("stock")
       .eq("id", parsed.data.id)
       .maybeSingle();
-    if (existing.error || !existing.data) {
+    const existingRow = existing.data;
+    if (existing.error || existingRow == null) {
       await failFormulationSave(existing.error ?? "The formulation could not be saved.");
-    }
+    } else {
+      const previousStock = existingRow.stock;
+      const fieldsWithoutStock = {
+        collection_id: row.collection_id,
+        slug: row.slug,
+        name: row.name,
+        ritual: row.ritual,
+        latin: row.latin,
+        badge: row.badge,
+        badge_tone: row.badge_tone,
+        price_cents: row.price_cents,
+        summary: row.summary,
+        description: row.description,
+        image_url: row.image_url,
+        image_alt: row.image_alt,
+        published: row.published,
+        sort_order: row.sort_order,
+        weight_grams: row.weight_grams,
+      };
+      const write = await supabase.from("products").update(fieldsWithoutStock).eq("id", parsed.data.id);
+      if (write.error) {
+        await failFormulationSave(write.error);
+      }
 
-    const previousStock = existing.data.stock;
-    const fieldsWithoutStock = {
-      collection_id: row.collection_id,
-      slug: row.slug,
-      name: row.name,
-      ritual: row.ritual,
-      latin: row.latin,
-      badge: row.badge,
-      badge_tone: row.badge_tone,
-      price_cents: row.price_cents,
-      summary: row.summary,
-      description: row.description,
-      image_url: row.image_url,
-      image_alt: row.image_alt,
-      published: row.published,
-      sort_order: row.sort_order,
-      weight_grams: row.weight_grams,
-    };
-    const write = await supabase.from("products").update(fieldsWithoutStock).eq("id", parsed.data.id);
-    if (write.error) {
-      await failFormulationSave(write.error);
-    }
-
-    if (shouldRecordStockDelta(previousStock, nextStock)) {
-      const { error: adjustError } = await supabase.rpc("admin_adjust_product_stock", {
-        p_product_id: parsed.data.id,
-        p_new_stock: nextStock,
-        p_reason: "adjust",
-      });
-      if (adjustError) {
-        await failFormulationSave(adjustError);
+      if (shouldRecordStockDelta(previousStock, nextStock)) {
+        const { error: adjustError } = await supabase.rpc("admin_adjust_product_stock", {
+          p_product_id: parsed.data.id,
+          p_new_stock: nextStock,
+          p_reason: "adjust",
+        });
+        if (adjustError) {
+          await failFormulationSave(adjustError);
+        }
       }
     }
   } else {
     // Insert at stock 0, then adjust so the initial +stock ledger row is atomic with the stock set.
     const createRow = nextStock > 0 ? { ...row, stock: 0 } : row;
     const created = await supabase.from("products").insert(createRow).select("id").single();
-    if (created.error || !created.data?.id) {
+    const createdId = created.data?.id;
+    if (created.error || !createdId) {
       await failFormulationSave(created.error ?? "The formulation could not be saved.");
-    }
-
-    if (nextStock > 0) {
+    } else if (nextStock > 0) {
       const { error: adjustError } = await supabase.rpc("admin_adjust_product_stock", {
-        p_product_id: created.data.id,
+        p_product_id: createdId,
         p_new_stock: nextStock,
         p_reason: "adjust",
       });
