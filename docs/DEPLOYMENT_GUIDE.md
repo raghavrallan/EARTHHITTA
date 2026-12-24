@@ -214,6 +214,8 @@ The app is configured to serve images from:
 - `lh3.googleusercontent.com` — Stitch design images
 - `yagjnglohlhdazcabxvv.supabase.co/storage/v1/object/public/**` — Supabase Storage (bucket `product-images` for desk uploads; public read)
 
+`next.config.ts` → `images` keeps that host allow-list strict (no wildcard `**` hostnames), prefers `formats: ['image/avif', 'image/webp']`, and sets `minimumCacheTTL` from `lib/cwv-config.ts` (`IMAGE_MINIMUM_CACHE_TTL_SECONDS`, 31 days) so Hobby image optimization reuses cached derivatives. Storefront `Photo` uses layout-matched `IMAGE_SIZES` and Next 16 `preload` only on true LCP heroes. Brand icons are App Router metadata files: `app/favicon.ico`, `app/icon.svg`, `app/apple-icon.png` (Earthhitta wordmark leaf / primary + surface palette)—no manual `<link rel="icon">` in `app/layout.tsx`. Personalized `/cart`, `/checkout`, `/account/**`, `/admin/**`, and `/api/**` stay dynamic under `cacheComponents` (see `routeCachePolicy` in `lib/cwv-config.ts`). `vercel.json` `git.deploymentEnabled` and `scripts/vercel-ignore.sh` are unchanged.
+
 Ensure migrations `20261216193240_product_images_bucket.sql`, `20261216193245_product_images_drop_list_select.sql`, and `20261216193400_product_images_admin_select.sql` are applied on hosted before relying on desk image upload. Additional hosts can be added in `next.config.ts` → `images.remotePatterns` only when the allow-list in `validateImageUrl` is updated to match.
 
 ## Order Expiry & Jobs Strategy (pg_cron)
