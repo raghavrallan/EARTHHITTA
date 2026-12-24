@@ -264,9 +264,9 @@ assertion: quote_amounts and place_order apply one SQL-computed percent or fixed
 
 ```feature
 id: promo-desk
-status: built
+status: tested
 code: lib/promo-desk.ts, app/admin/promos/page.tsx, app/admin/promos/actions.ts, app/admin/desk-chrome.tsx
-test:
+test: tests/features/promo-desk.test.ts
 assertion: Admin /admin/promos lists discount_codes with live used_count, create/edit/toggle-active behind requireAdmin, validates code charset and integer fields without z.coerce.number, maps duplicate code 23505 to a clean notice, and keeps admin-only RLS unchanged.
 ```
 
