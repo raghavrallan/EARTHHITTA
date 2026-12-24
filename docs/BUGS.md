@@ -4,6 +4,14 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Ingredients page vs Stitch botanical library (2026-12-10)
+
+**Fixed**: `/ingredients` was a short editorial article plus plain botanical list cards. Stitch screen `bb49a7b10da04cf8a5519b7674b52d14` (Our Ingredients / Botanical Library) expects a hero with a four-stat row and specimen band, botanical-type filter chips, richer specimen cards, a six Ritus matrix, a dark Clean Alchemy Standard band, and a closing CTA.
+
+**Change**: Storefront sections in `components/storefront/ingredients-*.tsx` render that layout. The page still reads `editorial_pages.ingredients` and `botanicals` only. The h1 stays the database title. Dosha filters and Ayurvedic energetics fields on cards stay out until the owner adds schema or content. Seed content from #31 supplies the Living Pharmacopoeia title and Amla when the database is reset from seed.
+
+---
+
 ## Admin pack slip print, error text, shipment label, and line keys (2026-12-23)
 
 **Fixed**: Landscape print of `/admin/orders/[id]` kept `lg:grid` on the desk frame, so hiding the rail left the slip in a 16rem column. A failed order query threw the raw PostgREST message. Shipment status `in_transit` rendered as `In_transit`. Two order lines with the same name and unit price shared a React key.
@@ -92,6 +100,7 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 **Fix**: Scoped both SELECT policies to the parent product (`published` or `is_admin()`). Variants also require `active` unless the caller is admin. Tightened `product_images.url` to the same https host allow-list as Zod (`lh3.googleusercontent.com` / `*.supabase.co`). Catalog reads treat image/variant query failures as empty lists instead of leaking PostgREST messages.
 
 **Migrations** (edited in place; not yet on hosted / `shop-on-supabase`): `20261210140000_product_images.sql`, `20261210150000_product_variants.sql`.
+
 ---
 
 ## Stitch Global Section Spacing Mismatch (G1) (2026-12-10)
@@ -214,6 +223,9 @@ alter table public.orders alter column user_id drop not null;
 
 | Fixed | Where | What broke | Change |
 | --- | --- | --- | --- |
+| 2026-12-10 | `/shop` | Stitch Shop All Catalog mismatch: title still said “Shop all formulations”, filters sat in a top row, pagination hid when `pageSize` exceeded product count, and the artboard’s Batch 04 card, chip row, micro-brew quote, and inbox block were missing. | Restyled `app/shop/page.tsx` only: h1 “Apothecary Dispensary & Botanical Formulations”, left Dispensary Filters column, ritual chips, Batch 04 featured card, prev/next with `1 of 1` disabled spans when results exist (pager hidden on empty results), philosophy-pattern pull quote (Anita Bhalla), and `NewsletterForm` banner. No schema or query changes. |
+| 2026-12-10 | `/shop/[slug]` | Collection pages used a plain `PageIntro` and product cards only. They did not match the Stitch teas, face oils, and hair and lip artboards (hero with collection image, value cards, ingredient story, ritual steps, dark brand band, FAQ). | Replaced the intro with a hero from `collections.image_url` and eyebrow, added Stitch section copy in `lib/collection-pages.ts`, kept the live product grid and ₹ prices, and reused `/pages/faq` for the accordion. |
+| 2026-12-10 | `/journal/[slug]` | Essay detail was a single narrow column and missed the Stitch article chrome (TOC, pull quote, related formulations, botanical archive, Letters from Nature). | `EditorialArticle` gains `layout="journal"`: two columns on desktop with TOC from optional `##` headings, Stitch pull quote, related products from existing catalog queries, archive strip of other posts, and reused `NewsletterForm` (banner → `subscribeToSanctuary`). Seasonal/pharmacopeia widgets left out (need structured content). Story uses `StoryScreen`; policy pages stay on the simple layout. |
 | 2026-12-10 | `/story` | Design mismatch: the route rendered one `EditorialArticle` instead of the Stitch Our Story six sections (hero with four stats, Kerala kitchen, Law of 40 Vessels band, terroir cards, founder notebooks, closing CTA). | `StoryScreen` in `components/storefront/story-screen.tsx` builds those sections from Stitch copy and patterns from `philosophy.tsx` / `sanctuary.tsx`. Still reads `editorial_pages` for kicker, subtitle, body, and image. Kitchen quote and founder notebooks name Anita Bhalla (live founder exception over the Stitch design name). No schema or commerce changes. |
 | 2026-12-23 | `tests/commerce.mjs` | After merging `shop-on-supabase`, `test:db` failed with `Identifier 'guest' has already been declared`. The journal/collection RLS block and the later `product_units_sold` anon check both declared `const guest`. | Journal/collection RLS checks and the later `product_units_sold` anon RPC reuse `anonCatalog`. After merging design seed content (#31), `pnpm test:db` passed (414 assertions). |
 | 2026-12-23 | `/products/[slug]` | After #26, the product read selected `ritual_steps` / `results_panel`, so hosted (migrations not applied) returned `column products.ritual_steps does not exist` and the page failed. | `getProductBySlug` retries without those columns and parses them as null. |

@@ -1,10 +1,31 @@
 # Changelog
 
+## 2026-12-24 (devops — Vercel branch allowlist)
+
+- `scripts/vercel-ignore.sh` skips preview builds unless `VERCEL_GIT_COMMIT_REF` is `main`, `shop-on-supabase`, or `release/*` (PR/feature branches rely on GitHub Actions CI). Allowlisted previews still skip docs/markdown/tests-only ranges since `VERCEL_GIT_PREVIOUS_SHA`. Production always builds; empty `VERCEL_GIT_COMMIT_REF` fails open to a build. Documented in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`.
+
 ## 2026-12-23 (Phase 3 PR 3A.2 — orders expired filter)
 
 - `/admin/orders` status filter accepts `expired` (`orderStatusParam` / `parseOrdersDeskQuery`); CSV export stays in sync.
 - Fulfill and cancel redirects keep active `status`, `q`, `from`, `to`, and `page` alongside the action notice (`ordersActionReturnQuery`).
 - Order status transitions unchanged (still `fulfill_order` / `cancel_order` RPCs). No migration.
+
+## 2026-12-10 (Shop dispensary layout)
+
+- `/shop` matches the Stitch Shop All Catalog composition: dispensary h1, left Dispensary Filters column, ritual chip row, Batch 04 featured card, pagination when results exist (`1 of 1` with disabled prev/next when a single page; hidden when there are no results), micro-brew pull quote, and inbox newsletter via existing `NewsletterForm` banner / `subscribeToSanctuary`.
+- Merged `origin/shop-on-supabase` (`84be350`) into `design/shop-page` so PR #17 is mergeable and `pull_request` CI can run. Kept both CHANGELOG, BUGS, architecture, workflows, page inventory, issues, and design.md sides.
+- No catalog query, `pageSize`, schema, or commerce logic changes.
+
+## 2026-12-10 (Collection pages design)
+
+- `/shop/teas`, `/shop/face-oils-ubtans`, and `/shop/hair-lip` follow the Stitch long-form collection layout: hero (DB name, eyebrow, description, `image_url`), value cards, product grid, ingredient story, ritual steps, dark brand band, and FAQ from `editorial_pages` slug `faq`.
+- `listCatalog` selects `eyebrow`, `headline`, `image_url`, and `image_alt` on collections (read-only; no schema change for this PR’s image/eyebrow fields; `headline` comes from the data migration on base).
+- Collection sections use `py-space-xl` (48px) after G1 landed the token.
+- Live header, ₹ pricing, login-required bag, and real catalog products stay as-is. Stitch product filter tabs and collection-specific FAQ wording are not implemented (need taxonomy / CMS content).
+
+## 2026-12-23 (Vercel Web Analytics)
+
+- Root `app/layout.tsx` renders `<Analytics />` from `@vercel/analytics/next` so page views are collected on Vercel deployments. No CSP/header changes (`next.config.ts` does not set a Content-Security-Policy). Enable Web Analytics for the project in the Vercel dashboard if it is not already on.
 
 ## 2026-12-23 (release workflow v1)
 
@@ -17,6 +38,13 @@
 - Dashboard recent-order names and orders-list names link to `/admin/orders/[id]` instead of `?q=` name search.
 - Helpers live in `app/admin/orders/detail.ts`; merged onto `shop-on-supabase` after Phase 1 (#23/#25/#24).
 - Review fixes: desk frame `print:block` so landscape print is not stuck in the 16rem rail column; `getAdminOrderDetail` logs query errors and throws `The order could not load.`; shipment status labels replace underscores with spaces (`in_transit` → `In transit`); pack-slip lines key on `order_items.id`. Feature coverage in `tests/features/admin-order-detail.test.ts`; `admin-order-detail` is `tested`.
+
+## 2026-12-10 (Journal article layout)
+
+- `/journal/[slug]` uses `EditorialArticle` with `layout="journal"`: desktop two-column body + sticky aside (TOC from optional `##` / `###` headings, related formulations), Stitch pull quote, botanical archive strip, and Letters from Nature with existing `NewsletterForm` (banner → `subscribeToSanctuary`).
+- Added `lib/editorial.ts`, `listRelatedPosts`, and `listPublishedProducts`. Story, ingredients, and policy pages keep the simple layout.
+- Left out for owner: Seasonal Equilibrium and Pharmacopeial References widgets (need structured content). Author column exists via #29; article byline wiring can follow.
+- Related pairings aside currently lists the first three published products by `sort_order` (not essay-linked); follow-up noted in `docs/design.md`.
 
 ## 2026-12-10 (Story page Stitch layout)
 
@@ -244,10 +272,17 @@
 - Linked `docs/design.md` from `docs/README.md`.
 - Corrected G2 as a false gap: announcement bar is `text-label-sm` (11px / 500 / `0.1em`) in Stitch and live. Dropped false h1/button tracking gaps: live uses `tracking-tight` (`-0.025em`) and `tracking-wider` (`0.05em`), matching Stitch. G1 section padding resolved via #14.
 
+## 2026-12-10 (Ingredients Stitch layout)
+
+- `/ingredients` follows Stitch Our Ingredients (Botanical Library): hero with four-stat row and specimen band, botanical-type filter chips, richer cards from existing botanical fields, six Ritus matrix, dark Clean Alchemy Standard band, and closing CTA to shop and FAQ.
+- No schema, migration, cart, checkout, or auth changes. The h1 and botanical cards stay database rows (seed now includes Living Pharmacopoeia title and Amla from #31). Dosha chips and per-card energetics remain waiting on owner schema. Sections use `py-space-xl` after G1 landed the token. FAQ CTA label is **Ask us**.
+
+
 ## 2026-12-10 (Design G1)
 
 - Added Stitch `--spacing-space-xl: 3rem` (48px) to `app/globals.css`. The token was in the Stitch theme but absent from the CSS `@theme`.
 - Storefront home sections (`philosophy`, `collections`, `craft`, `product-grid`, `botanicals`, `testimonials`, `journal`, `sanctuary`) now use `py-space-xl` instead of `py-16` / `lg:py-24`.
+
 
 ## 2026-12-10 (docs)
 
