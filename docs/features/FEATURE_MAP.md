@@ -376,9 +376,9 @@ assertion: Phase 3 table access matrix and every public SECURITY DEFINER functio
 
 ```feature
 id: storefront-a11y
-status: built
+status: tested
 code: lib/storefront-a11y.ts, app/globals.css, components/storefront/site-chrome.tsx, components/storefront/store-frame.tsx, components/storefront/cart-editor.tsx, components/storefront/wishlist-button.tsx, components/storefront/add-button.tsx, components/storefront/newsletter-form.tsx, components/storefront/product-grid.tsx, components/storefront/product-detail.tsx, components/storefront/checkout-form.tsx, components/storefront/collection-faq.tsx, components/storefront/collection-view.tsx, components/storefront/cancel-order.tsx, components/storefront/account-menu.tsx, components/storefront/inquiry-form.tsx, components/storefront/review-form.tsx, components/account/account-nav.tsx, components/account/order-card.tsx, components/account/pay-again-button.tsx, app/shop/page.tsx, app/shop/[slug]/page.tsx, app/account/addresses/page.tsx, app/account/wishlist/page.tsx, app/account/orders/[id]/page.tsx
-test:
+test: tests/features/storefront-a11y.test.ts
 assertion: Storefront skip-to-content and main landmark, unique aria-labels from lib/storefront-a11y helpers on cart qty/remove, wishlist, pagination, product links, address/order actions, promo controls, nav drawer focus trap with Escape and return focus, newsletter/inquiry/review useId fields, and focus-visible rings without changing the visual system.
 ```
 
