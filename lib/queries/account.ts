@@ -261,3 +261,101 @@ export async function listCustomerAddresses(userId: string): Promise<CustomerAdd
   }
   return ((data ?? []) as RawCustomerAddress[]).map(mapCustomerAddress);
 }
+
+export interface WishlistItem {
+  id: string;
+  productId: string;
+  createdAt: string;
+  name: string;
+  slug: string;
+  priceCents: number;
+  image: string;
+  imageAlt: string;
+  stock: number;
+}
+
+interface RawWishlistProduct {
+  id: string;
+  name: string;
+  slug: string;
+  price_cents: number;
+  image_url: string;
+  image_alt: string;
+  stock: number;
+  published: boolean;
+}
+
+interface RawWishlistItem {
+  id: string;
+  product_id: string;
+  created_at: string;
+  products: RawWishlistProduct | RawWishlistProduct[] | null;
+}
+
+function firstWishlistProduct(value: RawWishlistItem["products"]): RawWishlistProduct | null {
+  if (!value) {
+    return null;
+  }
+  return Array.isArray(value) ? (value[0] ?? null) : value;
+}
+
+/**
+ * Owner saved wishlist rows joined to products.
+ * Unpublished products are excluded on read. Does not touch stock.
+ */
+export async function listWishlistItems(userId: string): Promise<WishlistItem[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("wishlist_items")
+    .select(
+      "id, product_id, created_at, products(id, name, slug, price_cents, image_url, image_alt, stock, published)",
+    )
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false });
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const items: WishlistItem[] = [];
+  for (const row of (data ?? []) as RawWishlistItem[]) {
+    const product = firstWishlistProduct(row.products);
+    if (!product || !product.published) {
+      continue;
+    }
+    items.push({
+      id: row.id,
+      productId: row.product_id,
+      createdAt: row.created_at,
+      name: product.name,
+      slug: product.slug,
+      priceCents: product.price_cents,
+      image: product.image_url,
+      imageAlt: product.image_alt,
+      stock: product.stock,
+    });
+  }
+  return items;
+}
+
+/**
+ * Owner product id set for heart state on shop / PDP.
+ * Empty when signed out or on load failure (never throws into shop/PDP).
+ */
+export async function listWishlistProductIds(userId: string | null | undefined): Promise<Set<string>> {
+  if (!userId) {
+    return new Set();
+  }
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("wishlist_items")
+      .select("product_id")
+      .eq("user_id", userId);
+    if (error) {
+      return new Set();
+    }
+    return new Set(((data ?? []) as { product_id: string }[]).map((row) => row.product_id));
+  } catch {
+    return new Set();
+  }
+}

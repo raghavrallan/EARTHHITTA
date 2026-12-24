@@ -79,6 +79,11 @@ export const customerAddressSetDefaultSchema = z.object({
   addressId: z.uuid(),
 });
 
+/** Toggle a saved wishlist product (Phase 3C.3). */
+export const wishlistToggleSchema = z.object({
+  productId: z.uuid(),
+});
+
 /** Parse create form fields from FormData-like values. */
 export function parseCustomerAddressCreateInput(input: {
   label?: unknown;

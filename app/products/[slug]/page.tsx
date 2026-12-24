@@ -6,6 +6,7 @@ import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { getProfile } from "@/lib/auth";
 import { getProductBySlug, listCompanionProducts } from "@/lib/queries/catalog";
+import { listWishlistProductIds } from "@/lib/queries/account";
 import { getSeo } from "@/lib/queries/home";
 import { getFormulationNotes } from "@/lib/queries/product-page";
 import { productJsonLd, publicPageMetadata, serializeJsonLd } from "@/lib/seo";
@@ -58,6 +59,7 @@ async function Product({ params }: { params: Promise<{ slug: string }> }) {
     throw new Error(reviewResponse.error.message);
   }
   const reviews = (reviewResponse.data ?? []) as ProductReview[];
+  const savedIds = await listWishlistProductIds(profile?.id);
   let canReview = false;
   if (profile) {
     const session = await createClient();
@@ -91,6 +93,7 @@ async function Product({ params }: { params: Promise<{ slug: string }> }) {
         notes={notes}
         canReview={canReview}
         signedIn={Boolean(profile)}
+        wishlistSaved={savedIds.has(product.id)}
       />
     </StoreFrame>
   );

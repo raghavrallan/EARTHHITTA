@@ -116,7 +116,7 @@ Verified on `shop-on-supabase` after Wave 3B merged (`5fa76524`). Paths marked *
 | Expiry cron pattern | `supabase/migrations/20261210050000_schedule_ops_crons.sql`: vault secrets `earthhitta_site_url`, `earthhitta_cron_secret`; jobs hit `/api/ops/jobs`. Email outbox cron uses the same vault secret **names** (`20261224150000_email_outbox_cron.sql`). |
 | Checkout / place | `app/checkout/actions.ts` calls `place_order` RPC then `createRazorpayOrder` (`lib/payments/razorpay.ts`). **No** `lib/commerce/orders.ts`. **No** `app/api/razorpay/order/route.ts`. |
 | Account address | `app/account/profile/page.tsx` shows latest order address snapshot only—no saved-address CRUD. |
-| Wishlist | No `wishlist_items` / `/account/wishlist`. |
+| Wishlist | `wishlist_items` + `/account/wishlist` + PDP/shop hearts (**3C.3**). Local/CI migration until owner applies on hosted. |
 | Return requests | No `return_requests` / `/admin/returns`. |
 | Pay-again | Failed/unpaid `placed` orders wait for expiry; no customer retry control on `app/account/orders/[id]/page.tsx`. |
 | Shop facets | `shopQuery` in `lib/catalog.ts` (`q`, `ritual`, `sort`, `page`); `listCatalog` in `lib/queries/catalog.ts` filters by `collectionSlug` when set (used by `/shop/[slug]`). `/shop` has no collection facet or `in_stock` toggle. |
@@ -870,9 +870,9 @@ No save-for-later outside the active cart.
 
 #### Acceptance criteria
 
-- [ ] Owner add/remove works; other users denied.
-- [ ] Unpublished item excluded; stock unchanged on wishlist.
-- [ ] Docs: PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
+- [x] Owner add/remove works; other users denied.
+- [x] Unpublished item excluded; stock unchanged on wishlist.
+- [x] Docs: PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
 
 #### Expected behavior (tests)
 

@@ -4179,6 +4179,274 @@ try {
 
   await admin.from("customer_addresses").delete().in("user_id", [buyerUserId, otherUserId]);
 
+  // Phase 3 PR 3C.3: wishlist_items schema, unique (user_id, product_id), owner-only RLS, stock unchanged.
+  const wishlistTableExists = pgScalar(`
+    SELECT to_regclass('public.wishlist_items') IS NOT NULL
+  `);
+  assert(
+    wishlistTableExists === "t" || wishlistTableExists === "true",
+    "wishlist_items table must exist.",
+  );
+  const wishlistRls = pgScalar(`
+    SELECT relrowsecurity::text
+    FROM pg_class
+    WHERE oid = 'public.wishlist_items'::regclass
+  `);
+  assert(
+    wishlistRls === "t" || wishlistRls === "true",
+    `wishlist_items must enable RLS, saw '${wishlistRls}'.`,
+  );
+  const wishlistUnique = pgScalar(`
+    SELECT pg_get_constraintdef(oid)
+    FROM pg_constraint
+    WHERE conrelid = 'public.wishlist_items'::regclass
+      AND contype = 'u'
+      AND conname = 'wishlist_items_user_id_product_id_key'
+  `);
+  assert(
+    /user_id/i.test(wishlistUnique) && /product_id/i.test(wishlistUnique),
+    `wishlist_items must unique (user_id, product_id), saw '${wishlistUnique}'.`,
+  );
+  const wishlistUserCreatedIndex = pgScalar(`
+    SELECT indexdef
+    FROM pg_indexes
+    WHERE schemaname = 'public'
+      AND indexname = 'wishlist_items_user_created_idx'
+  `);
+  assert(
+    /user_id/i.test(wishlistUserCreatedIndex) && /created_at/i.test(wishlistUserCreatedIndex),
+    `wishlist_items_user_created_idx must index (user_id, created_at), saw '${wishlistUserCreatedIndex}'.`,
+  );
+  const wishlistUpdatePolicyCount = Number(
+    pgScalar(`
+      SELECT count(*)::text
+      FROM pg_policies
+      WHERE schemaname = 'public'
+        AND tablename = 'wishlist_items'
+        AND cmd = 'UPDATE'
+    `),
+  );
+  assert(
+    wishlistUpdatePolicyCount === 0,
+    `wishlist_items must have no UPDATE policy, saw ${wishlistUpdatePolicyCount}.`,
+  );
+  const wishlistAnonSelect = pgScalar(`
+    SELECT has_table_privilege('anon', 'public.wishlist_items', 'SELECT')::text
+  `);
+  assert(
+    wishlistAnonSelect === "f" || wishlistAnonSelect === "false",
+    `anon must not SELECT wishlist_items, saw '${wishlistAnonSelect}'.`,
+  );
+  const wishlistAnonInsert = pgScalar(`
+    SELECT has_table_privilege('anon', 'public.wishlist_items', 'INSERT')::text
+  `);
+  assert(
+    wishlistAnonInsert === "f" || wishlistAnonInsert === "false",
+    `anon must not INSERT wishlist_items, saw '${wishlistAnonInsert}'.`,
+  );
+  const wishlistAnonDelete = pgScalar(`
+    SELECT has_table_privilege('anon', 'public.wishlist_items', 'DELETE')::text
+  `);
+  assert(
+    wishlistAnonDelete === "f" || wishlistAnonDelete === "false",
+    `anon must not DELETE wishlist_items, saw '${wishlistAnonDelete}'.`,
+  );
+  const wishlistAuthSelect = pgScalar(`
+    SELECT has_table_privilege('authenticated', 'public.wishlist_items', 'SELECT')::text
+  `);
+  assert(
+    wishlistAuthSelect === "t" || wishlistAuthSelect === "true",
+    `authenticated must SELECT wishlist_items, saw '${wishlistAuthSelect}'.`,
+  );
+
+  const { data: stockBeforeWishlist } = await admin
+    .from("products")
+    .select("stock")
+    .eq("id", productId)
+    .single();
+  assert(stockBeforeWishlist, "Could not read product stock before wishlist checks.");
+  const stockAtWishlistStart = stockBeforeWishlist.stock;
+  const { data: variantsBeforeWishlist, error: variantsBeforeWishlistError } = await admin
+    .from("product_variants")
+    .select("id, sku, price_cents, active, sort_order")
+    .eq("product_id", productId)
+    .order("id", { ascending: true });
+  assert(!variantsBeforeWishlistError, variantsBeforeWishlistError?.message ?? "Could not list variants before wishlist.");
+  const variantSnapshotBefore = JSON.stringify(variantsBeforeWishlist ?? []);
+
+  const { data: ownWishlist, error: ownWishlistError } = await buyer
+    .from("wishlist_items")
+    .insert({
+      user_id: buyerUserId,
+      product_id: productId,
+    })
+    .select("id, user_id, product_id")
+    .single();
+  assert(!ownWishlistError && ownWishlist, ownWishlistError?.message ?? "Owner insert of wishlist_items failed.");
+  assert(ownWishlist.user_id === buyerUserId, "Inserted wishlist user_id mismatch.");
+  assert(ownWishlist.product_id === productId, "Inserted wishlist product_id mismatch.");
+
+  const duplicateWishlist = await buyer.from("wishlist_items").insert({
+    user_id: buyerUserId,
+    product_id: productId,
+  });
+  assert(duplicateWishlist.error, "Duplicate (user_id, product_id) wishlist insert must be rejected.");
+  assert(
+    /duplicate|unique|23505/i.test(String(duplicateWishlist.error.message)),
+    `Duplicate wishlist error should mention unique/duplicate, got: ${duplicateWishlist.error.message}`,
+  );
+
+  const { data: buyerWishlistListed, error: buyerWishlistListedError } = await buyer
+    .from("wishlist_items")
+    .select("id, product_id, created_at")
+    .eq("user_id", buyerUserId)
+    .order("created_at", { ascending: false });
+  assert(!buyerWishlistListedError, buyerWishlistListedError?.message ?? "Owner select of wishlist_items failed.");
+  assert(
+    (buyerWishlistListed ?? []).length === 1,
+    `Owner should see 1 wishlist row, saw ${(buyerWishlistListed ?? []).length}.`,
+  );
+  assert(buyerWishlistListed[0].product_id === productId, "Owner wishlist product_id mismatch.");
+
+  const wishlistUpdateAttempt = await buyer
+    .from("wishlist_items")
+    .update({ product_id: productId })
+    .eq("id", ownWishlist.id)
+    .select("id");
+  assert(
+    wishlistUpdateAttempt.error || (wishlistUpdateAttempt.data ?? []).length === 0,
+    "Owner UPDATE on wishlist_items must be denied or a no-op under RLS.",
+  );
+
+  const { data: otherSeesWishlist, error: otherSeesWishlistError } = await other
+    .from("wishlist_items")
+    .select("id, product_id")
+    .eq("user_id", buyerUserId);
+  assert(
+    otherSeesWishlistError || (otherSeesWishlist ?? []).length === 0,
+    "Another signed-in user can read the owner's wishlist_items.",
+  );
+  const otherInsertAsBuyerWishlist = await other.from("wishlist_items").insert({
+    user_id: buyerUserId,
+    product_id: productId,
+  });
+  assert(otherInsertAsBuyerWishlist.error, "Another user can insert a wishlist row with the owner's user_id.");
+  const otherDeleteBuyerWishlist = await other
+    .from("wishlist_items")
+    .delete()
+    .eq("id", ownWishlist.id)
+    .select("id");
+  assert(
+    otherDeleteBuyerWishlist.error || (otherDeleteBuyerWishlist.data ?? []).length === 0,
+    "Another user can delete the owner's wishlist_items.",
+  );
+  const { data: wishlistStillOwned } = await buyer
+    .from("wishlist_items")
+    .select("id")
+    .eq("id", ownWishlist.id)
+    .maybeSingle();
+  assert(wishlistStillOwned?.id === ownWishlist.id, "Owner wishlist row was removed by a foreign delete attempt.");
+
+  const strangerInsertAsBuyerWishlist = await stranger.from("wishlist_items").insert({
+    user_id: buyerUserId,
+    product_id: productId,
+  });
+  assert(strangerInsertAsBuyerWishlist.error, "Stranger can insert under the owner's user_id on wishlist_items.");
+  const { data: strangerSeesWishlist } = await stranger
+    .from("wishlist_items")
+    .select("id")
+    .eq("user_id", buyerUserId);
+  assert((strangerSeesWishlist ?? []).length === 0, "Stranger can select the owner's wishlist_items.");
+
+  const { data: otherOwnWishlist, error: otherOwnWishlistError } = await other
+    .from("wishlist_items")
+    .insert({
+      user_id: otherUserId,
+      product_id: productId,
+    })
+    .select("id, user_id, product_id")
+    .single();
+  assert(
+    !otherOwnWishlistError && otherOwnWishlist,
+    otherOwnWishlistError?.message ?? "Other user could not insert their own wishlist row.",
+  );
+  assert(otherOwnWishlist.user_id === otherUserId, "Other wishlist user_id mismatch.");
+  const { data: buyerSeesOtherWishlist } = await buyer
+    .from("wishlist_items")
+    .select("id")
+    .eq("id", otherOwnWishlist.id);
+  assert((buyerSeesOtherWishlist ?? []).length === 0, "Owner can select another user's wishlist row by id.");
+
+  const anonWishlistSelect = await anonClient.from("wishlist_items").select("id, product_id").limit(5);
+  assert(
+    anonWishlistSelect.error || (anonWishlistSelect.data ?? []).length === 0,
+    "Anonymous visitors can read wishlist_items.",
+  );
+  const anonWishlistInsert = await anonClient.from("wishlist_items").insert({
+    user_id: buyerUserId,
+    product_id: productId,
+  });
+  assert(anonWishlistInsert.error, "Anonymous visitors can insert wishlist_items.");
+  const anonWishlistUpdate = await anonClient
+    .from("wishlist_items")
+    .update({ product_id: productId })
+    .eq("id", ownWishlist.id)
+    .select("id");
+  assert(
+    anonWishlistUpdate.error || (anonWishlistUpdate.data ?? []).length === 0,
+    "Anonymous visitors can update wishlist_items.",
+  );
+  const anonWishlistDelete = await anonClient
+    .from("wishlist_items")
+    .delete()
+    .eq("id", ownWishlist.id)
+    .select("id");
+  assert(
+    anonWishlistDelete.error || (anonWishlistDelete.data ?? []).length === 0,
+    "Anonymous visitors can delete wishlist_items.",
+  );
+
+  const { data: deletedWishlist, error: deleteWishlistError } = await buyer
+    .from("wishlist_items")
+    .delete()
+    .eq("id", ownWishlist.id)
+    .select("id")
+    .single();
+  assert(
+    !deleteWishlistError && deletedWishlist?.id === ownWishlist.id,
+    deleteWishlistError?.message ?? "Owner delete of wishlist_items failed.",
+  );
+  const { data: afterOwnerWishlistDelete } = await buyer
+    .from("wishlist_items")
+    .select("id")
+    .eq("user_id", buyerUserId);
+  assert(
+    (afterOwnerWishlistDelete ?? []).length === 0,
+    `Owner should have 0 wishlist rows after delete, saw ${(afterOwnerWishlistDelete ?? []).length}.`,
+  );
+
+  const { data: stockAfterWishlist } = await admin
+    .from("products")
+    .select("stock")
+    .eq("id", productId)
+    .single();
+  assert(
+    stockAfterWishlist?.stock === stockAtWishlistStart,
+    `Wishlist add/remove changed product stock from ${stockAtWishlistStart} to ${stockAfterWishlist?.stock}.`,
+  );
+  const { data: variantsAfterWishlist, error: variantsAfterWishlistError } = await admin
+    .from("product_variants")
+    .select("id, sku, price_cents, active, sort_order")
+    .eq("product_id", productId)
+    .order("id", { ascending: true });
+  assert(!variantsAfterWishlistError, variantsAfterWishlistError?.message ?? "Could not list variants after wishlist.");
+  assert(
+    JSON.stringify(variantsAfterWishlist ?? []) === variantSnapshotBefore,
+    "Wishlist add/remove mutated product_variants rows.",
+  );
+
+  await admin.from("wishlist_items").delete().in("user_id", [buyerUserId, otherUserId]);
+
   // Demote the desk account: pack reads of other people's orders must fail again.
   const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
   assert(!demoteError, demoteError?.message ?? "Could not demote the desk role.");
@@ -4197,6 +4465,7 @@ try {
   await admin.from("email_outbox").delete().like("idempotency_key", "order:%:failed");
 
   if (created.length > 0) {
+    await admin.from("wishlist_items").delete().in("user_id", created);
     await admin.from("customer_addresses").delete().in("user_id", created);
   }
 

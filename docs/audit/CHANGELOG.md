@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3C.3 — Wishlist / saved items)
+
+- New migration `20261224180000_wishlist_items.sql`: separate `wishlist_items` table (never on `profiles`), unique `(user_id, product_id)`, index `(user_id, created_at desc)`, owner-only SELECT/INSERT/DELETE RLS (`(select auth.uid()) = user_id`), anon denied. Local/CI until the owner applies on hosted. Wishlist never reserves stock.
+- Queries `listWishlistItems` / `listWishlistProductIds` (published-only on list; empty set when signed out or on failure). Toggle Server Action validates `productId` with zod, inserts or deletes, revalidates `/account/wishlist`, `/shop`, and the product page.
+- `/account/wishlist` (Suspense + `requireProfile` + `privatePageMetadata` noindex): saved published products with photo, title, price, PDP link, Add to bag, Remove, empty state → `/shop`. Account nav + header menu **Saved** link.
+- Heart toggles on PDP (`product-detail`) and shop cards (does not break card navigation).
+- Docs: DATABASE_SCHEMA, PAGE_INVENTORY, APPLICATION_WORKFLOWS, APPLICATION_ARCHITECTURE, FEATURE_MAP (`wishlist` as `built`; test monitor owns tests), phase-3 3C.3 acceptance, CHANGELOG.
+- Screenshot: `docs/audit/screenshots/p3-3c3-wishlist.png`.
+
 ## 2026-12-24 (Phase 3 PR 3C.2 — Checkout saved-address picker)
 
 - `/checkout` and `/cart` load the signed-in owner's `customer_addresses` (default first, then newest; empty on failure) and pass them into `CheckoutForm`.

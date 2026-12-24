@@ -20,6 +20,10 @@ Prices are integer paise and every screen prints them as rupees. The seed prices
 
 A line quantity is 1 to 10. The stock trigger rejects a quantity the batch cannot fill. `place_order` locks the product rows, checks stock again, writes the order, copies the name and unit price onto `order_items`, decrements stock, and empties the bag. A failure before the commit leaves stock and the bag as they were.
 
+## Wishlist
+
+`wishlist_items` stores saved formulations per signed-in owner (unique per user and product). Saving or removing a wishlist row never reserves or decrements stock. Account reads list only published products; unpublished rows stay hidden. Add to bag from `/account/wishlist` uses the normal cart path.
+
 ## Orders
 
 New orders are `placed` with `payment_status` `unpaid`. Checkout stores a phone with at least 10 digits on the order. The catalog currency is INR. While the Razorpay key id or secret is missing, checkout does not open Razorpay and the page says no card is charged. When both keys are set, checkout creates a Razorpay order for `total_cents` paise and opens Checkout.js. The webhook is the only writer of `payment_status = paid`, and that is what queues the courier. A failed payment is `failed` and does not book a courier. The booking rules are in `docs/OPERATIONS.md`.
