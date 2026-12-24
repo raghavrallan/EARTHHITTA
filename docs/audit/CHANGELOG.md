@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3G.3 — Storefront mobile, keyboard & a11y audit)
+
+- Skip-to-content link (`#main-content`) and `<main id="main-content">` landmark via `StoreFrame` / `SiteChrome`. Header/nav/footer landmarks kept; open-nav control labeled; mobile nav drawer traps Tab focus, closes on Escape, and returns focus to the menu button.
+- Pure helpers in `lib/storefront-a11y.ts` wired into cart qty ± / remove, wishlist toggle & remove, product card links, shop pagination, address set-default/edit/remove, cancel order, pay again, promo apply/remove, and order detail links (product name / order ref / address label in each `aria-label`).
+- Newsletter, inquiry, and review forms use `useId()` for field/`aria-describedby` ids (no duplicate DOM ids). Account nav wraps on phone width instead of horizontal clip. `:focus-visible` rings and skip-link styles in `app/globals.css` without changing the visual system.
+- Docs: FEATURE_MAP (`storefront-a11y` as `built`; empty `test:` — test monitor owns `tests/`), BUGS, CHANGELOG. Screenshot: `docs/audit/screenshots/p3-3g3-storefront-a11y.png`. No migration. No `tests/` edits.
+
 ## 2026-12-24 (Phase 3 PR 3G.2 — Full RLS & SECURITY DEFINER audit)
 
 - Static audit of all `supabase/migrations/` (every `public` table RLS-enabled; every `SECURITY DEFINER` pins `search_path` and revokes `PUBLIC` execute; zero unintended overloads). Access matrix + RPC inventory in `docs/SECURITY.md` and pure helpers in `lib/rls-audit.ts` (`PHASE3_TABLE_AUDIT`, `SECURITY_DEFINER_AUDIT`, `CATALOG_AUDIT_EXPECTATIONS`) for the test monitor stacked negative-DB PR.
