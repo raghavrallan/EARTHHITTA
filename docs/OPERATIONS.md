@@ -69,7 +69,9 @@ When tracking maps to returned (RTO / return wording), `sync_tracking` only sets
 
 The runner is `GET/POST /api/ops/email`, authorized with `Authorization: Bearer $CRON_SECRET` only (constant-time compare). Missing or bad bearer returns 401 with a generic `{ error: "Unauthorized" }` body. It claims up to **10** due rows via service-role `claim_email_outbox` (`FOR UPDATE SKIP LOCKED`, status → `processing`, `attempts` incremented once in SQL) and processes each with `sendOutboxRow` so attempts are not double-incremented. If one claimed row throws, the runner re-queues or fails that row with the same 5-attempt / 60s contract and continues the rest of the batch. Response is `{ claimed, sent, retried, failed, skipped }` counts only — no PII, bodies, or secrets. Unhandled failure → 500 with `{ error: "Failed to process email outbox" }` only.
 
-In production, pg_cron job **`earthhitta-email-outbox`** hits that URL once a minute via `pg_net` (`20261224150000_email_outbox_cron.sql`), reading vault secret **names** `earthhitta_site_url` and `earthhitta_cron_secret` (same pair as `earthhitta-ops-jobs`; never hardcoded values). `CRON_SECRET` in Vercel must match the vault secret `earthhitta_cron_secret`. Order/payment enqueue hooks land in 3B.4–3B.5.
+In production, pg_cron job **`earthhitta-email-outbox`** hits that URL once a minute via `pg_net` (`20261224150000_email_outbox_cron.sql`), reading vault secret **names** `earthhitta_site_url` and `earthhitta_cron_secret` (same pair as `earthhitta-ops-jobs`; never hardcoded values). `CRON_SECRET` in Vercel must match the vault secret `earthhitta_cron_secret`.
+
+**Payment / expiry enqueue hooks (3B.4):** `lib/email/hooks.ts` builds idempotency keys `order:{id}:confirmation`, `order:{id}:failed`, and `order:{id}:expired`, plus template payloads, and wraps `enqueueEmailOutbox` so failures are caught and logged (template + order id + sanitized error only — never recipient, payload, or secrets). The Razorpay webhook enqueues confirmation on a successful `payment.captured` paid update (before shipment queue; duplicate captures enqueue at most once) and payment-failed on `payment.failed` only when the order is still `placed` and `failed`. Unpaid `place_order` enqueues nothing. A delayed `payment.failed` on a cancelled or expired order does not enqueue. `expire_stale_orders` (`20261224160000_expire_stale_orders_email.sql`) best-effort enqueues expired mail for newly expired unpaid/failed rows only; paid orders never get expired mail; enqueue exceptions never abort stock restore. Ship/cancel/return hooks remain 3B.5.
 
 Dry-run is active when `RESEND_API_KEY` is unset/blank, or `EMAIL_DRY_RUN` is `true`, or `VERCEL_ENV` is `preview` and `EMAIL_DRY_RUN` is not explicitly `false`. Live sends also need `EMAIL_FROM`. `EMAIL_PROVIDER` defaults to `resend`; any other non-empty value fails closed with a sanitized unsupported-provider error (no HTTP).
 
@@ -122,10 +124,11 @@ Owner decision **2026-12-24:** defer until Phase 3 completes. Same checklist as 
 
 ## Order Expiry
 
-Orders that remain `placed` with `payment_status` `unpaid` **or** `failed` for 30+ minutes automatically expire and their stock is restored exactly once. Paid orders are never expired. There is no separate retry-payment window after failure—the same 30-minute age gate applies. This is handled by `expire_stale_orders()` (replaced in `20261217100000_expire_failed_payment_orders.sql`), which:
+Orders that remain `placed` with `payment_status` `unpaid` **or** `failed` for 30+ minutes automatically expire and their stock is restored exactly once. Paid orders are never expired. There is no separate retry-payment window after failure—the same 30-minute age gate applies. This is handled by `expire_stale_orders()` (failed path in `20261217100000_expire_failed_payment_orders.sql`; expired-mail enqueue in `20261224160000_expire_stale_orders_email.sql`), which:
 
 - Selects only `status = 'placed'` and `payment_status in ('unpaid','failed')` with `expired_at is null` and `created_at` older than 30 minutes (row lock / WHERE re-check so a concurrent capture that already set `paid` cannot expire)
 - Restores line quantities to `products.stock` once, then sets `status = 'expired'` and `expired_at`
+- Best-effort enqueues `order:{id}:expired` / template `order_expired` into `email_outbox` for each newly expired row (duplicate runs enqueue at most once; enqueue errors are swallowed so stock restore always commits)
 - Runs opportunistically during each checkout (before `place_order` completes)
 - Runs via the existing pg_cron job every 15 minutes in production (`20261210050000_schedule_ops_crons.sql`)—no new schedule
 - Is idempotent and safe to run frequently (`expired_at` prevents a second stock restore)

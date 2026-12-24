@@ -1,7 +1,36 @@
 import { NextResponse } from "next/server";
+import {
+  enqueueOrderConfirmationEmail,
+  enqueueOrderPaymentFailedEmail,
+} from "@/lib/email/hooks";
 import { enqueueShipment } from "@/lib/ops/jobs";
 import { verifyRazorpayWebhook } from "@/lib/payments/razorpay";
 import { createServiceClient } from "@/lib/supabase/service";
+
+type OrderEmailRow = {
+  id: string;
+  email: string;
+  full_name: string | null;
+  id_text: string | null;
+  payment_status: string;
+  status: string;
+};
+
+async function loadOrderForEmail(
+  supabase: ReturnType<typeof createServiceClient>,
+  orderId: string,
+): Promise<OrderEmailRow | null> {
+  const { data, error } = await supabase
+    .from("orders")
+    .select("id, email, full_name, id_text, payment_status, status")
+    .eq("id", orderId)
+    .maybeSingle();
+  if (error) {
+    console.error("[Webhook] Failed to load order for email:", error.message);
+    return null;
+  }
+  return (data as OrderEmailRow | null) ?? null;
+}
 
 export async function POST(request: Request) {
   const raw = await request.text();
@@ -65,6 +94,12 @@ export async function POST(request: Request) {
     }
     
     if (data?.id) {
+      // Confirmation before shipment: must not depend on Shiprocket; best-effort never throws.
+      const paidOrder = await loadOrderForEmail(supabase, data.id);
+      if (paidOrder && paidOrder.payment_status === "paid") {
+        await enqueueOrderConfirmationEmail(paidOrder);
+      }
+
       try {
         await enqueueShipment(data.id);
       } catch (e) {
@@ -107,10 +142,28 @@ export async function POST(request: Request) {
       .update({ payment_status: "failed" })
       .eq("razorpay_order_id", payment.order_id)
       .eq("payment_status", "unpaid");
-      
+
     if (failError) {
       console.error("[Webhook] Failed to mark payment as failed:", failError.message);
       return NextResponse.json({ error: "Failed to mark payment as failed" }, { status: 500 });
+    }
+
+    // Best-effort failed mail after the status write. Never send for paid orders.
+    // Duplicate payment.failed webhooks enqueue at most once (order:{id}:failed).
+    const { data: failedOrder, error: failedLoadError } = await supabase
+      .from("orders")
+      .select("id, email, full_name, id_text, payment_status, status")
+      .eq("razorpay_order_id", payment.order_id)
+      .maybeSingle();
+    if (failedLoadError) {
+      console.error("[Webhook] Failed to load order for payment-failed email:", failedLoadError.message);
+    } else if (failedOrder) {
+      const row = failedOrder as OrderEmailRow;
+      // Only a still-open placed+failed order gets payment-failed mail.
+      // Delayed webhooks on cancelled/expired/paid rows stay silent.
+      if (row.payment_status === "failed" && row.status === "placed") {
+        await enqueueOrderPaymentFailedEmail(row);
+      }
     }
   }
 
