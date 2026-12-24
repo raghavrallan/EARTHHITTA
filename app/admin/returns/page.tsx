@@ -161,7 +161,7 @@ async function AdminReturns({
             : `No ${returnRequestStatusLabel(dbStatus ?? "")} requests.`}
         </EmptyNote>
       ) : (
-        <DeskTable className="min-w-[80rem]">
+        <DeskTable className="min-w-[72rem]">
           <thead>
             <tr>
               <th scope="col" className={deskHead}>
