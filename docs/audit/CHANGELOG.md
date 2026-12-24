@@ -6,6 +6,13 @@
 - `isPaidRevenueOrder` excludes returned orders (`returned_at != null`); dashboard, customers spentCents, and units sold selects include `returned_at`.
 - `/admin/orders/[id]` shows Confirm return & restore stock (zod + `markOrderReturnedAction`) when paid + eligible shipment and `returned_at` is null; after confirm shows a returned timestamp badge and hides the button.
 
+## 2026-12-23 (Phase 3 PR 3A.1 — ops jobs desk controls)
+
+- `/admin/operations` selects `ops_jobs.payload` and links `payload.orderId` to `/admin/orders/[id]`.
+- Admin **Retry** re-queues a failed job (`queued`, `attempts` reset, `run_after` now) via the service-role client; if `book_shipment` already has a shipment `awb`, the job is marked `done` without re-booking Shiprocket. `bookShipment` also short-circuits on existing `awb`.
+- Admin **Run now** calls `runOpsJobs(10)` after `requireAdmin()`. `/api/ops/jobs` bearer auth (`CRON_SECRET` / `JOBS_SECRET`) unchanged (401 when missing/wrong). No migration; RLS not weakened; paid-only booking and 5 attempts / 1-min backoff unchanged.
+- Review follow-up: Retry catch path uses the fixed notice “The job could not be retried.” (no shipment-queue copy / raw errors); Retry updates check the matched failed row and return `not_failed` on a concurrent miss; order links accept only UUID `payload.orderId`.
+
 ## 2026-12-23 (docs — Phase 1 / Phase 2 shipped sync)
 
 - Docs only: sync Markdown with merged Phase 1 (#30, #32, #23, #24, #25), data #29, and Phase 2 **5/5** (#56, #61, #59, #58, #62) after merging `shop-on-supabase` (including #19 / #58 / #68 / #70 / #69 / #20 / #21 / #17 / #22 / #74 / #73).
