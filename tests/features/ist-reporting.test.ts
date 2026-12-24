@@ -275,6 +275,30 @@ test("ordersCsv Date column uses the IST calendar day for a 01:00 IST order", ()
   assert.equal(dataLine.startsWith("2026-12-09,"), false);
   assert.match(csv, /^2026-12-10,/m);
   assert.doesNotMatch(csv, /^2026-12-09,/m);
+
+  // Malformed timestamp: istCalendarDay returns "" and CSV falls back to created_at.slice(0, 10)
+  assert.equal(istCalendarDay("not-a-timestamp"), "");
+  const fallbackCsv = ordersCsv([
+    {
+      created_at: "not-a-timestamp",
+      full_name: "Bea",
+      email: "bea@example.com",
+      phone: null,
+      line1: "1 Quiet Road",
+      city: "Mapusa",
+      region: "Goa",
+      postal_code: "403507",
+      items: "Oil × 1",
+      total_cents: 1000,
+      payment_status: "unpaid",
+      status: "placed",
+      awb: null,
+    },
+  ]);
+  assert.ok(
+    (fallbackCsv.split("\n")[1] ?? "").startsWith("not-a-time,"),
+    `expected slice(0, 10) fallback for malformed created_at, got ${JSON.stringify(fallbackCsv.split("\n")[1])}`,
+  );
 });
 
 test("customerOrderStats lastOrder uses istCalendarDay for a 01:00 IST order", () => {
@@ -293,6 +317,21 @@ test("customerOrderStats lastOrder uses istCalendarDay for a 01:00 IST order", (
   ]);
   assert.equal(stats.get("buyer")?.lastOrder, "2026-12-10");
   assert.notEqual(stats.get("buyer")?.lastOrder, "2026-12-09");
+
+  // Malformed timestamp: istCalendarDay returns "" and lastOrder falls back to created_at.slice(0, 10)
+  assert.equal(istCalendarDay("not-a-timestamp"), "");
+  const fallbackStats = customerOrderStats([
+    {
+      user_id: "fallback",
+      phone: "9000000002",
+      created_at: "not-a-timestamp",
+      status: "placed",
+      total_cents: 1000,
+      payment_status: "paid",
+      returned_at: null,
+    },
+  ]);
+  assert.equal(fallbackStats.get("fallback")?.lastOrder, "not-a-time");
 });
 
 test("dashboard, orders list, CSV export, and customer detail wire IST helpers (no UTC day bucketing)", () => {
