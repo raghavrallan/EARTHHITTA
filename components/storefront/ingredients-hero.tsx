@@ -1,4 +1,5 @@
 import { Photo } from "@/components/storefront/photo";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 
 interface IngredientsHeroProps {
   kicker: string;
@@ -77,9 +78,9 @@ export function IngredientsHero({
             <Photo
               src={specimenSrc}
               alt={specimenAlt}
-              sizes="(min-width: 1280px) 1200px, 100vw"
+              sizes={IMAGE_SIZES.ingredientsHero}
               className="object-cover object-center transition-transform duration-700 hover:scale-[1.01]"
-              priority
+              preload
             />
             <div
               className="pointer-events-none absolute inset-0 bg-gradient-to-t from-primary/70 via-transparent to-transparent"

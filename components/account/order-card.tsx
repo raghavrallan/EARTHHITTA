@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Photo } from "@/components/storefront/photo";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import { orderStatusLabel, paymentLabel } from "@/lib/account";
 import { formatMoney } from "@/lib/money";
 import type { AccountOrder } from "@/lib/queries/account";
@@ -25,7 +26,7 @@ export function OrderCard({ order }: { order: AccountOrder }) {
     <article className="grid gap-4 border border-outline-variant/80 bg-surface-low p-4 sm:grid-cols-[112px_1fr] sm:p-5">
       <div className="relative h-28 overflow-hidden bg-surface-container sm:h-full sm:min-h-28">
         {lead?.image ? (
-          <Photo src={lead.image} alt={lead.imageAlt ?? lead.name} sizes="112px" />
+          <Photo src={lead.image} alt={lead.imageAlt ?? lead.name} sizes={IMAGE_SIZES.cartThumb} />
         ) : null}
       </div>
       <div className="flex min-w-0 flex-col gap-3">

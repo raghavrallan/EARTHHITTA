@@ -11,6 +11,7 @@ import {
   evaluateCartLineIssues,
   type CartLineIssue,
 } from "@/lib/checkout-ux";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import { formatMoney } from "@/lib/money";
 import type { CartLine } from "@/lib/queries/commerce";
 import {
@@ -101,7 +102,7 @@ export function CartEditor({ lines, lineIssues }: CartEditorProps) {
           >
             <div className="relative h-32 w-full shrink-0 overflow-hidden rounded bg-surface-high sm:w-28">
               {line.image ? (
-                <Photo src={line.image} alt={line.imageAlt} sizes="112px" className="object-cover" />
+                <Photo src={line.image} alt={line.imageAlt} sizes={IMAGE_SIZES.cartThumb} className="object-cover" />
               ) : null}
               {isUnavailable ? (
                 <div className="absolute inset-0 flex items-center justify-center bg-surface/80">

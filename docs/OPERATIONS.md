@@ -120,6 +120,10 @@ Hosted schema updates use `npx supabase db push`, or `npx supabase db push --inc
 
 Root `app/layout.tsx` renders `<Analytics />` from `@vercel/analytics/next` and `<SpeedInsights />` from `@vercel/speed-insights/next`. Enable **Web Analytics** and **Speed Insights** for the project in the Vercel dashboard. No extra env vars; this repo does not set a Content-Security-Policy in `next.config.ts` or middleware, so Vercel script endpoints are not blocked. See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#project-setup).
 
+## Core Web Vitals & brand icons (Hobby)
+
+Phase 3 **3G.4** keeps the storefront on Vercel Hobby without extra always-on services. `lib/cwv-config.ts` exports `IMAGE_SIZES`, `IMAGE_FORMATS` / `IMAGE_MINIMUM_CACHE_TTL_SECONDS`, brand icon paths/colors, and `routeCachePolicy` / `PERSONALIZED_ROUTE_PREFIXES` so cart, checkout, account, admin, and API routes stay dynamic while public catalog/home/editorial may use `cacheComponents`. Optimized images use AVIF+WebP with a 31-day minimum cache TTL. Browser tab / home-screen icons are the Earthhitta botanical mark (`/favicon.ico`, `/icon.svg`, `/apple-icon.png`)—not the default Next.js “N”.
+
 ## Vercel deployments (Hobby quota)
 
 `vercel.json` → `git.deploymentEnabled` is the primary Hobby-quota gate ([#85](https://github.com/raghavrallan/EARTHHITTA/pull/85) / [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)): Vercel evaluates the branch allowlist at the Git webhook before creating any deployment record. Rules: `"*": false`, `"**/*": false`, then `"main": true`, `"shop-on-supabase": true`, `"release/*": true`. Only those three patterns trigger deployments; all other branches (`dev/*`, `tests/*`, `docs/*`, `cursor/*`, and the rest) create **0** Vercel deployments and use **0** of the 100/24h cap. `CANCELED` deployments from `ignoreCommand` alone still counted toward that cap, which is why the allowlist must run before a deployment is created. GitHub Actions still runs the full **7/7** CI gate (Lint, Type Check, Build, Feature Tests, Migration Tests, Database Tests, status-check) on PRs independently of this allowlist.

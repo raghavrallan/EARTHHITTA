@@ -16,6 +16,7 @@ import { OrderReturnConfirm } from "@/components/admin/order-return-confirm";
 import { PrintPackSlipButton } from "@/components/admin/print-pack-slip";
 import { formatOrderDate } from "@/components/account/order-card";
 import { Photo } from "@/components/storefront/photo";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { quietButton } from "@/components/ui/forms";
 import { requireAdmin } from "@/lib/auth";
@@ -81,14 +82,14 @@ async function AdminOrderDetail({
         <div className="flex flex-col gap-5">
           <div className="relative h-80 overflow-hidden bg-surface-container print:hidden sm:h-[420px]">
             {lead?.image ? (
-              <Photo src={lead.image} alt={lead.imageAlt ?? lead.name} sizes="(min-width: 1024px) 50vw, 100vw" priority />
+              <Photo src={lead.image} alt={lead.imageAlt ?? lead.name} sizes={IMAGE_SIZES.orderLead} preload />
             ) : null}
           </div>
           <ul className="flex flex-col gap-4">
             {order.items.map((item) => (
               <li key={item.id} className="grid grid-cols-[72px_1fr] gap-4 print:grid-cols-1">
                 <div className="relative h-[72px] overflow-hidden bg-surface-container print:hidden">
-                  {item.image ? <Photo src={item.image} alt={item.imageAlt ?? item.name} sizes="72px" /> : null}
+                  {item.image ? <Photo src={item.image} alt={item.imageAlt ?? item.name} sizes={IMAGE_SIZES.orderThumb} /> : null}
                 </div>
                 <div className="flex flex-col gap-1">
                   <div className="flex items-baseline justify-between gap-4">

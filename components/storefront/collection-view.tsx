@@ -4,6 +4,7 @@ import { CollectionFaq } from "@/components/storefront/collection-faq";
 import { Icon } from "@/components/storefront/icon";
 import { Photo } from "@/components/storefront/photo";
 import type { CollectionPageCopy } from "@/lib/collection-pages";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import { formatMoney } from "@/lib/money";
 import { productCardLinkLabel } from "@/lib/storefront-a11y";
 import type { Product } from "@/lib/types";
@@ -70,7 +71,7 @@ export function CollectionView({ collection, copy, products, faqEntries }: Colle
           </div>
           <div className="relative">
             <div className="relative h-[420px] overflow-hidden rounded-2xl bg-surface-container shadow-lg sm:h-[520px]">
-              <Photo src={collection.image} alt={collection.imageAlt} priority sizes="(min-width: 1024px) 40vw, 100vw" />
+              <Photo src={collection.image} alt={collection.imageAlt} preload sizes={IMAGE_SIZES.mediaForty} />
             </div>
             <p className="mt-4 max-w-md font-body text-body text-on-surface-variant">{copy.imageCaption}</p>
           </div>
@@ -136,7 +137,7 @@ export function CollectionView({ collection, copy, products, faqEntries }: Colle
                       src={product.image}
                       alt={product.imageAlt}
                       className="object-cover transition duration-500 group-hover:scale-105"
-                      sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                      sizes={IMAGE_SIZES.productGrid}
                     />
                     {product.badge ? (
                       <span className="absolute top-3 left-3 rounded bg-primary px-2.5 py-1 font-body text-label-sm text-on-primary">

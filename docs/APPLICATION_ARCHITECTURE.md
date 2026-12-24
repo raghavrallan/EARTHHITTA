@@ -61,7 +61,7 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 
 ## Rendering
 
-`cacheComponents` is on. `connection()`, `cookies()`, and `new Date()` during a page render sit inside that page's `<Suspense>`. The account layout and the admin layout each wrap their shell the same way, and each page still wraps its own read. The fallback is `RouteLoading`: the wordmark leaf inside a thin ring, on the cream surface. `app/loading.tsx` uses the same mark for a full-page wait.
+`cacheComponents` is on. `connection()`, `cookies()`, and `new Date()` during a page render sit inside that page's `<Suspense>`. The account layout and the admin layout each wrap their shell the same way, and each page still wraps its own read. The fallback is `RouteLoading`: the wordmark leaf inside a thin ring, on the cream surface. `app/loading.tsx` uses the same mark for a full-page wait. `lib/cwv-config.ts` documents which path prefixes stay dynamic (`/cart`, `/checkout`, `/account`, `/admin`, `/api`, auth pages) versus cacheable public catalog/editorial routes; storefront `Photo` uses shared `IMAGE_SIZES` and Next 16 `preload` for LCP heroes only. Brand icons are `app/favicon.ico`, `app/icon.svg`, and `app/apple-icon.png` (metadata file conventions).
 
 ## Storefront editorial pages
 

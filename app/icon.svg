@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="EARTHHITTA">
+  <!-- Brand mark matches components/storefront/wordmark.tsx; palette from app/globals.css -->
+  <rect width="32" height="32" fill="#fdf9ef"/>
+  <circle cx="16" cy="16" r="14.5" fill="none" stroke="#1e3423" stroke-width="1"/>
+  <path
+    fill="#1e3423"
+    d="M16 5.5c.5 4.2 3.4 7.2 7 8.2-3.6 1-6.5 4-7 8.3-.5-4.3-3.4-7.3-7-8.3 3.6-1 6.5-4 7-8.2Z"
+  />
+</svg>

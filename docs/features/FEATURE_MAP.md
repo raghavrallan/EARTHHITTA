@@ -383,6 +383,14 @@ assertion: Storefront skip-to-content and main landmark, unique aria-labels from
 ```
 
 ```feature
+id: cwv-caching-favicon
+status: tested
+code: lib/cwv-config.ts, next.config.ts, components/storefront/photo.tsx, components/storefront/hero.tsx, app/favicon.ico, app/icon.svg, app/apple-icon.png
+test: tests/features/cwv-caching-favicon.test.ts
+assertion: Brand favicon/icon/apple-icon match the Earthhitta wordmark palette; IMAGE_SIZES and preload wire into Photo; next/image formats and minimumCacheTTL come from cwv-config; routeCachePolicy keeps cart checkout account admin and api dynamic.
+```
+
+```feature
 id: announcement
 status: tested
 code: lib/announcement.ts, lib/queries/frame.ts, lib/queries/home.ts, app/admin/settings/page.tsx
