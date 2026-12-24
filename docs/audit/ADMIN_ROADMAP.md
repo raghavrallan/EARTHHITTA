@@ -1,6 +1,6 @@
 # Admin desk roadmap
 
-**Date:** 2026-12-09 (walk). **Status update:** 2026-12-23 on `shop-on-supabase`.
+**Date:** 2026-12-09 (walk). **Status update:** 2026-12-24 on `shop-on-supabase` (Wave 3A complete).
 **Branch reviewed:** `shop-on-supabase`
 **Scope:** product and UX of the admin desk. Catalog prices are seeded placeholders. This review does not propose price changes.
 
@@ -17,7 +17,19 @@ Phase 1 ([phase-1.md](../phases/phase-1.md)) closed the walk bugs and the listed
 | 3.13 product image upload (`product-images`, 5 MB jpeg/png/webp/avif) | [#25](https://github.com/raghavrallan/EARTHHITTA/pull/25) |
 | Journal `author` + collection `headline` desk editors | [#29](https://github.com/raghavrallan/EARTHHITTA/pull/29) |
 
-Phase 2 shipped 5/5 (not desk-roadmap bugs, but related): no anon→service-role fallback (#56), customer shipment tracking (#61), failed-payment expiry (#59), admin pack slip + print §2.1 / §3.5 (#58), SEO foundations (#62). **Still open from this roadmap:** §1.11–1.16 and other P2 items below (filter retention, phone layout, jobs retry, etc.).
+Phase 2 shipped 5/5 (not desk-roadmap bugs, but related): no anon→service-role fallback (#56), customer shipment tracking (#61), failed-payment expiry (#59), admin pack slip + print §2.1 / §3.5 (#58), SEO foundations (#62).
+
+Phase 3 Wave **3A** shipped 5/5 into `shop-on-supabase` (see [phase-3.md](../phases/phase-3.md#wave-3a-shipped-55)):
+
+| Item | Shipped |
+| --- | --- |
+| 1.16 jobs payload link + Retry + Run now | [#72](https://github.com/raghavrallan/EARTHHITTA/pull/72) (3A.1) |
+| 1.11 expired filter + fulfill/cancel query preserve | [#75](https://github.com/raghavrallan/EARTHHITTA/pull/75) (3A.2) |
+| 3.3 manual refund notes ledger (`order_refund_notes`) | [#73](https://github.com/raghavrallan/EARTHHITTA/pull/73) (3A.3) |
+| 3.9 post-ship return confirm + stock restore (`mark_order_returned`); revenue excludes `returned_at` | [#78](https://github.com/raghavrallan/EARTHHITTA/pull/78) (3A.4) |
+| 1.15 admin `error.tsx` + ops diagnostics strip + ops 5xx generic body | [#80](https://github.com/raghavrallan/EARTHHITTA/pull/80) (3A.5) |
+
+**Still open from this roadmap:** §1.12–1.14 (phone layout, a11y names, IST reporting) and remaining §2 / §3 items not covered by Wave 3A (newsletter desk, stock ledger, promos, settings copy, customer detail/notes, etc. → Phase 3 waves 3B–3G).
 
 Security findings that are already fixed (payment check on fulfill, self-role and last-admin guards, minimum order on the settings form, image host checks, `enqueue_ops_job` limited to the service role) stay in [ADMIN_AUDIT.md](ADMIN_AUDIT.md). Sections below keep the original walk wording as the historical record.
 
@@ -25,7 +37,7 @@ Security findings that are already fixed (payment check on fulfill, self-role an
 
 The desk was walked in a browser against the local Supabase stack and `next dev` on `localhost:3000`. No hosted project keys were used. Screenshots are in [admin-screens/](admin-screens/). The red **N** mark in some shots is the local Next.js dev indicator.
 
-Routes that existed and were opened on the walk: `/admin`, `/admin/products` (new, edit, validation, slug clash, stock), `/admin/orders` (list, search, fulfill, cancel), `/admin/operations` (weights, queue shipment, jobs), `/admin/customers` (role change), `/admin/settings`, `/admin/journal`, `/admin/seo`, plus the same desk at 390px wide. At walk time there was no `/admin/orders/[id]`, no reviews screen, and no sign-out control in the desk chrome. **Today on `shop-on-supabase`:** reviews, sign-out, and read-only `/admin/orders/[id]` pack slip + print (#58) shipped.
+Routes that existed and were opened on the walk: `/admin`, `/admin/products` (new, edit, validation, slug clash, stock), `/admin/orders` (list, search, fulfill, cancel), `/admin/operations` (weights, queue shipment, jobs), `/admin/customers` (role change), `/admin/settings`, `/admin/journal`, `/admin/seo`, plus the same desk at 390px wide. At walk time there was no `/admin/orders/[id]`, no reviews screen, and no sign-out control in the desk chrome. **Today on `shop-on-supabase`:** reviews, sign-out, `/admin/orders/[id]` pack slip + print (#58), expired filter + query preserve (#75), refund notes (#73), return confirm (#78), ops Retry/Run now + diagnostics (#72 / #80), and desk `error.tsx` (#80) shipped.
 
 Effort: **S** is one screen, a label, or a query filter, with no migration. **M** is a new screen or a careful change to an existing RPC. **L** is a new table, a checkout change, or new RLS.
 
@@ -211,7 +223,7 @@ The cards say "Excludes cancelled". The previous-period comparison is omitted wh
 
 **Priority:** P1.
 
-### 1.11 Actions throw away the filter, and Expired is not a filter — P1 — S
+### 1.11 Actions throw away the filter, and Expired is not a filter — P1 — S — **Shipped** ([#75](https://github.com/raghavrallan/EARTHHITTA/pull/75) / 3A.2)
 
 **Where:** `notice()` in [`app/admin/actions.ts`](../../app/admin/actions.ts) redirects to the bare path. `orderStatusParam` in [`app/admin/desk.ts`](../../app/admin/desk.ts) allows `placed`, `fulfilled`, and `cancelled`.
 
@@ -267,7 +279,7 @@ The cards say "Excludes cancelled". The previous-period comparison is omitted wh
 
 **Priority:** P2.
 
-### 1.15 A thrown desk error uses the shop error page — P2 — S
+### 1.15 A thrown desk error uses the shop error page — P2 — S — **Shipped** ([#80](https://github.com/raghavrallan/EARTHHITTA/pull/80) / 3A.5)
 
 **Where:** `app/error.tsx`. There is no `app/admin/error.tsx`. Failed Supabase reads `throw new Error(failure.message)` from the page.
 
@@ -281,7 +293,7 @@ The cards say "Excludes cancelled". The previous-period comparison is omitted wh
 
 **Priority:** P2.
 
-### 1.16 The jobs list cannot be acted on — P1 — S
+### 1.16 The jobs list cannot be acted on — P1 — S — **Shipped** ([#72](https://github.com/raghavrallan/EARTHHITTA/pull/72) / 3A.1; diagnostics strip [#80](https://github.com/raghavrallan/EARTHHITTA/pull/80) / 3A.5)
 
 **Where:** [`app/admin/operations/page.tsx`](../../app/admin/operations/page.tsx). The runner is `runOpsJobs` in [`lib/ops/jobs.ts`](../../lib/ops/jobs.ts).
 
@@ -433,7 +445,7 @@ Included only where the schema or the desk already has a place to hang the work.
 
 **Priority:** P1.
 
-### 3.3 A manual refund note on the order — P1 — M
+### 3.3 A manual refund note on the order — P1 — M — **Shipped** ([#73](https://github.com/raghavrallan/EARTHHITTA/pull/73) / 3A.3)
 
 **Exists:** paid orders cannot be cancelled. The RPC says to contact support for a refund. The Razorpay webhook rejects a payment on an expired order and tells the operator a manual refund is required (`app/api/razorpay/webhook/route.ts`, `docs/OPERATIONS.md`). There is no refund table and no Razorpay refund call.
 
@@ -517,7 +529,7 @@ Included only where the schema or the desk already has a place to hang the work.
 
 **Priority:** P2.
 
-### 3.9 Returns, using the shipment status that already exists — P2 — M
+### 3.9 Returns, using the shipment status that already exists — P2 — M — **Shipped** ([#78](https://github.com/raghavrallan/EARTHHITTA/pull/78) / 3A.4)
 
 **Exists:** `shipments.status` allows `returned`. Nothing in the desk sets it. Cancel is refused once any shipment row exists.
 

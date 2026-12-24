@@ -5,30 +5,49 @@
 - New migration `20261224140000_email_outbox.sql`: `email_outbox` table (`template`, `to_email`, nullable `order_id` on delete set null, `payload`, `status` queued/processing/sent/failed, `attempts`, unique `idempotency_key`, `last_error`, `run_after`, `created_at`) with claim index on `(status, run_after)` where queued. Admin-select RLS via `is_admin()`; no anon/customer select/insert/update/delete. Service-role-only `SECURITY DEFINER` `enqueue_email_outbox` (`search_path = public, pg_temp`, PUBLIC/anon/authenticated execute revoked) returns existing id on duplicate `idempotency_key`. Local/CI only until owner applies on hosted. No provider, cron, or order/payment hooks yet (3B.2–3B.5).
 - `lib/email/outbox.ts`: zod-validated `enqueueEmailOutbox` via the service-role client; exports `EmailOutboxStatus`, `EmailOutboxRow`, and enqueue input/result types. Errors stay generic (no recipient/payload/secret logging).
 
-## 2026-12-24 (Vercel git.deploymentEnabled Hobby gate)
+## 2026-12-24 (docs — Phase 3 Wave 3A sync + www cutover checklist)
 
-- `vercel.json` adds `git.deploymentEnabled` minimatch rules so only `main`, `shop-on-supabase`, and `release/*` create Vercel deployments; all other branches (`dev/*`, `tests/*`, `docs/*`, `cursor/*`, …) create 0 deployment records and use 0 of the Hobby 100/24h cap. `ignoreCommand` → `scripts/vercel-ignore.sh` stays as defense-in-depth on allowlisted branches (script-level branch allowlist + docs/tests-only skips still yield `CANCELED`, which previously still counted toward quota when used alone). Documented in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`. Ported from `main` (#84 / `f0c558ce`).
+- Docs only on `shop-on-supabase`: mark Wave **3A complete (5/5)** — [#72](https://github.com/raghavrallan/EARTHHITTA/pull/72) (`19bdb3d3`), [#75](https://github.com/raghavrallan/EARTHHITTA/pull/75) (`cc989e5e`), [#73](https://github.com/raghavrallan/EARTHHITTA/pull/73) (`87d299eb`), [#78](https://github.com/raghavrallan/EARTHHITTA/pull/78) (`39e35767`), [#80](https://github.com/raghavrallan/EARTHHITTA/pull/80) (`4b27abc7`).
+- Record deferred `www.earthhitta.com` production cutover checklist (Vault `earthhitta_site_url`, Auth Site URL / redirects, Vercel prod bake of `NEXT_PUBLIC_SITE_URL`, optional GoDaddy `www` CNAME) — owner decision 2026-12-24; run only after Phase 3 finishes. `NEXT_PUBLIC_SITE_URL=https://www.earthhitta.com` is already live on `main` (`f0c558ce`, [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)); hosted Supabase Vault + Auth URL steps remain pending owner confirmation.
+- Note Wave 3A migrations `20261224120000_order_refund_notes.sql` and `20261224130000_mark_order_returned.sql` remain **local/CI-only** until owner approves hosted apply.
+- Reconcile adjacent entries already on this branch without duplicating behavior: Web Analytics [#69](https://github.com/raghavrallan/EARTHHITTA/pull/69), Vercel ignore allowlist [#74](https://github.com/raghavrallan/EARTHHITTA/pull/74), Phase 1/2 docs sync [#66](https://github.com/raghavrallan/EARTHHITTA/pull/66). Fix design backlog row for merged journal article [#20](https://github.com/raghavrallan/EARTHHITTA/pull/20).
 
-## 2026-12-24 (Phase 3 PR 3A.5 — admin error boundary + ops diagnostics)
+## 2026-12-24 (Vercel git.deploymentEnabled Hobby gate) — #85 `70a82d1d`
+
+- `vercel.json` adds `git.deploymentEnabled` minimatch rules so only `main`, `shop-on-supabase`, and `release/*` create Vercel deployments (`"*": false`, `"**/*": false`, then `"main": true`, `"shop-on-supabase": true`, `"release/*": true`); all other branches (`dev/*`, `tests/*`, `docs/*`, `cursor/*`, …) create 0 deployment records and use 0 of the Hobby 100/24h cap. `ignoreCommand` → `scripts/vercel-ignore.sh` stays as defense-in-depth on allowlisted branches (script-level branch allowlist + docs/tests-only skips still yield `CANCELED`, which previously still counted toward quota when used alone). Documented in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`. Ported from `main` ([#84](https://github.com/raghavrallan/EARTHHITTA/pull/84) / `f0c558ce`).
+
+## 2026-12-24 (Phase 3 PR 3A.5 — admin error boundary + ops diagnostics) — #80 `4b27abc7`
 
 - New `app/admin/error.tsx` desk error boundary names the current admin section, offers Try again (`retry`/`reset`), and links back to `/admin`. Does not show stacks, Postgres text, or PII. Storefront `app/error.tsx` unchanged.
 - `/admin/operations` adds a read-only Ops diagnostics strip: open failed count (+ last-24h failed), queued, running, latest failure timestamp (newest failed `locked_at`, else `created_at`), latest run (`locked_at`). No secrets, env values, or stack traces in the strip. Coordinates with existing Jobs Retry / Run now controls.
 - `GET`/`POST /api/ops/jobs` 5xx body is now `{ error: "Failed to process ops jobs" }` (no `error.message` leak); details logged server-side. Bearer 401 unchanged. Razorpay webhook 5xx bodies already plain/`{ error }` only (verified, no change).
 
-## 2026-12-24 (Phase 3 PR 3A.4 — mark order returned)
+## 2026-12-24 (Phase 3 PR 3A.4 — mark order returned) — #78 `39e35767`
 
 - New migration `20261224130000_mark_order_returned.sql`: `orders.returned_at`; admin-only `SECURITY DEFINER` `mark_order_returned` (fixed `search_path`, PUBLIC/anon execute revoked) locks the order, requires paid + shipment in `booked`/`in_transit`/`delivered`/`returned`, sets `returned_at`, marks eligible shipments `returned`, restores `order_items` stock once; second call is a jsonb no-op. `product_units_sold` excludes `returned_at` not null. Local/CI only until owner applies on hosted. `cancel_order` unpaid/paid rules unchanged.
 - `isPaidRevenueOrder` excludes returned orders (`returned_at != null`); dashboard, customers spentCents, and units sold selects include `returned_at`.
 - `/admin/orders/[id]` shows Confirm return & restore stock (zod + `markOrderReturnedAction`) when paid + eligible shipment and `returned_at` is null; after confirm shows a returned timestamp badge and hides the button.
 
-## 2026-12-23 (Phase 3 PR 3A.1 — ops jobs desk controls)
+## 2026-12-23 (Phase 3 PR 3A.3 — manual refund notes) — #73 `87d299eb`
+
+- New migration `20261224120000_order_refund_notes.sql`: `order_refund_notes` table (`amount_paise`, `note`, `created_by`, `created_at`) with admin-only select/insert RLS via `is_admin()`; anon/customer denied; no update/delete policies. Local/CI only until owner applies on hosted.
+- `/admin/orders/[id]` shows a newest-first manual refund notes ledger and append form (amount in ₹ + note). `appendOrderRefundNote` requires `requireAdmin()`, validates with zod (amount capped at Postgres `int4` max), inserts via the cookie-session client. UI copy states the ledger is out-of-band and does not trigger a Razorpay refund. `created_by` uses `on delete set null`. `cancel_order` unpaid/paid rules unchanged.
+
+## 2026-12-23 (Phase 3 PR 3A.2 — orders expired filter) — #75 `cc989e5e`
+
+- `/admin/orders` status filter accepts `expired` (`orderStatusParam` / `parseOrdersDeskQuery`); CSV export stays in sync.
+- Fulfill and cancel redirects keep active `status`, `q`, `from`, `to`, and `page` alongside the action notice (`ordersActionReturnQuery`).
+- Order status transitions unchanged (still `fulfill_order` / `cancel_order` RPCs). No migration.
+- Desk UI screenshot: `docs/audit/screenshots/admin-orders-status-expired.png` (`?status=expired`).
+
+## 2026-12-23 (Phase 3 PR 3A.1 — ops jobs desk controls) — #72 `19bdb3d3`
 
 - `/admin/operations` selects `ops_jobs.payload` and links `payload.orderId` to `/admin/orders/[id]`.
 - Admin **Retry** re-queues a failed job (`queued`, `attempts` reset, `run_after` now) via the service-role client; if `book_shipment` already has a shipment `awb`, the job is marked `done` without re-booking Shiprocket. `bookShipment` also short-circuits on existing `awb`.
 - Admin **Run now** calls `runOpsJobs(10)` after `requireAdmin()`. `/api/ops/jobs` bearer auth (`CRON_SECRET` / `JOBS_SECRET`) unchanged (401 when missing/wrong). No migration; RLS not weakened; paid-only booking and 5 attempts / 1-min backoff unchanged.
 - Review follow-up: Retry catch path uses the fixed notice “The job could not be retried.” (no shipment-queue copy / raw errors); Retry updates check the matched failed row and return `not_failed` on a concurrent miss; order links accept only UUID `payload.orderId`.
 
-## 2026-12-23 (docs — Phase 1 / Phase 2 shipped sync)
+## 2026-12-23 (docs — Phase 1 / Phase 2 shipped sync) — #66 `aeb50b7f`
 
 - Docs only: sync Markdown with merged Phase 1 (#30, #32, #23, #24, #25), data #29, and Phase 2 **5/5** (#56, #61, #59, #58, #62) after merging `shop-on-supabase` (including #19 / #58 / #68 / #70 / #69 / #20 / #21 / #17 / #22 / #74 / #73).
 - DEPLOYMENT_GUIDE: full migration list through `20261224120000`; document `npx supabase db push --include-all` for out-of-order pending hosted versions; accurate env **name** list (incl. publishable alternate, `CRON_SECRET`, `JOBS_URL`, platform ignore-build vars). OPERATIONS / SUPABASE_CONFIGURATION match.
@@ -36,23 +55,13 @@
 - BUSINESS_LOGIC / APPLICATION_WORKFLOWS / APPLICATION_ARCHITECTURE / API_AND_SERVICE_DOCUMENTATION: rate limit, service client before `createRazorpayOrder`, webhook 5xx on missing service role, `saveSettings` minimum order, image upload orphan-on-dismiss minor; pack slip `/admin/orders/[id]` from #58.
 - ADMIN_ROADMAP / phases README + phase-1/2 status headers / docs README / BUGS open table / ISSUES_AND_RESOLUTIONS: mark Phase 1 and Phase 2 shipped (PR4 no longer open); Phase 3 index from #70 kept; Web Analytics (#69), journal (#20), collection pages (#21), shop dispensary (#17), ingredients (#22), and Vercel branch allowlist (#74) notes kept; do not rewrite Phase 1 Open question 9 (already resolved in #42).
 
+## 2026-12-24 (devops — Vercel branch allowlist) — #74 `0b345f5c`
 
-## 2026-12-24 (devops — Vercel branch allowlist)
+- `scripts/vercel-ignore.sh` skips preview builds unless `VERCEL_GIT_COMMIT_REF` is `main`, `shop-on-supabase`, or `release/*` (PR/feature branches rely on GitHub Actions 7/7 CI). Allowlisted previews still skip docs/markdown/tests-only ranges since `VERCEL_GIT_PREVIOUS_SHA`. Production always builds; empty `VERCEL_GIT_COMMIT_REF` fails open to a build. Stays under Vercel Hobby 100 deploys/24h. Documented in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`.
 
-- `scripts/vercel-ignore.sh` skips preview builds unless `VERCEL_GIT_COMMIT_REF` is `main`, `shop-on-supabase`, or `release/*` (PR/feature branches rely on GitHub Actions CI). Allowlisted previews still skip docs/markdown/tests-only ranges since `VERCEL_GIT_PREVIOUS_SHA`. Production always builds; empty `VERCEL_GIT_COMMIT_REF` fails open to a build. Documented in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`.
+## 2026-12-23 (Vercel Web Analytics) — #69 `75d07525`
 
-## 2026-12-23 (Phase 3 PR 3A.3 — manual refund notes)
-
-- New migration `20261224120000_order_refund_notes.sql`: `order_refund_notes` table (`amount_paise`, `note`, `created_by`, `created_at`) with admin-only select/insert RLS via `is_admin()`; anon/customer denied; no update/delete policies. Local/CI only until owner applies on hosted.
-- `/admin/orders/[id]` shows a newest-first manual refund notes ledger and append form (amount in ₹ + note). `appendOrderRefundNote` requires `requireAdmin()`, validates with zod (amount capped at Postgres `int4` max), inserts via the cookie-session client. UI copy states the ledger is out-of-band and does not trigger a Razorpay refund. `created_by` uses `on delete set null`. `cancel_order` unpaid/paid rules unchanged.
-
-## 2026-12-23 (Phase 3 PR 3A.2 — orders expired filter)
-
-- `/admin/orders` status filter accepts `expired` (`orderStatusParam` / `parseOrdersDeskQuery`); CSV export stays in sync.
-- Fulfill and cancel redirects keep active `status`, `q`, `from`, `to`, and `page` alongside the action notice (`ordersActionReturnQuery`).
-- Order status transitions unchanged (still `fulfill_order` / `cancel_order` RPCs). No migration.
-- Desk UI screenshot: `docs/audit/screenshots/admin-orders-status-expired.png` (`?status=expired`).
-
+- Root `app/layout.tsx` renders `<Analytics />` from `@vercel/analytics/next` so page views are collected on Vercel deployments. No CSP/header changes (`next.config.ts` does not set a Content-Security-Policy). Enable Web Analytics for the project in the Vercel dashboard if it is not already on.
 
 ## 2026-12-10 (Shop dispensary layout)
 
@@ -67,11 +76,6 @@
 - `listCatalog` selects `eyebrow`, `headline`, `image_url`, and `image_alt` on collections (read-only; no schema change for this PR’s image/eyebrow fields; `headline` comes from the data migration on base).
 - Collection sections use `py-space-xl` (48px) after G1 landed the token.
 - Live header, ₹ pricing, login-required bag, and real catalog products stay as-is. Stitch product filter tabs and collection-specific FAQ wording are not implemented (need taxonomy / CMS content).
-
-
-## 2026-12-23 (Vercel Web Analytics)
-
-- Root `app/layout.tsx` renders `<Analytics />` from `@vercel/analytics/next` so page views are collected on Vercel deployments. No CSP/header changes (`next.config.ts` does not set a Content-Security-Policy). Enable Web Analytics for the project in the Vercel dashboard if it is not already on.
 
 
 ## 2026-12-23 (release workflow v1)

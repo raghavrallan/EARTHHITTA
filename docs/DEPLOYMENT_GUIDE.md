@@ -69,7 +69,8 @@ Before deployment, ensure the hosted Supabase project has the migrations under `
 - `20261217100000_expire_failed_payment_orders.sql` — Expire failed as well as unpaid
 - `20261217110000_customer_order_shipment.sql` — `get_own_order_shipment`
 - `20261224000000_journal_posts_author.sql` / `20261224010000_collections_headline.sql` — Journal author + collection headline
-- `20261224120000_order_refund_notes.sql` — Admin-only `order_refund_notes` ledger for manual / out-of-band refund notes
+- `20261224120000_order_refund_notes.sql` — Admin-only `order_refund_notes` ledger for manual / out-of-band refund notes (**local/CI only** until Phase 3 finishes and the owner approves hosted apply)
+- `20261224130000_mark_order_returned.sql` — `orders.returned_at` + admin-only `mark_order_returned` RPC; paid revenue / `product_units_sold` exclude returned (**local/CI only** until Phase 3 finishes and the owner approves hosted apply)
 
 ### Applying pending hosted migrations
 
@@ -115,9 +116,9 @@ Branches such as `dev/*`, `tests/*`, `docs/*`, and `cursor/*` create **0** Verce
 
 ### Ignored Build Step (branch allowlist + docs/tests)
 
-On allowlisted branches only, `ignoreCommand` remains as defense-in-depth: `vercel.json` sets it to `bash scripts/vercel-ignore.sh` so preview pushes can still skip the build after a deployment record exists.
+On allowlisted branches only, `ignoreCommand` remains as defense-in-depth: `vercel.json` sets it to `bash scripts/vercel-ignore.sh` (shipped in [#74](https://github.com/raghavrallan/EARTHHITTA/pull/74); Hobby gate via `git.deploymentEnabled` in [#85](https://github.com/raghavrallan/EARTHHITTA/pull/85) / [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)) so preview pushes can still skip the build after a deployment record exists.
 
-**Branch allowlist (script-level):** Preview builds continue only for `main`, `shop-on-supabase`, and `release/*`. Individual PR/feature branches (`dev/*`, `tests/*`, `docs/*`, `cursor/*`, and other one-off branches) skip via `ignoreCommand` if a deployment record was created — GitHub Actions already runs Lint, Type Check, Build, Feature Tests, Migration Tests, and Database Tests on those PRs.
+**Branch allowlist (script-level):** Preview builds continue only for `main`, `shop-on-supabase`, and `release/*`. Individual PR/feature branches (`dev/*`, `tests/*`, `docs/*`, `cursor/*`, and other one-off branches) skip via `ignoreCommand` if a deployment record was created — GitHub Actions already runs the full **7/7** CI gate (Lint, Type Check, Build, Feature Tests, Migration Tests, Database Tests, status-check) on those PRs.
 
 On allowlisted preview branches, the script then diffs `$VERCEL_GIT_PREVIOUS_SHA..HEAD` (the last successfully deployed commit on the branch), not only `HEAD^`. That way a multi-commit push whose tip is docs-only still builds if an earlier commit in the range touched app code.
 
@@ -143,7 +144,7 @@ Configure these environment variables in Vercel for each environment (Production
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL | Yes | `https://yagjnglohlhdazcabxvv.supabase.co` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase publishable/anon key (from project settings) | Yes | Env **name** only in docs; or use `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Alternate public key name accepted by `lib/env.ts` / `proxy.ts` | No | Used only when anon key is unset |
-| `NEXT_PUBLIC_SITE_URL` | Canonical storefront origin for sitemap, robots, and metadata | No | Leave unset to use `https://earthhitta.vercel.app` in production; previews fall back to `VERCEL_URL` |
+| `NEXT_PUBLIC_SITE_URL` | Canonical storefront origin for sitemap, robots, and metadata | No | Production on `main` already bakes `https://www.earthhitta.com` (`f0c558ce`, [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)). Leave unset on other envs to fall back to `https://earthhitta.vercel.app` when `VERCEL_ENV=production`, else `VERCEL_URL` on previews |
 
 #### Server-Only Secrets
 
@@ -175,8 +176,8 @@ Configure these environment variables in Vercel for each environment (Production
 In the Supabase dashboard for project `yagjnglohlhdazcabxvv`:
 
 1. **Authentication → URL Configuration:**
-   - Site URL: `https://your-domain.vercel.app` (your production URL)
-   - Redirect URLs: Add `https://your-domain.vercel.app/auth/callback`
+   - Site URL: currently the Vercel production host (`https://earthhitta.vercel.app`); switch to `https://www.earthhitta.com` only at [cutover](#wwwearthhittacom-production-cutover-deferred)
+   - Redirect URLs: include the matching `/auth/callback` for the active Site URL (and keep preview URLs as needed)
 
 2. **Authentication → Email:**
    - Enable email confirmations
@@ -307,6 +308,19 @@ select vault.create_secret('your-random-secure-cron-secret', 'earthhitta_cron_se
 select vault.update_secret(id, 'new-value', 'earthhitta_site_url') 
 from vault.secrets where name = 'earthhitta_site_url';
 ```
+
+## `www.earthhitta.com` production cutover (deferred)
+
+Owner decision **2026-12-24:** defer the custom-domain cutover until **Phase 3 completes** (all waves merged, hosted migrations approved, owner yes for prod). Do not run these steps during Wave 3A–3G feature work. Env **names** and public URLs only — never secret values.
+
+| Step | Status | Action |
+| --- | --- | --- |
+| 1. Vault site URL | **Pending** owner confirmation | Hosted Supabase Vault: update secret **name** `earthhitta_site_url` (used by `earthhitta-ops-jobs` pg_cron via `pg_net`) from `https://earthhitta.vercel.app` to `https://www.earthhitta.com` (no trailing slash). |
+| 2. Auth URLs | **Pending** owner confirmation | Hosted Supabase Auth → URL Configuration: Site URL `https://www.earthhitta.com`; Redirect URLs include `https://www.earthhitta.com/auth/callback` (and keep any still-needed preview URLs until cutover is verified). |
+| 3. Vercel prod bake | **Done** on `main` (`f0c558ce`, [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)) | `NEXT_PUBLIC_SITE_URL=https://www.earthhitta.com` is already live in the production build (sitemap, robots, metadata). No further prod redeploy required for this env name alone. |
+| 4. Optional DNS | Optional | GoDaddy `www` CNAME may be pointed from `earthhitta.com.` to Vercel’s rank-1 target `f7a8aad3f118220a.vercel-dns-017.com.` when the owner is ready to prefer that DNS shape. |
+
+Also mirrored in [OPERATIONS.md](OPERATIONS.md#wwwearthhittacom-production-cutover-deferred) and [phases/phase-3.md](phases/phase-3.md#wave-3a-shipped-55).
 
 ## Post-Deployment
 

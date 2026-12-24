@@ -1,7 +1,7 @@
 # Database schema
 
 Migrations live in `supabase/migrations/`. Catalog seed: `supabase/seed.sql`.  
-Hosted apply is owner/devops (`npx supabase db push`, or `npx supabase db push --include-all` when pending versions are out of order—see [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md)). Newer files include `20261224000000_journal_posts_author.sql`, `20261224010000_collections_headline.sql`, `20261224120000_order_refund_notes.sql`, `20261224130000_mark_order_returned.sql`, and `20261224140000_email_outbox.sql`. This repo runs migrations only on the local stack from CI.
+Hosted apply is owner/devops (`npx supabase db push`, or `npx supabase db push --include-all` when pending versions are out of order—see [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md)). Newer files include `20261224000000_journal_posts_author.sql`, `20261224010000_collections_headline.sql`, `20261224120000_order_refund_notes.sql`, `20261224130000_mark_order_returned.sql`, and `20261224140000_email_outbox.sql`. The two Wave 3A migrations (`order_refund_notes`, `mark_order_returned`) remain **local/CI-only** until Phase 3 finishes and the owner approves applying them to hosted Supabase. This repo runs migrations only on the local stack from CI.
 
 
 Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. Catalog tables use `uuid` plus a unique `slug`.
