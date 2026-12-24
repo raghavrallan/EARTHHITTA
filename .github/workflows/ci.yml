@@ -155,8 +155,8 @@ jobs:
                 AND pronamespace = 'public'::regnamespace;
             ")"
             place_args="${place_args//[[:space:]]/}"
-            if [ "$place_args" != "8" ]; then
-              echo "ERROR ($phase): public.place_order should have 8 arguments, found '${place_args:-none}'"
+            if [ "$place_args" != "9" ]; then
+              echo "ERROR ($phase): public.place_order should have 9 arguments, found '${place_args:-none}'"
               exit 1
             fi
 
@@ -172,7 +172,7 @@ jobs:
               exit 1
             fi
 
-            echo "OK $phase: one public.place_order(8) and all three cron jobs"
+            echo "OK $phase: one public.place_order(9) and all three cron jobs"
           }
 
           verify_database "after supabase start"

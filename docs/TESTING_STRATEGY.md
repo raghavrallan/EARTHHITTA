@@ -71,7 +71,7 @@ This document describes the testing approach for Earthhitta.
 
 **Environment**: `supabase/setup-cli@v1` pinned to `v4.0.0-next.100`. The job runs `supabase start`, then `supabase db reset` so the same files apply again to an empty database. `psql` uses `ON_ERROR_STOP=1`. The script is `set -euo pipefail` and does not hide a failed command.
 
-**Verification**: After start and again after reset, `public.place_order` exists exactly once (8 arguments), and the migrations CI job asserts `cron.job` contains `earthhitta-email-outbox`, `earthhitta-expire-stale-orders`, and `earthhitta-ops-jobs`. `earthhitta-email-outbox` is created by `20261224150000_email_outbox_cron.sql` and is also asserted in `pnpm test:db` (`tests/commerce.mjs`).
+**Verification**: After start and again after reset, `public.place_order` exists exactly once (9 arguments: address, phone, idempotency key, optional `p_discount_code`), and the migrations CI job asserts `cron.job` contains `earthhitta-email-outbox`, `earthhitta-expire-stale-orders`, and `earthhitta-ops-jobs`. `earthhitta-email-outbox` is created by `20261224150000_email_outbox_cron.sql` and is also asserted in `pnpm test:db` (`tests/commerce.mjs`).
 
 **CI**: Runs on every PR and push, **required for merge**
 

@@ -5,7 +5,7 @@
 - New migration `20261225000000_discount_codes.sql`: `discount_codes` + `discount_redemptions`; `orders.discount_code` / `orders.discount_cents`; admin-only RLS on codes (SELECT/INSERT/UPDATE/DELETE via `is_admin()`) and redemptions (SELECT only); no public/customer listing. Old `quote_amounts(integer)` and 8-arg `place_order` dropped (zero overloads). New optional `p_discount_code` (default null) on both RPCs keeps existing callers working; `quote_amounts` also accepts optional `p_user_id` / `p_customer_email` for per-user preview. SQL computes percent/fixed `discount_cents`; `place_order` locks the code row, re-checks limits, increments `used_count`, inserts one redemption (unique `order_id`, cascade on order delete), and enforces post-discount total ≥ `minimum_order_cents` (Owner decision 4). Idempotent retries do not double-redeem. Local/CI only until the owner applies on hosted.
 - Pure helpers in `lib/discounts.ts`: `normalizeDiscountCode`, `computeDiscountPaise`, `mapDiscountError`, `discountCodeFormSchema` (for test monitor; no `tests/` edits in this PR).
 - Checkout `placeOrder` accepts optional `discountCode` from formData (Zod single-code validation), passes `p_discount_code` to `place_order`, surfaces mapped discount errors. Razorpay order amount remains SQL `orders.total_cents` (post-discount); client cannot forge discount or total.
-- Docs: BUSINESS_LOGIC, DATABASE_SCHEMA, FEATURE_MAP (`discount-codes` as `built`), CHANGELOG.
+- Docs: BUSINESS_LOGIC, DATABASE_SCHEMA, FEATURE_MAP (`discount-codes` as `built`), CHANGELOG, TESTING_STRATEGY (migrations CI asserts `place_order` 9 args).
 
 ## 2026-12-24 (Phase 3 PR 3E.2 — bulk publish & stock adjust on /admin/products)
 
