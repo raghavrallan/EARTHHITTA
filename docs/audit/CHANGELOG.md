@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3C.2 — Checkout saved-address picker)
+
+- `/checkout` and `/cart` load the signed-in owner's `customer_addresses` (default first, then newest; empty on failure) and pass them into `CheckoutForm`.
+- Saved-address picker auto-selects the default, prefills name/street/city/region/postal/country/phone, supports “Enter a new address”, keeps edits before submit, links to `/account/addresses`, and still submits a plain-text snapshot into `place_order` (no FK; ₹199 min and stock reservation unchanged).
+- Docs: APPLICATION_WORKFLOWS, APPLICATION_ARCHITECTURE, PAGE_INVENTORY, FEATURE_MAP (`checkout-address-picker` as `tested`), CHANGELOG.
+- Screenshot: `docs/audit/screenshots/p3-3c2-checkout-address-picker.png`.
+- No new migrations.
+
 ## 2026-12-24 (Phase 3 PR 3C.1 — customer_addresses table, RLS & /account CRUD)
 
 - New migration `20261224170000_customer_addresses.sql`: separate `customer_addresses` table (never on `profiles`), phone CHECK ≥10 digits, partial unique one-default-per-user, owner-only CRUD RLS, `updated_at` trigger, clear-other-defaults trigger, and `set_default_customer_address` (`SECURITY DEFINER`, `search_path = public, pg_temp`, PUBLIC/anon execute revoked, authenticated execute). Applied on hosted EARTHHITTA during 3C.1 verification (additive); Wave 3A/3B migrations remain unapplied on hosted.

@@ -2,21 +2,35 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { startTransition, useActionState, useEffect, useState } from "react";
+import { startTransition, useActionState, useEffect, useId, useState } from "react";
 import { markPaymentFailed, placeOrder, refreshAfterCheckout } from "@/app/checkout/actions";
 import { Icon } from "@/components/storefront/icon";
 import { Field, Notice, primaryButton } from "@/components/ui/forms";
 import { formatMoney } from "@/lib/money";
+import type { CustomerAddress } from "@/lib/queries/account";
 import type { CheckoutPayment, CheckoutState } from "@/lib/types";
 
 const idle: CheckoutState = { status: "idle", message: "" };
 const checkoutScript = "https://checkout.razorpay.com/v1/checkout.js";
 const openedCheckouts = new Set<string>();
+const NEW_ADDRESS = "new";
 
 interface CheckoutFormProps {
   defaultName: string;
   chargesCard: boolean;
   totalCents: number;
+  /** Owner saved addresses (default first). Empty when none or load failed. */
+  savedAddresses?: CustomerAddress[];
+}
+
+interface ShippingDefaults {
+  fullName: string;
+  line1: string;
+  city: string;
+  region: string;
+  postalCode: string;
+  country: string;
+  phone: string;
 }
 
 interface RazorpayFailedResponse {
@@ -122,12 +136,68 @@ async function openRazorpay(
   checkout.open();
 }
 
-export function CheckoutForm({ defaultName, chargesCard, totalCents }: CheckoutFormProps) {
+function initialSelection(addresses: CustomerAddress[]): string {
+  const preferred = addresses.find((address) => address.isDefault) ?? addresses[0];
+  return preferred?.id ?? NEW_ADDRESS;
+}
+
+function shippingDefaults(
+  selection: string,
+  addresses: CustomerAddress[],
+  defaultName: string,
+): ShippingDefaults {
+  if (selection === NEW_ADDRESS) {
+    return {
+      fullName: defaultName,
+      line1: "",
+      city: "",
+      region: "",
+      postalCode: "",
+      country: "",
+      phone: "",
+    };
+  }
+  const address = addresses.find((row) => row.id === selection);
+  if (!address) {
+    return shippingDefaults(NEW_ADDRESS, addresses, defaultName);
+  }
+  return {
+    fullName: address.fullName,
+    line1: address.line1,
+    city: address.city,
+    region: address.region,
+    postalCode: address.postalCode,
+    country: address.country,
+    phone: address.phone,
+  };
+}
+
+function addressSummary(address: CustomerAddress): string {
+  return `${address.line1}, ${address.city}, ${address.region} ${address.postalCode}`;
+}
+
+export function CheckoutForm({
+  defaultName,
+  chargesCard,
+  totalCents,
+  savedAddresses = [],
+}: CheckoutFormProps) {
   const router = useRouter();
+  const pickerName = useId();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const [state, action, pending] = useActionState(placeOrder, idle);
   const [followUp, setFollowUp] = useState<{ message: string; orderId: string } | null>(null);
+  const [selection, setSelection] = useState(() => initialSelection(savedAddresses));
+  const [fieldsKey, setFieldsKey] = useState(0);
   const payment = state.status === "pay" ? state.payment : undefined;
+  const defaults = shippingDefaults(selection, savedAddresses, defaultName);
+  const showPicker = savedAddresses.length > 0;
+
+  function selectAddress(next: string) {
+    if (next === selection) return;
+    setSelection(next);
+    setFieldsKey((key) => key + 1);
+  }
 
   useEffect(() => {
     if (!payment) return;
@@ -178,37 +248,120 @@ export function CheckoutForm({ defaultName, chargesCard, totalCents }: CheckoutF
       }}
     >
       <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
-      <section className="flex flex-col gap-3" aria-labelledby="checkout-name">
-        <div className="flex items-center gap-2">
-          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary font-body text-xs text-on-primary">
-            1
-          </span>
-          <h3 id="checkout-name" className="font-body text-label uppercase text-primary">
-            Name
-          </h3>
-        </div>
-        <Field label="Full name" name="fullName" autoComplete="name" defaultValue={defaultName} />
-      </section>
-      <section className="flex flex-col gap-3 border-t border-primary/10 pt-6" aria-labelledby="checkout-address">
-        <div className="flex items-center gap-2">
-          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary font-body text-xs text-on-primary">
-            2
-          </span>
-          <h3 id="checkout-address" className="font-body text-label uppercase text-primary">
-            Address
-          </h3>
-        </div>
-        <Field label="Street" name="line1" autoComplete="address-line1" />
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Field label="City" name="city" autoComplete="address-level2" />
-          <Field label="Region" name="region" autoComplete="address-level1" />
-          <Field label="Postal code" name="postalCode" autoComplete="postal-code" />
-        </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="Country" name="country" autoComplete="country-name" />
-          <Field label="Phone" name="phone" type="tel" autoComplete="tel" />
-        </div>
-      </section>
+      {showPicker ? (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="font-body text-label-sm uppercase tracking-wider text-primary">
+            Saved address
+          </legend>
+          <div className="flex flex-col gap-2" role="radiogroup" aria-label="Saved address">
+            {savedAddresses.map((address) => {
+              const selected = selection === address.id;
+              return (
+                <label
+                  key={address.id}
+                  className={`flex cursor-pointer items-start gap-3 border px-3 py-3 transition ${
+                    selected
+                      ? "border-primary bg-surface"
+                      : "border-outline-variant/80 bg-surface hover:border-primary/40"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    className="mt-1 accent-primary"
+                    name={pickerName}
+                    value={address.id}
+                    checked={selected}
+                    onChange={() => selectAddress(address.id)}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-baseline gap-2">
+                      <span className="font-body text-body font-medium text-on-surface">{address.label}</span>
+                      {address.isDefault ? (
+                        <span className="font-body text-label-sm uppercase text-secondary">Default</span>
+                      ) : null}
+                    </span>
+                    <span className="mt-1 block font-body text-xs text-on-surface-variant">
+                      {address.fullName} · {addressSummary(address)}
+                    </span>
+                  </span>
+                </label>
+              );
+            })}
+            <label
+              className={`flex cursor-pointer items-start gap-3 border px-3 py-3 transition ${
+                selection === NEW_ADDRESS
+                  ? "border-primary bg-surface"
+                  : "border-outline-variant/80 bg-surface hover:border-primary/40"
+              }`}
+            >
+              <input
+                type="radio"
+                className="mt-1 accent-primary"
+                name={pickerName}
+                value={NEW_ADDRESS}
+                checked={selection === NEW_ADDRESS}
+                onChange={() => selectAddress(NEW_ADDRESS)}
+              />
+              <span className="font-body text-body text-on-surface">Enter a new address</span>
+            </label>
+          </div>
+          <p className="pt-1">
+            <Link
+              href="/account/addresses"
+              className="font-body text-xs text-on-surface-variant underline-offset-4 hover:text-primary hover:underline"
+            >
+              Manage saved addresses
+            </Link>
+          </p>
+        </fieldset>
+      ) : (
+        <p>
+          <Link
+            href="/account/addresses"
+            className="font-body text-xs text-on-surface-variant underline-offset-4 hover:text-primary hover:underline"
+          >
+            Manage saved addresses
+          </Link>
+        </p>
+      )}
+      <div key={fieldsKey} className="flex flex-col gap-6">
+        <section className="flex flex-col gap-3" aria-labelledby="checkout-name">
+          <div className="flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary font-body text-xs text-on-primary">
+              1
+            </span>
+            <h3 id="checkout-name" className="font-body text-label uppercase text-primary">
+              Name
+            </h3>
+          </div>
+          <Field label="Full name" name="fullName" autoComplete="name" defaultValue={defaults.fullName} />
+        </section>
+        <section className="flex flex-col gap-3 border-t border-primary/10 pt-6" aria-labelledby="checkout-address">
+          <div className="flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary font-body text-xs text-on-primary">
+              2
+            </span>
+            <h3 id="checkout-address" className="font-body text-label uppercase text-primary">
+              Address
+            </h3>
+          </div>
+          <Field label="Street" name="line1" autoComplete="address-line1" defaultValue={defaults.line1} />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Field label="City" name="city" autoComplete="address-level2" defaultValue={defaults.city} />
+            <Field label="Region" name="region" autoComplete="address-level1" defaultValue={defaults.region} />
+            <Field
+              label="Postal code"
+              name="postalCode"
+              autoComplete="postal-code"
+              defaultValue={defaults.postalCode}
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Country" name="country" autoComplete="country-name" defaultValue={defaults.country} />
+            <Field label="Phone" name="phone" type="tel" autoComplete="tel" defaultValue={defaults.phone} />
+          </div>
+        </section>
+      </div>
       <section className="flex flex-col gap-3 border-t border-primary/10 pt-6" aria-labelledby="checkout-payment">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">

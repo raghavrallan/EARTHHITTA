@@ -51,7 +51,7 @@ async function Addresses({ searchParams }: { searchParams: Promise<{ notice?: st
           <div className="border border-outline-variant/80 bg-surface-low px-5 py-8">
             <p className="font-display text-headline-sm text-primary">No saved addresses yet</p>
             <p className="mt-2 max-w-md font-body text-body text-on-surface-variant">
-              Add a home or studio address below. Checkout will be able to use these in a later pass.
+              Add a home or studio address below. Checkout can pick a saved address on the next order.
             </p>
           </div>
         ) : (
