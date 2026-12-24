@@ -122,7 +122,7 @@ Verified on `shop-on-supabase` after Wave 3C merged (`f4f21a68`). Paths marked *
 | Pay-again | Own `placed` + `unpaid`/`failed` with `expired_at` null and age &lt;30m show **Pay again** on `app/account/orders/[id]/page.tsx` via `resumeOrderPayment` / `lib/payments/pay-again.ts` (reuses `razorpay_order_id`, zero stock change). Shipped in **3C.5**. |
 | Shop facets | `shopFacetsQuery` / `shopPageHref` / `shopClearHref` in `lib/catalog.ts` (`q`, `ritual`, `collection`, `in_stock`, `sort`, `page`); `listCatalog` filters by `collectionSlug` and optional `inStock` (`products.stock > 0`). `/shop` has collection facet chips/select + in-stock toggle (shipped in **3D.1**). |
 | Companions | `listCompanionProducts` in `lib/queries/catalog.ts` ranks same-`collection_id` first, capped at 3—not ritual-first. |
-| Reviews | `submit_review` in `20261206180000_earthhitta.sql` accepts any non-cancelled order (including unpaid/expired); `delete_review` hard-deletes; desk at `app/admin/reviews/page.tsx`. |
+| Reviews | `submit_review` tightened in `20261224200000_verified_buyer_reviews.sql` to `payment_status = 'paid'` and `status <> 'cancelled'`; `list_reviews` returns `verified_buyer`; `delete_review` hard-deletes; desk at `app/admin/reviews/page.tsx` shows order/payment context (**3D.2** on branch when merged). |
 | Newsletter | `newsletter_subscribers` + admin select RLS exist (`20261206180000_earthhitta.sql`); public insert via `app/api/newsletter/route.ts` / `app/actions.ts`. No desk list, no `unsubscribed_at`, no unsubscribe route. |
 | Inquiries | No `inquiries` table / contact form / admin inbox. |
 | Stock | `products.stock` overwritten in place by RPCs / desk saves—no `stock_ledger`. Formulations desk is **`/admin/products`** (`app/admin/products/page.tsx` + `saveProduct` in `app/admin/actions.ts`), not `/admin/catalog`. |
@@ -1110,13 +1110,13 @@ Failed payments stay `placed` for 30 min with no way for the customer to retry p
 
 #### Acceptance criteria
 
-- [ ] Unpaid/expired buyer rejected; paid buyer succeeds once per product.
-- [ ] Deleted review excluded from public averages.
-- [ ] Docs: BUSINESS_LOGIC, FEATURE_MAP, CHANGELOG, DATABASE_SCHEMA.
+- [x] Unpaid/expired buyer rejected; paid buyer succeeds once per product.
+- [x] Deleted review excluded from public averages.
+- [x] Docs: BUSINESS_LOGIC, FEATURE_MAP, CHANGELOG, DATABASE_SCHEMA.
 
 #### Expected behavior (tests)
 
-**test:db:** unpaid/expired rejected; paid once; delete excludes from averages.
+**test:db:** unpaid/expired rejected; paid once; delete excludes from averages. *(test monitor owns `tests/commerce.mjs` / feature tests — see PR note for lines that still assume expired-order eligibility.)*
 
 #### Business rules touched
 
@@ -1124,11 +1124,11 @@ Failed payments stay `placed` for 30 min with no way for the customer to retry p
 
 #### Infra needed
 
-- **1 new migration** (replace functions; never edit old migration files).
+- **1 new migration** (replace functions; never edit old migration files): `20261224200000_verified_buyer_reviews.sql`.
 
 #### Risk / blast radius
 
-- **Medium.**
+- **Medium.** Commerce RPC + RLS grants on `submit_review` / `list_reviews`; storefront PDP review list + form gating; admin `/admin/reviews` select joins to `orders`/`order_items` under existing admin RLS. No hosted Supabase apply in this PR.
 
 ---
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3D.2 — verified-buyer reviews)
+
+- New migration `20261224200000_verified_buyer_reviews.sql`: `submit_review` requires `payment_status = 'paid'` and `status <> 'cancelled'` (clear exception for unpaid/expired); `list_reviews` return signature adds `verified_buyer`; both `SECURITY DEFINER` with `search_path = public, pg_temp`, PUBLIC revoke, grants unchanged (`authenticated` submit; `anon, authenticated` list). `delete_review` hard-delete left unchanged. Local/CI only until owner applies on hosted.
+- PDP shows a subtle Verified buyer badge when `verified_buyer` is true; review form gating uses paid non-cancelled orders; RPC errors surface through the existing form Notice.
+- `/admin/reviews` shows matching order id (link), order status, payment status, and verified/unverified. Pure helpers in `lib/reviews.ts`.
+
 ## 2026-12-24 (Phase 3 PR 3D.1 — /shop collection facet, in-stock filter & pagination polish)
 
 - Pure helpers in `lib/catalog.ts`: `shopCollectionParam`, `shopInStockParam`, `shopFacetsQuery` (extends `shopQuery` with `collection` + `inStock`), `shopPageHref` preserves all active facets (omits empty/defaults), `shopClearHref` → `/shop`. Unknown ritual/sort/collection fall back cleanly; wildcard chars stay stripped.
