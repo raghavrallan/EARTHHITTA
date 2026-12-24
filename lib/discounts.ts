@@ -136,10 +136,6 @@ export function mapDiscountError(message: string | null | undefined): string | n
   if (!message) {
     return null;
   }
-  // Never surface stack traces or SQL internals.
-  if (/stack|relation |column |permission denied|sqlstate/i.test(message)) {
-    return "That discount code could not be applied.";
-  }
   for (const entry of DISCOUNT_SQL_MESSAGES) {
     if (entry.match.test(message)) {
       return entry.message;

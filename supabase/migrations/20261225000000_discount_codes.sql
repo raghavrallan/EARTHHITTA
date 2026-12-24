@@ -27,6 +27,9 @@ create table public.discount_codes (
   constraint discount_codes_code_normalized_chk check (
     code = upper(trim(code))
   ),
+  constraint discount_codes_code_charset_chk check (
+    code ~ '^[A-Z0-9][A-Z0-9_-]{1,63}$'
+  ),
   constraint discount_codes_percent_value_chk check (
     discount_type <> 'percent' or discount_value <= 100
   ),
@@ -46,7 +49,7 @@ comment on table public.discount_codes is
   'Promo codes (percent or fixed paise). Admin CRUD via is_admin(); customers never list codes. Applied only inside quote_amounts / place_order.';
 
 comment on column public.discount_codes.code is
-  'Normalized uppercase trimmed code (2..64). Unique on upper(trim(code)).';
+  'Normalized uppercase trimmed code (2..64, A-Z / 0-9 / _ / -). Unique on upper(trim(code)).';
 
 comment on column public.discount_codes.discount_value is
   'Percent 1..100 when discount_type = percent; fixed paise when fixed.';

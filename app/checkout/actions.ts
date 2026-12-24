@@ -140,7 +140,7 @@ export async function placeOrder(_state: CheckoutState, formData: FormData): Pro
 
   if (error || !data) {
     if (error) {
-      const discountMessage = mapDiscountError(error.message);
+      const discountMessage = discountCode ? mapDiscountError(error.message) : null;
       return { status: "error", message: discountMessage ?? dbMessage(error) };
     }
     return { status: "error", message: "The order was not placed." };
