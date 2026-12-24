@@ -121,7 +121,7 @@ function shippingForm(): FormData {
 function placeOrderSupabaseStub(options: {
   orderId?: string;
   rpcCalls: PlaceOrderRpcCall[];
-  placeError?: { message: string } | null;
+  placeError?: { message: string; code?: string } | null;
   quoteItemCount?: number;
   orderTotalCents?: number;
 }) {
@@ -363,13 +363,19 @@ test("mapDiscountError maps SQL rejection messages to clean checkout copy", () =
     "Enter one discount code only.",
   );
   assert.equal(
-    mapDiscountError("permission denied for table discount_codes"),
-    "That discount code could not be applied.",
-  );
-  assert.equal(
     mapDiscountError("Some unknown discount code failure"),
     "That discount code could not be applied.",
   );
+
+  // Generic SQL / internal errors are not promo copy — callers fall through to dbMessage.
+  assert.equal(mapDiscountError("permission denied for table discount_codes"), null);
+  assert.equal(mapDiscountError("permission denied for table orders"), null);
+  assert.equal(mapDiscountError("relation \"carts\" does not exist"), null);
+  assert.equal(mapDiscountError("column total_cents does not exist"), null);
+  assert.equal(mapDiscountError("SQLSTATE 23505"), null);
+  assert.equal(mapDiscountError("Error: stack trace at Object.<anonymous>"), null);
+  assert.equal(mapDiscountError("Your bag is empty"), null);
+  assert.equal(mapDiscountError("Sign in to place an order"), null);
 });
 
 // --- Source contracts --------------------------------------------------------
@@ -379,6 +385,8 @@ test("discount migration wires tables, RLS, quote_amounts, and 9-arg place_order
 
   assert.match(sql, /create table public\.discount_codes/);
   assert.match(sql, /create table public\.discount_redemptions/);
+  assert.match(sql, /discount_codes_code_charset_chk/);
+  assert.match(sql, /code ~ '\^\[A-Z0-9\]\[A-Z0-9_-\]\{1,63\}\$'/);
   assert.match(sql, /discount_codes_select_admin/);
   assert.match(sql, /discount_redemptions_select_admin/);
   assert.match(sql, /revoke all on public\.discount_codes from anon/);
@@ -401,6 +409,10 @@ test("checkout placeOrder forwards optional discountCode and never client totals
   const actions = readRepo("app/checkout/actions.ts");
   assert.match(actions, /discountCodeFormSchema/);
   assert.match(actions, /mapDiscountError/);
+  assert.match(
+    actions,
+    /discountCode\s*\?\s*mapDiscountError\(error\.message\)\s*:\s*null/,
+  );
   assert.match(actions, /textField\(formData,\s*["']discountCode["']\)/);
   assert.match(actions, /p_discount_code/);
   assert.match(actions, /createRazorpayOrder\(row\.total_cents,\s*row\.id\)/);
@@ -561,6 +573,62 @@ test("placeOrder maps invalid/expired/exhausted/below-floor SQL errors to clean 
     assert.match(result.message ?? "", entry.expect);
     assert.equal(/sqlstate|permission denied|stack/i.test(result.message ?? ""), false);
   }
+});
+
+test("placeOrder skips mapDiscountError when no discount code was submitted", async () => {
+  await enableStubs();
+
+  // Even if the SQL text looks promo-related, blank/missing code must use dbMessage.
+  const rpcCallsPromoLooking: PlaceOrderRpcCall[] = [];
+  featureGlob().__featureTest = {
+    profile: { id: USER_ID, role: "customer" },
+    chargesCard: false,
+    supabase: placeOrderSupabaseStub({
+      rpcCalls: rpcCallsPromoLooking,
+      placeError: { message: "That discount code is not valid", code: "P0001" },
+    }),
+    calls: [],
+  };
+  const blankForm = shippingForm();
+  blankForm.set("discountCode", "   ");
+  const blankResult = await placeOrder({ status: "idle", message: "" }, blankForm);
+  assert.equal(blankResult.status, "error");
+  assert.equal(blankResult.message, "That discount code is not valid");
+  assert.equal("p_discount_code" in (rpcCallsPromoLooking.find((c) => c.name === "place_order")?.args ?? {}), false);
+
+  // Generic SQL internals without a code → dbMessage fallback, never promo copy.
+  const rpcCallsGeneric: PlaceOrderRpcCall[] = [];
+  featureGlob().__featureTest = {
+    profile: { id: USER_ID, role: "customer" },
+    chargesCard: false,
+    supabase: placeOrderSupabaseStub({
+      rpcCalls: rpcCallsGeneric,
+      placeError: { message: "permission denied for table orders" },
+    }),
+    calls: [],
+  };
+  const noCodeForm = shippingForm();
+  const genericResult = await placeOrder({ status: "idle", message: "" }, noCodeForm);
+  assert.equal(genericResult.status, "error");
+  assert.equal(genericResult.message, "The apothecary could not save that change.");
+  assert.equal(/discount code/i.test(genericResult.message ?? ""), false);
+
+  // With a submitted code, generic SQL still falls through (mapDiscountError → null → dbMessage).
+  const rpcCallsWithCode: PlaceOrderRpcCall[] = [];
+  featureGlob().__featureTest = {
+    profile: { id: USER_ID, role: "customer" },
+    chargesCard: false,
+    supabase: placeOrderSupabaseStub({
+      rpcCalls: rpcCallsWithCode,
+      placeError: { message: "permission denied for table orders" },
+    }),
+    calls: [],
+  };
+  const withCodeForm = shippingForm();
+  withCodeForm.set("discountCode", "SAVE10");
+  const withCodeGeneric = await placeOrder({ status: "idle", message: "" }, withCodeForm);
+  assert.equal(withCodeGeneric.status, "error");
+  assert.equal(withCodeGeneric.message, "The apothecary could not save that change.");
 });
 
 test("placeOrder charges Razorpay with SQL orders.total_cents, never a client amount", async () => {

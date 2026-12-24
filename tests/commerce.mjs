@@ -6959,6 +6959,41 @@ try {
     });
     assert(customerInsertRedemption.error, "Customer INSERT into discount_redemptions should fail.");
 
+    // discount_codes_code_charset_chk rejects invalid charsets (must match normalizeDiscountCode).
+    pgMustFail(
+      `INSERT INTO public.discount_codes (code, discount_type, discount_value)
+       VALUES ('BAD CODE', 'fixed', 100)`,
+      "discount_codes_code_charset_chk",
+    );
+    pgMustFail(
+      `INSERT INTO public.discount_codes (code, discount_type, discount_value)
+       VALUES ('SAVE@10', 'fixed', 100)`,
+      "discount_codes_code_charset_chk",
+    );
+    pgMustFail(
+      `INSERT INTO public.discount_codes (code, discount_type, discount_value)
+       VALUES ('SAVE,10', 'fixed', 100)`,
+      "discount_codes_code_charset_chk",
+    );
+    pgMustFail(
+      `INSERT INTO public.discount_codes (code, discount_type, discount_value)
+       VALUES ('-SAVE10', 'fixed', 100)`,
+      "discount_codes_code_charset_chk",
+    );
+    pgMustFail(
+      `INSERT INTO public.discount_codes (code, discount_type, discount_value)
+       VALUES ('X', 'fixed', 100)`,
+      "discount_codes_code_charset_chk",
+    );
+    // Valid charset still inserts.
+    const charsetOk = pgScalar(`
+      INSERT INTO public.discount_codes (code, discount_type, discount_value)
+      VALUES ('OK_${discountStamp}', 'fixed', 100)
+      RETURNING id::text
+    `);
+    assert(charsetOk, "Valid charset code insert should succeed.");
+    discountCodesCreated.push(charsetOk);
+
     // Admin (other is still promoted) can manage discount_codes and read redemptions.
     const adminInsertCode = await other
       .from("discount_codes")
