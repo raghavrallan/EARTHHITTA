@@ -53,6 +53,7 @@
 8. The person icon in the header opens a menu. A signed-in person sees their name, account, orders, profile, addresses, saved items, bag, shop, the desk when they are an admin, and sign out. A visitor sees sign in and create account. The account sidebar lists the same destinations, plus open orders, amount spent, and the bag count.
 9. Sign out clears the session.
 10. Password recovery from the hosted project goes to the person's inbox. The mail catcher at `http://127.0.0.1:54324` only sees mail from the local Docker stack.
+11. When hosted Supabase Auth OAuth 2.1 Server is enabled, third-party clients hit Supabase `/auth/v1/oauth/authorize`, which redirects to storefront `/oauth/consent?authorization_id=…`. Unauthenticated visitors go through `/login?next=` and return. The page loads `auth.oauth.getAuthorizationDetails` on the session client; Approve/Deny call `approveAuthorization` / `denyAuthorization` and redirect **only** to the Supabase-returned `redirect_url` after `isValidOAuthRedirectUrl`. The route is always `noindex, nofollow`; `/oauth` is in `robots.txt` disallow. See [AUTHENTICATION_AND_AUTHORIZATION.md](AUTHENTICATION_AND_AUTHORIZATION.md).
 
 ## Staff
 

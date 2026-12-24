@@ -118,7 +118,7 @@ Hosted schema updates use `npx supabase db push`, or `npx supabase db push --inc
 
 ## Vercel Web Analytics & Speed Insights
 
-Root `app/layout.tsx` renders `<Analytics />` from `@vercel/analytics/next` and `<SpeedInsights />` from `@vercel/speed-insights/next`. Enable **Web Analytics** and **Speed Insights** for the project in the Vercel dashboard. No extra env vars; this repo does not set a Content-Security-Policy in `next.config.ts` or middleware, so Vercel script endpoints are not blocked. See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#project-setup).
+Root `app/layout.tsx` renders `<Analytics />` from `@vercel/analytics/next` and `<SpeedInsights />` from `@vercel/speed-insights/next`. Enable **Web Analytics** and **Speed Insights** for the project in the Vercel dashboard. No extra env vars. Phase **3G.1** ships an enforceable `Content-Security-Policy` via `lib/security-headers.ts` + `next.config.ts` `headers()`; CSP already allow-lists `https://va.vercel-scripts.com` and Vercel vitals `connect-src` hosts so Analytics / Speed Insights are not blocked (full matrix in [SECURITY.md](SECURITY.md)). See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#project-setup).
 
 ## Core Web Vitals & brand icons (Hobby)
 
@@ -134,11 +134,11 @@ On allowlisted branches, `scripts/vercel-ignore.sh` (`vercel.json` → `ignoreCo
 
 ## `www.earthhitta.com` production cutover (deferred)
 
-Owner decision **2026-12-24:** defer until Phase 3 completes. Same checklist as [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#wwwearthhittacom-production-cutover-deferred) (no secrets):
+Owner decision **2026-12-24:** defer until Phase 3 is release-ready. **Phase 3 feature work is complete** on `shop-on-supabase` (**36/36**, tip `5996ac9e`). Cutover still waits on hosted migrations + explicit owner yes. Same checklist as [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#wwwearthhittacom-production-cutover-deferred) (no secrets):
 
 1. **Vault (pending owner confirmation in 1:1 with `@earthhitta supabase`):** update hosted secret **name** `earthhitta_site_url` (read by `earthhitta-ops-jobs` and `earthhitta-email-outbox` pg_cron) from `https://earthhitta.vercel.app` to `https://www.earthhitta.com`.
 2. **Auth (pending owner confirmation in 1:1 with `@earthhitta supabase`):** Site URL + redirect URLs → `https://www.earthhitta.com` (include `/auth/callback`). When OAuth 2.1 Server is enabled, set OAuth Server **Authorization Path** to `/oauth/consent` (`https://www.earthhitta.com/oauth/consent`). Env **names** only — never values.
-3. **Hosted Phase 3 migrations (pending owner + `@earthhitta supabase`):** hosted has **28** rows (27 `main` + out-of-band `20261224132042` for `customer_addresses`). Reconcile that version vs repo `20261224170000_customer_addresses.sql`, then apply the remaining queued Phase 3 migrations through `20261225010000_customer_notes.sql` (**14** files on `shop-on-supabase`).
+3. **Hosted Phase 3 migrations (pending owner + `@earthhitta supabase`):** hosted has **28** rows (27 `main` + out-of-band `20261224132042` for `customer_addresses`). Reconcile that version vs repo `20261224170000_customer_addresses.sql`, then apply the remaining queued Phase 3 migrations through `20261225020000_rls_security_definer_hardening.sql` (**15** files on `shop-on-supabase`).
 4. **Vercel prod bake (done):** `NEXT_PUBLIC_SITE_URL=https://www.earthhitta.com` is already live on `main` (`f0c558ce`, [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)).
 5. **Optional DNS:** GoDaddy `www` CNAME from `earthhitta.com.` → `f7a8aad3f118220a.vercel-dns-017.com.`.
 

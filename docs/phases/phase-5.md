@@ -67,7 +67,7 @@ Anything not listed above, including pricing redesign, new storefront marketing 
 
 | Phase 3 PR | Owns (baseline) | Phase 5 deepens |
 | --- | --- | --- |
-| **3G.1** | Security headers + CSP (report-only allowed), redirect allow-list / bearer-HMAC audit, skip leaked-password protection; preferred new `docs/SECURITY.md` | **5A.5** fuzzes `safeNext` / CSRF/Origin / webhook body+replay; **5B.4** moves CSP **report-only → enforce** with live Checkout.js / Shiprocket / Supabase / `@vercel/analytics` validation + header regression tests |
+| **3G.1** | Security headers + **enforceable** CSP (shipped; `'unsafe-inline'` for Next 16 / Tailwind 4), redirect allow-list / bearer-HMAC audit, skip leaked-password protection; `docs/SECURITY.md` | **5A.5** fuzzes `safeNext` / CSRF/Origin / webhook body+replay; **5B.4** **tightens** CSP (reduce `'unsafe-inline'` where possible) + live Checkout.js / Shiprocket / Supabase / `@vercel/analytics` validation + header regression tests |
 | **3G.2** | Negative `pnpm test:db` for **Phase 3** tables/RPCs; fixed `search_path` + `PUBLIC` revoke checks for Phase 3 definers | **5B.1** whole-`pg_tables` RLS coverage CI gate + negative matrix for **all** tables including Phase 4 (`razorpay_events`, `order_refunds`, `payment_disputes`, `provider_tokens`, `cron_heartbeats`, …); **5B.2** exhaustive definer gate (overloads, grants inventory) across the **entire** DB |
 
 Phase 5 **must not** reopen 3G.1/3G.2 solely to re-land the same Phase 3-only assertions. If 3G.1/3G.2 are not yet merged when Phase 5 starts, Dev rebases onto them first; Phase 5 PRs still expand coverage rather than replace those baselines.
@@ -90,8 +90,8 @@ Verified on `shop-on-supabase` at the time this spec was written. Paths marked *
 | `safeNext` | `lib/navigation.ts`: requires leading `/`, rejects `//` and `\`. Needs fuzz for `/\`, scheme-relative, encoded variants across auth/redirect entrypoints. |
 | Session cookies | Supabase SSR cookie model; document/verify `sameSite=lax` assumptions vs Next 16 CSRF/Origin needs. |
 | Webhooks | Razorpay verifies HMAC signature; **no** explicit body-size cap or replay window beyond event ledger (Phase 4A.1). Shiprocket webhook arrives in Phase 4B.5. |
-| Security headers / CSP | Absent until **3G.1**; Phase 5 **5B.4** enforces. |
-| `docs/SECURITY.md` | **Does not exist** yet (3G.1 preferred create; 5B.5 completes sign-off). |
+| Security headers / CSP | **3G.1** shipped enforceable CSP + headers (`lib/security-headers.ts`); Phase 5 **5B.4** tightens + regression-tests. |
+| `docs/SECURITY.md` | **Exists** (created in 3G.1); 5B.5 completes sign-off. |
 | CI | `.github/workflows/ci.yml`: lint, typecheck, build, test-features, migrations, test-db, status-check. **No** `pnpm audit --audit-level=high` job; **no** PR secret-scan gate. |
 | Image remote patterns | `next.config.ts` allow-lists Google LH3 + Supabase storage host derived from `NEXT_PUBLIC_SUPABASE_URL` (with hosted fallback hostname). |
 | Storage | `product-images` bucket migrations under `20261216193240_*` / `20261216193245_*` / `20261216193400_*` — public-read, admin-write constraints documented in Phase 3F.5. |
@@ -537,7 +537,7 @@ Storage policies, remote URL allow-lists, email HTML, and CSV exports can leak d
 
 #### Problem and value
 
-Phase **3G.1** may ship CSP in report-only mode to avoid breaking Checkout. `v4.0.0` needs **enforce** mode validated against live third parties.
+Phase **3G.1** already shipped **enforceable** CSP (with `'unsafe-inline'` for Next 16 / Tailwind 4). `v4.0.0` needs a **tighter** CSP validated against live third parties plus header regression tests — not a report-only→enforce flip.
 
 #### Affected code paths (real)
 

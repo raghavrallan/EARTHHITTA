@@ -2,7 +2,7 @@
 
 **Status:** Approved (owner sign-off 2026-12-24) for all thirty-six PRs across seven waves. Spec (docs only). Dev builds each PR against this document. The auditor reviews each PR against it. The test monitor turns the expected-behavior lists into tests. Auditor approval of the spec text is separate from this owner sign-off.
 
-**Wave progress:** **3A complete (5/5)**, **3B complete (5/5)**, **3C complete (5/5)**, **3D complete (5/5)**, **3E complete (5/5)**, and **3F complete (5/5)** — merged into `shop-on-supabase` through tip `b0c278ae` (2026-12-24; Wave 3F feature PRs through `b0c278ae`). Phase 3 is now **30/36** PRs merged. Wave **3G** is next (6 PRs remaining). See [Wave 3A shipped](#wave-3a-shipped-55), [Wave 3B shipped](#wave-3b-shipped-55), [Wave 3C shipped](#wave-3c-shipped-55), [Wave 3D shipped](#wave-3d-shipped-55), [Wave 3E shipped](#wave-3e-shipped-55), and [Wave 3F shipped](#wave-3f-shipped-55).
+**Wave progress:** **3A–3G complete (36/36)** — merged into `shop-on-supabase` through tip `5996ac9e` (2026-12-24; Wave **3G** feature PRs through `5996ac9e`; **3G.6** docs PR [#156](https://github.com/raghavrallan/EARTHHITTA/pull/156)). Phase 3 is **release-parity ready** for `v2.0.0` cutover (hosted migrations + owner yes still required). See [Wave 3A shipped](#wave-3a-shipped-55), [Wave 3B shipped](#wave-3b-shipped-55), [Wave 3C shipped](#wave-3c-shipped-55), [Wave 3D shipped](#wave-3d-shipped-55), [Wave 3E shipped](#wave-3e-shipped-55), [Wave 3F shipped](#wave-3f-shipped-55), and [Wave 3G shipped](#wave-3g-shipped-66).
 
 **Base branch:** `shop-on-supabase`
 
@@ -99,7 +99,7 @@ Anything not listed in the wave tables above stays out of Phase 3, including fut
 
 ## Current behavior anchors (do not guess)
 
-Verified on `shop-on-supabase` after Wave 3F merged (`b0c278ae`). Paths marked **(new)** for later waves do not exist yet. Wave 3A / 3B / 3C / 3D / 3E / 3F rows below reflect **shipped** code (not the pre-wave snapshot from the original spec draft).
+Verified on `shop-on-supabase` after Wave 3G feature PRs merged (`5996ac9e`). Wave 3A / 3B / 3C / 3D / 3E / 3F / 3G rows below reflect **shipped** code (not the pre-wave snapshot from the original spec draft).
 
 | Concern | Code today |
 | --- | --- |
@@ -133,8 +133,11 @@ Verified on `shop-on-supabase` after Wave 3F merged (`b0c278ae`). Paths marked *
 | Customers | `/admin/customers` list links to `/admin/customers/[id]`; detail deep-links `/admin/orders?q=<email>`; admin-only `customer_notes` (`20261225010000_customer_notes.sql`, `lib/customer-notes.ts`, `[id]/actions.ts`). `set_customer_role` untouched (**3F.3**). |
 | Reporting TZ | `dashboardRange` / `windowBounds` / `ordersDateIsoBounds` / `istCalendarDay` in `app/admin/desk.ts` use Asia/Kolkata (`UTC+5:30`) civil days for `/admin`, `/admin/orders`, CSV export, and customer last-order dates. From/To labeled `(IST)` (**3F.4**). |
 | Desk phone / orphan media | Responsive desk nav + stacked mobile order/formulation cards; unique `productRowActionLabel` / `orderRowActionLabel`; single edit `FormulationDialog` per page; `/admin/operations` orphan `product-images` scan + confirmed `deleteOrphanMedia` (`lib/orphan-media.ts`, `lib/orphan-media-scan.ts`) (**3F.5**). |
-| Security headers | `next.config.ts` and `vercel.json` define **zero** security headers/CSP. `vercel.json` only has `ignoreCommand`. |
-| Favicon / brand icons | `app/favicon.ico` exists (default Next.js “N” icon resource). No `app/icon.svg` / `app/icon.png` / `app/apple-icon.png` yet—**3G.4** replaces them with Earthhitta brand marks. |
+| Security headers | `lib/security-headers.ts` + `next.config.ts` `headers()` for `/(.*)`: nosniff, Referrer-Policy, Permissions-Policy, X-Frame-Options, HSTS when `VERCEL=1`, enforceable CSP (Razorpay / Supabase / images / Next+Tailwind / Vercel vitals). `sanitizeNextPath` + same-origin mutation gate for `POST /api/cart` and `POST /api/newsletter`. `vercel.json` remains ignoreCommand / deployment allowlist only (**3G.1**). |
+| Favicon / brand icons | Earthhitta botanical mark: `app/favicon.ico`, `app/icon.svg`, `app/apple-icon.png` (wordmark leaf on cream). `lib/cwv-config.ts` + `Photo` `preload` / `IMAGE_SIZES`; AVIF+WebP + 31-day `minimumCacheTTL` (**3G.4**). |
+| Storefront a11y | `lib/storefront-a11y.ts`; `#main-content` skip link; nav drawer focus trap + Escape/focus return; `useId()` forms; wrapping mobile account nav (**3G.3**). |
+| OAuth consent | `/oauth/consent` + `lib/oauth.ts`; `/oauth` in `privatePrefixes` / `robots.txt`; hosted Auth Authorization Path note at cutover (**3G.5**). |
+| RLS audit | `lib/rls-audit.ts` + `20261225020000_rls_security_definer_hardening.sql` (revoke execute on `set_return_requests_updated_at`) (**3G.2**). |
 | Rate limit precedent | `check_order_rate_limit` in `20261209200000_idempotency_expiry_rate_limit.sql` (5 / 10 min)—template for inquiry inserts. |
 
 ---
@@ -168,7 +171,7 @@ Merged into `shop-on-supabase` (newest first on the branch tip `4b27abc7`):
 
 **Hosted Supabase (`yagjnglohlhdazcabxvv`) today:** **28** `schema_migrations` rows = the **27** `main` migrations **plus** out-of-band `20261224132042` (`customer_addresses`, applied during 3C.1 verification; additive table + owner-only RLS + `set_default_customer_address(uuid)`; 0 health lints; no prod impact). That hosted version **differs** from repo file `20261224170000_customer_addresses.sql` and uses non-idempotent `create table` / `create policy`, so Phase 3 hosted cutover must **reconcile `20261224132042` vs `20261224170000_customer_addresses.sql`** with owner approval + `@earthhitta supabase` alongside the other queued Phase 3 migrations.
 
-**Queued Phase 3 migrations on `shop-on-supabase` (14 files through `20261225010000_customer_notes.sql`; local/CI-only until Phase 3 finishes and the owner explicitly approves hosted apply):**
+**Queued Phase 3 migrations on `shop-on-supabase` (15 files through `20261225020000_rls_security_definer_hardening.sql`; local/CI-only until the owner explicitly approves hosted apply):**
 
 | Migration | Wave | Hosted note |
 | --- | --- | --- |
@@ -186,14 +189,15 @@ Merged into `shop-on-supabase` (newest first on the branch tip `4b27abc7`):
 | `20261224230000_stock_ledger.sql` | 3E.1 | Not on hosted |
 | `20261225000000_discount_codes.sql` | 3E.3 | Not on hosted |
 | `20261225010000_customer_notes.sql` | 3F.3 | Not on hosted |
+| `20261225020000_rls_security_definer_hardening.sql` | 3G.2 | Not on hosted |
 
-Do not `db push` these to hosted as part of Wave 3A / 3B / 3C / 3D / 3E / 3F merge.
+Do not `db push` these to hosted as part of Wave 3A–3G merge.
 
-**Production cutover (`www.earthhitta.com`):** Deferred until Phase 3 completes (owner decision 2026-12-24). Checklist lives in [DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md#wwwearthhittacom-production-cutover-deferred) and [OPERATIONS.md](../OPERATIONS.md#wwwearthhittacom-production-cutover-deferred). Summary:
+**Production cutover (`www.earthhitta.com`):** Phase 3 feature work is **complete** on `shop-on-supabase` (**36/36**). Cutover still deferred pending hosted migrations + owner yes (owner decision 2026-12-24). Checklist lives in [DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md#wwwearthhittacom-production-cutover-deferred) and [OPERATIONS.md](../OPERATIONS.md#wwwearthhittacom-production-cutover-deferred). Summary:
 
 1. Hosted Supabase Vault (**pending** owner confirmation in 1:1 chat with `@earthhitta supabase`): switch `earthhitta_site_url` (used by `earthhitta-ops-jobs` / `earthhitta-email-outbox` pg_cron) from `https://earthhitta.vercel.app` to `https://www.earthhitta.com`.
-2. Hosted Supabase Auth (**pending** owner confirmation in 1:1 chat with `@earthhitta supabase`): update Site URL and redirect URLs to `https://www.earthhitta.com`.
-3. Hosted migration reconcile (**pending** owner + `@earthhitta supabase`): `20261224132042` vs repo `20261224170000_customer_addresses.sql`, then apply the remaining Phase 3 migrations above (through `20261225010000_customer_notes.sql` — **14** files).
+2. Hosted Supabase Auth (**pending** owner confirmation in 1:1 chat with `@earthhitta supabase`): update Site URL and redirect URLs to `https://www.earthhitta.com`. When OAuth 2.1 Server is enabled, set Authorization Path to `/oauth/consent`.
+3. Hosted migration reconcile (**pending** owner + `@earthhitta supabase`): `20261224132042` vs repo `20261224170000_customer_addresses.sql`, then apply the remaining Phase 3 migrations above (through `20261225020000_rls_security_definer_hardening.sql` — **15** files).
 4. Vercel production bake (**done** on `main` at `f0c558ce`, [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)): `NEXT_PUBLIC_SITE_URL=https://www.earthhitta.com` is already live in the prod build.
 5. Optional DNS cleanup: GoDaddy `www` CNAME can be pointed from `earthhitta.com.` to Vercel’s rank-1 target `f7a8aad3f118220a.vercel-dns-017.com.`.
 
@@ -334,6 +338,33 @@ Merged into `shop-on-supabase` (newest first on the branch tip `b0c278ae`). Feat
 | Desk phone / orphan media | Responsive `desk-chrome` nav; stacked mobile cards on orders/products/operations; `productRowActionLabel` / `orderRowActionLabel`; single edit `FormulationDialog` per page; `lib/orphan-media.ts` + `lib/orphan-media-scan.ts`; `deleteOrphanMedia` on `/admin/operations` |
 
 **FEATURE_MAP (test monitor):** `settings-copy`, `home-cms`, `customer-detail`, `ist-reporting`, and `desk-phone-a11y` are `tested` (do not edit `FEATURE_MAP.md` from docs-only syncs).
+
+---
+
+## Wave 3G shipped (6/6)
+
+Merged into `shop-on-supabase` (newest first on the branch tip `5996ac9e`). Feature PRs and their test-monitor companions:
+
+| PR id | Feature PR | Tests PR | Merge SHA | Title | Migration |
+| --- | --- | --- | --- | --- | --- |
+| **3G.1** | [#145](https://github.com/raghavrallan/EARTHHITTA/pull/145) | [#146](https://github.com/raghavrallan/EARTHHITTA/pull/146) | `2a812d7d` | Security headers, CSP, redirect & CSRF audit | None |
+| **3G.2** | [#148](https://github.com/raghavrallan/EARTHHITTA/pull/148) | [#149](https://github.com/raghavrallan/EARTHHITTA/pull/149) | `9a8f4994` | Full RLS & `SECURITY DEFINER` audit + hardening | `20261225020000_rls_security_definer_hardening.sql` |
+| **3G.3** | [#150](https://github.com/raghavrallan/EARTHHITTA/pull/150) | [#151](https://github.com/raghavrallan/EARTHHITTA/pull/151) | `5abc1fb0` | Storefront mobile, keyboard & a11y audit | None |
+| **3G.4** | [#152](https://github.com/raghavrallan/EARTHHITTA/pull/152) | [#153](https://github.com/raghavrallan/EARTHHITTA/pull/153) | `4dfe357a` | Core Web Vitals, brand icons/favicon, image sizing & caching | None |
+| **3G.5** | [#154](https://github.com/raghavrallan/EARTHHITTA/pull/154) | [#155](https://github.com/raghavrallan/EARTHHITTA/pull/155) | `5996ac9e` | Supabase OAuth 2.1 Server consent flow (`/oauth/consent`) | None |
+| **3G.6** | [#156](https://github.com/raghavrallan/EARTHHITTA/pull/156) | — | `06c2f809` | Release-parity docs sweep for `v2.0.0` | None |
+
+**Shipped symbols / paths (verified on tip `5996ac9e`):**
+
+| Area | Paths / symbols |
+| --- | --- |
+| Security headers | `lib/security-headers.ts` (`sanitizeNextPath`, `isSameOriginMutation`, CSP builders); `next.config.ts` `headers()`; `proxy.ts` uses `sanitizeNextPath`; [SECURITY.md](../SECURITY.md) |
+| RLS audit | `lib/rls-audit.ts`; `20261225020000_rls_security_definer_hardening.sql` (revoke execute on `set_return_requests_updated_at`); matrix in SECURITY.md |
+| Storefront a11y | `lib/storefront-a11y.ts` (`MAIN_CONTENT_ID`, label helpers); `#main-content` skip link; nav drawer focus trap + Escape/focus return; `useId()` forms; wrapping mobile account nav |
+| CWV / icons | `lib/cwv-config.ts` (`IMAGE_SIZES`, formats, TTL, `routeCachePolicy`); `app/favicon.ico` / `icon.svg` / `apple-icon.png`; `Photo` `preload` |
+| OAuth consent | `lib/oauth.ts`; `app/oauth/consent/{page,actions,consent-form}.tsx`; `/oauth` in `lib/seo.ts` `privatePrefixes` / robots disallow |
+
+**FEATURE_MAP (test monitor):** `security-headers`, `rls-audit`, `storefront-a11y`, `cwv-caching-favicon`, and `oauth-consent` are owned by the test monitor (do not edit `FEATURE_MAP.md` from this docs-only PR).
 
 ---
 
@@ -1883,6 +1914,8 @@ Desk nav/tables clip on phones, repeated "Edit" buttons lack accessible names (A
 
 ## Wave 3G — Security, performance, a11y & release readiness (PRs 31–36)
 
+**Status:** Shipped (see [Wave 3G shipped](#wave-3g-shipped-66)). Spec text below is retained as the acceptance record; checkboxes stay historical.
+
 ### PR 3G.1 — Security headers, CSP, redirect & CSRF audit
 
 **Branch:** `dev/p3-3g1-security-headers`
@@ -1891,7 +1924,7 @@ Desk nav/tables clip on phones, repeated "Edit" buttons lack accessible names (A
 
 #### Problem and value
 
-`next.config.ts` and `vercel.json` define zero security headers/CSP.
+*(Pre-ship)* `next.config.ts` and `vercel.json` defined zero security headers/CSP. **Shipped:** `lib/security-headers.ts` + `next.config.ts` `headers()` with enforceable CSP.
 
 #### Affected code paths (real)
 
@@ -2263,7 +2296,7 @@ Owner sign-off **2026-12-24**. Each call below is **approved by owner 2026-12-24
 
 ## Code vs docs conflicts
 
-Wave **3A**, **3B**, **3C**, **3D**, **3E**, and **3F** conflicts from the original draft are **resolved** in code (and mirrored in OPERATIONS / BUSINESS_LOGIC / DATABASE_SCHEMA / PAGE_INVENTORY / APPLICATION_WORKFLOWS / SUPABASE_CONFIGURATION / DEPLOYMENT_GUIDE), except the hosted `customer_addresses` version skew below. Remaining open conflicts for later waves:
+Wave **3A**, **3B**, **3C**, **3D**, **3E**, **3F**, and **3G** conflicts from the original draft are **resolved** in code (and mirrored in OPERATIONS / BUSINESS_LOGIC / DATABASE_SCHEMA / PAGE_INVENTORY / APPLICATION_WORKFLOWS / SUPABASE_CONFIGURATION / DEPLOYMENT_GUIDE / SECURITY), except the hosted `customer_addresses` version skew below.
 
 | Topic | Code today | Docs / roadmap wording |
 | --- | --- | --- |
@@ -2277,9 +2310,10 @@ Wave **3A**, **3B**, **3C**, **3D**, **3E**, and **3F** conflicts from the origi
 | Reporting TZ | Asia/Kolkata (`UTC+5:30`) civil days via `istCalendarDay` / `windowBounds` / `ordersDateIsoBounds` (**3F.4**) | Resolved — BUGS 1.14 closed |
 | Customer notes / detail | `/admin/customers/[id]` + `customer_notes` admin-only RLS (**3F.3**); never on `profiles` | Resolved — Owner decision 1 |
 | Home CMS / desk phone | `/admin/content` CRUD (**3F.2**); responsive desk + orphan cleanup (**3F.5**) | Resolved |
-| Security headers | None in `next.config.ts` / `vercel.json` | 3G.1 |
-| Favicon | `app/favicon.ico` is the default Next.js “N” | 3G.4 replaces with Earthhitta brand icons |
-| Hosted Phase 3 migrations | Hosted has **28** rows (27 `main` + out-of-band `20261224132042` for addresses). Repo has **14** Phase 3 migration files through `20261225010000_customer_notes.sql`; `20261224170000` must be reconciled with hosted `20261224132042` before blind push | Owner + `@earthhitta supabase` must approve hosted apply / reconcile after Phase 3 finishes |
+| Security headers | Enforceable CSP + headers via `lib/security-headers.ts` / `next.config.ts` (**3G.1**); `vercel.json` unchanged | Resolved |
+| Favicon | Earthhitta `app/favicon.ico` / `icon.svg` / `apple-icon.png` (**3G.4**) | Resolved |
+| OAuth consent | `/oauth/consent` + `lib/oauth.ts`; `/oauth` privatePrefixes (**3G.5**) | Resolved |
+| Hosted Phase 3 migrations | Hosted has **28** rows (27 `main` + out-of-band `20261224132042` for addresses). Repo has **15** Phase 3 migration files through `20261225020000_rls_security_definer_hardening.sql`; `20261224170000` must be reconciled with hosted `20261224132042` before blind push | Owner + `@earthhitta supabase` must approve hosted apply / reconcile (still open for cutover) |
 | Account cancel action path | `cancelOrder` lives in `app/account/actions.ts` (storefront cancel); desk uses `cancelOrderAction` in `app/admin/actions.ts` | Older API docs incorrectly listed `cancelOrder` under `app/checkout/actions.ts` (corrected in Wave 3B docs sync) |
 | Inquiry ack email | No inquiry template in the 3B outbox set; `/contact` success is confirmation-only | Draft allowed optional outbox ack — **not shipped** in 3D.5 |
 

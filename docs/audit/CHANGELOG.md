@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3G.6 — Release-parity docs sweep for `v2.0.0`)
+
+- Docs-only on `shop-on-supabase` tip `5996ac9e`: mark Wave **3G complete (6/6)** and Phase 3 **36/36** — [#145](https://github.com/raghavrallan/EARTHHITTA/pull/145)/[#146](https://github.com/raghavrallan/EARTHHITTA/pull/146) (`2a812d7d`), [#148](https://github.com/raghavrallan/EARTHHITTA/pull/148)/[#149](https://github.com/raghavrallan/EARTHHITTA/pull/149) (`9a8f4994`), [#150](https://github.com/raghavrallan/EARTHHITTA/pull/150)/[#151](https://github.com/raghavrallan/EARTHHITTA/pull/151) (`5abc1fb0`), [#152](https://github.com/raghavrallan/EARTHHITTA/pull/152)/[#153](https://github.com/raghavrallan/EARTHHITTA/pull/153) (`4dfe357a`), [#154](https://github.com/raghavrallan/EARTHHITTA/pull/154)/[#155](https://github.com/raghavrallan/EARTHHITTA/pull/155) (`5996ac9e`), plus **3G.6** [#156](https://github.com/raghavrallan/EARTHHITTA/pull/156) (`06c2f809`).
+- Fixed stale **14** → **15** pending Phase 3 migration count (adds `20261225020000_rls_security_definer_hardening.sql`) in DEPLOYMENT_GUIDE / OPERATIONS / SUPABASE_CONFIGURATION / phase-3.
+- Fixed stale “does not set a Content-Security-Policy” wording now that **3G.1** ships enforceable CSP + security headers (`lib/security-headers.ts` / `next.config.ts`).
+- Synced phases README, ADMIN_ROADMAP, BUGS, APPLICATION_ARCHITECTURE, TESTING_STRATEGY, phase-4/5 current-behavior anchors (3G.1 already enforceable; Phase 5 **5B.4** tightens). Did **not** edit `docs/features/FEATURE_MAP.md`. No application code. Env **names** only.
+
 ## 2026-12-24 (Phase 3 PR 3G.5 — Supabase OAuth 2.1 Server consent flow)
 
 - Added `/oauth/consent` (dynamic Server Component + Approve/Deny server actions) for hosted Supabase Auth OAuth 2.1 Server consent. Pure helpers in `lib/oauth.ts` (`authorization_id` validation, login `next` path builders, OIDC scope labels, `isValidOAuthRedirectUrl`). Session-scoped client only (`lib/supabase/server.ts`); never service-role on the consent path. Redirects only to Supabase-returned `redirect_url` after the safe-URL gate.

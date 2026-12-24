@@ -27,7 +27,11 @@ lib/desk-helpers.ts desk list paging (DESK_PAGE_SIZE 100), search or-filters, dr
 lib/commerce.ts     cart and order actions shared by the UI
 lib/validation.ts   Zod schemas
 lib/security-headers.ts Wave 3G.1: CSP + security headers, safe redirects, same-origin mutation gate
+lib/rls-audit.ts    Wave 3G.2: Phase 3 RLS / SECURITY DEFINER inventory (test-monitor expectations)
 lib/storefront-a11y.ts Wave 3G.3: pure storefront aria-label helpers (cart/wishlist/pagination/address/order/promo)
+lib/cwv-config.ts   Wave 3G.4: IMAGE_SIZES / formats / TTL / routeCachePolicy + brand icon paths
+lib/oauth.ts        Wave 3G.5: OAuth 2.1 consent helpers (`authorization_id`, redirect gate, scope labels)
+app/oauth/consent/  Wave 3G.5: `/oauth/consent` Server Component + Approve/Deny actions
 proxy.ts            session refresh and route protection
 supabase/           local config, migrations, seed
 ```
