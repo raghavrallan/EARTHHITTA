@@ -63,7 +63,7 @@ This document describes the testing approach for Earthhitta.
 **Purpose**: Verify all migrations apply cleanly from scratch on the real local Supabase stack
 
 **Coverage**:
-- Every file in `supabase/migrations/` (**32** migrations on `shop-on-supabase`, including Wave 3A `order_refund_notes` + `mark_order_returned` and Wave 3B `email_outbox` + `email_outbox_cron` + `expire_stale_orders_email`)
+- Every file in `supabase/migrations/` (**35** migrations on `shop-on-supabase`, including Wave 3A `order_refund_notes` + `mark_order_returned`, Wave 3B `email_outbox` + `email_outbox_cron` + `expire_stale_orders_email`, and Wave 3C `customer_addresses` + `wishlist_items` + `return_requests`)
 - Schema, functions, RLS, and grants
 - `pg_cron` / `pg_net` jobs from `20261210050000_schedule_ops_crons.sql` and `20261224150000_email_outbox_cron.sql`
 
