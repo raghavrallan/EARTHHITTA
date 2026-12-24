@@ -26,6 +26,7 @@ import {
   orderActionNotice,
   orderQueryFields,
   orderStatusParam,
+  ordersActionReturnQuery,
   ordersCsv,
   ordersDateIsoBounds,
   ordersDateWindow,
@@ -1199,4 +1200,259 @@ test("low stock includes the threshold, paid-only units and spend, and a search 
   assert.equal(seoSaveMessage({ code: "23505" }), "That path already exists.");
   assert.equal(seoSaveMessage({ code: "42501" }), "The search entry could not be saved.");
   assert.doesNotMatch(seoSaveMessage({ code: "23505" }), /constraint|stack|23505|unique/i);
+});
+
+test("orderStatusParam and parseOrdersDeskQuery accept expired and reject unknown statuses", () => {
+  assert.equal(orderStatusParam("expired"), "expired");
+  assert.equal(orderStatusParam("placed"), "placed");
+  assert.equal(orderStatusParam("fulfilled"), "fulfilled");
+  assert.equal(orderStatusParam("cancelled"), "cancelled");
+
+  assert.equal(orderStatusParam(""), "");
+  assert.equal(orderStatusParam(undefined), "");
+  assert.equal(orderStatusParam("shipped"), "");
+  assert.equal(orderStatusParam("Expired"), "");
+  assert.equal(orderStatusParam("EXPIRED"), "");
+  assert.equal(orderStatusParam("returned"), "");
+  assert.equal(orderStatusParam("https://evil.example"), "");
+  assert.equal(orderStatusParam("../orders"), "");
+
+  assert.deepEqual(parseOrdersDeskQuery({ status: "expired" }), {
+    q: "",
+    status: "expired",
+    from: undefined,
+    to: undefined,
+  });
+  assert.deepEqual(
+    parseOrdersDeskQuery({
+      q: "  tea  ",
+      status: "expired",
+      from: "2026-12-01",
+      to: "2026-12-02",
+    }),
+    {
+      q: "tea",
+      status: "expired",
+      from: "2026-12-01",
+      to: "2026-12-02",
+    },
+  );
+  assert.deepEqual(parseOrdersDeskQuery({ status: "shipped", q: null, from: null, to: null }), {
+    q: "",
+    status: "",
+    from: undefined,
+    to: undefined,
+  });
+  assert.deepEqual(parseOrdersDeskQuery({ status: "Expired", q: "a".repeat(500), from: "bad", to: "2026-13-40" }), {
+    q: "",
+    status: "",
+    from: undefined,
+    to: undefined,
+  });
+});
+
+test("orders list and CSV export honor status=expired alongside q, from, and to", () => {
+  // Same helpers as /admin/orders and /admin/orders/export: parse → optional status.eq → date window → export href.
+  type Call = { method: "eq" | "gte" | "lte"; column: string; value: string };
+  function fakeQuery() {
+    const calls: Call[] = [];
+    const query = {
+      calls,
+      eq(column: "status", value: string) {
+        calls.push({ method: "eq", column, value });
+        return query;
+      },
+      gte(column: "created_at", value: string) {
+        calls.push({ method: "gte", column, value });
+        return query;
+      },
+      lte(column: "created_at", value: string) {
+        calls.push({ method: "lte", column, value });
+        return query;
+      },
+    };
+    return query;
+  }
+
+  function applyOrdersDeskFilters<T extends { eq: (column: "status", value: string) => T } & Parameters<typeof applyOrdersDateWindow>[0]>(
+    request: T,
+    input: { q?: string | null; status?: string | null; from?: string | null; to?: string | null },
+  ) {
+    const { status, from, to } = parseOrdersDeskQuery(input);
+    let next: T = request;
+    if (status) {
+      next = next.eq("status", status);
+    }
+    return {
+      parsed: parseOrdersDeskQuery(input),
+      query: applyOrdersDateWindow(next, ordersDateWindow({ from, to })),
+    };
+  }
+
+  const expired = fakeQuery();
+  const expiredApplied = applyOrdersDeskFilters(expired, {
+    status: "expired",
+    q: "  tea  ",
+    from: "2026-12-01",
+    to: "2026-12-02",
+  });
+  assert.deepEqual(expiredApplied.parsed, {
+    q: "tea",
+    status: "expired",
+    from: "2026-12-01",
+    to: "2026-12-02",
+  });
+  assert.deepEqual(expired.calls, [
+    { method: "eq", column: "status", value: "expired" },
+    { method: "gte", column: "created_at", value: "2026-12-01T00:00:00.000Z" },
+    { method: "lte", column: "created_at", value: "2026-12-02T23:59:59.999Z" },
+  ]);
+  assert.equal(
+    withQuery("/admin/orders/export", {
+      status: expiredApplied.parsed.status || undefined,
+      q: expiredApplied.parsed.q || undefined,
+      from: expiredApplied.parsed.from,
+      to: expiredApplied.parsed.to,
+    }),
+    "/admin/orders/export?status=expired&q=tea&from=2026-12-01&to=2026-12-02",
+  );
+
+  const placedOnly = fakeQuery();
+  applyOrdersDeskFilters(placedOnly, { status: "placed", q: "", from: undefined, to: undefined });
+  assert.deepEqual(placedOnly.calls, [{ method: "eq", column: "status", value: "placed" }]);
+
+  const unknownStatus = fakeQuery();
+  applyOrdersDeskFilters(unknownStatus, { status: "shipped", from: "2026-12-01", to: "" });
+  assert.deepEqual(unknownStatus.calls, [
+    { method: "gte", column: "created_at", value: "2026-12-01T00:00:00.000Z" },
+  ]);
+
+  const csv = ordersCsv([
+    {
+      created_at: "2026-12-02T10:00:00.000Z",
+      full_name: "Ada",
+      email: "ada@example.com",
+      phone: "9876543210",
+      line1: "12 Spice Lane",
+      city: "Panaji",
+      region: "GA",
+      postal_code: "403001",
+      items: "Tea × 1",
+      total_cents: 2500,
+      payment_status: "unpaid",
+      status: "expired",
+      awb: null,
+    },
+  ]);
+  assert.match(csv, /^Date,Name,Email,Phone,Street,City,Region,Postal code,Items,Total,Payment,Status,Airway bill$/m);
+  assert.match(csv, /,unpaid,expired,$/m);
+});
+
+test("fulfill and cancel redirects preserve list query params and drop invalid return values", () => {
+  const active = new FormData();
+  active.set("status", "placed");
+  active.set("q", "foo");
+  active.set("from", "2026-12-01");
+  active.set("to", "2026-12-02");
+  active.set("page", "2");
+  assert.deepEqual(ordersActionReturnQuery(active), {
+    status: "placed",
+    q: "foo",
+    from: "2026-12-01",
+    to: "2026-12-02",
+    page: "2",
+  });
+  assert.equal(
+    orderActionNotice("/admin/orders", "Order fulfilled.", ordersActionReturnQuery(active)),
+    "/admin/orders?status=placed&q=foo&from=2026-12-01&to=2026-12-02&page=2&notice=Order%20fulfilled.",
+  );
+  assert.equal(
+    orderActionNotice("/admin/orders", "Order cancelled.", ordersActionReturnQuery(active)),
+    "/admin/orders?status=placed&q=foo&from=2026-12-01&to=2026-12-02&page=2&notice=Order%20cancelled.",
+  );
+
+  const expiredPage = new FormData();
+  expiredPage.set("status", "expired");
+  expiredPage.set("q", "tea");
+  expiredPage.set("from", "2026-11-01");
+  expiredPage.set("to", "2026-12-01");
+  expiredPage.set("page", "3");
+  assert.deepEqual(ordersActionReturnQuery(expiredPage), {
+    status: "expired",
+    q: "tea",
+    from: "2026-11-01",
+    to: "2026-12-01",
+    page: "3",
+  });
+  assert.equal(
+    orderActionNotice("/admin/orders", "Order cancelled.", ordersActionReturnQuery(expiredPage)),
+    "/admin/orders?status=expired&q=tea&from=2026-11-01&to=2026-12-01&page=3&notice=Order%20cancelled.",
+  );
+
+  const pageOne = new FormData();
+  pageOne.set("status", "fulfilled");
+  pageOne.set("page", "1");
+  assert.deepEqual(ordersActionReturnQuery(pageOne), {
+    status: "fulfilled",
+    q: undefined,
+    from: undefined,
+    to: undefined,
+    page: undefined,
+  });
+  assert.equal(
+    orderActionNotice("/admin/orders", "Order fulfilled.", ordersActionReturnQuery(pageOne)),
+    "/admin/orders?status=fulfilled&notice=Order%20fulfilled.",
+  );
+
+  const blank = new FormData();
+  assert.deepEqual(ordersActionReturnQuery(blank), {
+    status: undefined,
+    q: undefined,
+    from: undefined,
+    to: undefined,
+    page: undefined,
+  });
+  assert.equal(orderActionNotice("/admin/orders", "Order fulfilled.", ordersActionReturnQuery(blank)), "/admin/orders?notice=Order%20fulfilled.");
+
+  const hostile = new FormData();
+  hostile.set("status", "https://evil.example/phish");
+  hostile.set("q", "//evil.example");
+  hostile.set("from", "not-a-date");
+  hostile.set("to", "2026-02-30");
+  hostile.set("page", "0");
+  hostile.set("next", "https://evil.example");
+  hostile.set("returnTo", "https://evil.example");
+  const hostileQuery = ordersActionReturnQuery(hostile);
+  assert.deepEqual(hostileQuery, {
+    status: undefined,
+    q: "//evil.example",
+    from: undefined,
+    to: undefined,
+    page: undefined,
+  });
+  const hostileRedirect = orderActionNotice("/admin/orders", "Order cancelled.", hostileQuery);
+  assert.equal(hostileRedirect, "/admin/orders?q=%2F%2Fevil.example&notice=Order%20cancelled.");
+  assert.equal(hostileRedirect.startsWith("/admin/orders?"), true);
+  assert.equal(hostileRedirect.includes("https://"), false);
+  assert.equal(hostileRedirect.includes("evil.example/phish"), false);
+
+  const badPage = new FormData();
+  badPage.set("status", "cancelled");
+  badPage.set("page", "abc");
+  assert.equal(ordersActionReturnQuery(badPage).page, undefined);
+  badPage.set("page", "1.5");
+  assert.equal(ordersActionReturnQuery(badPage).page, undefined);
+  badPage.set("page", "-2");
+  assert.equal(ordersActionReturnQuery(badPage).page, undefined);
+
+  const oversized = new FormData();
+  oversized.set("status", "placed");
+  oversized.set("q", "a".repeat(500));
+  assert.deepEqual(ordersActionReturnQuery(oversized), {
+    status: "placed",
+    q: undefined,
+    from: undefined,
+    to: undefined,
+    page: undefined,
+  });
 });
