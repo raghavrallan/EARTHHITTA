@@ -2365,62 +2365,323 @@ try {
   }
 
 
-  // delete_review: one SECURITY DEFINER overload, fixed search_path, execute revoked from PUBLIC/anon.
-  assert(pgScalar(`
-    SELECT COUNT(*)::text
-    FROM pg_proc
-    WHERE proname = 'delete_review'
-      AND pronamespace = 'public'::regnamespace
-  `) === "1", "Expected exactly one public.delete_review overload.");
-  // psql -tAc prints bare booleans as t/f; boolean::text is true/false.
-  assert(pgScalar(`
-    SELECT prosecdef
-    FROM pg_proc
-    WHERE proname = 'delete_review'
-      AND pronamespace = 'public'::regnamespace
-  `) === "t", "delete_review must be SECURITY DEFINER.");
-  assert(pgScalar(`
-    SELECT COALESCE(array_to_string(proconfig, ','), '')
-    FROM pg_proc
-    WHERE proname = 'delete_review'
-      AND pronamespace = 'public'::regnamespace
-  `).includes("search_path=public"), "delete_review must fix search_path to public.");
+  // Phase 3 PR 3D.2: verified-buyer reviews — submit_review / list_reviews / delete_review.
+  // Match functions via regprocedure so timestamptz args never compare as identity text.
+  const submitReviewFn = "public.submit_review(uuid, integer, text, text)";
+  const listReviewsFn = "public.list_reviews(uuid, integer)";
+  const deleteReviewFn = "public.delete_review(uuid)";
+
   assert(
-    pgScalar(`SELECT has_function_privilege('public', 'public.delete_review(uuid)', 'EXECUTE')`) === "f",
-    "PUBLIC must not execute delete_review.",
+    pgScalar(`
+      SELECT COUNT(*)::text
+      FROM pg_proc
+      WHERE proname = 'submit_review'
+        AND pronamespace = 'public'::regnamespace
+    `) === "1",
+    "Expected exactly one public.submit_review overload.",
   );
   assert(
-    pgScalar(`SELECT has_function_privilege('anon', 'public.delete_review(uuid)', 'EXECUTE')`) === "f",
-    "anon must not execute delete_review.",
+    pgScalar(`
+      SELECT COUNT(*)::text
+      FROM pg_proc
+      WHERE proname = 'list_reviews'
+        AND pronamespace = 'public'::regnamespace
+    `) === "1",
+    "Expected exactly one public.list_reviews overload.",
   );
   assert(
-    pgScalar(`SELECT has_function_privilege('authenticated', 'public.delete_review(uuid)', 'EXECUTE')`) === "t",
-    "authenticated must execute delete_review.",
+    pgScalar(`
+      SELECT COUNT(*)::text
+      FROM pg_proc
+      WHERE proname = 'delete_review'
+        AND pronamespace = 'public'::regnamespace
+    `) === "1",
+    "Expected exactly one public.delete_review overload.",
   );
 
-  // Review moderation: admin may delete via delete_review; another customer may not.
-  // submit_review accepts any non-cancelled order (including the earlier expired one).
-  const { data: eligibleOrder } = await buyer
+  for (const [label, fnSignature] of [
+    ["submit_review", submitReviewFn],
+    ["list_reviews", listReviewsFn],
+    ["delete_review", deleteReviewFn],
+  ]) {
+    const prosecdef = pgScalar(`
+      SELECT prosecdef::text
+      FROM pg_proc
+      WHERE oid = '${fnSignature}'::regprocedure
+    `);
+    assert(
+      prosecdef === "t" || prosecdef === "true",
+      `${label} must be SECURITY DEFINER, saw '${prosecdef}'.`,
+    );
+    const searchPath = pgScalar(`
+      SELECT coalesce(array_to_string(proconfig, ','), '')
+      FROM pg_proc
+      WHERE oid = '${fnSignature}'::regprocedure
+    `);
+    assert(
+      searchPath.toLowerCase().includes("search_path=public") ||
+        searchPath.toLowerCase().includes("search_path = public"),
+      `${label} must pin search_path, saw '${searchPath}'.`,
+    );
+    const publicExec = pgScalar(`
+      SELECT has_function_privilege('public', '${fnSignature}', 'EXECUTE')::text
+    `);
+    assert(
+      publicExec === "f" || publicExec === "false",
+      `PUBLIC must not EXECUTE ${label}, saw '${publicExec}'.`,
+    );
+  }
+
+  const submitAnonExec = pgScalar(`SELECT has_function_privilege('anon', '${submitReviewFn}', 'EXECUTE')::text`);
+  assert(
+    submitAnonExec === "f" || submitAnonExec === "false",
+    `anon must not EXECUTE submit_review, saw '${submitAnonExec}'.`,
+  );
+  const submitAuthExec = pgScalar(`SELECT has_function_privilege('authenticated', '${submitReviewFn}', 'EXECUTE')::text`);
+  assert(
+    submitAuthExec === "t" || submitAuthExec === "true",
+    `authenticated must EXECUTE submit_review, saw '${submitAuthExec}'.`,
+  );
+  const listAnonExec = pgScalar(`SELECT has_function_privilege('anon', '${listReviewsFn}', 'EXECUTE')::text`);
+  assert(
+    listAnonExec === "t" || listAnonExec === "true",
+    `anon must EXECUTE list_reviews, saw '${listAnonExec}'.`,
+  );
+  const listAuthExec = pgScalar(`SELECT has_function_privilege('authenticated', '${listReviewsFn}', 'EXECUTE')::text`);
+  assert(
+    listAuthExec === "t" || listAuthExec === "true",
+    `authenticated must EXECUTE list_reviews, saw '${listAuthExec}'.`,
+  );
+  const deleteAnonExec = pgScalar(`SELECT has_function_privilege('anon', '${deleteReviewFn}', 'EXECUTE')::text`);
+  assert(
+    deleteAnonExec === "f" || deleteAnonExec === "false",
+    `anon must not EXECUTE delete_review, saw '${deleteAnonExec}'.`,
+  );
+  const deleteAuthExec = pgScalar(`SELECT has_function_privilege('authenticated', '${deleteReviewFn}', 'EXECUTE')::text`);
+  assert(
+    deleteAuthExec === "t" || deleteAuthExec === "true",
+    `authenticated must EXECUTE delete_review, saw '${deleteAuthExec}'.`,
+  );
+
+  // Fresh buyer with no prior paid non-cancelled order so unpaid/expired/cancelled checks are not masked.
+  const reviewEmail = `review.${stamp}@earthhitta.test`;
+  const { data: reviewAuth, error: reviewAuthError } = await admin.auth.admin.createUser({
+    email: reviewEmail,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: "Review Fixture" },
+  });
+  assert(!reviewAuthError && reviewAuth?.user, reviewAuthError?.message ?? "Could not create review fixture buyer.");
+  created.push(reviewAuth.user.id);
+  const reviewBuyer = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const reviewSignIn = await reviewBuyer.auth.signInWithPassword({ email: reviewEmail, password });
+  assert(!reviewSignIn.error, reviewSignIn.error?.message ?? "Review fixture buyer could not sign in.");
+  const { data: reviewCart, error: reviewCartError } = await reviewBuyer.from("carts").select("id").single();
+  assert(!reviewCartError && reviewCart, "Review fixture buyer did not receive a bag.");
+  const reviewAddress = { ...address, p_full_name: "Review Fixture" };
+  const reviewRejectBody = "This note should never land without a paid non-cancelled order for the tin.";
+
+  async function placeReviewFixtureOrder(keySuffix, phoneTail) {
+    await admin.from("order_attempts").delete().eq("user_id", reviewAuth.user.id);
+    await admin.from("products").update({ stock: Math.max(startingStock, 40) }).eq("id", productId);
+    await reviewBuyer.from("cart_items").delete().eq("cart_id", reviewCart.id);
+    await reviewBuyer.from("cart_items").insert({
+      cart_id: reviewCart.id,
+      product_id: productId,
+      quantity: 7,
+    });
+    const { data: id, error } = await reviewBuyer.rpc("place_order", {
+      ...reviewAddress,
+      p_phone: `9000000${phoneTail}`,
+      p_idempotency_key: `review-3d2-${stamp}-${keySuffix}`,
+    });
+    assert(!error && id, error?.message ?? `Could not place review fixture order ${keySuffix}.`);
+    return id;
+  }
+
+  const unpaidReviewOrderId = await placeReviewFixtureOrder("unpaid", "201");
+  const unpaidReject = await reviewBuyer.rpc("submit_review", {
+    p_product: productId,
+    p_rating: 5,
+    p_body: reviewRejectBody,
+    p_location: "Kochi",
+  });
+  assert(unpaidReject.error, "submit_review accepted an unpaid order.");
+  assert(
+    String(unpaidReject.error.message).includes("paid"),
+    `Unpaid reject should mention paid, got: ${unpaidReject.error.message}`,
+  );
+
+  await admin
     .from("orders")
-    .select("id, status")
-    .eq("status", "expired")
-    .limit(1)
-    .maybeSingle();
-  assert(eligibleOrder?.id, "Need a non-cancelled order before submitting a review.");
+    .update({ created_at: minutesAgoIso(35) })
+    .eq("id", unpaidReviewOrderId);
+  const { data: expiredReviewCount, error: expireReviewError } = await admin.rpc("expire_stale_orders");
+  assert(!expireReviewError, expireReviewError?.message ?? "expire_stale_orders failed for review fixture.");
+  void expiredReviewCount;
+  const { data: expiredReviewOrder } = await admin
+    .from("orders")
+    .select("status, payment_status")
+    .eq("id", unpaidReviewOrderId)
+    .single();
+  assert(expiredReviewOrder?.status === "expired", `Review unpaid fixture should expire, got ${expiredReviewOrder?.status}.`);
+  assert(
+    expiredReviewOrder?.payment_status === "unpaid",
+    `Expired review fixture payment should stay unpaid, got ${expiredReviewOrder?.payment_status}.`,
+  );
+  const expiredReject = await reviewBuyer.rpc("submit_review", {
+    p_product: productId,
+    p_rating: 5,
+    p_body: reviewRejectBody,
+    p_location: "Kochi",
+  });
+  assert(expiredReject.error, "submit_review accepted an expired unpaid order.");
+  assert(
+    String(expiredReject.error.message).includes("paid"),
+    `Expired reject should mention paid, got: ${expiredReject.error.message}`,
+  );
+
+  const cancelledReviewOrderId = await placeReviewFixtureOrder("cancelled", "202");
+  const { error: cancelReviewOrderError } = await reviewBuyer.rpc("cancel_order", {
+    p_order: cancelledReviewOrderId,
+  });
+  assert(!cancelReviewOrderError, cancelReviewOrderError?.message ?? "Could not cancel review fixture order.");
+  const { data: cancelledReviewOrder } = await admin
+    .from("orders")
+    .select("status, payment_status")
+    .eq("id", cancelledReviewOrderId)
+    .single();
+  assert(cancelledReviewOrder?.status === "cancelled", `Cancel left status ${cancelledReviewOrder?.status}.`);
+  const cancelledReject = await reviewBuyer.rpc("submit_review", {
+    p_product: productId,
+    p_rating: 5,
+    p_body: reviewRejectBody,
+    p_location: "Kochi",
+  });
+  assert(cancelledReject.error, "submit_review accepted a cancelled order.");
+  assert(
+    String(cancelledReject.error.message).includes("paid"),
+    `Cancelled reject should mention paid, got: ${cancelledReject.error.message}`,
+  );
+
+  // Paid + cancelled must also be refused (payment_status paid alone is not enough).
+  const paidCancelledReviewOrderId = await placeReviewFixtureOrder("paid-cancelled", "203");
+  await admin
+    .from("orders")
+    .update({ payment_status: "paid", status: "cancelled" })
+    .eq("id", paidCancelledReviewOrderId);
+  const paidCancelledReject = await reviewBuyer.rpc("submit_review", {
+    p_product: productId,
+    p_rating: 5,
+    p_body: reviewRejectBody,
+    p_location: "Kochi",
+  });
+  assert(paidCancelledReject.error, "submit_review accepted a paid cancelled order.");
+  assert(
+    String(paidCancelledReject.error.message).includes("paid"),
+    `Paid-cancelled reject should mention paid, got: ${paidCancelledReject.error.message}`,
+  );
+
+  const { data: paidEligibilityCheck } = await admin
+    .from("orders")
+    .select("id, status, payment_status")
+    .eq("user_id", reviewAuth.user.id)
+    .eq("payment_status", "paid")
+    .neq("status", "cancelled");
+  assert(
+    (paidEligibilityCheck ?? []).length === 0,
+    "Review fixture buyer unexpectedly has a paid non-cancelled order before the success path.",
+  );
+
+  const paidReviewOrderId = await placeReviewFixtureOrder("paid", "204");
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", paidReviewOrderId);
+  const { data: paidReviewOrder } = await admin
+    .from("orders")
+    .select("status, payment_status")
+    .eq("id", paidReviewOrderId)
+    .single();
+  assert(
+    paidReviewOrder?.status === "placed" && paidReviewOrder?.payment_status === "paid",
+    `Paid review fixture must stay placed/paid, saw ${paidReviewOrder?.status}/${paidReviewOrder?.payment_status}.`,
+  );
 
   const reviewBody = "The tea settled the evening and the tin arrived warm from the kitchen.";
-  const { data: reviewId, error: submitReviewError } = await buyer.rpc("submit_review", {
+  const { data: reviewId, error: submitReviewError } = await reviewBuyer.rpc("submit_review", {
     p_product: productId,
     p_rating: 5,
     p_body: reviewBody,
     p_location: "Kochi",
   });
-  assert(!submitReviewError && reviewId, submitReviewError?.message ?? "Review was not submitted.");
+  assert(!submitReviewError && reviewId, submitReviewError?.message ?? "Paid buyer review was not submitted.");
 
-  const { data: ratingsBefore, error: ratingsBeforeError } = await buyer.rpc("review_rating_rows");
+  const duplicateReview = await reviewBuyer.rpc("submit_review", {
+    p_product: productId,
+    p_rating: 4,
+    p_body: "A second review for the same tin must be refused by the one-review uniqueness rule.",
+    p_location: "Kochi",
+  });
+  assert(duplicateReview.error, "submit_review allowed a second review for the same user and product.");
+  assert(
+    /unique|duplicate|already|product_reviews/i.test(String(duplicateReview.error.message)),
+    `Duplicate review should cite uniqueness, got: ${duplicateReview.error.message}`,
+  );
+
+  const { data: ratingsBefore, error: ratingsBeforeError } = await reviewBuyer.rpc("review_rating_rows");
   assert(!ratingsBeforeError, ratingsBeforeError?.message ?? "review_rating_rows failed before delete.");
   const ratingCountBefore = (ratingsBefore ?? []).filter((row) => row.product_id === productId).length;
   assert(ratingCountBefore >= 1, "Storefront rating rows missed the new review.");
+
+  const { data: listedVerified, error: listedVerifiedError } = await reviewBuyer.rpc("list_reviews", {
+    p_product: productId,
+    p_limit: 50,
+  });
+  assert(!listedVerifiedError, listedVerifiedError?.message ?? "list_reviews failed for verified buyer.");
+  const verifiedListed = (listedVerified ?? []).find((row) => row.id === reviewId);
+  assert(verifiedListed, "list_reviews did not include the paid buyer's review.");
+  assert(
+    verifiedListed.verified_buyer === true,
+    `list_reviews verified_buyer should be true for a paid non-cancelled order, saw ${verifiedListed.verified_buyer}.`,
+  );
+
+  // Unverified path: service-role insert with no paid order → verified_buyer false.
+  const unverifiedEmail = `review.unverified.${stamp}@earthhitta.test`;
+  const { data: unverifiedAuth, error: unverifiedAuthError } = await admin.auth.admin.createUser({
+    email: unverifiedEmail,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: "Unverified Reviewer" },
+  });
+  assert(
+    !unverifiedAuthError && unverifiedAuth?.user,
+    unverifiedAuthError?.message ?? "Could not create unverified review fixture.",
+  );
+  created.push(unverifiedAuth.user.id);
+  const { data: unverifiedReviewRow, error: unverifiedInsertError } = await admin
+    .from("product_reviews")
+    .insert({
+      product_id: productId,
+      user_id: unverifiedAuth.user.id,
+      rating: 3,
+      body: "Seeded desk row without a paid order so list_reviews can expose verified_buyer false.",
+      location: "Goa",
+    })
+    .select("id")
+    .single();
+  assert(
+    !unverifiedInsertError && unverifiedReviewRow?.id,
+    unverifiedInsertError?.message ?? "Could not insert unverified review row.",
+  );
+  const { data: listedUnverified } = await reviewBuyer.rpc("list_reviews", {
+    p_product: productId,
+    p_limit: 50,
+  });
+  const unverifiedListed = (listedUnverified ?? []).find((row) => row.id === unverifiedReviewRow.id);
+  assert(unverifiedListed, "list_reviews missed the unverified seeded review.");
+  assert(
+    unverifiedListed.verified_buyer === false,
+    `list_reviews verified_buyer should be false without a paid order, saw ${unverifiedListed.verified_buyer}.`,
+  );
+  await admin.from("product_reviews").delete().eq("id", unverifiedReviewRow.id);
 
   // Reuse the suite-level stranger customer (already signed in); do not recreate.
   const forbiddenDelete = await stranger.rpc("delete_review", { p_review: reviewId });
@@ -2437,15 +2698,18 @@ try {
     .from("product_reviews")
     .select("id, rating, body, user_id")
     .eq("id", reviewId);
-  assert(!adminDeskError && (adminDeskList ?? []).some((row) => row.id === reviewId), adminDeskError?.message ?? "Admin could not list the review for the desk.");
-  const { data: ownerSeesOwn } = await buyer.from("product_reviews").select("id").eq("id", reviewId);
+  assert(
+    !adminDeskError && (adminDeskList ?? []).some((row) => row.id === reviewId),
+    adminDeskError?.message ?? "Admin could not list the review for the desk.",
+  );
+  const { data: ownerSeesOwn } = await reviewBuyer.from("product_reviews").select("id").eq("id", reviewId);
   assert((ownerSeesOwn ?? []).some((row) => row.id === reviewId), "Author lost select on their own review.");
   const { data: strangerHidden } = await stranger.from("product_reviews").select("id").eq("id", reviewId);
   assert((strangerHidden ?? []).length === 0, "RLS let a non-owner customer read another person's review.");
   const { data: anonReviews, error: anonReviewsError } = await guest.from("product_reviews").select("id");
   assert(anonReviewsError || (anonReviews ?? []).length === 0, "Anonymous visitors can select product_reviews.");
 
-  const { data: listedBefore } = await buyer.rpc("list_reviews", { p_product: productId, p_limit: 50 });
+  const { data: listedBefore } = await reviewBuyer.rpc("list_reviews", { p_product: productId, p_limit: 50 });
   assert(
     (listedBefore ?? []).some((row) => row.id === reviewId),
     "list_reviews did not include the new review.",
@@ -2453,15 +2717,15 @@ try {
 
   const adminReviewDelete = await other.rpc("delete_review", { p_review: reviewId });
   assert(!adminReviewDelete.error, adminReviewDelete.error?.message ?? "Admin delete_review failed.");
-  const { data: listedAfter } = await buyer.rpc("list_reviews", { p_product: productId, p_limit: 50 });
+  const { data: listedAfter } = await reviewBuyer.rpc("list_reviews", { p_product: productId, p_limit: 50 });
   assert(
     !(listedAfter ?? []).some((row) => row.id === reviewId),
     "list_reviews still returned the deleted review.",
   );
   const { data: reviewRow } = await admin.from("product_reviews").select("id").eq("id", reviewId).maybeSingle();
-  assert(!reviewRow, "delete_review left the review row in place.");
+  assert(!reviewRow, "delete_review left the review row in place (hard delete required).");
 
-  const { data: ratingsAfter, error: ratingsAfterError } = await buyer.rpc("review_rating_rows");
+  const { data: ratingsAfter, error: ratingsAfterError } = await reviewBuyer.rpc("review_rating_rows");
   assert(!ratingsAfterError, ratingsAfterError?.message ?? "review_rating_rows failed after delete.");
   const ratingCountAfter = (ratingsAfter ?? []).filter((row) => row.product_id === productId).length;
   assert(
@@ -2469,16 +2733,28 @@ try {
     `Storefront rating aggregate did not drop after delete (before ${ratingCountBefore}, after ${ratingCountAfter}).`,
   );
 
-  // Author path unchanged: after moderation, the buyer can submit again and delete their own review.
-  const { data: ownReviewId, error: ownSubmitError } = await buyer.rpc("submit_review", {
+  // Author path unchanged: after moderation, the paid buyer can submit again and delete their own review.
+  const { data: ownReviewId, error: ownSubmitError } = await reviewBuyer.rpc("submit_review", {
     p_product: productId,
     p_rating: 4,
     p_body: "A second note after moderation cleared the first review from the shelf.",
     p_location: "Kochi",
   });
   assert(!ownSubmitError && ownReviewId, ownSubmitError?.message ?? "Author could not submit again.");
-  const ownDelete = await buyer.rpc("delete_review", { p_review: ownReviewId });
+  const ownDelete = await reviewBuyer.rpc("delete_review", { p_review: ownReviewId });
   assert(!ownDelete.error, ownDelete.error?.message ?? "Author could not delete own review.");
+  const { data: listedAfterOwnDelete } = await reviewBuyer.rpc("list_reviews", {
+    p_product: productId,
+    p_limit: 50,
+  });
+  assert(
+    !(listedAfterOwnDelete ?? []).some((row) => row.id === ownReviewId),
+    "list_reviews still returned the author-deleted review.",
+  );
+  const { data: ownReviewRow } = await admin.from("product_reviews").select("id").eq("id", ownReviewId).maybeSingle();
+  assert(!ownReviewRow, "Author delete_review left the review row in place.");
+
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
 
   // Phase 3 PR 3A.4: mark_order_returned — idempotent stock restore + revenue exclusion.
   // Fresh fixture buyer so place_order rate limits on earlier accounts are not hit.
