@@ -1,7 +1,7 @@
-export function revalidatePath() {
+export function revalidatePath(path) {
   const calls = globalThis.__featureTest?.calls;
   if (calls) {
-    calls.push("revalidatePath");
+    calls.push(path != null ? `revalidatePath:${path}` : "revalidatePath");
   }
 }
 
