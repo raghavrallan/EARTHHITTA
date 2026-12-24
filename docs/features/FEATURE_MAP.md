@@ -243,7 +243,7 @@ id: shiprocket-jobs
 status: external
 code: lib/delivery/shiprocket.ts, lib/ops/jobs.ts, app/api/ops/jobs/route.ts, app/admin/operations/actions.ts, scripts/run-jobs.mjs
 test:
-assertion: book_shipment refuses unless the order is paid in INR, the phone has at least 10 digits, and the Shiprocket settings are set, and short-circuits without calling Shiprocket when a shipment awb already exists; desk Retry re-queues failed jobs or marks done when awb exists; Run now claims up to 10 via runOpsJobs after requireAdmin; bearer auth on /api/ops/jobs stays 401 when missing or wrong — stays external because booking still needs live keys and the database.
+assertion: book_shipment refuses unless the order is paid in INR, the phone has at least 10 digits, and the Shiprocket settings are set, and short-circuits without calling Shiprocket when a shipment awb already exists; desk Retry re-queues failed jobs or marks done when awb exists; Run now claims up to 10 via runOpsJobs after requireAdmin; bearer auth on /api/ops/jobs stays 401 when missing or wrong; runner 5xx body is generic Failed to process ops jobs — stays external because booking still needs live keys and the database.
 ```
 
 ```feature
@@ -252,6 +252,22 @@ status: tested
 code: app/admin/operations/page.tsx, app/admin/operations/job-actions.ts, lib/ops/jobs.ts
 test: tests/features/ops-jobs-desk-controls.test.ts
 assertion: Operations jobs table selects payload and links payload.orderId to /admin/orders/[id]; failed rows offer Retry; Run now triggers runOpsJobs(10) after requireAdmin.
+```
+
+```feature
+id: admin-error-boundary
+status: tested
+code: app/admin/error.tsx
+test: tests/features/admin-error-boundary.test.ts
+assertion: Desk throws under /admin render a section-named admin error boundary with Try again and a link to /admin; storefront app/error.tsx stays unchanged; UI never shows stacks, Postgres text, or PII.
+```
+
+```feature
+id: ops-diagnostics-strip
+status: tested
+code: app/admin/operations/page.tsx, app/api/ops/jobs/route.ts
+test: tests/features/ops-diagnostics-strip.test.ts
+assertion: Operations shows read-only failed/queued/running counts and latest failure/run timestamps with no secrets; /api/ops/jobs 5xx returns a generic Failed to process ops jobs body while bearer 401 stays intact.
 ```
 
 ```feature

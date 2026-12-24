@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3A.5 — admin error boundary + ops diagnostics)
+
+- New `app/admin/error.tsx` desk error boundary names the current admin section, offers Try again (`retry`/`reset`), and links back to `/admin`. Does not show stacks, Postgres text, or PII. Storefront `app/error.tsx` unchanged.
+- `/admin/operations` adds a read-only Ops diagnostics strip: open failed count (+ last-24h failed), queued, running, latest failure timestamp (newest failed `locked_at`, else `created_at`), latest run (`locked_at`). No secrets, env values, or stack traces in the strip. Coordinates with existing Jobs Retry / Run now controls.
+- `GET`/`POST /api/ops/jobs` 5xx body is now `{ error: "Failed to process ops jobs" }` (no `error.message` leak); details logged server-side. Bearer 401 unchanged. Razorpay webhook 5xx bodies already plain/`{ error }` only (verified, no change).
+
 ## 2026-12-24 (Phase 3 PR 3A.4 — mark order returned)
 
 - New migration `20261224130000_mark_order_returned.sql`: `orders.returned_at`; admin-only `SECURITY DEFINER` `mark_order_returned` (fixed `search_path`, PUBLIC/anon execute revoked) locks the order, requires paid + shipment in `booked`/`in_transit`/`delivered`/`returned`, sets `returned_at`, marks eligible shipments `returned`, restores `order_items` stock once; second call is a jsonb no-op. `product_units_sold` excludes `returned_at` not null. Local/CI only until owner applies on hosted. `cancel_order` unpaid/paid rules unchanged.
