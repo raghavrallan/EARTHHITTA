@@ -7,9 +7,19 @@ import {
   reviewsDeskPath,
 } from "../../app/admin/desk.ts";
 import { averageRating } from "../../lib/catalog.ts";
+import {
+  formatReviewOrderStatus,
+  formatReviewPaymentStatus,
+  isVerifiedBuyerOrder,
+  mapListReviewRow,
+  pickReviewOrderContext,
+  shortOrderId,
+  type ReviewOrderSnapshot,
+} from "../../lib/reviews.ts";
 import { reviewAllowed, reviewDeleteSchema, reviewSchema } from "../../lib/validation.ts";
 
 const productId = "11111111-1111-4111-8111-111111111111";
+const otherProductId = "33333333-3333-4333-8333-333333333333";
 const reviewId = "22222222-2222-4222-8222-222222222222";
 
 test("a review needs a rating from 1 to 5 and at least 20 characters", () => {
@@ -76,4 +86,206 @@ test("storefront average rating drops when a moderated review is removed from th
   const afterDelete = before.filter((_, index) => index !== 0);
   assert.equal(averageRating(afterDelete), 3);
   assert.equal(averageRating([]), null);
+});
+
+test("isVerifiedBuyerOrder requires paid and non-cancelled", () => {
+  assert.equal(isVerifiedBuyerOrder({ status: "placed", payment_status: "paid" }), true);
+  assert.equal(isVerifiedBuyerOrder({ status: "fulfilled", payment_status: "paid" }), true);
+  assert.equal(isVerifiedBuyerOrder({ status: "expired", payment_status: "paid" }), true);
+  assert.equal(isVerifiedBuyerOrder({ status: "cancelled", payment_status: "paid" }), false);
+  assert.equal(isVerifiedBuyerOrder({ status: "placed", payment_status: "unpaid" }), false);
+  assert.equal(isVerifiedBuyerOrder({ status: "placed", payment_status: "pending" }), false);
+  assert.equal(isVerifiedBuyerOrder({ status: "placed", payment_status: "failed" }), false);
+  assert.equal(isVerifiedBuyerOrder({ status: "expired", payment_status: "unpaid" }), false);
+  assert.equal(isVerifiedBuyerOrder({ status: "cancelled", payment_status: "unpaid" }), false);
+  assert.equal(isVerifiedBuyerOrder({ status: "placed", payment_status: "Paid" }), false);
+});
+
+test("pickReviewOrderContext prefers a paid non-cancelled order that contains the product", () => {
+  const unpaid: ReviewOrderSnapshot = {
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    status: "placed",
+    payment_status: "unpaid",
+    product_ids: [productId],
+  };
+  const paid: ReviewOrderSnapshot = {
+    id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    status: "fulfilled",
+    payment_status: "paid",
+    product_ids: [productId, otherProductId],
+  };
+  const paidCancelled: ReviewOrderSnapshot = {
+    id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    status: "cancelled",
+    payment_status: "paid",
+    product_ids: [productId],
+  };
+  const otherOnly: ReviewOrderSnapshot = {
+    id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    status: "placed",
+    payment_status: "paid",
+    product_ids: [otherProductId],
+  };
+
+  assert.equal(pickReviewOrderContext([], productId), null);
+  assert.equal(pickReviewOrderContext([otherOnly], productId), null);
+
+  const fromUnpaidOnly = pickReviewOrderContext([unpaid], productId);
+  assert.deepEqual(fromUnpaidOnly, {
+    orderId: unpaid.id,
+    orderStatus: "placed",
+    paymentStatus: "unpaid",
+    verifiedBuyer: false,
+  });
+
+  const prefersPaid = pickReviewOrderContext([unpaid, paidCancelled, paid], productId);
+  assert.deepEqual(prefersPaid, {
+    orderId: paid.id,
+    orderStatus: "fulfilled",
+    paymentStatus: "paid",
+    verifiedBuyer: true,
+  });
+
+  const paidCancelledOnly = pickReviewOrderContext([paidCancelled], productId);
+  assert.deepEqual(paidCancelledOnly, {
+    orderId: paidCancelled.id,
+    orderStatus: "cancelled",
+    paymentStatus: "paid",
+    verifiedBuyer: false,
+  });
+
+  const newestMatchingWhenNoneVerified = pickReviewOrderContext(
+    [unpaid, paidCancelled],
+    productId,
+  );
+  assert.deepEqual(newestMatchingWhenNoneVerified, {
+    orderId: unpaid.id,
+    orderStatus: "placed",
+    paymentStatus: "unpaid",
+    verifiedBuyer: false,
+  });
+
+  const failedThenPending = pickReviewOrderContext(
+    [
+      {
+        id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        status: "placed",
+        payment_status: "failed",
+        product_ids: [productId],
+      },
+      {
+        id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        status: "placed",
+        payment_status: "pending",
+        product_ids: [productId],
+      },
+    ],
+    productId,
+  );
+  assert.equal(failedThenPending?.verifiedBuyer, false);
+  assert.equal(failedThenPending?.orderId, "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
+});
+
+test("shortOrderId trims and keeps short ids, truncates longer ones", () => {
+  assert.equal(shortOrderId(""), "");
+  assert.equal(shortOrderId("   "), "");
+  assert.equal(shortOrderId("abc"), "abc");
+  assert.equal(shortOrderId("12345678"), "12345678");
+  assert.equal(shortOrderId(" 12345678 "), "12345678");
+  assert.equal(shortOrderId("123456789"), "12345678");
+  assert.equal(shortOrderId("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"), "aaaaaaaa");
+  assert.equal(shortOrderId("  abcd-efgh-ijkl  "), "abcd-efg");
+});
+
+test("formatReviewPaymentStatus and formatReviewOrderStatus capitalize known values and leave blanks empty", () => {
+  assert.equal(formatReviewPaymentStatus(""), "");
+  assert.equal(formatReviewPaymentStatus("paid"), "Paid");
+  assert.equal(formatReviewPaymentStatus("unpaid"), "Unpaid");
+  assert.equal(formatReviewPaymentStatus("failed"), "Failed");
+  assert.equal(formatReviewPaymentStatus("pending"), "Pending");
+  assert.equal(formatReviewPaymentStatus("mystery"), "Mystery");
+  assert.equal(formatReviewPaymentStatus("Paid"), "Paid");
+
+  assert.equal(formatReviewOrderStatus(""), "");
+  assert.equal(formatReviewOrderStatus("placed"), "Placed");
+  assert.equal(formatReviewOrderStatus("fulfilled"), "Fulfilled");
+  assert.equal(formatReviewOrderStatus("cancelled"), "Cancelled");
+  assert.equal(formatReviewOrderStatus("expired"), "Expired");
+  assert.equal(formatReviewOrderStatus("unknown-status"), "Unknown-status");
+  assert.equal(formatReviewOrderStatus("Placed"), "Placed");
+});
+
+test("mapListReviewRow maps nullish fields and coerces verified_buyer", () => {
+  assert.deepEqual(
+    mapListReviewRow({
+      id: reviewId,
+      rating: 5,
+      body: "Calm cup.",
+      verified_buyer: true,
+    }),
+    {
+      id: reviewId,
+      reviewer: "",
+      rating: 5,
+      location: "",
+      body: "Calm cup.",
+      verifiedBuyer: true,
+    },
+  );
+
+  assert.deepEqual(
+    mapListReviewRow({
+      id: reviewId,
+      reviewer: null,
+      rating: 4,
+      location: null,
+      body: "Warm tin.",
+      verified_buyer: false,
+    }),
+    {
+      id: reviewId,
+      reviewer: "",
+      rating: 4,
+      location: "",
+      body: "Warm tin.",
+      verifiedBuyer: false,
+    },
+  );
+
+  assert.deepEqual(
+    mapListReviewRow({
+      id: reviewId,
+      reviewer: "Buyer Test",
+      rating: 3,
+      location: "Kochi",
+      body: "Short note.",
+      verified_buyer: null,
+    }),
+    {
+      id: reviewId,
+      reviewer: "Buyer Test",
+      rating: 3,
+      location: "Kochi",
+      body: "Short note.",
+      verifiedBuyer: false,
+    },
+  );
+
+  assert.deepEqual(
+    mapListReviewRow({
+      id: reviewId,
+      reviewer: "Buyer Test",
+      rating: 2,
+      location: "Goa",
+      body: "Seeded row.",
+    }),
+    {
+      id: reviewId,
+      reviewer: "Buyer Test",
+      rating: 2,
+      location: "Goa",
+      body: "Seeded row.",
+      verifiedBuyer: false,
+    },
+  );
 });

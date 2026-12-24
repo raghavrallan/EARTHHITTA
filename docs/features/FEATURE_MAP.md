@@ -131,7 +131,7 @@ id: reviews
 status: tested
 code: components/storefront/review-form.tsx, components/storefront/product-detail.tsx, app/products/[slug]/page.tsx, app/checkout/actions.ts, app/admin/reviews/page.tsx, app/admin/actions.ts, app/admin/desk.ts, lib/validation.ts, lib/catalog.ts, lib/reviews.ts, supabase/migrations/20261224200000_verified_buyer_reviews.sql
 test: tests/features/reviews.test.ts
-assertion: A review needs a rating from 1 to 5 and at least 20 characters, it opens only after a paid non-cancelled order for that formulation and only once, list_reviews exposes verified_buyer for the PDP badge, desk rows show matching order/payment context, desk delete requires a review id with confirm copy that names the product and reviewer, and the storefront average drops when a moderated rating row is removed.
+assertion: A review needs a rating from 1 to 5 and at least 20 characters, it opens only after a paid non-cancelled order for that formulation and only once, isVerifiedBuyerOrder and pickReviewOrderContext prefer paid non-cancelled orders for desk context, shortOrderId and status formatters handle blank and long ids, mapListReviewRow exposes verifiedBuyer for the PDP badge, desk delete requires a review id with confirm copy that names the product and reviewer, and the storefront average drops when a moderated rating row is removed.
 ```
 
 ```feature
