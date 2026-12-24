@@ -4,7 +4,7 @@ import { canQueueShipment } from "@/app/admin/desk";
 import { queueShipment, saveWeight } from "@/app/admin/operations/actions";
 import { retryFailedJob, runJobsNow } from "@/app/admin/operations/job-actions";
 import { parseAdminOrderId } from "@/app/admin/orders/detail";
-import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote, LowMark } from "@/app/admin/desk-ui";
+import { DeskNotice, DeskTable, MetricCard, deskCell, deskHead, EmptyNote, LowMark } from "@/app/admin/desk-ui";
 import { FormulationDialog, type FormulationDraft } from "@/components/admin/formulation-dialog";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { RouteLoading } from "@/components/storefront/route-loading";
@@ -46,6 +46,21 @@ function jobOrderId(payload: JobRow["payload"]): string | null {
   return parseAdminOrderId(orderId);
 }
 
+function formatJobTimestamp(value: string | null | undefined): string {
+  if (!value) {
+    return "—";
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
+  return date.toLocaleString("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Kolkata",
+  });
+}
+
 export default function OperationsPage({
   searchParams,
 }: {
@@ -62,7 +77,20 @@ async function Operations({ searchParams }: { searchParams: Promise<{ notice?: s
   await requireAdmin();
   const { notice } = await searchParams;
   const supabase = await createClient();
-  const [products, collectionsResult, orders, jobs, settings] = await Promise.all([
+  const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const [
+    products,
+    collectionsResult,
+    orders,
+    jobs,
+    settings,
+    failedCountResult,
+    recentFailedCountResult,
+    queuedCountResult,
+    runningCountResult,
+    latestFailureResult,
+    latestRunResult,
+  ] = await Promise.all([
     supabase.from("products").select("*").order("name"),
     supabase.from("collections").select("id, name").order("sort_order"),
     supabase
@@ -76,16 +104,57 @@ async function Operations({ searchParams }: { searchParams: Promise<{ notice?: s
       .order("created_at", { ascending: false })
       .limit(12),
     supabase.from("store_settings").select("currency, low_stock_threshold").eq("id", 1).single(),
+    supabase.from("ops_jobs").select("id", { count: "exact", head: true }).eq("status", "failed"),
+    supabase
+      .from("ops_jobs")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "failed")
+      .gte("created_at", dayAgo),
+    supabase.from("ops_jobs").select("id", { count: "exact", head: true }).eq("status", "queued"),
+    supabase.from("ops_jobs").select("id", { count: "exact", head: true }).eq("status", "running"),
+    supabase
+      .from("ops_jobs")
+      .select("created_at, locked_at")
+      .eq("status", "failed")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from("ops_jobs")
+      .select("locked_at")
+      .not("locked_at", "is", null)
+      .order("locked_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
-  const error = products.error ?? collectionsResult.error ?? orders.error ?? jobs.error ?? settings.error;
+  const error =
+    products.error ??
+    collectionsResult.error ??
+    orders.error ??
+    jobs.error ??
+    settings.error ??
+    failedCountResult.error ??
+    recentFailedCountResult.error ??
+    queuedCountResult.error ??
+    runningCountResult.error ??
+    latestFailureResult.error ??
+    latestRunResult.error;
   if (error) {
-    throw new Error(error.message);
+    console.error("[admin/operations]", error.message);
+    throw new Error("The delivery desk could not load.");
   }
   const threshold = settings.data?.low_stock_threshold ?? 8;
   const inventory = (products.data ?? []) as FormulationDraft[];
   const collections = (collectionsResult.data ?? []) as CollectionOption[];
   const queue = (orders.data ?? []) as DeliveryOrder[];
   const jobRows = (jobs.data ?? []) as JobRow[];
+  const failedCount = failedCountResult.count ?? 0;
+  const recentFailedCount = recentFailedCountResult.count ?? 0;
+  const queuedCount = queuedCountResult.count ?? 0;
+  const runningCount = runningCountResult.count ?? 0;
+  const latestFailureAt =
+    latestFailureResult.data?.locked_at ?? latestFailureResult.data?.created_at ?? null;
+  const latestRunAt = latestRunResult.data?.locked_at ?? null;
 
   return (
     <div className="flex flex-col gap-10">
@@ -96,6 +165,24 @@ async function Operations({ searchParams }: { searchParams: Promise<{ notice?: s
         </p>
         <DeskNotice notice={notice} className="mt-3" />
       </header>
+
+      <section className="flex flex-col gap-3" aria-label="Ops diagnostics">
+        <h2 className="font-display text-headline-sm text-primary">Ops diagnostics</h2>
+        <p className="max-w-2xl font-body text-body text-on-surface-variant">
+          Read-only job queue health. Counts and timestamps only — no secrets, env values, or stack traces.
+        </p>
+        <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <MetricCard
+            label="Failed (open)"
+            value={String(failedCount)}
+            detail={`${recentFailedCount} failed in the last 24 hours`}
+          />
+          <MetricCard label="Queued" value={String(queuedCount)} />
+          <MetricCard label="Running" value={String(runningCount)} />
+          <MetricCard label="Latest failure" value={formatJobTimestamp(latestFailureAt)} />
+          <MetricCard label="Latest run" value={formatJobTimestamp(latestRunAt)} detail="From last claim lock" />
+        </dl>
+      </section>
 
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
