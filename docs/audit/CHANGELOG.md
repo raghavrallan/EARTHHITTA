@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-10 (Shop dispensary layout)
+
+- `/shop` matches the Stitch Shop All Catalog composition: dispensary h1, left Dispensary Filters column, ritual chip row, Batch 04 featured card, pagination when results exist (`1 of 1` with disabled prev/next when a single page; hidden when there are no results), micro-brew pull quote, and inbox newsletter via existing `NewsletterForm` banner / `subscribeToSanctuary`.
+- Merged `origin/shop-on-supabase` (`84be350`) into `design/shop-page` so PR #17 is mergeable and `pull_request` CI can run. Kept both CHANGELOG, BUGS, architecture, workflows, page inventory, issues, and design.md sides.
+- No catalog query, `pageSize`, schema, or commerce logic changes.
+
 ## 2026-12-10 (Collection pages design)
 
 - `/shop/teas`, `/shop/face-oils-ubtans`, and `/shop/hair-lip` follow the Stitch long-form collection layout: hero (DB name, eyebrow, description, `image_url`), value cards, product grid, ingredient story, ritual steps, dark brand band, and FAQ from `editorial_pages` slug `faq`.
