@@ -167,9 +167,9 @@ Merged into `shop-on-supabase` (newest first on the branch tip `4b27abc7`):
 
 **Production cutover (`www.earthhitta.com`):** Deferred until Phase 3 completes (owner decision 2026-12-24). Checklist lives in [DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md#wwwearthhittacom-production-cutover-deferred) and [OPERATIONS.md](../OPERATIONS.md#wwwearthhittacom-production-cutover-deferred). Summary:
 
-1. Hosted Supabase Vault: switch `earthhitta_site_url` (used by `earthhitta-ops-jobs` pg_cron) from `https://earthhitta.vercel.app` to `https://www.earthhitta.com`.
-2. Hosted Supabase Auth: update Site URL and redirect URLs to `https://www.earthhitta.com`.
-3. Vercel production deploy: after Phase 3 merges to `main`, trigger a prod deploy so `NEXT_PUBLIC_SITE_URL=https://www.earthhitta.com` (already set in Vercel prod env vars) bakes into the build.
+1. Hosted Supabase Vault (**pending** owner confirmation): switch `earthhitta_site_url` (used by `earthhitta-ops-jobs` pg_cron) from `https://earthhitta.vercel.app` to `https://www.earthhitta.com`.
+2. Hosted Supabase Auth (**pending** owner confirmation): update Site URL and redirect URLs to `https://www.earthhitta.com`.
+3. Vercel production bake (**done** on `main` at `f0c558ce`, [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)): `NEXT_PUBLIC_SITE_URL=https://www.earthhitta.com` is already live in the prod build.
 4. Optional DNS cleanup: GoDaddy `www` CNAME can be pointed from `earthhitta.com.` to Vercel’s rank-1 target `f7a8aad3f118220a.vercel-dns-017.com.`.
 
 ---

@@ -3,9 +3,13 @@
 ## 2026-12-24 (docs — Phase 3 Wave 3A sync + www cutover checklist)
 
 - Docs only on `shop-on-supabase`: mark Wave **3A complete (5/5)** — [#72](https://github.com/raghavrallan/EARTHHITTA/pull/72) (`19bdb3d3`), [#75](https://github.com/raghavrallan/EARTHHITTA/pull/75) (`cc989e5e`), [#73](https://github.com/raghavrallan/EARTHHITTA/pull/73) (`87d299eb`), [#78](https://github.com/raghavrallan/EARTHHITTA/pull/78) (`39e35767`), [#80](https://github.com/raghavrallan/EARTHHITTA/pull/80) (`4b27abc7`).
-- Record deferred `www.earthhitta.com` production cutover checklist (Vault `earthhitta_site_url`, Auth Site URL / redirects, Vercel prod bake of `NEXT_PUBLIC_SITE_URL`, optional GoDaddy `www` CNAME) — owner decision 2026-12-24; run only after Phase 3 finishes.
+- Record deferred `www.earthhitta.com` production cutover checklist (Vault `earthhitta_site_url`, Auth Site URL / redirects, Vercel prod bake of `NEXT_PUBLIC_SITE_URL`, optional GoDaddy `www` CNAME) — owner decision 2026-12-24; run only after Phase 3 finishes. `NEXT_PUBLIC_SITE_URL=https://www.earthhitta.com` is already live on `main` (`f0c558ce`, [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)); hosted Supabase Vault + Auth URL steps remain pending owner confirmation.
 - Note Wave 3A migrations `20261224120000_order_refund_notes.sql` and `20261224130000_mark_order_returned.sql` remain **local/CI-only** until owner approves hosted apply.
 - Reconcile adjacent entries already on this branch without duplicating behavior: Web Analytics [#69](https://github.com/raghavrallan/EARTHHITTA/pull/69), Vercel ignore allowlist [#74](https://github.com/raghavrallan/EARTHHITTA/pull/74), Phase 1/2 docs sync [#66](https://github.com/raghavrallan/EARTHHITTA/pull/66). Fix design backlog row for merged journal article [#20](https://github.com/raghavrallan/EARTHHITTA/pull/20).
+
+## 2026-12-24 (Vercel git.deploymentEnabled Hobby gate) — #85 `70a82d1d`
+
+- `vercel.json` adds `git.deploymentEnabled` minimatch rules so only `main`, `shop-on-supabase`, and `release/*` create Vercel deployments (`"*": false`, `"**/*": false`, then `"main": true`, `"shop-on-supabase": true`, `"release/*": true`); all other branches (`dev/*`, `tests/*`, `docs/*`, `cursor/*`, …) create 0 deployment records and use 0 of the Hobby 100/24h cap. `ignoreCommand` → `scripts/vercel-ignore.sh` stays as defense-in-depth on allowlisted branches (script-level branch allowlist + docs/tests-only skips still yield `CANCELED`, which previously still counted toward quota when used alone). Documented in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`. Ported from `main` ([#84](https://github.com/raghavrallan/EARTHHITTA/pull/84) / `f0c558ce`).
 
 ## 2026-12-24 (Phase 3 PR 3A.5 — admin error boundary + ops diagnostics) — #80 `4b27abc7`
 
