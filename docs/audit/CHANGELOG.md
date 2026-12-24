@@ -9,6 +9,7 @@
 - `/admin/orders` status filter accepts `expired` (`orderStatusParam` / `parseOrdersDeskQuery`); CSV export stays in sync.
 - Fulfill and cancel redirects keep active `status`, `q`, `from`, `to`, and `page` alongside the action notice (`ordersActionReturnQuery`).
 - Order status transitions unchanged (still `fulfill_order` / `cancel_order` RPCs). No migration.
+- Desk UI screenshot: `docs/audit/screenshots/admin-orders-status-expired.png` (`?status=expired`).
 
 ## 2026-12-10 (Shop dispensary layout)
 
