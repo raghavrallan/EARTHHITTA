@@ -4,7 +4,7 @@
 
 - `/checkout` and `/cart` load the signed-in owner's `customer_addresses` (default first, then newest; empty on failure) and pass them into `CheckoutForm`.
 - Saved-address picker auto-selects the default, prefills name/street/city/region/postal/country/phone, supports “Enter a new address”, keeps edits before submit, links to `/account/addresses`, and still submits a plain-text snapshot into `place_order` (no FK; ₹199 min and stock reservation unchanged).
-- Docs: APPLICATION_WORKFLOWS, APPLICATION_ARCHITECTURE, PAGE_INVENTORY, FEATURE_MAP (`built` / untested until test monitor), CHANGELOG.
+- Docs: APPLICATION_WORKFLOWS, APPLICATION_ARCHITECTURE, PAGE_INVENTORY, FEATURE_MAP (`checkout-address-picker` as `tested`), CHANGELOG.
 - Screenshot: `docs/audit/screenshots/p3-3c2-checkout-address-picker.png`.
 - No new migrations.
 
