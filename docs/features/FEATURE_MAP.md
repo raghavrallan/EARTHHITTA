@@ -129,9 +129,9 @@ assertion: The story page reads the story editorial and renders the Stitch Our S
 ```feature
 id: ingredients
 status: built
-code: app/ingredients/page.tsx, lib/queries/content.ts
+code: app/ingredients/page.tsx, components/storefront/ingredients-hero.tsx, components/storefront/ingredients-library.tsx, components/storefront/ingredients-ritus.tsx, components/storefront/ingredients-alchemy.tsx, components/storefront/ingredients-cta.tsx, lib/queries/content.ts
 test:
-assertion: The ingredients page reads the Living Pharmacopoeia editorial and the botanical rows (including seeded Amla) from the database; design-parity layout wiring stays for a later UI pass.
+assertion: The ingredients page reads the editorial (Living Pharmacopoeia when seeded) and the botanical rows (including seeded Amla) from the database; filter chips and the Ritus, Clean Alchemy, and CTA bands are layout-only, so this pass leaves it built.
 ```
 
 ```feature

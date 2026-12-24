@@ -4,6 +4,14 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Ingredients page vs Stitch botanical library (2026-12-10)
+
+**Fixed**: `/ingredients` was a short editorial article plus plain botanical list cards. Stitch screen `bb49a7b10da04cf8a5519b7674b52d14` (Our Ingredients / Botanical Library) expects a hero with a four-stat row and specimen band, botanical-type filter chips, richer specimen cards, a six Ritus matrix, a dark Clean Alchemy Standard band, and a closing CTA.
+
+**Change**: Storefront sections in `components/storefront/ingredients-*.tsx` render that layout. The page still reads `editorial_pages.ingredients` and `botanicals` only. The h1 stays the database title. Dosha filters and Ayurvedic energetics fields on cards stay out until the owner adds schema or content. Seed content from #31 supplies the Living Pharmacopoeia title and Amla when the database is reset from seed.
+
+---
+
 ## Admin pack slip print, error text, shipment label, and line keys (2026-12-23)
 
 **Fixed**: Landscape print of `/admin/orders/[id]` kept `lg:grid` on the desk frame, so hiding the rail left the slip in a 16rem column. A failed order query threw the raw PostgREST message. Shipment status `in_transit` rendered as `In_transit`. Two order lines with the same name and unit price shared a React key.
@@ -92,6 +100,7 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 **Fix**: Scoped both SELECT policies to the parent product (`published` or `is_admin()`). Variants also require `active` unless the caller is admin. Tightened `product_images.url` to the same https host allow-list as Zod (`lh3.googleusercontent.com` / `*.supabase.co`). Catalog reads treat image/variant query failures as empty lists instead of leaking PostgREST messages.
 
 **Migrations** (edited in place; not yet on hosted / `shop-on-supabase`): `20261210140000_product_images.sql`, `20261210150000_product_variants.sql`.
+
 ---
 
 ## Stitch Global Section Spacing Mismatch (G1) (2026-12-10)

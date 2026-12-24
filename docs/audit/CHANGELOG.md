@@ -262,6 +262,12 @@
 - Linked `docs/design.md` from `docs/README.md`.
 - Corrected G2 as a false gap: announcement bar is `text-label-sm` (11px / 500 / `0.1em`) in Stitch and live. Dropped false h1/button tracking gaps: live uses `tracking-tight` (`-0.025em`) and `tracking-wider` (`0.05em`), matching Stitch. G1 section padding resolved via #14.
 
+## 2026-12-10 (Ingredients Stitch layout)
+
+- `/ingredients` follows Stitch Our Ingredients (Botanical Library): hero with four-stat row and specimen band, botanical-type filter chips, richer cards from existing botanical fields, six Ritus matrix, dark Clean Alchemy Standard band, and closing CTA to shop and FAQ.
+- No schema, migration, cart, checkout, or auth changes. The h1 and botanical cards stay database rows (seed now includes Living Pharmacopoeia title and Amla from #31). Dosha chips and per-card energetics remain waiting on owner schema. Sections use `py-space-xl` after G1 landed the token. FAQ CTA label is **Ask us**.
+
+
 ## 2026-12-10 (Design G1)
 
 - Added Stitch `--spacing-space-xl: 3rem` (48px) to `app/globals.css`. The token was in the Stitch theme but absent from the CSS `@theme`.
