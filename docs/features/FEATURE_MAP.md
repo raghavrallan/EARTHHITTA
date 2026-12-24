@@ -256,9 +256,9 @@ assertion: Admin multi-select on /admin/products can publish, archive, or set st
 
 ```feature
 id: discount-codes
-status: built
+status: tested
 code: supabase/migrations/20261225000000_discount_codes.sql, lib/discounts.ts, app/checkout/actions.ts, lib/payments/razorpay.ts
-test:
+test: tests/features/discount-codes.test.ts
 assertion: quote_amounts and place_order apply one SQL-computed percent or fixed promo with active window, max_uses, per_user_limit, and min_subtotal; post-discount total stays at or above minimum_order_cents; idempotent place_order does not double-increment used_count; Razorpay charges orders.total_cents; clients cannot forge discount amounts; admin-only RLS on discount_codes and discount_redemptions.
 ```
 

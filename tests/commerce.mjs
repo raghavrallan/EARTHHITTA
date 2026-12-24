@@ -6105,7 +6105,7 @@ try {
   );
   assertStockLedgerRpcContract(
     "place_order",
-    "public.place_order(text, text, text, text, text, text, text, text)",
+    "public.place_order(text, text, text, text, text, text, text, text, text)",
     {
       searchPathIncludesPublic: true,
       anonMayExecute: false,
@@ -6711,6 +6711,549 @@ try {
     .in("id", [bulkSelectedId, bulkSiblingId]);
   assert((leftoverBulkProducts ?? []).length === 0, "bulk fixture products remained after cleanup.");
 
+  // =============================================================================
+  // Phase 3 PR 3E.3: discount_codes — signature, RLS, quote/place matrix, idempotency
+  // =============================================================================
+  const placeOrder9Fn =
+    "public.place_order(text, text, text, text, text, text, text, text, text)";
+  const quoteAmounts4Fn = "public.quote_amounts(integer, text, uuid, text)";
+
+  assert(
+    pgScalar(`
+      SELECT COUNT(*)::text
+      FROM pg_proc
+      WHERE oid = '${placeOrder9Fn}'::regprocedure
+    `) === "1",
+    "Expected exactly one public.place_order(9-arg) overload via regprocedure.",
+  );
+  assert(
+    pgScalar(`
+      SELECT COUNT(*)::text
+      FROM pg_proc
+      WHERE proname = 'place_order'
+        AND pronamespace = 'public'::regnamespace
+    `) === "1",
+    "Expected zero leftover place_order overloads (count(*) = 1).",
+  );
+  assert(
+    pgScalar(`
+      SELECT pronargs::text
+      FROM pg_proc
+      WHERE oid = '${placeOrder9Fn}'::regprocedure
+    `) === "9",
+    "place_order must have 9 arguments (p_discount_code text default null).",
+  );
+  assert(
+    pgScalar(`
+      SELECT COUNT(*)::text
+      FROM pg_proc
+      WHERE oid = '${quoteAmounts4Fn}'::regprocedure
+    `) === "1",
+    "Expected exactly one public.quote_amounts(integer, text, uuid, text) overload.",
+  );
+  assert(
+    pgScalar(`
+      SELECT COUNT(*)::text
+      FROM pg_proc
+      WHERE proname = 'quote_amounts'
+        AND pronamespace = 'public'::regnamespace
+    `) === "1",
+    "Expected zero leftover quote_amounts overloads (count(*) = 1).",
+  );
+
+  for (const [label, fnSignature, authMayExecute] of [
+    ["place_order", placeOrder9Fn, true],
+    ["quote_amounts", quoteAmounts4Fn, false],
+  ]) {
+    const prosecdef = pgScalar(`
+      SELECT prosecdef::text
+      FROM pg_proc
+      WHERE oid = '${fnSignature}'::regprocedure
+    `);
+    assert(
+      prosecdef === "t" || prosecdef === "true",
+      `${label} must be SECURITY DEFINER, saw '${prosecdef}'.`,
+    );
+    const searchPath = pgScalar(`
+      SELECT coalesce(array_to_string(proconfig, ','), '')
+      FROM pg_proc
+      WHERE oid = '${fnSignature}'::regprocedure
+    `);
+    assert(
+      searchPath.toLowerCase().includes("search_path=public") ||
+        searchPath.toLowerCase().includes("search_path = public"),
+      `${label} must pin search_path, saw '${searchPath}'.`,
+    );
+    const publicExec = pgScalar(`
+      SELECT has_function_privilege('public', '${fnSignature}', 'EXECUTE')::text
+    `);
+    assert(
+      publicExec === "f" || publicExec === "false",
+      `PUBLIC must not EXECUTE ${label}, saw '${publicExec}'.`,
+    );
+    const anonExec = pgScalar(`
+      SELECT has_function_privilege('anon', '${fnSignature}', 'EXECUTE')::text
+    `);
+    assert(
+      anonExec === "f" || anonExec === "false",
+      `anon must not EXECUTE ${label}, saw '${anonExec}'.`,
+    );
+    const authExec = pgScalar(`
+      SELECT has_function_privilege('authenticated', '${fnSignature}', 'EXECUTE')::text
+    `);
+    if (authMayExecute) {
+      assert(
+        authExec === "t" || authExec === "true",
+        `authenticated must EXECUTE ${label}, saw '${authExec}'.`,
+      );
+    } else {
+      assert(
+        authExec === "f" || authExec === "false",
+        `authenticated must not EXECUTE ${label}, saw '${authExec}'.`,
+      );
+    }
+  }
+
+  const discountStamp = Date.now();
+  const discountCodesCreated = [];
+  const discountBuyerEmail = `disc.buyer.${discountStamp}@earthhitta.test`;
+  const discountPassword = "ritual-test-pass";
+  let discountBuyerUserId = null;
+  let discountBuyer = null;
+  let discountCart = null;
+
+  try {
+    const { data: discAuth, error: discAuthError } = await admin.auth.admin.createUser({
+      email: discountBuyerEmail,
+      password: discountPassword,
+      email_confirm: true,
+      user_metadata: { full_name: "Discount Fixture Buyer" },
+    });
+    assert(!discAuthError && discAuth?.user, discAuthError?.message ?? "Could not create discount fixture buyer.");
+    discountBuyerUserId = discAuth.user.id;
+    created.push(discountBuyerUserId);
+
+    discountBuyer = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+    const discSignIn = await discountBuyer.auth.signInWithPassword({
+      email: discountBuyerEmail,
+      password: discountPassword,
+    });
+    assert(!discSignIn.error, discSignIn.error?.message ?? "Discount fixture buyer could not sign in.");
+    const { data: discCartRow, error: discCartError } = await discountBuyer.from("carts").select("id").single();
+    assert(!discCartError && discCartRow, "Discount fixture buyer did not receive a bag.");
+    discountCart = discCartRow;
+
+    const discountAddress = {
+      p_full_name: "Discount Fixture",
+      p_line1: "12 Promo Lane",
+      p_city: "Kochi",
+      p_region: "KL",
+      p_postal_code: "682001",
+      p_country: "IN",
+    };
+
+    const anonDiscount = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+
+    async function insertDiscountCode(row) {
+      const { data, error } = await admin.from("discount_codes").insert(row).select("id, code, used_count").single();
+      assert(!error && data, error?.message ?? `Could not insert discount code ${row.code}.`);
+      discountCodesCreated.push(data.id);
+      return data;
+    }
+
+    async function quoteViaSql(subtotal, code = null, userId = null, email = null) {
+      const codeSql = code == null ? "NULL" : `'${String(code).replace(/'/g, "''")}'`;
+      const userSql = userId == null ? "NULL" : `'${userId}'::uuid`;
+      const emailSql = email == null ? "NULL" : `'${String(email).replace(/'/g, "''")}'`;
+      const raw = pgScalar(`
+        SELECT row_to_json(q)::text
+        FROM public.quote_amounts(${Number(subtotal)}, ${codeSql}, ${userSql}, ${emailSql}) q
+      `);
+      assert(raw, `quote_amounts returned empty for subtotal=${subtotal} code=${code}.`);
+      return JSON.parse(raw);
+    }
+
+    function quoteMustFail(subtotal, code, needle) {
+      pgMustFail(
+        `SELECT * FROM public.quote_amounts(${Number(subtotal)}, '${String(code).replace(/'/g, "''")}', NULL, NULL)`,
+        needle,
+      );
+    }
+
+    async function placeDiscountOrder(keySuffix, code, quantity = 7) {
+      await admin.from("order_attempts").delete().eq("user_id", discountBuyerUserId);
+      await admin.from("products").update({ stock: startingStock + 50 }).eq("id", productId);
+      await discountBuyer.from("cart_items").delete().eq("cart_id", discountCart.id);
+      await discountBuyer.from("cart_items").insert({
+        cart_id: discountCart.id,
+        product_id: productId,
+        quantity,
+      });
+      const args = {
+        ...discountAddress,
+        p_phone: "9000000088",
+        p_idempotency_key: `p3-3e3-${discountStamp}-${keySuffix}`,
+      };
+      if (code != null) {
+        args.p_discount_code = code;
+      }
+      return discountBuyer.rpc("place_order", args);
+    }
+
+    // --- Admin-only RLS: discount_codes + discount_redemptions -----------------
+    const rlsProbe = await insertDiscountCode({
+      code: `RLS${discountStamp}`,
+      discount_type: "percent",
+      discount_value: 5,
+      active: true,
+    });
+
+    const anonSelectCodes = await anonDiscount.from("discount_codes").select("id").eq("id", rlsProbe.id);
+    assert(!anonSelectCodes.error, anonSelectCodes.error?.message ?? "Anon select on discount_codes errored unexpectedly.");
+    assert((anonSelectCodes.data ?? []).length === 0, "Anon must not SELECT discount_codes (zero public listing).");
+
+    const customerSelectCodes = await discountBuyer.from("discount_codes").select("id").eq("id", rlsProbe.id);
+    assert(
+      !customerSelectCodes.error || (customerSelectCodes.data ?? []).length === 0,
+      customerSelectCodes.error?.message ?? "Customer select on discount_codes unexpected.",
+    );
+    assert((customerSelectCodes.data ?? []).length === 0, "Non-admin customer must not SELECT discount_codes.");
+
+    const anonInsertCodes = await anonDiscount.from("discount_codes").insert({
+      code: `ANON${discountStamp}`,
+      discount_type: "fixed",
+      discount_value: 100,
+    });
+    assert(anonInsertCodes.error, "Anon INSERT into discount_codes should fail.");
+
+    const customerInsertCodes = await discountBuyer.from("discount_codes").insert({
+      code: `CUST${discountStamp}`,
+      discount_type: "fixed",
+      discount_value: 100,
+    });
+    assert(customerInsertCodes.error, "Customer INSERT into discount_codes should fail.");
+
+    const customerUpdateCodes = await discountBuyer
+      .from("discount_codes")
+      .update({ active: false })
+      .eq("id", rlsProbe.id);
+    assert(customerUpdateCodes.error || (customerUpdateCodes.data ?? null) == null, "Customer UPDATE discount_codes should fail.");
+    const { data: rlsStillActive } = await admin.from("discount_codes").select("active").eq("id", rlsProbe.id).single();
+    assert(rlsStillActive?.active === true, "Customer must not flip discount_codes.active.");
+
+    await discountBuyer.from("discount_codes").delete().eq("id", rlsProbe.id);
+    const { data: rlsStillThere } = await admin.from("discount_codes").select("id").eq("id", rlsProbe.id).maybeSingle();
+    assert(rlsStillThere?.id === rlsProbe.id, "Customer DELETE must not remove discount_codes.");
+
+    const anonSelectRedemptions = await anonDiscount.from("discount_redemptions").select("id").limit(1);
+    assert((anonSelectRedemptions.data ?? []).length === 0, "Anon must not SELECT discount_redemptions.");
+
+    const customerSelectRedemptions = await discountBuyer.from("discount_redemptions").select("id").limit(1);
+    assert((customerSelectRedemptions.data ?? []).length === 0, "Customer must not SELECT discount_redemptions.");
+
+    const customerInsertRedemption = await discountBuyer.from("discount_redemptions").insert({
+      discount_code_id: rlsProbe.id,
+      order_id: "00000000-0000-4000-8000-000000000001",
+      customer_email: discountBuyerEmail,
+      discount_cents: 100,
+    });
+    assert(customerInsertRedemption.error, "Customer INSERT into discount_redemptions should fail.");
+
+    // Admin (other is still promoted) can manage discount_codes and read redemptions.
+    const adminInsertCode = await other
+      .from("discount_codes")
+      .insert({
+        code: `ADM${discountStamp}`,
+        discount_type: "fixed",
+        discount_value: 100,
+        active: true,
+      })
+      .select("id, code")
+      .single();
+    assert(!adminInsertCode.error && adminInsertCode.data, adminInsertCode.error?.message ?? "Admin INSERT discount_codes failed.");
+    discountCodesCreated.push(adminInsertCode.data.id);
+
+    const adminSelectCodes = await other.from("discount_codes").select("id").eq("id", adminInsertCode.data.id).single();
+    assert(!adminSelectCodes.error && adminSelectCodes.data?.id, adminSelectCodes.error?.message ?? "Admin SELECT discount_codes failed.");
+
+    const adminUpdateCode = await other
+      .from("discount_codes")
+      .update({ active: false })
+      .eq("id", adminInsertCode.data.id)
+      .select("id, active")
+      .single();
+    assert(!adminUpdateCode.error && adminUpdateCode.data?.active === false, adminUpdateCode.error?.message ?? "Admin UPDATE discount_codes failed.");
+
+    const adminSelectRedemptions = await other.from("discount_redemptions").select("id").limit(1);
+    assert(!adminSelectRedemptions.error, adminSelectRedemptions.error?.message ?? "Admin SELECT discount_redemptions failed.");
+
+    const adminDeleteCode = await other.from("discount_codes").delete().eq("id", adminInsertCode.data.id);
+    assert(!adminDeleteCode.error, adminDeleteCode.error?.message ?? "Admin DELETE discount_codes failed.");
+    const adminIdx = discountCodesCreated.indexOf(adminInsertCode.data.id);
+    if (adminIdx >= 0) discountCodesCreated.splice(adminIdx, 1);
+
+    // --- Valid percent & fixed via quote_amounts + place_order -----------------
+    // 7 × Mindful Herbal Tea = 22400 paise; shipping 0; tax 0 on local seed settings.
+    const bagSubtotal = 22400;
+
+    const percentCode = await insertDiscountCode({
+      code: `PCT${discountStamp}`,
+      discount_type: "percent",
+      discount_value: 10,
+      active: true,
+    });
+    const percentQuote = await quoteViaSql(bagSubtotal, percentCode.code, discountBuyerUserId, discountBuyerEmail);
+    assert(percentQuote.discount_cents === 2240, `10% of 22400 should be 2240, saw ${percentQuote.discount_cents}.`);
+    assert(percentQuote.total_cents === 20160, `Percent total should be 20160, saw ${percentQuote.total_cents}.`);
+    assert(percentQuote.discount_code === percentCode.code, `Percent quote code mismatch: ${percentQuote.discount_code}.`);
+
+    const { data: percentOrderId, error: percentOrderError } = await placeDiscountOrder("percent", percentCode.code);
+    assert(!percentOrderError && percentOrderId, percentOrderError?.message ?? "Percent place_order failed.");
+    const { data: percentOrder } = await admin
+      .from("orders")
+      .select("discount_code, discount_cents, total_cents, subtotal_cents")
+      .eq("id", percentOrderId)
+      .single();
+    assert(percentOrder?.discount_code === percentCode.code, `orders.discount_code mismatch: ${percentOrder?.discount_code}.`);
+    assert(percentOrder?.discount_cents === percentQuote.discount_cents, `orders.discount_cents ${percentOrder?.discount_cents} != quote ${percentQuote.discount_cents}.`);
+    assert(percentOrder?.total_cents === percentQuote.total_cents, `orders.total_cents ${percentOrder?.total_cents} != quote ${percentQuote.total_cents}.`);
+    assert(percentOrder?.subtotal_cents === bagSubtotal, `orders.subtotal_cents should be ${bagSubtotal}.`);
+
+    const { data: percentRedemptions } = await admin
+      .from("discount_redemptions")
+      .select("id, order_id, discount_cents, discount_code_id")
+      .eq("order_id", percentOrderId);
+    assert((percentRedemptions ?? []).length === 1, `Expected 1 percent redemption, saw ${(percentRedemptions ?? []).length}.`);
+    assert(percentRedemptions[0].discount_code_id === percentCode.id, "Percent redemption code id mismatch.");
+    assert(percentRedemptions[0].discount_cents === 2240, `Percent redemption cents mismatch: ${percentRedemptions[0].discount_cents}.`);
+
+    const { data: percentUsed } = await admin.from("discount_codes").select("used_count").eq("id", percentCode.id).single();
+    assert(percentUsed?.used_count === 1, `Percent used_count should be 1, saw ${percentUsed?.used_count}.`);
+
+    const fixedCode = await insertDiscountCode({
+      code: `FIX${discountStamp}`,
+      discount_type: "fixed",
+      discount_value: 2500,
+      active: true,
+    });
+    const fixedQuote = await quoteViaSql(bagSubtotal, fixedCode.code, discountBuyerUserId, discountBuyerEmail);
+    assert(fixedQuote.discount_cents === 2500, `Fixed discount should be 2500, saw ${fixedQuote.discount_cents}.`);
+    assert(fixedQuote.total_cents === 19900, `Fixed total should be 19900, saw ${fixedQuote.total_cents}.`);
+
+    const { data: fixedOrderId, error: fixedOrderError } = await placeDiscountOrder("fixed", fixedCode.code);
+    assert(!fixedOrderError && fixedOrderId, fixedOrderError?.message ?? "Fixed place_order failed.");
+    const { data: fixedOrder } = await admin
+      .from("orders")
+      .select("discount_code, discount_cents, total_cents")
+      .eq("id", fixedOrderId)
+      .single();
+    assert(fixedOrder?.discount_code === fixedCode.code, "Fixed orders.discount_code mismatch.");
+    assert(fixedOrder?.discount_cents === 2500, `Fixed orders.discount_cents mismatch: ${fixedOrder?.discount_cents}.`);
+    assert(fixedOrder?.total_cents === 19900, `Fixed orders.total_cents mismatch: ${fixedOrder?.total_cents}.`);
+    const { data: fixedRedemptions } = await admin.from("discount_redemptions").select("id").eq("order_id", fixedOrderId);
+    assert((fixedRedemptions ?? []).length === 1, "Fixed redemption row missing.");
+    const { data: fixedUsed } = await admin.from("discount_codes").select("used_count").eq("id", fixedCode.id).single();
+    assert(fixedUsed?.used_count === 1, `Fixed used_count should be 1, saw ${fixedUsed?.used_count}.`);
+
+    // --- Rejection matrix (quote_amounts + place_order) ------------------------
+    quoteMustFail(bagSubtotal, `UNKNOWN${discountStamp}`, "not valid");
+    {
+      const { error } = await placeDiscountOrder("unknown", `UNKNOWN${discountStamp}`);
+      assert(error, "place_order should reject unknown code.");
+      assert(String(error.message).toLowerCase().includes("not valid"), `Unknown code message: ${error.message}`);
+    }
+
+    const inactiveCode = await insertDiscountCode({
+      code: `OFF${discountStamp}`,
+      discount_type: "percent",
+      discount_value: 10,
+      active: false,
+    });
+    quoteMustFail(bagSubtotal, inactiveCode.code, "not active");
+    {
+      const { error } = await placeDiscountOrder("inactive", inactiveCode.code);
+      assert(error, "place_order should reject inactive code.");
+      assert(String(error.message).toLowerCase().includes("not active"), `Inactive message: ${error.message}`);
+    }
+
+    const expiredCode = await insertDiscountCode({
+      code: `EXP${discountStamp}`,
+      discount_type: "percent",
+      discount_value: 10,
+      active: true,
+      starts_at: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
+      ends_at: new Date(Date.now() - 60 * 1000).toISOString(),
+    });
+    quoteMustFail(bagSubtotal, expiredCode.code, "expired");
+    {
+      const { error } = await placeDiscountOrder("expired", expiredCode.code);
+      assert(error, "place_order should reject expired code.");
+      assert(String(error.message).toLowerCase().includes("expired"), `Expired message: ${error.message}`);
+    }
+
+    const futureCode = await insertDiscountCode({
+      code: `FUT${discountStamp}`,
+      discount_type: "percent",
+      discount_value: 10,
+      active: true,
+      starts_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+      ends_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    });
+    quoteMustFail(bagSubtotal, futureCode.code, "not valid yet");
+    {
+      const { error } = await placeDiscountOrder("future", futureCode.code);
+      assert(error, "place_order should reject not-yet-active code.");
+      assert(String(error.message).toLowerCase().includes("not valid yet"), `Future message: ${error.message}`);
+    }
+
+    const exhaustedCode = await insertDiscountCode({
+      code: `MAX${discountStamp}`,
+      discount_type: "fixed",
+      discount_value: 100,
+      active: true,
+      max_uses: 1,
+      used_count: 1,
+    });
+    quoteMustFail(bagSubtotal, exhaustedCode.code, "fully used");
+    {
+      const { error } = await placeDiscountOrder("exhausted", exhaustedCode.code);
+      assert(error, "place_order should reject exhausted code.");
+      assert(String(error.message).toLowerCase().includes("fully used"), `Exhausted message: ${error.message}`);
+    }
+
+    const minSubtotalCode = await insertDiscountCode({
+      code: `MIN${discountStamp}`,
+      discount_type: "fixed",
+      discount_value: 100,
+      active: true,
+      min_subtotal_paise: 50000,
+    });
+    quoteMustFail(bagSubtotal, minSubtotalCode.code, "higher subtotal");
+    {
+      const { error } = await placeDiscountOrder("minsub", minSubtotalCode.code);
+      assert(error, "place_order should reject below min_subtotal_paise.");
+      assert(String(error.message).toLowerCase().includes("higher subtotal"), `Min subtotal message: ${error.message}`);
+    }
+
+    // Pre-discount total >= 19900 but post-discount total < 19900 must reject.
+    const floorCode = await insertDiscountCode({
+      code: `FLR${discountStamp}`,
+      discount_type: "fixed",
+      discount_value: 3000,
+      active: true,
+    });
+    quoteMustFail(bagSubtotal, floorCode.code, "below the minimum");
+    {
+      const { error } = await placeDiscountOrder("floor", floorCode.code);
+      assert(error, "place_order should reject post-discount total below ₹199.");
+      assert(
+        String(error.message).toLowerCase().includes("below the minimum"),
+        `Floor message: ${error.message}`,
+      );
+    }
+
+    // Single-code / no stacking: comma-separated codes are not a valid normalized code.
+    quoteMustFail(bagSubtotal, `PCT${discountStamp},FIX${discountStamp}`, "not valid");
+    {
+      const { error } = await placeDiscountOrder("stack", `PCT${discountStamp},FIX${discountStamp}`);
+      assert(error, "place_order should reject stacked/comma-separated codes.");
+      assert(String(error.message).toLowerCase().includes("not valid"), `Stack message: ${error.message}`);
+    }
+
+    // --- Idempotency: same key + code must not double-increment used_count ----
+    const idemCode = await insertDiscountCode({
+      code: `IDM${discountStamp}`,
+      discount_type: "percent",
+      discount_value: 5,
+      active: true,
+    });
+    const idemKey = `p3-3e3-idem-${discountStamp}`;
+    await admin.from("order_attempts").delete().eq("user_id", discountBuyerUserId);
+    await admin.from("products").update({ stock: startingStock + 50 }).eq("id", productId);
+    await discountBuyer.from("cart_items").delete().eq("cart_id", discountCart.id);
+    await discountBuyer.from("cart_items").insert({
+      cart_id: discountCart.id,
+      product_id: productId,
+      quantity: 7,
+    });
+    const { data: idemFirst, error: idemFirstError } = await discountBuyer.rpc("place_order", {
+      ...discountAddress,
+      p_phone: "9000000088",
+      p_idempotency_key: idemKey,
+      p_discount_code: idemCode.code,
+    });
+    assert(!idemFirstError && idemFirst, idemFirstError?.message ?? "Idempotent discount place_order failed.");
+
+    await discountBuyer.from("cart_items").insert({
+      cart_id: discountCart.id,
+      product_id: productId,
+      quantity: 7,
+    });
+    const { data: idemRetry, error: idemRetryError } = await discountBuyer.rpc("place_order", {
+      ...discountAddress,
+      p_phone: "9000000088",
+      p_idempotency_key: idemKey,
+      p_discount_code: idemCode.code,
+    });
+    assert(!idemRetryError && idemRetry, idemRetryError?.message ?? "Idempotent discount retry failed.");
+    assert(idemRetry === idemFirst, `Idempotent retry should return same order, got ${idemRetry} vs ${idemFirst}.`);
+
+    const { data: idemUsed } = await admin.from("discount_codes").select("used_count").eq("id", idemCode.id).single();
+    assert(idemUsed?.used_count === 1, `Idempotent retry must not double used_count, saw ${idemUsed?.used_count}.`);
+    const { data: idemRedemptions } = await admin.from("discount_redemptions").select("id").eq("order_id", idemFirst);
+    assert((idemRedemptions ?? []).length === 1, `Idempotent retry must keep one redemption, saw ${(idemRedemptions ?? []).length}.`);
+
+    // --- Forge & SQL-total invariant ------------------------------------------
+    const forgeCode = await insertDiscountCode({
+      code: `FRG${discountStamp}`,
+      discount_type: "fixed",
+      discount_value: 1000,
+      active: true,
+    });
+    const forgeQuote = await quoteViaSql(bagSubtotal, forgeCode.code, discountBuyerUserId, discountBuyerEmail);
+    const { data: forgeOrderId, error: forgeOrderError } = await placeDiscountOrder("forge", forgeCode.code);
+    assert(!forgeOrderError && forgeOrderId, forgeOrderError?.message ?? "Forge-path place_order failed.");
+    const { data: forgeOrderBefore } = await admin
+      .from("orders")
+      .select("discount_cents, total_cents")
+      .eq("id", forgeOrderId)
+      .single();
+    assert(forgeOrderBefore?.total_cents === forgeQuote.total_cents, "Forge order total must match quote_amounts.");
+    assert(forgeOrderBefore?.discount_cents === forgeQuote.discount_cents, "Forge order discount must match quote_amounts.");
+
+    // Authenticated customers cannot UPDATE orders (grants revoked) — forge fails closed.
+    const forgeUpdate = await discountBuyer
+      .from("orders")
+      .update({ discount_cents: 1, total_cents: 100 })
+      .eq("id", forgeOrderId);
+    assert(forgeUpdate.error, "Customer must not UPDATE orders.discount_cents / total_cents.");
+    const { data: forgeOrderAfter } = await admin
+      .from("orders")
+      .select("discount_cents, total_cents")
+      .eq("id", forgeOrderId)
+      .single();
+    assert(
+      forgeOrderAfter?.discount_cents === forgeOrderBefore.discount_cents &&
+        forgeOrderAfter?.total_cents === forgeOrderBefore.total_cents,
+      "Client forge must leave orders.discount_cents and orders.total_cents unchanged.",
+    );
+    // Razorpay charges orders.total_cents — assert SQL total is the chargeable amount.
+    assert(
+      forgeOrderAfter.total_cents === forgeQuote.total_cents && forgeOrderAfter.total_cents >= 19900,
+      `Razorpay charge amount (orders.total_cents=${forgeOrderAfter.total_cents}) must equal quote_amounts total ${forgeQuote.total_cents}.`,
+    );
+  } finally {
+    // Orders CASCADE discount_redemptions; codes use ON DELETE RESTRICT — delete orders first.
+    if (discountBuyerUserId) {
+      await admin.from("orders").delete().eq("user_id", discountBuyerUserId);
+      await admin.from("order_attempts").delete().eq("user_id", discountBuyerUserId);
+    }
+    if (discountCodesCreated.length > 0) {
+      await admin.from("discount_codes").delete().in("id", discountCodesCreated);
+    }
+    await admin.from("discount_codes").delete().like("code", `%${discountStamp}`);
+  }
+
   // Demote the desk account: pack reads of other people's orders must fail again.
   const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
   assert(!demoteError, demoteError?.message ?? "Could not demote the desk role.");
@@ -6731,6 +7274,11 @@ try {
   await admin.from("newsletter_subscribers").delete().like("email", `nl.%.${stamp}@earthhitta.test`);
   await admin.from("inquiries").delete().like("email", `inq.%.${stamp}@earthhitta.test`);
   await admin.from("inquiry_attempts").delete().not("id", "is", null);
+  // Discount fixtures: orders CASCADE redemptions; codes use ON DELETE RESTRICT.
+  if (created.length > 0) {
+    await admin.from("orders").delete().in("user_id", created);
+  }
+  await admin.from("discount_codes").delete().like("code", `%${stamp}`);
 
   if (created.length > 0) {
     await admin.from("return_requests").delete().in("user_id", created);
