@@ -279,6 +279,30 @@ assertion: Service-role enqueue_email_outbox inserts a queued email_outbox row o
 ```
 
 ```feature
+id: email-provider-resend
+status: built
+code: lib/email/provider.ts
+test:
+assertion: Resend adapter uses native fetch to api.resend.com with Bearer auth and Idempotency-Key; dry-run is active when RESEND_API_KEY is blank, EMAIL_DRY_RUN is true, or VERCEL_ENV is preview unless EMAIL_DRY_RUN is false; dry-run performs zero HTTP and logs only template plus outbox id; live failure returns a sanitized short error without secrets or PII.
+```
+
+```feature
+id: email-templates
+status: built
+code: lib/email/templates.ts
+test:
+assertion: renderEmailTemplate covers order_confirmation payment_failed order_expired shipment_booked order_cancelled and order_returned with HTML-escaped dynamic values and plain Earthhitta apothecary subject html and text copy.
+```
+
+```feature
+id: email-outbox-send
+status: built
+code: lib/email/outbox.ts
+test:
+assertion: sendOutboxRow dry-run advances queued or processing rows to sent with zero HTTP and clears last_error; live success marks sent; live failure records sanitized last_error and follows the ops_jobs retry contract (60s backoff, failed at 5 attempts); logs never include recipients secrets or full bodies.
+```
+
+```feature
 id: money-inr
 status: tested
 code: lib/money.ts

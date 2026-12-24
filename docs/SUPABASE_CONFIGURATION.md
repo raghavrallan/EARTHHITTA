@@ -43,11 +43,15 @@ SHIPROCKET_PICKUP_LOCATION=
 JOBS_SECRET=
 CRON_SECRET=
 JOBS_URL=
+EMAIL_PROVIDER=
+RESEND_API_KEY=
+EMAIL_FROM=
+EMAIL_DRY_RUN=
 ```
 
 `NEXT_PUBLIC_SITE_URL` is optional. When unset, production SEO uses `https://earthhitta.vercel.app` and preview deployments use `VERCEL_URL`.
 
-The Razorpay, Shiprocket, and jobs values are explained in [OPERATIONS.md](OPERATIONS.md). Leave them empty until those accounts exist.
+The Razorpay, Shiprocket, jobs, and transactional email values are explained in [OPERATIONS.md](OPERATIONS.md). Leave them empty until those accounts exist. Email env **names** only: `EMAIL_PROVIDER` (default `resend`), `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DRY_RUN` (dry-run when the API key is blank, when `EMAIL_DRY_RUN` is `true`, or on Vercel preview unless `EMAIL_DRY_RUN` is `false`).
 
 `NEXT_PUBLIC_SUPABASE_ANON_KEY` is the publishable key (or set `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` instead). `SUPABASE_SERVICE_ROLE_KEY` is the secret key. The browser bundle must not contain the secret. `lib/env.ts` and `proxy.ts` read only the anon/publishable public key; missing URL or both public keys fails closed. `createServiceClient()` and scripts/tests that need elevated access read `SUPABASE_SERVICE_ROLE_KEY` on purpose (`scripts/create-admin.mjs`, `scripts/create-superadmin.mjs`, `tests/commerce.mjs`). `SUPABASE_DB_URL` is only for applying migrations.
 
@@ -63,7 +67,9 @@ The script creates that account if needed and sets `profiles.role` to `admin`. `
 
 ## Mail
 
-Hosted mail is Supabase's own mailer. Password reset and signup confirmation go to the person's inbox. The local mail catcher at http://127.0.0.1:54324 only sees mail from `npx supabase start`.
+Hosted mail for Auth (password reset and signup confirmation) is Supabase's own mailer. The local mail catcher at http://127.0.0.1:54324 only sees mail from `npx supabase start`.
+
+Transactional shop mail (order confirmation, payment failed, expiry, shipment, cancel, return) uses the `email_outbox` table and the Resend adapter in `lib/email/` (Phase 3B.2). Configure env **names** `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM`, and `EMAIL_DRY_RUN` on the app host — never put values in this doc. Dry-run performs no HTTP and never logs recipients or bodies. The cron runner and order hooks land in later 3B PRs. See [OPERATIONS.md](OPERATIONS.md).
 
 ## Studio
 

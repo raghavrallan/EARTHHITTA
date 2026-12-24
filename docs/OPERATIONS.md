@@ -63,6 +63,12 @@ In production, pg_cron hits that URL once a minute via `pg_net` (see `docs/DEPLO
 
 When tracking maps to returned (RTO / return wording), `sync_tracking` only sets `shipments.status = 'returned'`. It does **not** restore stock. An admin confirms the return on `/admin/orders/[id]` with **Confirm return & restore stock**, which calls `mark_order_returned` (`20261224130000_mark_order_returned.sql`): locks the order row, requires `payment_status = paid` and a shipment in `booked` | `in_transit` | `delivered` | `returned`, sets `orders.returned_at`, marks eligible shipments `returned`, and restores `order_items` quantities to `products.stock` once. A second call is a no-op (idempotent on `returned_at`). Returned orders are excluded from paid revenue / units sold. Local/CI migration only until owner applies on hosted.
 
+## Transactional email
+
+`email_outbox` queues transactional mail (schema from Phase 3B.1). `lib/email/provider.ts` sends via Resend (`POST https://api.resend.com/emails`) with Bearer auth and an `Idempotency-Key`. `lib/email/templates.ts` renders the six allowed templates (`order_confirmation`, `payment_failed`, `order_expired`, `shipment_booked`, `order_cancelled`, `order_returned`) with HTML-escaped dynamic values. `sendOutboxRow` in `lib/email/outbox.ts` advances a `queued` or claimed `processing` row: dry-run marks `sent` with **zero HTTP** and logs only template + outbox row id (never recipient, secrets, or full bodies); live success marks `sent` and clears `last_error`; live failure stores a sanitized `last_error` and follows the same retry contract as `ops_jobs` (five attempts, 60s `run_after` backoff, then `failed`). Order/payment hooks and the pg_cron runner land in later 3B PRs.
+
+Dry-run is active when `RESEND_API_KEY` is unset/blank, or `EMAIL_DRY_RUN` is `true`, or `VERCEL_ENV` is `preview` and `EMAIL_DRY_RUN` is not explicitly `false`. Live sends also need `EMAIL_FROM`. `EMAIL_PROVIDER` defaults to `resend`.
+
 ## Environment
 
 Env **names** only (never values) for commerce and ops:
@@ -83,9 +89,13 @@ SHIPROCKET_PICKUP_LOCATION=
 JOBS_SECRET=
 CRON_SECRET=
 JOBS_URL=
+EMAIL_PROVIDER=
+RESEND_API_KEY=
+EMAIL_FROM=
+EMAIL_DRY_RUN=
 ```
 
-`NEXT_PUBLIC_SUPABASE_ANON_KEY` or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` is required for public clients and `proxy.ts` (anon first). `JOBS_URL` is optional; `scripts/run-jobs.mjs` uses `http://localhost:3000` when it is empty. Platform vars used by SEO / ignore-build (`VERCEL_ENV`, `VERCEL_URL`, `VERCEL_GIT_PREVIOUS_SHA`) are set by Vercel. Full deployment list: [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md).
+`NEXT_PUBLIC_SUPABASE_ANON_KEY` or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` is required for public clients and `proxy.ts` (anon first). `JOBS_URL` is optional; `scripts/run-jobs.mjs` uses `http://localhost:3000` when it is empty. Email env **names**: `EMAIL_PROVIDER` (default `resend`), `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DRY_RUN` (preview defaults to dry-run unless set to `false`). Platform vars used by SEO / ignore-build / email dry-run (`VERCEL_ENV`, `VERCEL_URL`, `VERCEL_GIT_PREVIOUS_SHA`) are set by Vercel. Full deployment list: [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md).
 
 Hosted schema updates use `npx supabase db push`, or `npx supabase db push --include-all` when pending migration versions are out of order relative to remote `schema_migrations` (owner/devops).
 
