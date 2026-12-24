@@ -155,7 +155,7 @@ async function BotanicalsSection({
       {editing === "new" ? (
         <DeskPanel id="content-editor">
           <EditorHeading title="New botanical" closeHref={withQuery("/admin/content", { tab: "botanicals" })} />
-          <BotanicalForm restoreStored={restoreStored} />
+          <BotanicalForm key="new" restoreStored={restoreStored} />
         </DeskPanel>
       ) : null}
       {editing && editing !== "new" ? (
@@ -164,7 +164,7 @@ async function BotanicalsSection({
             title={editing.name}
             closeHref={withQuery("/admin/content", { tab: "botanicals" })}
           />
-          <BotanicalForm botanical={editing} restoreStored={restoreStored} />
+          <BotanicalForm key={editing.id} botanical={editing} restoreStored={restoreStored} />
         </DeskPanel>
       ) : null}
 
@@ -263,7 +263,7 @@ async function CraftSection({
       {editing === "new" ? (
         <DeskPanel id="content-editor">
           <EditorHeading title="New craft step" closeHref={withQuery("/admin/content", { tab: "craft" })} />
-          <CraftStepForm restoreStored={restoreStored} />
+          <CraftStepForm key="new" restoreStored={restoreStored} />
         </DeskPanel>
       ) : null}
       {editing && editing !== "new" ? (
@@ -272,7 +272,7 @@ async function CraftSection({
             title={editing.title}
             closeHref={withQuery("/admin/content", { tab: "craft" })}
           />
-          <CraftStepForm step={editing} restoreStored={restoreStored} />
+          <CraftStepForm key={editing.id} step={editing} restoreStored={restoreStored} />
         </DeskPanel>
       ) : null}
 
@@ -370,7 +370,7 @@ async function EditorialSection({
       {editing === "new" ? (
         <DeskPanel id="content-editor">
           <EditorHeading title="New editorial page" closeHref={withQuery("/admin/content", { tab: "editorial" })} />
-          <EditorialForm restoreStored={restoreStored} />
+          <EditorialForm key="new" restoreStored={restoreStored} />
         </DeskPanel>
       ) : null}
       {editing && editing !== "new" ? (
@@ -379,7 +379,7 @@ async function EditorialSection({
             title={editing.title}
             closeHref={withQuery("/admin/content", { tab: "editorial" })}
           />
-          <EditorialForm page={editing} restoreStored={restoreStored} />
+          <EditorialForm key={editing.slug} page={editing} restoreStored={restoreStored} />
         </DeskPanel>
       ) : null}
 

@@ -126,11 +126,12 @@ export function BotanicalForm({
   botanical?: BotanicalRow;
   restoreStored?: boolean;
 }) {
-  const editKey = botanical?.id ?? "botanical-new";
+  const editKey = botanical?.id ?? "new";
   const draft = useContentDraft<BotanicalDraft>(editKey, restoreStored);
 
   return (
     <form
+      key={`${editKey}:${draft ? "draft" : "base"}`}
       action={botanical ? updateBotanical : createBotanical}
       className="grid gap-3 md:grid-cols-2"
       onSubmit={(event) => {
@@ -219,11 +220,12 @@ export function CraftStepForm({
   step?: CraftStepRow;
   restoreStored?: boolean;
 }) {
-  const editKey = step?.id ?? "craft-new";
+  const editKey = step?.id ?? "new";
   const draft = useContentDraft<CraftDraft>(editKey, restoreStored);
 
   return (
     <form
+      key={`${editKey}:${draft ? "draft" : "base"}`}
       action={step ? updateCraftStep : createCraftStep}
       className="grid gap-3 md:grid-cols-2"
       onSubmit={(event) => {
@@ -313,12 +315,13 @@ export function EditorialForm({
   page?: EditorialRow;
   restoreStored?: boolean;
 }) {
-  const editKey = page?.slug ?? "editorial-new";
+  const editKey = page?.slug ?? "new";
   const draft = useContentDraft<EditorialDraft>(editKey, restoreStored);
   const extraDefault = draft?.extra ?? (page ? formatEditorialExtra(page.extra) : "{}");
 
   return (
     <form
+      key={`${editKey}:${draft ? "draft" : "base"}`}
       action={page ? updateEditorialPage : createEditorialPage}
       className="grid gap-3 md:grid-cols-2"
       onSubmit={(event) => {
