@@ -152,18 +152,19 @@ export function evaluateCheckoutGate(input: CheckoutGateInput): CheckoutGateResu
   const total = Number.isFinite(input.totalCents) ? Math.trunc(input.totalCents) : 0;
   const hasDiscount = Boolean(input.hasDiscount);
 
-  if (hasDiscount) {
-    if (total < minimum) {
-      return {
-        canSubmit: false,
-        blockingReason: POST_DISCOUNT_MINIMUM_MESSAGE,
-        lineIssues,
-      };
-    }
-  } else if (subtotal < minimum) {
+  // place_order enforces minimum_order_cents on merchandise subtotal first,
+  // then again on the post-discount total when a code is applied.
+  if (subtotal < minimum) {
     return {
       canSubmit: false,
       blockingReason: minimumOrderBlockingMessage(subtotal, minimum),
+      lineIssues,
+    };
+  }
+  if (hasDiscount && total < minimum) {
+    return {
+      canSubmit: false,
+      blockingReason: POST_DISCOUNT_MINIMUM_MESSAGE,
       lineIssues,
     };
   }

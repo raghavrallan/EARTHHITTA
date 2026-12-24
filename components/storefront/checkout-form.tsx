@@ -70,6 +70,16 @@ function quoteFromBase(quote: Quote): LiveQuote {
   };
 }
 
+/** Deterministic snapshot of the bag used to invalidate a live promo quote. */
+function cartSnapshotKey(quote: Quote, lines: CartLineForGate[]): string {
+  return `${quote.subtotalCents}:${quote.itemCount}:${lines.map((line) => `${line.id}:${line.quantity}`).join(",")}`;
+}
+
+interface AppliedPromoQuote {
+  cartKey: string;
+  quote: LiveQuote;
+}
+
 function initialSelection(addresses: CustomerAddress[]): string {
   const preferred = addresses.find((address) => address.isDefault) ?? addresses[0];
   return preferred?.id ?? NEW_ADDRESS;
@@ -129,13 +139,16 @@ export function CheckoutForm({
   const [promoInput, setPromoInput] = useState("");
   const [promoError, setPromoError] = useState<string | null>(null);
   const [promoPending, setPromoPending] = useState(false);
-  /** When set, overrides the server bag quote with a live promo preview. */
-  const [promoQuote, setPromoQuote] = useState<LiveQuote | null>(null);
+  /** Tagged with the cart snapshot at apply-time; ignored when the bag changes. */
+  const [promoQuote, setPromoQuote] = useState<AppliedPromoQuote | null>(null);
   const [submitBlock, setSubmitBlock] = useState<string | null>(null);
   const payment = state.status === "pay" ? state.payment : undefined;
   const defaults = shippingDefaults(selection, savedAddresses, defaultName);
   const showPicker = savedAddresses.length > 0;
-  const liveQuote = promoQuote ?? quoteFromBase(quote);
+  const currentCartKey = cartSnapshotKey(quote, lines);
+  const activePromo =
+    promoQuote !== null && promoQuote.cartKey === currentCartKey ? promoQuote.quote : null;
+  const liveQuote = activePromo ?? quoteFromBase(quote);
 
   const gate = useMemo(
     () =>
@@ -159,25 +172,35 @@ export function CheckoutForm({
     setPromoError(null);
     setSubmitBlock(null);
     setPromoPending(true);
+    const applyKey = currentCartKey;
     startTransition(() => {
-      void previewCheckoutQuote(promoInput).then((result) => {
-        setPromoPending(false);
-        if (!result.ok) {
-          setPromoError(result.error);
-          return;
-        }
-        setPromoQuote({
-          subtotalCents: result.quote.subtotalPaise,
-          shippingCents: result.quote.shippingPaise,
-          taxCents: result.quote.taxPaise,
-          discountCents: result.quote.discountPaise,
-          discountCode: result.quote.appliedCode,
-          totalCents: result.quote.totalPaise,
-          itemCount: quote.itemCount,
+      void previewCheckoutQuote(promoInput)
+        .then((result) => {
+          if (!result.ok) {
+            setPromoError(result.error);
+            return;
+          }
+          setPromoQuote({
+            cartKey: applyKey,
+            quote: {
+              subtotalCents: result.quote.subtotalPaise,
+              shippingCents: result.quote.shippingPaise,
+              taxCents: result.quote.taxPaise,
+              discountCents: result.quote.discountPaise,
+              discountCode: result.quote.appliedCode,
+              totalCents: result.quote.totalPaise,
+              itemCount: quote.itemCount,
+            },
+          });
+          setPromoInput(result.quote.appliedCode ?? promoInput.trim().toUpperCase());
+          setPromoError(null);
+        })
+        .catch(() => {
+          setPromoError("That discount code could not be applied.");
+        })
+        .finally(() => {
+          setPromoPending(false);
         });
-        setPromoInput(result.quote.appliedCode ?? promoInput.trim().toUpperCase());
-        setPromoError(null);
-      });
     });
   }
 
@@ -438,6 +461,10 @@ export function CheckoutForm({
           <p role="status" className="font-body text-xs text-secondary">
             {liveQuote.discountCode} applied · −{formatMoney(liveQuote.discountCents)}
           </p>
+        ) : promoQuote ? (
+          <p role="status" className="font-body text-xs text-on-surface-variant">
+            The bag changed. Apply the promo code again.
+          </p>
         ) : null}
       </section>
       <section className="flex flex-col gap-3 border-t border-primary/10 pt-6" aria-labelledby="checkout-summary">
@@ -497,7 +524,9 @@ export function CheckoutForm({
       {!gate.canSubmit && gate.blockingReason ? (
         <Notice tone="error">{gate.blockingReason}</Notice>
       ) : null}
-      {submitBlock ? <Notice tone="error">{submitBlock}</Notice> : null}
+      {submitBlock && submitBlock !== gate.blockingReason ? (
+        <Notice tone="error">{submitBlock}</Notice>
+      ) : null}
       {state.status === "pay" && !followUp ? <Notice tone="ok">Opening Razorpay for this order.</Notice> : null}
       {message ? <Notice tone="error">{message}</Notice> : null}
       {linkedOrder ? (
