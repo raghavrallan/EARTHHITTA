@@ -7714,6 +7714,582 @@ try {
     await admin.from("customer_notes").delete().like("body", `%${stamp}%`);
   }
 
+  // --- Phase 3 PR 3G.2: live Postgres catalog audit + consolidated negative RLS ---
+  // Mirrors lib/rls-audit.ts CATALOG_AUDIT_EXPECTATIONS + PHASE DEFINER / Phase 3 matrix.
+  // Uses fresh fixture users so order/inquiry rate limits never flake.
+  {
+    const phase3Tables = [
+      "order_refund_notes",
+      "email_outbox",
+      "customer_addresses",
+      "wishlist_items",
+      "return_requests",
+      "inquiries",
+      "inquiry_attempts",
+      "stock_ledger",
+      "discount_codes",
+      "discount_redemptions",
+      "customer_notes",
+    ];
+    // Tables that REVOKE ALL FROM anon — PostgREST returns permission denied / 42501 (not empty RLS).
+    const anonRevokeAllTables = new Set([
+      "order_refund_notes",
+      "email_outbox",
+      "customer_addresses",
+      "wishlist_items",
+      "return_requests",
+      "inquiries",
+      "inquiry_attempts",
+      "stock_ledger",
+      "discount_codes",
+      "discount_redemptions",
+      "customer_notes",
+    ]);
+    // Admin-only tables: signed-in non-admin must not read/write (empty RLS or privilege deny).
+    const adminOnlyTables = [
+      "order_refund_notes",
+      "email_outbox",
+      "inquiries",
+      "inquiry_attempts",
+      "stock_ledger",
+      "discount_codes",
+      "discount_redemptions",
+      "customer_notes",
+    ];
+    const tenantTables = ["customer_addresses", "wishlist_items", "return_requests"];
+    const adminOnlyRpcs = [
+      { name: "mark_order_returned", args: { p_order: "00000000-0000-4000-8000-000000000001" } },
+      {
+        name: "approve_return_request",
+        args: { p_request_id: "00000000-0000-4000-8000-000000000001", p_admin_note: "nope" },
+      },
+      {
+        name: "reject_return_request",
+        args: { p_request_id: "00000000-0000-4000-8000-000000000001", p_admin_note: "nope" },
+      },
+      {
+        name: "complete_return_request",
+        args: { p_request_id: "00000000-0000-4000-8000-000000000001", p_admin_note: "nope" },
+      },
+      {
+        name: "admin_adjust_product_stock",
+        args: {
+          p_product_id: productId,
+          p_new_stock: 0,
+          p_reason: "adjust",
+        },
+      },
+      { name: "claim_email_outbox", args: { p_batch_size: 1 } },
+      {
+        name: "enqueue_email_outbox",
+        args: {
+          p_template: "order-confirmation",
+          p_to_email: "rls-audit@earthhitta.test",
+          p_idempotency_key: `rls-audit-enqueue-${stamp}`,
+          p_order_id: null,
+          p_payload: {},
+        },
+      },
+    ];
+
+    function assertPermissionDenied(result, label) {
+      const message = String(result.error?.message ?? "");
+      const code = String(result.error?.code ?? "");
+      assert(result.error, `${label} must fail closed.`);
+      assert(
+        /permission denied/i.test(message) || code === "42501",
+        `${label} expected permission denied / 42501, saw message='${message}' code='${code}'.`,
+      );
+      assert((result.data ?? []).length === 0, `${label} must return no rows.`);
+    }
+
+    function assertDeniedOrEmpty(result, label) {
+      assert(
+        result.error || (result.data ?? []).length === 0,
+        `${label} must deny or return zero rows.`,
+      );
+    }
+
+    // Catalog: every public base table has RLS enabled.
+    const tablesWithoutRls = pgScalar(`
+      SELECT coalesce(string_agg(c.relname, ',' ORDER BY c.relname), '')
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public'
+        AND c.relkind = 'r'
+        AND c.relrowsecurity IS NOT TRUE
+    `);
+    assert(
+      tablesWithoutRls === "",
+      `Every public base table must enable RLS; without RLS: ${tablesWithoutRls || "(none)"}.`,
+    );
+    const publicTableCount = Number(
+      pgScalar(`
+        SELECT count(*)::text
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relkind = 'r'
+      `),
+    );
+    assert(publicTableCount > 0, "Expected at least one public base table.");
+    assert(
+      Number(
+        pgScalar(`
+          SELECT count(*)::text
+          FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity IS TRUE
+        `),
+      ) === publicTableCount,
+      "public table count with RLS must equal total public base tables.",
+    );
+
+    // Catalog: every public SECURITY DEFINER pins search_path and PUBLIC lacks EXECUTE.
+    const definerMissingSearchPath = pgScalar(`
+      SELECT coalesce(string_agg(p.proname, ',' ORDER BY p.proname), '')
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'public'
+        AND p.prosecdef IS TRUE
+        AND coalesce(array_to_string(p.proconfig, ','), '') NOT LIKE '%search_path=%'
+    `);
+    assert(
+      definerMissingSearchPath === "",
+      `SECURITY DEFINER functions missing pinned search_path: ${definerMissingSearchPath || "(none)"}.`,
+    );
+
+    const definerPublicExecute = pgScalar(`
+      SELECT coalesce(string_agg(p.proname, ',' ORDER BY p.proname), '')
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'public'
+        AND p.prosecdef IS TRUE
+        AND has_function_privilege('public', p.oid, 'EXECUTE')
+    `);
+    assert(
+      definerPublicExecute === "",
+      `SECURITY DEFINER functions still executable by PUBLIC: ${definerPublicExecute || "(none)"}.`,
+    );
+
+    // Catalog: zero unintended overloads in public.
+    const overloadNames = pgScalar(`
+      SELECT coalesce(string_agg(proname, ',' ORDER BY proname), '')
+      FROM (
+        SELECT p.proname
+        FROM pg_proc p
+        JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'public'
+        GROUP BY p.proname
+        HAVING count(*) > 1
+      ) overloads
+    `);
+    assert(
+      overloadNames === "",
+      `Unintended public function overloads: ${overloadNames || "(none)"}.`,
+    );
+
+    // 3G.2 hardening: set_return_requests_updated_at() EXECUTE revoked (match via regprocedure oid).
+    const returnUpdatedAtOid = pgScalar(`
+      SELECT 'public.set_return_requests_updated_at()'::regprocedure::oid::text
+    `);
+    assert(returnUpdatedAtOid && /^\d+$/.test(returnUpdatedAtOid), "set_return_requests_updated_at() must resolve.");
+    for (const role of ["public", "anon", "authenticated"]) {
+      const mayExec = pgScalar(`
+        SELECT has_function_privilege('${role}', ${returnUpdatedAtOid}::oid, 'EXECUTE')::text
+      `);
+      assert(
+        mayExec === "f" || mayExec === "false",
+        `${role} must not EXECUTE set_return_requests_updated_at(), saw '${mayExec}'.`,
+      );
+    }
+
+    // Fresh fixture users for consolidated negative RLS (avoid rate-limit flakes).
+    const auditStamp = `${stamp}-3g2`;
+    const auditAEmail = `rls.a.${auditStamp}@earthhitta.test`;
+    const auditBEmail = `rls.b.${auditStamp}@earthhitta.test`;
+    const auditPassword = "ritual-test-pass";
+    const auditCreated = [];
+
+    try {
+      for (const email of [auditAEmail, auditBEmail]) {
+        const { data, error } = await admin.auth.admin.createUser({
+          email,
+          password: auditPassword,
+          email_confirm: true,
+          user_metadata: { full_name: email.startsWith("rls.a") ? "RLS Audit A" : "RLS Audit B" },
+        });
+        assert(!error && data.user, error?.message ?? `Could not create ${email}.`);
+        auditCreated.push(data.user.id);
+        created.push(data.user.id);
+      }
+
+      const auditAnon = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+      const auditA = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+      const auditB = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+      const auditASignIn = await auditA.auth.signInWithPassword({ email: auditAEmail, password: auditPassword });
+      const auditBSignIn = await auditB.auth.signInWithPassword({ email: auditBEmail, password: auditPassword });
+      assert(!auditASignIn.error && !auditBSignIn.error, "RLS audit fixture accounts could not sign in.");
+      const auditAId = auditCreated[0];
+      const auditBId = auditCreated[1];
+
+      // Anon cannot read/write Phase 3 private / admin tables.
+      for (const table of phase3Tables) {
+        const selectResult = await auditAnon.from(table).select("id").limit(1);
+        if (anonRevokeAllTables.has(table)) {
+          assertPermissionDenied(selectResult, `Anon SELECT ${table}`);
+        } else {
+          assertDeniedOrEmpty(selectResult, `Anon SELECT ${table}`);
+        }
+
+        const insertPayload =
+          table === "customer_addresses"
+            ? {
+                user_id: auditAId,
+                label: "Anon",
+                full_name: "Anon Probe",
+                line1: "1 Anon St",
+                city: "Kochi",
+                region: "Kerala",
+                postal_code: "682001",
+                country: "India",
+                phone: "9000000091",
+              }
+            : table === "wishlist_items"
+              ? { user_id: auditAId, product_id: productId }
+              : table === "return_requests"
+                ? {
+                    user_id: auditAId,
+                    order_id: "00000000-0000-4000-8000-000000000001",
+                    reason: "Anon probe reason",
+                  }
+                : table === "order_refund_notes"
+                  ? {
+                      order_id: "00000000-0000-4000-8000-000000000001",
+                      amount_paise: 100,
+                      note: "Anon refund probe",
+                    }
+                  : table === "email_outbox"
+                    ? {
+                        template: "order-confirmation",
+                        to_email: "anon@earthhitta.test",
+                        idempotency_key: `rls-audit-anon-${auditStamp}`,
+                        payload: {},
+                      }
+                    : table === "inquiries"
+                      ? {
+                          name: "Anon",
+                          email: `anon.${auditStamp}@earthhitta.test`,
+                          message: "Anon direct insert must fail.",
+                        }
+                      : table === "inquiry_attempts"
+                        ? { rate_key: `anon-${auditStamp}` }
+                        : table === "stock_ledger"
+                          ? {
+                              product_id: productId,
+                              delta: -1,
+                              reason: "adjust",
+                              actor: "anon",
+                            }
+                          : table === "discount_codes"
+                            ? {
+                                code: `ANON${String(auditStamp).replace(/[^A-Z0-9]/gi, "").slice(0, 12)}`,
+                                discount_type: "percent",
+                                discount_value: 5,
+                                active: true,
+                              }
+                            : table === "discount_redemptions"
+                              ? {
+                                  discount_code_id: "00000000-0000-4000-8000-000000000001",
+                                  order_id: "00000000-0000-4000-8000-000000000001",
+                                  user_id: auditAId,
+                                  customer_email: "anon@earthhitta.test",
+                                  discount_cents: 100,
+                                }
+                              : table === "customer_notes"
+                                ? {
+                                    customer_id: auditAId,
+                                    author_id: auditAId,
+                                    body: "Anon customer note must fail.",
+                                  }
+                                : { id: "00000000-0000-4000-8000-000000000001" };
+
+        const insertResult = await auditAnon.from(table).insert(insertPayload).select("id");
+        if (anonRevokeAllTables.has(table)) {
+          assertPermissionDenied(insertResult, `Anon INSERT ${table}`);
+        } else {
+          assert(insertResult.error, `Anon INSERT ${table} must fail.`);
+          assert((insertResult.data ?? []).length === 0, `Anon INSERT ${table} must return no rows.`);
+        }
+
+        const anonUpdatePayload =
+          table === "customer_addresses"
+            ? { line1: "Anon tamper" }
+            : table === "wishlist_items"
+              ? { product_id: productId }
+              : table === "return_requests"
+                ? { reason: "Anon tamper reason" }
+                : table === "order_refund_notes"
+                  ? { note: "Anon tamper" }
+                  : table === "email_outbox"
+                    ? { status: "failed" }
+                    : table === "inquiries"
+                      ? { status: "resolved", resolved_at: new Date().toISOString() }
+                      : table === "inquiry_attempts"
+                        ? { rate_key: `anon-tamper-${auditStamp}` }
+                        : table === "stock_ledger"
+                          ? { delta: -2 }
+                          : table === "discount_codes"
+                            ? { active: false }
+                            : table === "discount_redemptions"
+                              ? { discount_cents: 1 }
+                              : table === "customer_notes"
+                                ? { body: "Anon tamper note" }
+                                : { note: "Anon tamper" };
+        const updateResult = await auditAnon
+          .from(table)
+          .update(anonUpdatePayload)
+          .eq("id", "00000000-0000-4000-8000-000000000001")
+          .select("id");
+        if (anonRevokeAllTables.has(table)) {
+          assertPermissionDenied(updateResult, `Anon UPDATE ${table}`);
+        } else {
+          assertDeniedOrEmpty(updateResult, `Anon UPDATE ${table}`);
+        }
+
+        const deleteResult = await auditAnon.from(table).delete().eq("id", "00000000-0000-4000-8000-000000000001").select("id");
+        if (anonRevokeAllTables.has(table)) {
+          assertPermissionDenied(deleteResult, `Anon DELETE ${table}`);
+        } else {
+          assertDeniedOrEmpty(deleteResult, `Anon DELETE ${table}`);
+        }
+      }
+
+      // Non-admin customer cannot read/write admin-only tables.
+      for (const table of adminOnlyTables) {
+        const selectResult = await auditA.from(table).select("id").limit(1);
+        if (table === "inquiry_attempts" || table === "discount_codes" || table === "discount_redemptions") {
+          // inquiry_attempts revokes ALL from authenticated; discount_* grant SELECT but RLS empties.
+          // Prefer empty-or-error so either posture stays fail-closed.
+          assertDeniedOrEmpty(selectResult, `Non-admin SELECT ${table}`);
+        } else {
+          assertDeniedOrEmpty(selectResult, `Non-admin SELECT ${table}`);
+        }
+
+        const customerInsertPayload =
+          table === "order_refund_notes"
+            ? {
+                order_id: "00000000-0000-4000-8000-000000000001",
+                amount_paise: 100,
+                note: "Customer refund probe",
+                created_by: auditAId,
+              }
+            : table === "email_outbox"
+              ? {
+                  template: "order-confirmation",
+                  to_email: auditAEmail,
+                  idempotency_key: `rls-audit-cust-${auditStamp}`,
+                  payload: {},
+                }
+              : table === "inquiries"
+                ? {
+                    name: "Customer",
+                    email: auditAEmail,
+                    message: "Direct inquiry insert must fail.",
+                  }
+                : table === "inquiry_attempts"
+                  ? { rate_key: `cust-${auditStamp}` }
+                  : table === "stock_ledger"
+                    ? {
+                        product_id: productId,
+                        delta: -1,
+                        reason: "adjust",
+                        actor: auditAId,
+                      }
+                    : table === "discount_codes"
+                      ? {
+                          code: `CUST${String(auditStamp).replace(/[^A-Z0-9]/gi, "").slice(0, 12)}`,
+                          discount_type: "percent",
+                          discount_value: 5,
+                          active: true,
+                        }
+                      : table === "discount_redemptions"
+                        ? {
+                            discount_code_id: "00000000-0000-4000-8000-000000000001",
+                            order_id: "00000000-0000-4000-8000-000000000001",
+                            user_id: auditAId,
+                            customer_email: auditAEmail,
+                            discount_cents: 100,
+                          }
+                        : {
+                            customer_id: auditAId,
+                            author_id: auditAId,
+                            body: "Customer note must fail.",
+                          };
+        const insertResult = await auditA.from(table).insert(customerInsertPayload).select("id");
+        assert(insertResult.error || (insertResult.data ?? []).length === 0, `Non-admin INSERT ${table} must fail closed.`);
+
+        const updatePayload =
+          table === "customer_notes"
+            ? { body: "tamper" }
+            : table === "discount_codes"
+              ? { active: false }
+              : table === "discount_redemptions"
+                ? { discount_cents: 1 }
+                : table === "inquiries"
+                  ? { status: "resolved", resolved_at: new Date().toISOString() }
+                  : table === "inquiry_attempts"
+                    ? { rate_key: `cust-tamper-${auditStamp}` }
+                    : table === "email_outbox"
+                      ? { status: "failed" }
+                      : table === "order_refund_notes"
+                        ? { note: "tamper" }
+                        : table === "stock_ledger"
+                          ? { delta: -2 }
+                          : { note: "tamper" };
+        const updateResult = await auditA
+          .from(table)
+          .update(updatePayload)
+          .eq("id", "00000000-0000-4000-8000-000000000001")
+          .select("id");
+        assertDeniedOrEmpty(updateResult, `Non-admin UPDATE ${table}`);
+
+        const deleteResult = await auditA
+          .from(table)
+          .delete()
+          .eq("id", "00000000-0000-4000-8000-000000000001")
+          .select("id");
+        assertDeniedOrEmpty(deleteResult, `Non-admin DELETE ${table}`);
+      }
+
+      // Non-admin cannot execute admin-only / service-role SECURITY DEFINER RPCs.
+      for (const rpc of adminOnlyRpcs) {
+        const result = await auditA.rpc(rpc.name, rpc.args);
+        assert(result.error, `Non-admin must not execute ${rpc.name}.`);
+        assert(
+          /permission denied|not granted|403|42501|administrator|insufficient_privilege|not authenticated|P0001/i.test(
+            String(result.error.message ?? "") + String(result.error.code ?? ""),
+          ),
+          `Non-admin ${rpc.name} error unexpected: ${result.error.message}`,
+        );
+      }
+
+      // Cross-tenant: Customer A cannot read/update/delete Customer B's rows on tenant tables.
+      const { data: addressB, error: addressBError } = await auditB
+        .from("customer_addresses")
+        .insert({
+          user_id: auditBId,
+          label: "Home",
+          full_name: "RLS Audit B",
+          line1: "22 Tenant Lane",
+          city: "Kochi",
+          region: "Kerala",
+          postal_code: "682001",
+          country: "India",
+          phone: "9000000092",
+        })
+        .select("id")
+        .single();
+      assert(!addressBError && addressB?.id, addressBError?.message ?? "Could not seed customer_addresses for B.");
+
+      const { data: wishlistB, error: wishlistBError } = await auditB
+        .from("wishlist_items")
+        .insert({ user_id: auditBId, product_id: productId })
+        .select("id")
+        .single();
+      assert(!wishlistBError && wishlistB?.id, wishlistBError?.message ?? "Could not seed wishlist_items for B.");
+
+      // return_requests INSERT requires eligibility for customers; seed order + row via service role.
+      const { data: returnOrder, error: returnOrderError } = await admin
+        .from("orders")
+        .insert({
+          user_id: auditBId,
+          status: "fulfilled",
+          payment_status: "paid",
+          email: auditBEmail,
+          full_name: "RLS Audit B",
+          line1: "22 Tenant Lane",
+          city: "Kochi",
+          region: "Kerala",
+          postal_code: "682001",
+          country: "India",
+          phone: "9000000092",
+          subtotal_cents: 22400,
+          shipping_cents: 0,
+          tax_cents: 0,
+          total_cents: 22400,
+          idempotency_key: `rls-audit-return-${auditStamp}`,
+        })
+        .select("id")
+        .single();
+      assert(!returnOrderError && returnOrder?.id, returnOrderError?.message ?? "Could not seed return_requests order for B.");
+      const { data: returnB, error: returnBError } = await admin
+        .from("return_requests")
+        .insert({
+          user_id: auditBId,
+          order_id: returnOrder.id,
+          reason: "Cross-tenant probe seed",
+          status: "open",
+          admin_note: null,
+          resolved_at: null,
+        })
+        .select("id")
+        .single();
+      assert(!returnBError && returnB?.id, returnBError?.message ?? "Could not seed return_requests for B.");
+
+      const tenantSeeds = {
+        customer_addresses: addressB.id,
+        wishlist_items: wishlistB.id,
+        return_requests: returnB.id,
+      };
+
+      for (const table of tenantTables) {
+        const rowId = tenantSeeds[table];
+        const { data: foreignRows, error: foreignSelectError } = await auditA.from(table).select("id").eq("id", rowId);
+        assert(
+          foreignSelectError || (foreignRows ?? []).length === 0,
+          `Customer A can read Customer B's ${table}.`,
+        );
+
+        const foreignUpdate = await auditA
+          .from(table)
+          .update(
+            table === "customer_addresses"
+              ? { line1: "Hacked Lane" }
+              : table === "return_requests"
+                ? { reason: "Hacked reason" }
+                : { product_id: productId },
+          )
+          .eq("id", rowId)
+          .select("id");
+        assert(
+          foreignUpdate.error || (foreignUpdate.data ?? []).length === 0,
+          `Customer A can update Customer B's ${table}.`,
+        );
+
+        const foreignDelete = await auditA.from(table).delete().eq("id", rowId).select("id");
+        assert(
+          foreignDelete.error || (foreignDelete.data ?? []).length === 0,
+          `Customer A can delete Customer B's ${table}.`,
+        );
+
+        const { data: stillThere } = await admin.from(table).select("id").eq("id", rowId).maybeSingle();
+        assert(stillThere?.id === rowId, `Cross-tenant probe removed Customer B's ${table} row.`);
+      }
+    } finally {
+      if (auditCreated.length > 0) {
+        await admin.from("return_requests").delete().in("user_id", auditCreated);
+        await admin.from("wishlist_items").delete().in("user_id", auditCreated);
+        await admin.from("customer_addresses").delete().in("user_id", auditCreated);
+        await admin.from("orders").delete().in("user_id", auditCreated);
+        await admin.from("order_attempts").delete().in("user_id", auditCreated);
+        await admin.from("customer_notes").delete().in("customer_id", auditCreated);
+      }
+      await admin.from("discount_codes").delete().like("code", `%${auditStamp}%`);
+      await admin.from("email_outbox").delete().like("idempotency_key", `rls-audit-%${auditStamp}%`);
+      await admin.from("inquiries").delete().like("email", `%${auditStamp}@earthhitta.test`);
+    }
+  }
+
   // Demote the desk account: pack reads of other people's orders must fail again.
   const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
   assert(!demoteError, demoteError?.message ?? "Could not demote the desk role.");

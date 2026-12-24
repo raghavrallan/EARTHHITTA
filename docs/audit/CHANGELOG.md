@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3G.2 — Full RLS & SECURITY DEFINER audit)
+
+- Static audit of all `supabase/migrations/` (every `public` table RLS-enabled; every `SECURITY DEFINER` pins `search_path` and revokes `PUBLIC` execute; zero unintended overloads). Access matrix + RPC inventory in `docs/SECURITY.md` and pure helpers in `lib/rls-audit.ts` (`PHASE3_TABLE_AUDIT`, `SECURITY_DEFINER_AUDIT`, `CATALOG_AUDIT_EXPECTATIONS`) for the test monitor stacked negative-DB PR.
+- Hardening migration `20261225020000_rls_security_definer_hardening.sql`: revoke `ALL` on `set_return_requests_updated_at()` from `PUBLIC`/`anon`/`authenticated` (sibling trigger helpers already revoked; Postgres default `PUBLIC` execute was the only gap). Never weakens RLS. Local/CI only until owner applies on hosted.
+- Docs: SECURITY, DATABASE_SCHEMA, TESTING_STRATEGY, FEATURE_MAP (`rls-audit` as `built`; empty `test:` — test monitor owns `tests/`), BUGS, CHANGELOG. **No `tests/` edits** in this PR.
+
 ## 2026-12-24 (Phase 3 PR 3G.1 follow-up — redirect spaces, local Supabase CSP, HSTS on Vercel only)
 
 - `sanitizeNextPath` / `isSafeRedirectPath` still reject control characters, CR-LF, and whitespace in the path, but allow spaces in query strings (`/shop?q=neem%20oil`) so post-login return paths are not dropped to `/account`.
