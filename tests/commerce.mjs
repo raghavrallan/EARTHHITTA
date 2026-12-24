@@ -2757,6 +2757,282 @@ try {
   await returnBuyer.from("cart_items").delete().eq("cart_id", returnCart.id);
   await admin.from("products").update({ stock: startingStock }).eq("id", productId);
 
+  // Phase 3 PR 3B.1: email_outbox RLS, grants, and idempotent enqueue_email_outbox.
+  const emailOutboxIdentityArgs =
+    "p_template text, p_to_email text, p_idempotency_key text, p_order_id uuid, p_payload jsonb, p_run_after timestamptz";
+  const emailOutboxFn = "public.enqueue_email_outbox(text, text, text, uuid, jsonb, timestamptz)";
+  const emailOutboxProsecdef = pgScalar(`
+    SELECT prosecdef::text
+    FROM pg_proc
+    WHERE proname = 'enqueue_email_outbox'
+      AND pronamespace = 'public'::regnamespace
+      AND pg_get_function_identity_arguments(oid) = '${emailOutboxIdentityArgs}'
+  `);
+  assert(
+    emailOutboxProsecdef === "t" || emailOutboxProsecdef === "true",
+    `enqueue_email_outbox must be SECURITY DEFINER, saw '${emailOutboxProsecdef}'.`,
+  );
+  const emailOutboxSearchPath = pgScalar(`
+    SELECT coalesce(array_to_string(proconfig, ','), '')
+    FROM pg_proc
+    WHERE proname = 'enqueue_email_outbox'
+      AND pronamespace = 'public'::regnamespace
+      AND pg_get_function_identity_arguments(oid) = '${emailOutboxIdentityArgs}'
+  `);
+  assert(
+    emailOutboxSearchPath.toLowerCase().includes("search_path=public") ||
+      emailOutboxSearchPath.toLowerCase().includes("search_path = public"),
+    `enqueue_email_outbox must pin search_path, saw '${emailOutboxSearchPath}'.`,
+  );
+  const emailOutboxPublicExec = pgScalar(`
+    SELECT has_function_privilege('public', '${emailOutboxFn}', 'EXECUTE')::text
+  `);
+  assert(
+    emailOutboxPublicExec === "f" || emailOutboxPublicExec === "false",
+    `PUBLIC must not EXECUTE enqueue_email_outbox, saw '${emailOutboxPublicExec}'.`,
+  );
+  const emailOutboxAnonExec = pgScalar(`
+    SELECT has_function_privilege('anon', '${emailOutboxFn}', 'EXECUTE')::text
+  `);
+  assert(
+    emailOutboxAnonExec === "f" || emailOutboxAnonExec === "false",
+    `anon must not EXECUTE enqueue_email_outbox, saw '${emailOutboxAnonExec}'.`,
+  );
+  const emailOutboxAuthExec = pgScalar(`
+    SELECT has_function_privilege('authenticated', '${emailOutboxFn}', 'EXECUTE')::text
+  `);
+  assert(
+    emailOutboxAuthExec === "f" || emailOutboxAuthExec === "false",
+    `authenticated must not EXECUTE enqueue_email_outbox, saw '${emailOutboxAuthExec}'.`,
+  );
+  const emailOutboxServiceExec = pgScalar(`
+    SELECT has_function_privilege('service_role', '${emailOutboxFn}', 'EXECUTE')::text
+  `);
+  assert(
+    emailOutboxServiceExec === "t" || emailOutboxServiceExec === "true",
+    `service_role must EXECUTE enqueue_email_outbox, saw '${emailOutboxServiceExec}'.`,
+  );
+
+  const outboxKeyA = `commerce-outbox-${stamp}-a`;
+  const outboxKeyB = `commerce-outbox-${stamp}-b`;
+  const outboxKeyOrder = `commerce-outbox-${stamp}-order`;
+  const outboxEmail = `outbox.${stamp}@earthhitta.test`;
+  const outboxPayload = { kind: "commerce-test", stamp };
+
+  const { data: outboxIdA, error: outboxEnqueueError } = await admin.rpc("enqueue_email_outbox", {
+    p_template: "order-confirmation",
+    p_to_email: outboxEmail,
+    p_idempotency_key: outboxKeyA,
+    p_order_id: null,
+    p_payload: outboxPayload,
+  });
+  assert(!outboxEnqueueError && outboxIdA, outboxEnqueueError?.message ?? "service_role enqueue_email_outbox failed.");
+
+  const { data: outboxDupId, error: outboxDupError } = await admin.rpc("enqueue_email_outbox", {
+    p_template: "order-confirmation",
+    p_to_email: outboxEmail,
+    p_idempotency_key: outboxKeyA,
+    p_order_id: null,
+    p_payload: { kind: "should-not-replace" },
+  });
+  assert(!outboxDupError && outboxDupId, outboxDupError?.message ?? "duplicate enqueue_email_outbox failed.");
+  assert(outboxDupId === outboxIdA, `duplicate idempotency_key should return the same id, saw ${outboxDupId} vs ${outboxIdA}.`);
+
+  const { data: outboxRowsA, error: outboxRowsAError } = await admin
+    .from("email_outbox")
+    .select("id, template, to_email, order_id, payload, status, attempts, idempotency_key")
+    .eq("idempotency_key", outboxKeyA);
+  assert(!outboxRowsAError, outboxRowsAError?.message ?? "service_role could not read email_outbox.");
+  assert((outboxRowsA ?? []).length === 1, `duplicate enqueue left ${(outboxRowsA ?? []).length} rows for one key.`);
+  assert(outboxRowsA[0].id === outboxIdA, "email_outbox row id mismatch after duplicate enqueue.");
+  assert(outboxRowsA[0].status === "queued", `default status should be queued, saw ${outboxRowsA[0].status}.`);
+  assert(outboxRowsA[0].attempts === 0, `default attempts should be 0, saw ${outboxRowsA[0].attempts}.`);
+  assert(outboxRowsA[0].order_id == null, "null order_id enqueue stored a non-null order_id.");
+  assert(outboxRowsA[0].to_email === outboxEmail, `to_email mismatch, saw ${outboxRowsA[0].to_email}.`);
+  assert(outboxRowsA[0].template === "order-confirmation", `template mismatch, saw ${outboxRowsA[0].template}.`);
+  assert(outboxRowsA[0].payload?.kind === "commerce-test", "payload was not stored on first enqueue.");
+
+  const { data: outboxIdB, error: outboxEnqueueBError } = await admin.rpc("enqueue_email_outbox", {
+    p_template: "payment-failed",
+    p_to_email: outboxEmail,
+    p_idempotency_key: outboxKeyB,
+    p_order_id: null,
+    p_payload: { kind: "second-row" },
+  });
+  assert(!outboxEnqueueBError && outboxIdB, outboxEnqueueBError?.message ?? "second enqueue_email_outbox failed.");
+  assert(outboxIdB !== outboxIdA, "a new idempotency_key must create a different outbox id.");
+
+  const { data: outboxIdWithOrder, error: outboxOrderError } = await admin.rpc("enqueue_email_outbox", {
+    p_template: "order-confirmation",
+    p_to_email: outboxEmail,
+    p_idempotency_key: outboxKeyOrder,
+    p_order_id: packOrderId,
+    p_payload: { orderId: packOrderId },
+  });
+  assert(
+    !outboxOrderError && outboxIdWithOrder,
+    outboxOrderError?.message ?? "enqueue_email_outbox with order_id failed.",
+  );
+  const { data: outboxOrderRow, error: outboxOrderRowError } = await admin
+    .from("email_outbox")
+    .select("id, order_id, status, attempts")
+    .eq("id", outboxIdWithOrder)
+    .single();
+  assert(!outboxOrderRowError && outboxOrderRow, outboxOrderRowError?.message ?? "Could not read order-linked outbox row.");
+  assert(outboxOrderRow.order_id === packOrderId, `order_id mismatch, saw ${outboxOrderRow.order_id}.`);
+  assert(outboxOrderRow.status === "queued", `order-linked status should be queued, saw ${outboxOrderRow.status}.`);
+  assert(outboxOrderRow.attempts === 0, `order-linked attempts should be 0, saw ${outboxOrderRow.attempts}.`);
+
+  const { data: adminOutboxRows, error: adminOutboxSelectError } = await other
+    .from("email_outbox")
+    .select("id, template, status, idempotency_key")
+    .in("idempotency_key", [outboxKeyA, outboxKeyB, outboxKeyOrder]);
+  assert(
+    !adminOutboxSelectError && (adminOutboxRows ?? []).length === 3,
+    adminOutboxSelectError?.message ?? "Admin could not select email_outbox rows.",
+  );
+  assert(
+    (adminOutboxRows ?? []).some((row) => row.id === outboxIdA),
+    "Admin select missed the first outbox row.",
+  );
+
+  const { data: anonOutboxRows, error: anonOutboxSelectError } = await anonClient
+    .from("email_outbox")
+    .select("id, to_email")
+    .eq("idempotency_key", outboxKeyA);
+  assert(
+    anonOutboxSelectError || (anonOutboxRows ?? []).length === 0,
+    "Anonymous visitors can read email_outbox.",
+  );
+  const anonOutboxInsert = await anonClient.from("email_outbox").insert({
+    template: "order-confirmation",
+    to_email: outboxEmail,
+    idempotency_key: `commerce-outbox-${stamp}-anon-insert`,
+    payload: {},
+  });
+  assert(anonOutboxInsert.error, "Anonymous visitors can insert email_outbox.");
+  const anonOutboxUpdate = await anonClient
+    .from("email_outbox")
+    .update({ status: "sent" })
+    .eq("id", outboxIdA)
+    .select("id");
+  assert(
+    anonOutboxUpdate.error || (anonOutboxUpdate.data ?? []).length === 0,
+    "Anonymous visitors can update email_outbox.",
+  );
+  const anonOutboxDelete = await anonClient.from("email_outbox").delete().eq("id", outboxIdA).select("id");
+  assert(
+    anonOutboxDelete.error || (anonOutboxDelete.data ?? []).length === 0,
+    "Anonymous visitors can delete email_outbox.",
+  );
+
+  const { data: buyerOutboxRows, error: buyerOutboxSelectError } = await buyer
+    .from("email_outbox")
+    .select("id, to_email")
+    .eq("idempotency_key", outboxKeyA);
+  assert(
+    buyerOutboxSelectError || (buyerOutboxRows ?? []).length === 0,
+    "A non-admin customer can read email_outbox.",
+  );
+  const buyerOutboxInsert = await buyer.from("email_outbox").insert({
+    template: "order-confirmation",
+    to_email: outboxEmail,
+    idempotency_key: `commerce-outbox-${stamp}-buyer-insert`,
+    payload: {},
+  });
+  assert(buyerOutboxInsert.error, "A non-admin customer can insert email_outbox.");
+  const buyerOutboxUpdate = await buyer
+    .from("email_outbox")
+    .update({ status: "sent" })
+    .eq("id", outboxIdA)
+    .select("id");
+  assert(
+    buyerOutboxUpdate.error || (buyerOutboxUpdate.data ?? []).length === 0,
+    "A non-admin customer can update email_outbox.",
+  );
+  const buyerOutboxDelete = await buyer.from("email_outbox").delete().eq("id", outboxIdA).select("id");
+  assert(
+    buyerOutboxDelete.error || (buyerOutboxDelete.data ?? []).length === 0,
+    "A non-admin customer can delete email_outbox.",
+  );
+
+  const adminOutboxInsert = await other.from("email_outbox").insert({
+    template: "order-confirmation",
+    to_email: outboxEmail,
+    idempotency_key: `commerce-outbox-${stamp}-admin-insert`,
+    payload: {},
+  });
+  assert(adminOutboxInsert.error, "Authenticated admin can directly insert email_outbox.");
+  const adminOutboxUpdate = await other
+    .from("email_outbox")
+    .update({ status: "sent" })
+    .eq("id", outboxIdA)
+    .select("id");
+  assert(
+    adminOutboxUpdate.error || (adminOutboxUpdate.data ?? []).length === 0,
+    "Authenticated admin can directly update email_outbox.",
+  );
+  const { data: outboxAfterAdminUpdate } = await admin
+    .from("email_outbox")
+    .select("status")
+    .eq("id", outboxIdA)
+    .single();
+  assert(outboxAfterAdminUpdate?.status === "queued", "Admin update changed email_outbox status.");
+  const adminOutboxDelete = await other.from("email_outbox").delete().eq("id", outboxIdA).select("id");
+  assert(
+    adminOutboxDelete.error || (adminOutboxDelete.data ?? []).length === 0,
+    "Authenticated admin can directly delete email_outbox.",
+  );
+  const { data: outboxAfterAdminDelete } = await admin
+    .from("email_outbox")
+    .select("id")
+    .eq("id", outboxIdA)
+    .maybeSingle();
+  assert(outboxAfterAdminDelete?.id === outboxIdA, "Admin delete removed an email_outbox row.");
+
+  const anonEnqueue = await anonClient.rpc("enqueue_email_outbox", {
+    p_template: "order-confirmation",
+    p_to_email: outboxEmail,
+    p_idempotency_key: `commerce-outbox-${stamp}-anon-rpc`,
+  });
+  assert(anonEnqueue.error, "anon must not call enqueue_email_outbox.");
+  assert(
+    /permission denied|not granted|403|42501/i.test(String(anonEnqueue.error.message)),
+    `anon enqueue error should be permission denied, got: ${anonEnqueue.error.message}`,
+  );
+
+  const buyerEnqueue = await buyer.rpc("enqueue_email_outbox", {
+    p_template: "order-confirmation",
+    p_to_email: outboxEmail,
+    p_idempotency_key: `commerce-outbox-${stamp}-buyer-rpc`,
+  });
+  assert(buyerEnqueue.error, "authenticated customer must not call enqueue_email_outbox.");
+  assert(
+    /permission denied|not granted|403|42501/i.test(String(buyerEnqueue.error.message)),
+    `authenticated enqueue error should be permission denied, got: ${buyerEnqueue.error.message}`,
+  );
+
+  const adminEnqueue = await other.rpc("enqueue_email_outbox", {
+    p_template: "order-confirmation",
+    p_to_email: outboxEmail,
+    p_idempotency_key: `commerce-outbox-${stamp}-admin-rpc`,
+  });
+  assert(adminEnqueue.error, "authenticated admin must not call enqueue_email_outbox.");
+  assert(
+    /permission denied|not granted|403|42501/i.test(String(adminEnqueue.error.message)),
+    `admin enqueue error should be permission denied, got: ${adminEnqueue.error.message}`,
+  );
+
+  const { data: outboxAfterDenied, error: outboxAfterDeniedError } = await admin
+    .from("email_outbox")
+    .select("id")
+    .like("idempotency_key", `commerce-outbox-${stamp}%`);
+  assert(!outboxAfterDeniedError, outboxAfterDeniedError?.message ?? "Could not recount email_outbox fixtures.");
+  assert(
+    (outboxAfterDenied ?? []).length === 3,
+    `denied enqueue paths should leave exactly 3 fixture rows, saw ${(outboxAfterDenied ?? []).length}.`,
+  );
+
   // Demote the desk account: pack reads of other people's orders must fail again.
   const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
   assert(!demoteError, demoteError?.message ?? "Could not demote the desk role.");
@@ -2768,6 +3044,7 @@ try {
 
   console.log(`commerce checks passed (${assertions} assertions)`);
 } finally {
+  await admin.from("email_outbox").delete().like("idempotency_key", `commerce-outbox-${stamp}%`);
   await admin.from("seo_entries").delete().like("path", `/commerce-seo-${stamp}%`);
   await admin.from("seo_entries").delete().eq("path", `/customer-seo-${stamp}`);
   await admin.from("products").delete().eq("slug", "hacked-product");
