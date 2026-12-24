@@ -2164,21 +2164,21 @@ try {
   assert(!serviceExpire.error, serviceExpire.error?.message ?? "service_role expire_stale_orders failed.");
 
   // Cleanup p2 expiry fixtures (orders cascade; restore stock to starting baseline later in finally).
+  // 3B.4 expire_stale_orders may have enqueued order:{id}:expired rows for these fixtures.
+  const p2ExpiryOrderIds = [
+    failedOldId,
+    failedYoungId,
+    unpaidOldId,
+    paidOldId,
+    sharedFailedId,
+    sharedUnpaidId,
+    retryId,
+    raceId,
+  ];
+  await admin.from("email_outbox").delete().in("order_id", p2ExpiryOrderIds);
   await admin.from("ops_jobs").delete().contains("payload", { orderId: retryId });
   await admin.from("shipments").delete().eq("order_id", retryId);
-  await admin
-    .from("orders")
-    .delete()
-    .in("id", [
-      failedOldId,
-      failedYoungId,
-      unpaidOldId,
-      paidOldId,
-      sharedFailedId,
-      sharedUnpaidId,
-      retryId,
-      raceId,
-    ]);
+  await admin.from("orders").delete().in("id", p2ExpiryOrderIds);
   await p2ExpiryBuyer.from("cart_items").delete().eq("cart_id", p2ExpiryCart.id);
   await admin.from("products").update({ stock: startingStock }).eq("id", productId);
 
@@ -3028,12 +3028,25 @@ try {
   );
 
   // Phase 3 PR 3B.3: claim_email_outbox security, behavior, SKIP LOCKED, and pg_cron job.
-  // Park 3B.1 enqueue fixtures so claim behavior asserts only see claim-* rows.
+  // Park every currently due queued outbox row (3B.1 enqueue fixtures + leftover
+  // 3B.4 order:{id}:expired rows from earlier expire_stale_orders) so claim asserts
+  // only see the claim-* fixtures inserted below. Do not weaken claim counts.
   const { error: parkEnqueueError } = await admin
     .from("email_outbox")
     .update({ status: "sent" })
-    .like("idempotency_key", `commerce-outbox-${stamp}%`);
-  assert(!parkEnqueueError, parkEnqueueError?.message ?? "Could not park enqueue fixtures before claim tests.");
+    .eq("status", "queued")
+    .lte("run_after", new Date().toISOString());
+  assert(!parkEnqueueError, parkEnqueueError?.message ?? "Could not park due outbox rows before claim tests.");
+  const { count: dueQueuedAfterPark, error: dueQueuedAfterParkError } = await admin
+    .from("email_outbox")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "queued")
+    .lte("run_after", new Date().toISOString());
+  assert(!dueQueuedAfterParkError, dueQueuedAfterParkError?.message ?? "Could not count due queued rows after park.");
+  assert(
+    (dueQueuedAfterPark ?? 0) === 0,
+    `expected 0 due queued outbox rows after park, saw ${dueQueuedAfterPark}.`,
+  );
 
   const claimEmailOutboxFn = "public.claim_email_outbox(integer)";
   const claimEmailProsecdef = pgScalar(`
@@ -3434,6 +3447,348 @@ try {
     "unlocked claim must set processing and increment attempts.",
   );
 
+  // Phase 3 PR 3B.4: expire_stale_orders email enqueue + grants via regprocedure.
+  const expireFn = "public.expire_stale_orders()";
+  const expireProsecdef = pgScalar(`
+    SELECT prosecdef::text
+    FROM pg_proc
+    WHERE oid = '${expireFn}'::regprocedure
+  `);
+  assert(
+    expireProsecdef === "t" || expireProsecdef === "true",
+    `expire_stale_orders must be SECURITY DEFINER, saw '${expireProsecdef}'.`,
+  );
+  const expireSearchPath = pgScalar(`
+    SELECT coalesce(array_to_string(proconfig, ','), '')
+    FROM pg_proc
+    WHERE oid = '${expireFn}'::regprocedure
+  `);
+  assert(
+    expireSearchPath.toLowerCase().includes("search_path=public") ||
+      expireSearchPath.toLowerCase().includes("search_path = public"),
+    `expire_stale_orders must pin search_path, saw '${expireSearchPath}'.`,
+  );
+  const expirePublicExec = pgScalar(`
+    SELECT has_function_privilege('public', '${expireFn}', 'EXECUTE')::text
+  `);
+  assert(
+    expirePublicExec === "f" || expirePublicExec === "false",
+    `PUBLIC must not EXECUTE expire_stale_orders, saw '${expirePublicExec}'.`,
+  );
+  const expireAnonExec = pgScalar(`
+    SELECT has_function_privilege('anon', '${expireFn}', 'EXECUTE')::text
+  `);
+  assert(
+    expireAnonExec === "f" || expireAnonExec === "false",
+    `anon must not EXECUTE expire_stale_orders, saw '${expireAnonExec}'.`,
+  );
+  const expireAuthExec = pgScalar(`
+    SELECT has_function_privilege('authenticated', '${expireFn}', 'EXECUTE')::text
+  `);
+  assert(
+    expireAuthExec === "f" || expireAuthExec === "false",
+    `authenticated must not EXECUTE expire_stale_orders, saw '${expireAuthExec}'.`,
+  );
+  const expireServiceExec = pgScalar(`
+    SELECT has_function_privilege('service_role', '${expireFn}', 'EXECUTE')::text
+  `);
+  assert(
+    expireServiceExec === "t" || expireServiceExec === "true",
+    `service_role must EXECUTE expire_stale_orders, saw '${expireServiceExec}'.`,
+  );
+  const expireOverloads = pgScalar(`
+    SELECT COUNT(*)::text
+    FROM pg_proc
+    WHERE proname = 'expire_stale_orders'
+      AND pronamespace = 'public'::regnamespace
+  `);
+  assert(expireOverloads === "1", `Expected exactly one expire_stale_orders overload, saw ${expireOverloads}.`);
+
+  const p3b4Email = `p3b4expiry.${stamp}@earthhitta.test`;
+  const p3b4Password = "ritual-test-pass";
+  const { data: p3b4Auth, error: p3b4AuthError } = await admin.auth.admin.createUser({
+    email: p3b4Email,
+    password: p3b4Password,
+    email_confirm: true,
+    user_metadata: { full_name: "P3B4 Expiry Fixture" },
+  });
+  assert(!p3b4AuthError && p3b4Auth.user, p3b4AuthError?.message ?? "Could not create 3B.4 expiry fixture user.");
+  created.push(p3b4Auth.user.id);
+
+  const p3b4Buyer = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { error: p3b4SignInError } = await p3b4Buyer.auth.signInWithPassword({
+    email: p3b4Email,
+    password: p3b4Password,
+  });
+  assert(!p3b4SignInError, p3b4SignInError?.message ?? "3B.4 expiry fixture sign-in failed.");
+  const { data: p3b4Cart, error: p3b4CartError } = await p3b4Buyer
+    .from("carts")
+    .select("id")
+    .eq("user_id", p3b4Auth.user.id)
+    .single();
+  assert(!p3b4CartError && p3b4Cart, p3b4CartError?.message ?? "3B.4 expiry fixture cart missing.");
+
+  const p3b4LineQty = 7;
+  await admin.from("products").update({ stock: Math.max(startingStock, 80) }).eq("id", productId);
+
+  async function placeP3b4Order(keySuffix, quantity = p3b4LineQty) {
+    assert(
+      quantity * 3200 >= 19900,
+      `3B.4 expiry fixture qty ${quantity} is below the ₹199 minimum for Mindful Herbal Tea.`,
+    );
+    await admin.from("order_attempts").delete().eq("user_id", p3b4Auth.user.id);
+    await p3b4Buyer.from("cart_items").delete().eq("cart_id", p3b4Cart.id);
+    await p3b4Buyer.from("cart_items").insert({
+      cart_id: p3b4Cart.id,
+      product_id: productId,
+      quantity,
+    });
+    const { data: id, error } = await p3b4Buyer.rpc("place_order", {
+      ...address,
+      p_phone: "9000000094",
+      p_idempotency_key: `p3-3b4-${stamp}-${keySuffix}`,
+    });
+    assert(!error && id, error?.message ?? `Could not place 3B.4 expiry order ${keySuffix}.`);
+    return id;
+  }
+
+  function p3b4MinutesAgoIso(minutes) {
+    return new Date(Date.now() - minutes * 60 * 1000).toISOString();
+  }
+
+  // Unpaid place_order enqueues nothing (confirmation/failed/expired).
+  const unpaidPlaceId = await placeP3b4Order("unpaid-place");
+  const { data: unpaidPlaceMail, error: unpaidPlaceMailError } = await admin
+    .from("email_outbox")
+    .select("id, template, idempotency_key")
+    .eq("order_id", unpaidPlaceId);
+  assert(!unpaidPlaceMailError, unpaidPlaceMailError?.message ?? "Could not read outbox after unpaid place_order.");
+  assert(
+    (unpaidPlaceMail ?? []).length === 0,
+    `unpaid place_order must enqueue no mail, saw ${JSON.stringify(unpaidPlaceMail)}.`,
+  );
+
+  // Stale unpaid → expired enqueues order_expired once; second run is idempotent.
+  const staleUnpaidId = await placeP3b4Order("stale-unpaid");
+  await admin.from("orders").update({ created_at: p3b4MinutesAgoIso(31) }).eq("id", staleUnpaidId);
+  const { data: stockBeforeStaleUnpaid } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { data: expireStaleUnpaid, error: expireStaleUnpaidError } = await admin.rpc("expire_stale_orders");
+  assert(!expireStaleUnpaidError, expireStaleUnpaidError?.message ?? "expire_stale_orders failed for stale-unpaid.");
+  assert(
+    (expireStaleUnpaid?.[0]?.expired_count ?? 0) >= 1,
+    `stale-unpaid expired_count should be >= 1, saw ${expireStaleUnpaid?.[0]?.expired_count}.`,
+  );
+  const { data: staleUnpaidRow } = await admin
+    .from("orders")
+    .select("status, payment_status")
+    .eq("id", staleUnpaidId)
+    .single();
+  assert(staleUnpaidRow?.status === "expired", `stale-unpaid should be expired, got ${staleUnpaidRow?.status}.`);
+  const { data: stockAfterStaleUnpaid } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterStaleUnpaid.stock === stockBeforeStaleUnpaid.stock + p3b4LineQty,
+    `stale-unpaid stock should rise by ${p3b4LineQty}, was ${stockBeforeStaleUnpaid.stock}, now ${stockAfterStaleUnpaid.stock}.`,
+  );
+  const staleUnpaidKey = `order:${staleUnpaidId}:expired`;
+  const { data: staleUnpaidMail, error: staleUnpaidMailError } = await admin
+    .from("email_outbox")
+    .select("id, template, idempotency_key, to_email, payload")
+    .eq("idempotency_key", staleUnpaidKey);
+  assert(!staleUnpaidMailError, staleUnpaidMailError?.message ?? "Could not read stale-unpaid outbox.");
+  assert(
+    (staleUnpaidMail ?? []).length === 1,
+    `stale-unpaid must enqueue exactly 1 order_expired row, saw ${(staleUnpaidMail ?? []).length}.`,
+  );
+  assert(staleUnpaidMail[0].template === "order_expired", `stale-unpaid template ${staleUnpaidMail[0].template}.`);
+  assert(
+    staleUnpaidMail[0].to_email === p3b4Email,
+    `stale-unpaid to_email should be fixture email, saw ${staleUnpaidMail[0].to_email}.`,
+  );
+
+  const { data: expireStaleUnpaidAgain, error: expireStaleUnpaidAgainError } = await admin.rpc("expire_stale_orders");
+  assert(
+    !expireStaleUnpaidAgainError,
+    expireStaleUnpaidAgainError?.message ?? "Second expire_stale_orders failed for stale-unpaid.",
+  );
+  assert(
+    (expireStaleUnpaidAgain?.[0]?.expired_count ?? 0) === 0,
+    `second expire for stale-unpaid should return 0, saw ${expireStaleUnpaidAgain?.[0]?.expired_count}.`,
+  );
+  const { data: staleUnpaidMailAgain, error: staleUnpaidMailAgainError } = await admin
+    .from("email_outbox")
+    .select("id")
+    .eq("idempotency_key", staleUnpaidKey);
+  assert(!staleUnpaidMailAgainError, staleUnpaidMailAgainError?.message ?? "Could not re-read stale-unpaid outbox.");
+  assert(
+    (staleUnpaidMailAgain ?? []).length === 1,
+    `second expire must not insert another expired mail, saw ${(staleUnpaidMailAgain ?? []).length}.`,
+  );
+  const { data: stockAfterStaleUnpaidAgain } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterStaleUnpaidAgain.stock === stockAfterStaleUnpaid.stock,
+    `second expire must not restore stock again, was ${stockAfterStaleUnpaid.stock}, now ${stockAfterStaleUnpaidAgain.stock}.`,
+  );
+
+  // Stale failed → expired also enqueues order_expired.
+  const staleFailedId = await placeP3b4Order("stale-failed");
+  await admin
+    .from("orders")
+    .update({ payment_status: "failed", created_at: p3b4MinutesAgoIso(35) })
+    .eq("id", staleFailedId);
+  const { error: expireStaleFailedError } = await admin.rpc("expire_stale_orders");
+  assert(!expireStaleFailedError, expireStaleFailedError?.message ?? "expire_stale_orders failed for stale-failed.");
+  const { data: staleFailedMail, error: staleFailedMailError } = await admin
+    .from("email_outbox")
+    .select("id, template")
+    .eq("idempotency_key", `order:${staleFailedId}:expired`);
+  assert(!staleFailedMailError, staleFailedMailError?.message ?? "Could not read stale-failed outbox.");
+  assert(
+    (staleFailedMail ?? []).length === 1 && staleFailedMail[0].template === "order_expired",
+    `stale-failed must enqueue order_expired once, saw ${JSON.stringify(staleFailedMail)}.`,
+  );
+
+  // Paid / cancelled / non-stale never get expired mail.
+  const paidOldMailId = await placeP3b4Order("paid-old-mail");
+  await admin
+    .from("orders")
+    .update({ payment_status: "paid", created_at: p3b4MinutesAgoIso(45) })
+    .eq("id", paidOldMailId);
+  const cancelledOldId = await placeP3b4Order("cancelled-old");
+  await admin
+    .from("orders")
+    .update({ status: "cancelled", created_at: p3b4MinutesAgoIso(45) })
+    .eq("id", cancelledOldId);
+  const youngUnpaidId = await placeP3b4Order("young-unpaid");
+  await admin.from("orders").update({ created_at: p3b4MinutesAgoIso(10) }).eq("id", youngUnpaidId);
+
+  const { data: stockBeforeNonExpire } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { error: expireNonTargetsError } = await admin.rpc("expire_stale_orders");
+  assert(!expireNonTargetsError, expireNonTargetsError?.message ?? "expire_stale_orders failed for non-targets.");
+  const { data: stockAfterNonExpire } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterNonExpire.stock === stockBeforeNonExpire.stock,
+    `paid/cancelled/young expire must not change stock, was ${stockBeforeNonExpire.stock}, now ${stockAfterNonExpire.stock}.`,
+  );
+
+  for (const [label, id] of [
+    ["paid-old-mail", paidOldMailId],
+    ["cancelled-old", cancelledOldId],
+    ["young-unpaid", youngUnpaidId],
+  ]) {
+    const { data: rows, error } = await admin
+      .from("email_outbox")
+      .select("id")
+      .eq("idempotency_key", `order:${id}:expired`);
+    assert(!error, error?.message ?? `Could not read outbox for ${label}.`);
+    assert((rows ?? []).length === 0, `${label} must not receive order_expired mail.`);
+  }
+  const { data: paidOldMailRow } = await admin
+    .from("orders")
+    .select("status, payment_status, expired_at")
+    .eq("id", paidOldMailId)
+    .single();
+  assert(paidOldMailRow?.status === "placed", `paid-old-mail should stay placed, got ${paidOldMailRow?.status}.`);
+  assert(paidOldMailRow?.payment_status === "paid", `paid-old-mail payment ${paidOldMailRow?.payment_status}.`);
+  assert(!paidOldMailRow?.expired_at, "paid-old-mail must not set expired_at.");
+
+  // Enqueue conflict (pre-seeded idempotency key) still expires + restores stock once.
+  const conflictId = await placeP3b4Order("enqueue-conflict");
+  await admin.from("orders").update({ created_at: p3b4MinutesAgoIso(40) }).eq("id", conflictId);
+  const conflictKey = `order:${conflictId}:expired`;
+  const { error: conflictSeedError } = await admin.from("email_outbox").insert({
+    template: "order_expired",
+    to_email: p3b4Email,
+    order_id: conflictId,
+    idempotency_key: conflictKey,
+    payload: { orderId: conflictId, seeded: true },
+    status: "queued",
+    attempts: 0,
+  });
+  assert(!conflictSeedError, conflictSeedError?.message ?? "Could not seed conflicting expired outbox row.");
+  const { data: stockBeforeConflict } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { data: expireConflict, error: expireConflictError } = await admin.rpc("expire_stale_orders");
+  assert(!expireConflictError, expireConflictError?.message ?? "expire_stale_orders failed for enqueue-conflict.");
+  assert(
+    (expireConflict?.[0]?.expired_count ?? 0) >= 1,
+    `enqueue-conflict expired_count should be >= 1, saw ${expireConflict?.[0]?.expired_count}.`,
+  );
+  const { data: conflictRow } = await admin.from("orders").select("status").eq("id", conflictId).single();
+  assert(conflictRow?.status === "expired", `enqueue-conflict should be expired, got ${conflictRow?.status}.`);
+  const { data: stockAfterConflict } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterConflict.stock === stockBeforeConflict.stock + p3b4LineQty,
+    `enqueue-conflict stock should rise by ${p3b4LineQty}, was ${stockBeforeConflict.stock}, now ${stockAfterConflict.stock}.`,
+  );
+  const { data: conflictMail, error: conflictMailError } = await admin
+    .from("email_outbox")
+    .select("id")
+    .eq("idempotency_key", conflictKey);
+  assert(!conflictMailError, conflictMailError?.message ?? "Could not read conflict outbox.");
+  assert(
+    (conflictMail ?? []).length === 1,
+    `enqueue conflict must keep exactly 1 outbox row, saw ${(conflictMail ?? []).length}.`,
+  );
+
+  // Enqueue failure (blank email → to_email required) must not abort stock restore.
+  const failEnqueueId = await placeP3b4Order("enqueue-fail");
+  await admin
+    .from("orders")
+    .update({ email: " ", created_at: p3b4MinutesAgoIso(40) })
+    .eq("id", failEnqueueId);
+  const { data: stockBeforeFailEnqueue } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { data: expireFailEnqueue, error: expireFailEnqueueError } = await admin.rpc("expire_stale_orders");
+  assert(
+    !expireFailEnqueueError,
+    expireFailEnqueueError?.message ?? "expire_stale_orders failed for enqueue-fail.",
+  );
+  assert(
+    (expireFailEnqueue?.[0]?.expired_count ?? 0) >= 1,
+    `enqueue-fail expired_count should be >= 1, saw ${expireFailEnqueue?.[0]?.expired_count}.`,
+  );
+  const { data: failEnqueueRow } = await admin
+    .from("orders")
+    .select("status, expired_at")
+    .eq("id", failEnqueueId)
+    .single();
+  assert(failEnqueueRow?.status === "expired", `enqueue-fail should be expired, got ${failEnqueueRow?.status}.`);
+  assert(failEnqueueRow?.expired_at, "enqueue-fail should set expired_at.");
+  const { data: stockAfterFailEnqueue } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterFailEnqueue.stock === stockBeforeFailEnqueue.stock + p3b4LineQty,
+    `enqueue-fail stock should rise by ${p3b4LineQty}, was ${stockBeforeFailEnqueue.stock}, now ${stockAfterFailEnqueue.stock}.`,
+  );
+  const { data: failEnqueueMail, error: failEnqueueMailError } = await admin
+    .from("email_outbox")
+    .select("id")
+    .eq("idempotency_key", `order:${failEnqueueId}:expired`);
+  assert(!failEnqueueMailError, failEnqueueMailError?.message ?? "Could not read enqueue-fail outbox.");
+  assert(
+    (failEnqueueMail ?? []).length === 0,
+    `enqueue-fail must not leave an outbox row, saw ${(failEnqueueMail ?? []).length}.`,
+  );
+
+  const p3b4OrderIds = [
+    unpaidPlaceId,
+    staleUnpaidId,
+    staleFailedId,
+    paidOldMailId,
+    cancelledOldId,
+    youngUnpaidId,
+    conflictId,
+    failEnqueueId,
+  ];
+  await admin.from("email_outbox").delete().in("order_id", p3b4OrderIds);
+  await admin
+    .from("email_outbox")
+    .delete()
+    .in(
+      "idempotency_key",
+      p3b4OrderIds.map((id) => `order:${id}:expired`),
+    );
+  await admin.from("orders").delete().in("id", p3b4OrderIds);
+  await p3b4Buyer.from("cart_items").delete().eq("cart_id", p3b4Cart.id);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+
   // Demote the desk account: pack reads of other people's orders must fail again.
   const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
   assert(!demoteError, demoteError?.message ?? "Could not demote the desk role.");
@@ -3447,6 +3802,10 @@ try {
 } finally {
   await admin.from("email_outbox").delete().like("idempotency_key", `commerce-outbox-${stamp}%`);
   await admin.from("email_outbox").delete().like("idempotency_key", `commerce-claim-${stamp}%`);
+  await admin.from("email_outbox").delete().like("idempotency_key", "order:%:expired");
+  await admin.from("email_outbox").delete().like("idempotency_key", "order:%:confirmation");
+  await admin.from("email_outbox").delete().like("idempotency_key", "order:%:failed");
+
   await admin.from("seo_entries").delete().like("path", `/commerce-seo-${stamp}%`);
   await admin.from("seo_entries").delete().eq("path", `/customer-seo-${stamp}`);
   await admin.from("products").delete().eq("slug", "hacked-product");
