@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24 (docs — Phase 3 Wave 3F sync)
+
+- Docs only on `shop-on-supabase` tip `b0c278ae`: mark Wave **3F complete (5/5)** — [#134](https://github.com/raghavrallan/EARTHHITTA/pull/134)/[#135](https://github.com/raghavrallan/EARTHHITTA/pull/135) (`31b85f4a`), [#136](https://github.com/raghavrallan/EARTHHITTA/pull/136)/[#137](https://github.com/raghavrallan/EARTHHITTA/pull/137) (`7bd72c78`), [#138](https://github.com/raghavrallan/EARTHHITTA/pull/138)/[#139](https://github.com/raghavrallan/EARTHHITTA/pull/139) (`f8f481e6`), [#140](https://github.com/raghavrallan/EARTHHITTA/pull/140)/[#141](https://github.com/raghavrallan/EARTHHITTA/pull/141) (`4ca912ed`), [#142](https://github.com/raghavrallan/EARTHHITTA/pull/142)/[#143](https://github.com/raghavrallan/EARTHHITTA/pull/143) (`b0c278ae`). Phase 3 now **30/36** PRs merged. Wave **3G** next (6 PRs remaining).
+- Hosted Supabase (`yagjnglohlhdazcabxvv`): still **28** migration rows (27 `main` + out-of-band `20261224132042`). Reconcile that version vs repo `20261224170000_customer_addresses.sql` with owner + `@earthhitta supabase` alongside the **14** queued Phase 3 migrations through `20261225010000_customer_notes.sql` (adds Wave 3F `#14` `20261225010000_customer_notes.sql`). Domain cutover remains pending owner confirmation in 1:1 with `@earthhitta supabase`.
+- Reconcile phase-3 anchors / Wave 3F shipped table, indexes (`docs/README.md`, `docs/phases/README.md`), DATABASE_SCHEMA queued count, AUTH content/settings/orphan desk, APPLICATION_ARCHITECTURE orphan helpers, APPLICATION_WORKFLOWS settings/content/operations, BUSINESS_LOGIC settings copy, SUPABASE_CONFIGURATION Wave 3A–3F note, BUGS remaining-desk wording, ADMIN_ROADMAP header. Did not edit `docs/features/FEATURE_MAP.md` (test monitor owns statuses; Wave 3F features are `tested`).
+
 ## 2026-12-24 (Phase 3 PR 3F.5 — Desk phone layout, a11y labels & orphan product-images cleanup)
 
 - Mobile desk nav wraps (`flex-wrap`) so destinations are not clipped off-screen. `/admin/orders`, `/admin/products`, and `/admin/operations` stack as cards under `md` so Fulfill/Cancel/Edit stay tappable without horizontal clip.
