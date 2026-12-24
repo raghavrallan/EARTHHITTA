@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3B.4 — order confirmation, payment-failed & expired email hooks)
+
+- `lib/email/hooks.ts`: pure idempotency key builders (`order:{id}:confirmation` / `:failed` / `:expired`), payload + enqueue-input builders, and `enqueueEmailOutboxBestEffort` (plus confirmation/failed/expired wrappers). Outbox errors are caught and logged as template + order id + sanitized message only — never recipient, payload, or secrets — and never rethrown.
+- `app/api/razorpay/webhook/route.ts`: on successful `payment.captured` paid update, best-effort enqueues `order_confirmation` before shipment queue (duplicate captures enqueue at most once). On `payment.failed`, flips unpaid → failed and best-effort enqueues `payment_failed` for non-paid orders. Unpaid `place_order` still sends nothing. Enqueue failures do not change the webhook `{ ok: true }` ack for those paths.
+- Migration `20261224160000_expire_stale_orders_email.sql`: replaces `expire_stale_orders` (same `expired_count` return, fixed `search_path`, PUBLIC/anon/authenticated execute revoked, `service_role` execute) to best-effort enqueue `order_expired` with key `order:{id}:expired` for newly expired unpaid/failed rows only; paid never selected; enqueue exceptions never abort stock restore. Local/CI only until owner applies on hosted.
+- Docs: APPLICATION_WORKFLOWS, OPERATIONS, DATABASE_SCHEMA, FEATURE_MAP (`built` blocks; test monitor owns tests).
+
 ## 2026-12-24 (Phase 3 PR 3B.3 — pg_cron email outbox runner + retries)
 
 - New migration `20261224150000_email_outbox_cron.sql`: service-role-only `SECURITY DEFINER` `claim_email_outbox(p_batch_size)` (`search_path = public, pg_temp`, PUBLIC/anon/authenticated execute revoked) claims due `queued` rows with `FOR UPDATE SKIP LOCKED`, sets `status = 'processing'`, increments `attempts` once, batch clamped 1..10. Schedules idempotent pg_cron job `earthhitta-email-outbox` (`* * * * *`) to POST `/api/ops/email` via `pg_net` using vault secret **names** `earthhitta_site_url` and `earthhitta_cron_secret` (never values). Local/CI only until owner applies on hosted.

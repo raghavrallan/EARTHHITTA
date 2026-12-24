@@ -233,9 +233,49 @@ assertion: Webhook capture/fail DB failures return HTTP 500 with a plain { error
 ```feature
 id: order-expiry
 status: tested
-code: supabase/migrations/20261217100000_expire_failed_payment_orders.sql, supabase/migrations/20261210050000_schedule_ops_crons.sql
+code: supabase/migrations/20261217100000_expire_failed_payment_orders.sql, supabase/migrations/20261224160000_expire_stale_orders_email.sql, supabase/migrations/20261210050000_schedule_ops_crons.sql
 test: tests/commerce.mjs
 assertion: expire_stale_orders expires placed+unpaid and placed+failed older than 30 minutes and restores stock once, including when multiple expired orders share a product_id (stock rises by the sum of line qtys); a second run is a no-op; younger failed stay placed with stock held; paid placed never expire even when backdated; failed-to-paid under 30 minutes stays placed and still enqueues shipment; anon and authenticated cannot execute the function (service_role only).
+```
+
+```feature
+id: email-hooks-idempotency-keys
+status: built
+code: lib/email/hooks.ts
+test:
+assertion: orderEmailIdempotencyKey builds order:{id}:confirmation, order:{id}:failed, and order:{id}:expired; buildOrderEmailPayload and buildOrderEmailEnqueueInput map template plus orderId orderIdText fullName for the outbox without logging recipients.
+```
+
+```feature
+id: email-hooks-best-effort-enqueue
+status: built
+code: lib/email/hooks.ts, lib/email/outbox.ts
+test:
+assertion: enqueueEmailOutboxBestEffort catches outbox errors, logs only template orderId and a sanitized message (never to_email payload or secrets), and returns null without throwing so callers can keep their success path.
+```
+
+```feature
+id: email-hook-order-confirmation
+status: built
+code: lib/email/hooks.ts, app/api/razorpay/webhook/route.ts
+test:
+assertion: Razorpay payment.captured that marks an order paid enqueues at most one order_confirmation via order:{id}:confirmation best-effort before shipment queue; unpaid place_order enqueues nothing; enqueue failure never changes the webhook ack path for a successful capture.
+```
+
+```feature
+id: email-hook-payment-failed
+status: built
+code: lib/email/hooks.ts, app/api/razorpay/webhook/route.ts
+test:
+assertion: Razorpay payment.failed flips unpaid to failed and enqueues at most one payment_failed via order:{id}:failed best-effort; paid orders never receive payment-failed mail; enqueue failure never prevents the webhook 200 ack.
+```
+
+```feature
+id: email-hook-order-expired
+status: built
+code: lib/email/hooks.ts, supabase/migrations/20261224160000_expire_stale_orders_email.sql
+test:
+assertion: expire_stale_orders best-effort enqueues order_expired with order:{id}:expired for genuinely expired unpaid or failed orders only; a second expiry run enqueues at most once; paid orders never receive expired mail; enqueue errors never abort stock restore or the expired_count return.
 ```
 
 ```feature
