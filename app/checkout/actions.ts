@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { dbMessage } from "@/lib/errors";
 import { requireProfile } from "@/lib/auth";
+import { enqueueOrderCancelledEmail } from "@/lib/email/hooks";
+import { dbMessage } from "@/lib/errors";
 import { checkoutChargesCard } from "@/lib/payments/checkout";
 import { createRazorpayOrder } from "@/lib/payments/razorpay";
 import { createClient } from "@/lib/supabase/server";
@@ -204,6 +205,15 @@ export async function cancelOrder(orderId: string): Promise<SubscribeState> {
   const { error } = await supabase.rpc("cancel_order", { p_order: orderId });
   if (error) {
     return { status: "error", message: dbMessage(error) };
+  }
+  // Best-effort cancel mail after cancel_order succeeds — never fails the cancel action.
+  const { data: cancelled } = await supabase
+    .from("orders")
+    .select("id, email, full_name, id_text")
+    .eq("id", orderId)
+    .maybeSingle();
+  if (cancelled?.email) {
+    await enqueueOrderCancelledEmail(cancelled);
   }
   revalidatePath("/", "layout");
   return { status: "success", message: "The order was cancelled and the stock returned." };

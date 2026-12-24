@@ -1,4 +1,5 @@
 import { createShiprocketOrder, shiprocketConfigured, shiprocketTrack } from "@/lib/delivery/shiprocket";
+import { enqueueShipmentBookedEmail, type ShipmentEmailFields } from "@/lib/email/hooks";
 import { createServiceClient } from "@/lib/supabase/service";
 
 interface OpsJob {
@@ -30,10 +31,56 @@ async function existingShipmentAwb(orderId: string): Promise<string | null> {
   return typeof awb === "string" && awb.trim() ? awb : null;
 }
 
+/**
+ * Best-effort AWB tracking mail after an airway bill is persisted.
+ * Never throws into bookShipment — outbox failures must not roll back booking.
+ */
+async function enqueueShipmentBookedForOrder(
+  supabase: ReturnType<typeof createServiceClient>,
+  orderId: string,
+  tracking?: { awb?: string | null; courier?: string | null },
+): Promise<void> {
+  const { data: order, error } = await supabase
+    .from("orders")
+    .select("id, email, full_name, id_text")
+    .eq("id", orderId)
+    .maybeSingle();
+  if (error || !order || typeof order.email !== "string" || !order.email.trim()) {
+    return;
+  }
+
+  let awb = typeof tracking?.awb === "string" ? tracking.awb.trim() : "";
+  let courier = typeof tracking?.courier === "string" ? tracking.courier.trim() : "";
+  if (!awb) {
+    const { data: shipment } = await supabase
+      .from("shipments")
+      .select("awb, courier")
+      .eq("order_id", orderId)
+      .maybeSingle();
+    awb = typeof shipment?.awb === "string" ? shipment.awb.trim() : "";
+    courier = typeof shipment?.courier === "string" ? shipment.courier.trim() : courier;
+  }
+  if (!awb) {
+    return;
+  }
+
+  const fields: ShipmentEmailFields = {
+    id: order.id,
+    email: order.email,
+    full_name: order.full_name,
+    id_text: order.id_text,
+    awb,
+    courier: courier || null,
+  };
+  await enqueueShipmentBookedEmail(fields);
+}
+
 async function bookShipment(orderId: string): Promise<void> {
   const supabase = createServiceClient();
   // Idempotency: never re-book Shiprocket when an airway bill already exists.
   if (await existingShipmentAwb(orderId)) {
+    // Recover a missed tracking enqueue without calling Shiprocket again.
+    await enqueueShipmentBookedForOrder(supabase, orderId);
     return;
   }
   const { data: settings, error: settingsError } = await supabase
@@ -51,7 +98,7 @@ async function bookShipment(orderId: string): Promise<void> {
 
   const { data: order, error } = await supabase
     .from("orders")
-    .select("id, email, full_name, line1, city, region, postal_code, country, phone, payment_status, status, subtotal_cents, created_at, order_items(name, quantity, unit_price_cents, product_id, products(weight_grams))")
+    .select("id, email, full_name, id_text, line1, city, region, postal_code, country, phone, payment_status, status, subtotal_cents, created_at, order_items(name, quantity, unit_price_cents, product_id, products(weight_grams))")
     .eq("id", orderId)
     .single();
   if (error || !order) throw new Error(error?.message ?? "Order not found.");
@@ -120,6 +167,15 @@ async function bookShipment(orderId: string): Promise<void> {
       p_kind: "sync_tracking",
       p_payload: { orderId: order.id },
       p_run_after: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+    });
+    // After AWB is persisted — never roll back booking if outbox enqueue fails.
+    await enqueueShipmentBookedEmail({
+      id: order.id,
+      email: order.email,
+      full_name: order.full_name,
+      id_text: order.id_text,
+      awb: booked.awb,
+      courier: booked.courier,
     });
   }
 }

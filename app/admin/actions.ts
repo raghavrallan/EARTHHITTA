@@ -20,6 +20,7 @@ import {
   PRODUCT_DRAFT_COOKIE,
   seoSaveMessage,
 } from "@/lib/desk-helpers";
+import { enqueueOrderCancelledEmail } from "@/lib/email/hooks";
 import { supabaseUrl } from "@/lib/env";
 import { formulationRemoval, formulationReturn, publishedFlag } from "@/lib/errors";
 import { parseMoneyCents, rupeesToPaise } from "@/lib/money";
@@ -638,6 +639,15 @@ export async function cancelOrderAction(formData: FormData): Promise<void> {
   const { error } = await supabase.rpc("cancel_order", { p_order: parsed.data.orderId });
   if (error) {
     notice("/admin/orders", mapOrderActionError(error.message), returnQuery);
+  }
+  // Best-effort cancel mail after cancel_order succeeds — never fails the desk action.
+  const { data: cancelled } = await supabase
+    .from("orders")
+    .select("id, email, full_name, id_text")
+    .eq("id", parsed.data.orderId)
+    .maybeSingle();
+  if (cancelled?.email) {
+    await enqueueOrderCancelledEmail(cancelled);
   }
   revalidatePath("/admin/orders");
   revalidatePath("/admin");
