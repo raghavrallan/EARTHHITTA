@@ -80,9 +80,9 @@ assertion: Owner create/edit/delete/set-default on /account/addresses against cu
 
 ```feature
 id: checkout-address-picker
-status: built
+status: tested
 code: app/checkout/page.tsx, app/cart/page.tsx, components/storefront/checkout-form.tsx, app/checkout/actions.ts, lib/queries/account.ts
-test:
+test: tests/features/checkout-address-picker.test.ts
 assertion: Checkout and bag delivery forms load owner customer_addresses (default first), auto-select and prefill shipping inputs, allow manual entry or edits before submit, and still pass a plain-text snapshot into place_order with no address FK.
 ```
 
