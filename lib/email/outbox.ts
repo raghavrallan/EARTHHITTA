@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { sendEmail, type EmailEnv, type EmailLogger, type SendEmailDeps } from "@/lib/email/provider";
+import { renderEmailTemplate } from "@/lib/email/templates";
 import { createServiceClient } from "@/lib/supabase/service";
 
 /** Outbox row lifecycle used by enqueue (3B.1), send (3B.2), and claim/retry (3B.3). */
@@ -18,6 +20,10 @@ export type EmailOutboxRow = {
   created_at: string;
 };
 
+/** Match ops_jobs: five attempts, then stay failed; one-minute backoff between retries. */
+export const EMAIL_OUTBOX_MAX_ATTEMPTS = 5;
+export const EMAIL_OUTBOX_RETRY_MS = 60_000;
+
 export const enqueueEmailOutboxSchema = z.object({
   template: z.string().trim().min(1, "template is required.").max(120),
   toEmail: z.string().trim().toLowerCase().pipe(z.email()),
@@ -33,6 +39,79 @@ export type EnqueueEmailOutboxParsed = z.output<typeof enqueueEmailOutboxSchema>
 export type EnqueueEmailOutboxResult = {
   id: string;
 };
+
+export type SendOutboxRowResult =
+  | { outcome: "sent"; dryRun: boolean }
+  | { outcome: "failed"; dryRun: false; lastError: string; status: "queued" | "failed" }
+  | { outcome: "skipped"; reason: "already_terminal" | "not_claimable" };
+
+export type SendOutboxRowDeps = {
+  env?: EmailEnv;
+  fetch?: typeof fetch;
+  logger?: EmailLogger;
+  /** Override service client for tests (service-role update). */
+  supabase?: ReturnType<typeof createServiceClient>;
+  now?: () => number;
+};
+
+/**
+ * Sanitize an error for `email_outbox.last_error` / logs.
+ * Never include recipients, secrets, auth headers, or full email bodies.
+ */
+export function sanitizeEmailOutboxError(raw: unknown): string {
+  if (typeof raw === "string") {
+    return scrubErrorText(raw);
+  }
+  if (raw instanceof Error) {
+    return scrubErrorText(raw.message || "Email send failed.");
+  }
+  return "Email send failed.";
+}
+
+function scrubErrorText(message: string): string {
+  const cleaned = message
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
+    .replace(/re_[A-Za-z0-9_]+/g, "[redacted]")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[redacted]")
+    .slice(0, 200);
+  return cleaned || "Email send failed.";
+}
+
+/**
+ * Pure next-status helper aligned with `runOpsJobs` / `ops_jobs`:
+ * after a failed send, `attempts` is the post-claim count; when `attempts >= 5`
+ * the row stays `failed`, otherwise it returns to `queued` with a 60s backoff.
+ */
+export function nextEmailOutboxAfterFailure(
+  attempts: number,
+  lastError: string,
+  nowMs: number = Date.now(),
+): {
+  status: "queued" | "failed";
+  last_error: string;
+  run_after: string;
+} {
+  const failed = attempts >= EMAIL_OUTBOX_MAX_ATTEMPTS;
+  return {
+    status: failed ? "failed" : "queued",
+    last_error: sanitizeEmailOutboxError(lastError),
+    run_after: new Date(nowMs + EMAIL_OUTBOX_RETRY_MS).toISOString(),
+  };
+}
+
+/**
+ * Attempt count used for the failure cap.
+ * Claim runner (3B.3) increments before send (`processing`); a direct send on
+ * `queued` bumps locally so the first live failure does not leave attempts at 0.
+ */
+export function workingEmailOutboxAttempts(row: Pick<EmailOutboxRow, "status" | "attempts">): number {
+  if (row.status === "processing") {
+    return row.attempts;
+  }
+  return row.attempts + 1;
+}
 
 /**
  * Enqueue a transactional email via service-role `enqueue_email_outbox`.
@@ -70,4 +149,107 @@ export async function enqueueEmailOutbox(
   }
 
   return { id: data };
+}
+
+/**
+ * Send one outbox row (dry-run or live Resend).
+ * Dry-run: zero HTTP, mark `sent`, clear `last_error`, log template + row id only.
+ * Live success: mark `sent`, clear `last_error`.
+ * Live failure: sanitized `last_error`; re-queue with 60s backoff or `failed` at 5 attempts.
+ * Keeps enqueue exports intact; never logs recipients, secrets, or full bodies.
+ */
+export async function sendOutboxRow(
+  row: EmailOutboxRow,
+  deps: SendOutboxRowDeps = {},
+): Promise<SendOutboxRowResult> {
+  if (row.status === "sent" || row.status === "failed") {
+    return { outcome: "skipped", reason: "already_terminal" };
+  }
+  if (row.status !== "queued" && row.status !== "processing") {
+    return { outcome: "skipped", reason: "not_claimable" };
+  }
+
+  const supabase = deps.supabase ?? createServiceClient();
+  const nowMs = deps.now?.() ?? Date.now();
+
+  let rendered;
+  try {
+    rendered = renderEmailTemplate(row.template, row.payload ?? {});
+  } catch (caught) {
+    const attempts = workingEmailOutboxAttempts(row);
+    const failure = nextEmailOutboxAfterFailure(attempts, sanitizeEmailOutboxError(caught), nowMs);
+    const { error } = await supabase
+      .from("email_outbox")
+      .update({
+        status: failure.status,
+        last_error: failure.last_error,
+        run_after: failure.run_after,
+        attempts,
+      })
+      .eq("id", row.id);
+    if (error) {
+      throw new Error("Failed to update email outbox row.");
+    }
+    return {
+      outcome: "failed",
+      dryRun: false,
+      lastError: failure.last_error,
+      status: failure.status,
+    };
+  }
+
+  const sendDeps: SendEmailDeps = {
+    env: deps.env,
+    fetch: deps.fetch,
+    logger: deps.logger,
+    outboxId: row.id,
+    template: row.template,
+  };
+
+  const result = await sendEmail(
+    {
+      to: row.to_email,
+      subject: rendered.subject,
+      html: rendered.html,
+      text: rendered.text,
+      idempotencyKey: row.idempotency_key,
+    },
+    sendDeps,
+  );
+
+  if (result.ok) {
+    const { error } = await supabase
+      .from("email_outbox")
+      .update({
+        status: "sent",
+        last_error: null,
+      })
+      .eq("id", row.id);
+    if (error) {
+      throw new Error("Failed to update email outbox row.");
+    }
+    return { outcome: "sent", dryRun: result.dryRun };
+  }
+
+  const attempts = workingEmailOutboxAttempts(row);
+  const failure = nextEmailOutboxAfterFailure(attempts, result.error, nowMs);
+  const { error } = await supabase
+    .from("email_outbox")
+    .update({
+      status: failure.status,
+      last_error: failure.last_error,
+      run_after: failure.run_after,
+      attempts,
+    })
+    .eq("id", row.id);
+  if (error) {
+    throw new Error("Failed to update email outbox row.");
+  }
+
+  return {
+    outcome: "failed",
+    dryRun: false,
+    lastError: failure.last_error,
+    status: failure.status,
+  };
 }
