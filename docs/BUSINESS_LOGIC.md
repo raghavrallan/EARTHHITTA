@@ -28,6 +28,8 @@ New orders are `placed` with `payment_status` `unpaid`. Checkout stores a phone 
 
 The buyer or an admin can cancel a `placed` unpaid order. Stock goes back. Cancel is refused when `payment_status` is `paid`, or when a blocking shipment exists (any shipment that is not `queued`/`failed` with a null airway bill). An unpaid order with only a mistaken pre-booking shipment (`queued` or `failed`, null `awb`) can still be cancelled. An admin can mark a `placed` **paid** order `fulfilled`. Fulfilled and cancelled orders stay that way.
 
+Refunds stay manual and out of band. The desk order detail page (`/admin/orders/[id]`) has an append-only `order_refund_notes` ledger (amount in paise plus a note) for recording those refunds. Saving a note does not call the Razorpay Refund API and does not change `payment_status`. Paid cancel remains refused.
+
 ## Reviews
 
 `submit_review` requires a signed-in buyer with a non-cancelled order that contains the formulation, a rating from 1 to 5, and at least 20 characters. One review per person per formulation. The home reflections list reads `list_reviews`. An empty list stays empty. Moderation is a hard delete through `delete_review` (author or admin); there is no soft-hide flag. The desk screen is `/admin/reviews`.

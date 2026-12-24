@@ -414,6 +414,101 @@ try {
   const { error: adminShipError } = await other.from("shipments").select("order_id, awb").limit(1);
   assert(!adminShipError, adminShipError?.message ?? "Admin cannot read shipments for CSV airway bill.");
 
+  // Phase 3 PR 3A.3: order_refund_notes is admin select/insert only and append-only.
+  const refundNotePaise = 3200;
+  const refundNoteText = "Out-of-band bank transfer recorded after late capture.";
+  const { data: adminRefundNote, error: adminRefundInsertError } = await other
+    .from("order_refund_notes")
+    .insert({
+      order_id: packOrderId,
+      amount_paise: refundNotePaise,
+      note: refundNoteText,
+      created_by: created[1],
+    })
+    .select("id, order_id, amount_paise, note, created_by")
+    .single();
+  assert(
+    !adminRefundInsertError && adminRefundNote?.id,
+    adminRefundInsertError?.message ?? "Admin could not insert a refund note.",
+  );
+  assert(adminRefundNote.order_id === packOrderId, "Admin refund note stored the wrong order.");
+  assert(adminRefundNote.amount_paise === refundNotePaise, `Admin refund note stored ${adminRefundNote.amount_paise} paise.`);
+  assert(adminRefundNote.note === refundNoteText, "Admin refund note stored the wrong note.");
+  const { data: adminRefundNotes, error: adminRefundSelectError } = await other
+    .from("order_refund_notes")
+    .select("id, order_id, amount_paise, note")
+    .eq("order_id", packOrderId);
+  assert(
+    !adminRefundSelectError && (adminRefundNotes ?? []).some((row) => row.id === adminRefundNote.id),
+    adminRefundSelectError?.message ?? "Admin could not select refund notes.",
+  );
+
+  const { data: anonRefundNotes, error: anonRefundSelectError } = await anonClient
+    .from("order_refund_notes")
+    .select("id, note");
+  assert(
+    anonRefundSelectError || (anonRefundNotes ?? []).length === 0,
+    "Anonymous visitors can read refund notes.",
+  );
+  const anonRefundInsert = await anonClient.from("order_refund_notes").insert({
+    order_id: packOrderId,
+    amount_paise: refundNotePaise,
+    note: "Anonymous refund note must be refused.",
+  });
+  assert(anonRefundInsert.error, "Anonymous visitors can insert refund notes.");
+
+  const { data: buyerRefundNotes, error: buyerRefundSelectError } = await buyer
+    .from("order_refund_notes")
+    .select("id, note")
+    .eq("order_id", packOrderId);
+  assert(
+    buyerRefundSelectError || (buyerRefundNotes ?? []).length === 0,
+    "A non-admin customer can read refund notes.",
+  );
+  const buyerRefundInsert = await buyer.from("order_refund_notes").insert({
+    order_id: packOrderId,
+    amount_paise: refundNotePaise,
+    note: "Customer refund note must be refused.",
+    created_by: created[0],
+  });
+  assert(buyerRefundInsert.error, "A non-admin customer can insert refund notes.");
+  const { data: notesAfterBuyerInsert } = await admin
+    .from("order_refund_notes")
+    .select("id")
+    .eq("order_id", packOrderId);
+  assert(
+    (notesAfterBuyerInsert ?? []).length === 1 && notesAfterBuyerInsert[0].id === adminRefundNote.id,
+    "A denied customer insert created a refund note.",
+  );
+
+  const adminRefundUpdate = await other
+    .from("order_refund_notes")
+    .update({ note: "Tampered refund note." })
+    .eq("id", adminRefundNote.id)
+    .select("id");
+  assert(
+    adminRefundUpdate.error || (adminRefundUpdate.data ?? []).length === 0,
+    "Admin update of a refund note should be denied.",
+  );
+  const { data: noteAfterUpdate } = await admin
+    .from("order_refund_notes")
+    .select("note")
+    .eq("id", adminRefundNote.id)
+    .single();
+  assert(noteAfterUpdate?.note === refundNoteText, "Admin update changed a refund note.");
+
+  const adminRefundDelete = await other.from("order_refund_notes").delete().eq("id", adminRefundNote.id).select("id");
+  assert(
+    adminRefundDelete.error || (adminRefundDelete.data ?? []).length === 0,
+    "Admin delete of a refund note should be denied.",
+  );
+  const { data: noteAfterDelete } = await admin
+    .from("order_refund_notes")
+    .select("id")
+    .eq("id", adminRefundNote.id)
+    .maybeSingle();
+  assert(noteAfterDelete?.id === adminRefundNote.id, "Admin delete removed a refund note.");
+
   const { data: ownPack } = await buyer.from("orders").select(packSelect).eq("id", packOrderId).maybeSingle();
   assert(ownPack?.id === packOrderId, "Owner lost read access to their own order.");
   const { data: otherUsersOrders } = await buyer.from("orders").select(packSelect).neq("user_id", created[0]);

@@ -66,6 +66,17 @@ export const adminOrderIdSchema = z.object({
   orderId: z.uuid(),
 });
 
+/** Manual refund note on the admin order desk. Amount is rupees text; convert with rupeesToPaise. */
+export const orderRefundNoteFormSchema = z.object({
+  orderId: z.uuid(),
+  amount: z.string().trim().min(1, "Enter a refund amount in rupees."),
+  note: z
+    .string()
+    .trim()
+    .min(1, "Enter a refund note.")
+    .max(2000, "Keep the refund note under 2000 characters."),
+});
+
 /** Desk phone: blank keeps the stored value; otherwise same rule as checkout. */
 export const optionalDeskPhoneSchema = z
   .string()
