@@ -80,10 +80,11 @@ Before deployment, ensure the hosted Supabase project has the migrations under `
 - `20261224200000_verified_buyer_reviews.sql` — `submit_review` paid non-cancelled only; `list_reviews` adds `verified_buyer` (**local/CI only** until Phase 3 finishes and the owner approves hosted apply)
 - `20261224210000_newsletter_unsubscribe.sql` — nullable `newsletter_subscribers.unsubscribed_at` (**local/CI only** until Phase 3 finishes and the owner approves hosted apply)
 - `20261224220000_inquiries.sql` — `inquiries` + `inquiry_attempts` + `submit_inquiry` / `check_inquiry_rate_limit` / `inquiry_client_ip_from_headers` (**local/CI only** until Phase 3 finishes and the owner approves hosted apply)
+- `20261224230000_stock_ledger.sql` — append-only `stock_ledger` + same-txn wires in stock movers + `admin_adjust_product_stock` (**local/CI only** until Phase 3 finishes and the owner approves hosted apply)
 
 **Hosted today (`yagjnglohlhdazcabxvv`):** **28** `schema_migrations` rows = the **27** `main` migrations **plus** out-of-band `20261224132042` (`customer_addresses` applied during 3C.1 verification; additive; 0 health lints; no prod impact). That version **differs** from repo `20261224170000_customer_addresses.sql` and uses non-idempotent `create table` / `create policy`.
 
-**Pending hosted (11 Phase 3 migration files on `shop-on-supabase`, with address reconcile first):** `20261224120000_order_refund_notes.sql`, `20261224130000_mark_order_returned.sql`, `20261224140000_email_outbox.sql`, `20261224150000_email_outbox_cron.sql`, `20261224160000_expire_stale_orders_email.sql`, `20261224170000_customer_addresses.sql` (vs hosted `20261224132042`), `20261224180000_wishlist_items.sql`, `20261224190000_return_requests.sql`, `20261224200000_verified_buyer_reviews.sql`, `20261224210000_newsletter_unsubscribe.sql`, `20261224220000_inquiries.sql`.
+**Pending hosted (12 Phase 3 migration files on `shop-on-supabase`, with address reconcile first):** `20261224120000_order_refund_notes.sql`, `20261224130000_mark_order_returned.sql`, `20261224140000_email_outbox.sql`, `20261224150000_email_outbox_cron.sql`, `20261224160000_expire_stale_orders_email.sql`, `20261224170000_customer_addresses.sql` (vs hosted `20261224132042`), `20261224180000_wishlist_items.sql`, `20261224190000_return_requests.sql`, `20261224200000_verified_buyer_reviews.sql`, `20261224210000_newsletter_unsubscribe.sql`, `20261224220000_inquiries.sql`, `20261224230000_stock_ledger.sql`.
 
 ### Applying pending hosted migrations
 
@@ -340,7 +341,7 @@ Owner decision **2026-12-24:** defer the custom-domain cutover until **Phase 3 c
 | --- | --- | --- |
 | 1. Vault site URL | **Pending** owner confirmation (1:1 with `@earthhitta supabase`) | Hosted Supabase Vault: update secret **name** `earthhitta_site_url` (used by `earthhitta-ops-jobs` and `earthhitta-email-outbox` pg_cron via `pg_net`) from `https://earthhitta.vercel.app` to `https://www.earthhitta.com` (no trailing slash). |
 | 2. Auth URLs | **Pending** owner confirmation (1:1 with `@earthhitta supabase`) | Hosted Supabase Auth → URL Configuration: Site URL `https://www.earthhitta.com`; Redirect URLs include `https://www.earthhitta.com/auth/callback` (and keep any still-needed preview URLs until cutover is verified). |
-| 3. Hosted Phase 3 migrations | **Pending** owner + `@earthhitta supabase` | Reconcile hosted `20261224132042` vs repo `20261224170000_customer_addresses.sql`, then apply the remaining queued Phase 3 migrations through `20261224220000_inquiries.sql` (**11** files; see Prerequisites). |
+| 3. Hosted Phase 3 migrations | **Pending** owner + `@earthhitta supabase` | Reconcile hosted `20261224132042` vs repo `20261224170000_customer_addresses.sql`, then apply the remaining queued Phase 3 migrations through `20261224230000_stock_ledger.sql` (**12** files; see Prerequisites). |
 | 4. Vercel prod bake | **Done** on `main` (`f0c558ce`, [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)) | `NEXT_PUBLIC_SITE_URL=https://www.earthhitta.com` is already live in the production build (sitemap, robots, metadata). No further prod redeploy required for this env name alone. |
 | 5. Optional DNS | Optional | GoDaddy `www` CNAME may be pointed from `earthhitta.com.` to Vercel’s rank-1 target `f7a8aad3f118220a.vercel-dns-017.com.` when the owner is ready to prefer that DNS shape. |
 
