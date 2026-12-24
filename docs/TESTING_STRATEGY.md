@@ -20,6 +20,7 @@ This document describes the testing approach for Earthhitta.
 - Settings validation
 - Bag quantity logic
 - Weight validation
+- Admin desk helpers (including Wave 3A: `orderStatusParam`/`expired`, `isPaidRevenueOrder` + `returned_at`, ops Retry/Run now, refund notes, `mark_order_returned`, admin `error.tsx`, ops diagnostics strip — see `docs/features/FEATURE_MAP.md`)
 
 **Verification**: `tests/check-feature-map.mjs` ensures all features in `docs/features/FEATURE_MAP.md` have:
 - Code paths listed
@@ -61,7 +62,7 @@ This document describes the testing approach for Earthhitta.
 **Purpose**: Verify all migrations apply cleanly from scratch on the real local Supabase stack
 
 **Coverage**:
-- Every file in `supabase/migrations/` (17 migrations)
+- Every file in `supabase/migrations/` (29 migrations on `shop-on-supabase`, including Wave 3A `order_refund_notes` + `mark_order_returned`)
 - Schema, functions, RLS, and grants
 - `pg_cron` / `pg_net` jobs from `20261210050000_schedule_ops_crons.sql`
 
@@ -110,7 +111,9 @@ This document describes the testing approach for Earthhitta.
 
 **Triggers**:
 - Pull requests into any base branch (including stacked test PRs into `dev/**`, `data/*`, `tests/*`, and other integration bases)
-- Pushes to `shop-on-supabase` only
+- Pushes to `main`, `shop-on-supabase`, and `release/**` (see `.github/workflows/ci.yml`)
+
+Feature PRs that skip Vercel preview (via `scripts/vercel-ignore.sh`) still gate on this **7/7** GitHub Actions suite.
 
 **Concurrency**: Cancel in-progress runs on new pushes to same ref
 

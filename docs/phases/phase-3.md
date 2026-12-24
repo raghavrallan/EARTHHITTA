@@ -2,6 +2,8 @@
 
 **Status:** Approved (owner sign-off 2026-12-24) for all thirty-five PRs across seven waves. Spec (docs only). Dev builds each PR against this document. The auditor reviews each PR against it. The test monitor turns the expected-behavior lists into tests. Auditor approval of the spec text is separate from this owner sign-off.
 
+**Wave 3A progress:** **Complete (5/5)** — all Wave 3A PRs merged into `shop-on-supabase` (2026-12-23 / 2026-12-24). Waves **3B–3G** are not started. See [Wave 3A shipped](#wave-3a-shipped-55).
+
 **Base branch:** `shop-on-supabase`
 
 **Release alignment:** Targets `release/v2.0.0` under devops Scheme A (`v1.0.0` live on `main` at `9f0cc1ca` → `v1.1.0` Phase 2 finish + Stitch PRs → `v2.0.0` Phase 3). The owner may optionally relabel Phase 3 as `v3.0.0`. Release-tagging and branch workflow live in [DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md) and [OPERATIONS.md](../OPERATIONS.md)—this phase doc does not redefine them.
@@ -96,20 +98,20 @@ Anything not listed in the wave tables above stays out of Phase 3, including fut
 
 ## Current behavior anchors (do not guess)
 
-Verified on `shop-on-supabase` at the time this spec was written. Paths marked **(new)** do not exist yet and are created by the named PR. Paths that differ from older roadmap wording are called out.
+Verified on `shop-on-supabase` after Wave 3A merged (`4b27abc7`). Paths marked **(new)** for later waves do not exist yet. Wave 3A rows below reflect **shipped** code (not the pre-3A snapshot from the original spec draft).
 
 | Concern | Code today |
 | --- | --- |
-| Ops jobs desk | `app/admin/operations/page.tsx` selects `ops_jobs` as `id, kind, status, attempts, last_error, created_at`—**no `payload`**. No Retry / Run-now UI. |
-| Ops job runner | `lib/ops/jobs.ts` (`bookShipment`, `syncTracking`, `runOpsJobs`, `enqueueShipment`); `app/api/ops/jobs/route.ts` bearer-gates with `JOBS_SECRET` / `CRON_SECRET` and returns raw `error.message` on 5xx today. |
+| Ops jobs desk | `app/admin/operations/page.tsx` selects `payload`; order link when `payload.orderId` is a UUID; **Retry** / **Run now**; read-only Ops diagnostics strip (failed/queued/running counts + latest failure/run timestamps). Shipped in **3A.1** / **3A.5**. |
+| Ops job runner | `lib/ops/jobs.ts` (`bookShipment`, `syncTracking`, `runOpsJobs`, `retryFailedOpsJob`, `enqueueShipment`); `app/api/ops/jobs/route.ts` bearer-gates with `JOBS_SECRET` / `CRON_SECRET`; 5xx body is `{ error: "Failed to process ops jobs" }` (no `error.message` leak). |
 | `ops_jobs` schema | `supabase/migrations/20261207233000_operations.sql`: `payload jsonb`, `claim_ops_jobs`, admin RLS. |
-| Shiprocket RTO | `lib/ops/jobs.ts` `shipmentStatus`: RTO/return → `shipments.status = 'returned'`; **no** stock restore; no `mark_order_returned` RPC. |
-| Orders desk filter | `orderStatusParam` in `app/admin/desk.ts` allows only `placed` \| `fulfilled` \| `cancelled`; `orderStatusParam("expired")` returns `""` (locked in `tests/features/admin-desk.test.ts`). |
-| Order actions | `fulfillOrderAction` / `cancelOrderAction` live in **`app/admin/actions.ts`** (not `app/admin/orders/actions.ts`). Redirects use `orderActionNotice` / `notice()` from `app/admin/desk.ts` / `actions.ts` and can drop `status` / `q` / `from` / `to` / `page`. |
-| Admin order detail | **No** `app/admin/orders/[id]/page.tsx` on this branch yet—open Phase 2 PR4 [#58](https://github.com/raghavrallan/EARTHHITTA/pull/58). Prerequisite for 3A.1 / 3A.3 / 3A.4. |
-| Refund notes | No `order_refund_notes` table. Late capture on expired orders still logs refund-required in `app/api/razorpay/webhook/route.ts`. |
-| Revenue rule | `isPaidRevenueOrder` in `app/admin/desk.ts`: `payment_status = 'paid'` AND `status <> 'cancelled'`. Does **not** yet exclude returned orders. |
-| Admin errors | Throws under `/admin` fall through to storefront `app/error.tsx`. No `app/admin/error.tsx`. |
+| Shiprocket RTO | `lib/ops/jobs.ts` `shipmentStatus`: RTO/return → `shipments.status = 'returned'` only. Admin confirms via `mark_order_returned` (**3A.4**) to set `orders.returned_at` and restore stock once. |
+| Orders desk filter | `orderStatusParam` / `parseOrdersDeskQuery` accept `placed` \| `fulfilled` \| `cancelled` \| `expired`. Fulfill/cancel redirects keep `status` / `q` / `from` / `to` / `page` via `ordersActionReturnQuery` (**3A.2**). |
+| Order actions | `fulfillOrderAction` / `cancelOrderAction` live in **`app/admin/actions.ts`**. Refund-note append and `markOrderReturnedAction` live in **`app/admin/orders/actions.ts`** (**3A.3** / **3A.4**). |
+| Admin order detail | `app/admin/orders/[id]/page.tsx` pack slip (#58) plus refund notes ledger (**3A.3**) and Confirm return & restore stock (**3A.4**). |
+| Refund notes | `order_refund_notes` table + admin-only RLS (`20261224120000_order_refund_notes.sql`) — **local/CI until owner applies on hosted**. Late capture on expired still logs refund-required in the webhook. |
+| Revenue rule | `isPaidRevenueOrder`: `payment_status = 'paid'` AND `status <> 'cancelled'` AND `returned_at` null (**3A.4**). `product_units_sold` matches. |
+| Admin errors | `app/admin/error.tsx` desk boundary (**3A.5**); storefront `app/error.tsx` unchanged. |
 | Transactional email | **No** `email_outbox`, no `lib/email/**`, no `/api/ops/email`. |
 | Expiry cron pattern | `supabase/migrations/20261210050000_schedule_ops_crons.sql`: vault secrets `earthhitta_site_url`, `earthhitta_cron_secret`; jobs hit `/api/ops/jobs`. |
 | Checkout / place | `app/checkout/actions.ts` calls `place_order` RPC then `createRazorpayOrder` (`lib/payments/razorpay.ts`). **No** `lib/commerce/orders.ts`. **No** `app/api/razorpay/order/route.ts`. |
@@ -149,7 +151,32 @@ Preferred merge cadence: finish a wave’s P0s before starting the next wave’s
 
 ---
 
+## Wave 3A shipped (5/5)
+
+Merged into `shop-on-supabase` (newest first on the branch tip `4b27abc7`):
+
+| PR id | GitHub | Merge SHA | Title | Migration |
+| --- | --- | --- | --- | --- |
+| **3A.1** | [#72](https://github.com/raghavrallan/EARTHHITTA/pull/72) | `19bdb3d3` | Ops jobs payload link, Retry, Run now | None |
+| **3A.2** | [#75](https://github.com/raghavrallan/EARTHHITTA/pull/75) | `cc989e5e` | `/admin/orders` expired filter + preserve query on actions | None |
+| **3A.3** | [#73](https://github.com/raghavrallan/EARTHHITTA/pull/73) | `87d299eb` | Manual refund notes ledger on `/admin/orders/[id]` | `20261224120000_order_refund_notes.sql` |
+| **3A.4** | [#78](https://github.com/raghavrallan/EARTHHITTA/pull/78) | `39e35767` | Post-ship `mark_order_returned` + idempotent stock restore | `20261224130000_mark_order_returned.sql` |
+| **3A.5** | [#80](https://github.com/raghavrallan/EARTHHITTA/pull/80) | `4b27abc7` | Admin `error.tsx` + ops diagnostics strip | None |
+
+**Hosted migrations:** `20261224120000_order_refund_notes.sql` and `20261224130000_mark_order_returned.sql` are **local/CI-only** until Phase 3 finishes and the owner explicitly approves applying them to hosted Supabase. Do not `db push` these to hosted as part of Wave 3A merge.
+
+**Production cutover (`www.earthhitta.com`):** Deferred until Phase 3 completes (owner decision 2026-12-24). Checklist lives in [DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md#wwwearthhittacom-production-cutover-deferred) and [OPERATIONS.md](../OPERATIONS.md#wwwearthhittacom-production-cutover-deferred). Summary:
+
+1. Hosted Supabase Vault: switch `earthhitta_site_url` (used by `earthhitta-ops-jobs` pg_cron) from `https://earthhitta.vercel.app` to `https://www.earthhitta.com`.
+2. Hosted Supabase Auth: update Site URL and redirect URLs to `https://www.earthhitta.com`.
+3. Vercel production deploy: after Phase 3 merges to `main`, trigger a prod deploy so `NEXT_PUBLIC_SITE_URL=https://www.earthhitta.com` (already set in Vercel prod env vars) bakes into the build.
+4. Optional DNS cleanup: GoDaddy `www` CNAME can be pointed from `earthhitta.com.` to Vercel’s rank-1 target `f7a8aad3f118220a.vercel-dns-017.com.`.
+
+---
+
 ## Wave 3A — Ops resilience, jobs & post-ship returns (PRs 1–5)
+
+**Status:** Shipped (see [Wave 3A shipped](#wave-3a-shipped-55)). Spec text below is retained as the acceptance record; checkboxes stay historical.
 
 ### PR 3A.1 — Ops jobs payload link, retry failed, run-now
 
@@ -1974,24 +2001,21 @@ Owner sign-off **2026-12-24**. Each call below is **approved by owner 2026-12-24
 
 ## Code vs docs conflicts
 
-Do **not** resolve these in this docs-only PR beyond listing them. Shipping PRs reconcile deliberately.
+Wave **3A** conflicts from the original draft are **resolved** in code (and mirrored in OPERATIONS / BUSINESS_LOGIC / DATABASE_SCHEMA / PAGE_INVENTORY / APPLICATION_WORKFLOWS). Remaining open conflicts for later waves:
 
 | Topic | Code today | Docs / roadmap wording |
 | --- | --- | --- |
-| Admin order detail | Missing on `shop-on-supabase`; open [#58](https://github.com/raghavrallan/EARTHHITTA/pull/58) | Phase 2 PR4 / ADMIN_ROADMAP §2.1 |
 | Formulations desk path | `/admin/products` (`app/admin/products/page.tsx`, `saveProduct` in `app/admin/actions.ts`) | Older notes say “catalog” |
-| Order fulfill/cancel actions | `app/admin/actions.ts` | Some drafts said `app/admin/orders/actions.ts` (does not exist) |
+| Order fulfill/cancel vs refund/return actions | Fulfill/cancel: `app/admin/actions.ts`. Refund notes + `markOrderReturnedAction`: `app/admin/orders/actions.ts` (exists after 3A.3 / 3A.4) | Older drafts assumed one actions module or none |
 | Commerce helpers | `app/checkout/actions.ts`, `lib/queries/commerce.ts`, SQL RPCs—**no** `lib/commerce/orders.ts` | Some drafts assumed that module |
 | Razorpay create route | No `app/api/razorpay/order/route.ts`; create lives in checkout actions + `lib/payments/razorpay.ts` | Pay-again may add a route **(new)** or extend checkout |
-| Ops jobs payload | Selected columns omit `payload` on Delivery desk | 3A.1 adds select + link |
-| `orderStatusParam("expired")` | Returns `""` | 3A.2 flips to allow `expired` |
-| `isPaidRevenueOrder` | Paid + not cancelled only | 3A.4 must also exclude returned |
 | `submit_review` | Any non-cancelled order | 3D.2 tightens to paid-only |
 | Settings copy columns | Present in DB; omitted from `settingsFormSchema` / settings form | 3F.1 |
 | Reporting TZ | UTC `Z` day bounds | Open BUGS (1.14) → 3F.4 |
 | Security headers | None in `next.config.ts` / `vercel.json` | 3G.1 |
 | Favicon | `app/favicon.ico` is the default Next.js “N” | 3G.4 replaces with Earthhitta brand icons |
 | Transactional email | Absent | Wave 3B |
+| Hosted Wave 3A migrations | Local/CI only (`order_refund_notes`, `mark_order_returned`) | Owner must approve hosted apply after Phase 3 finishes |
 
 ---
 
@@ -2002,11 +2026,13 @@ Use these real paths on `shop-on-supabase` when implementing. **(new)** = create
 | Draft / roadmap name | Actual on `shop-on-supabase` |
 | --- | --- |
 | `app/admin/catalog/*` | `app/admin/products/page.tsx` + `app/admin/actions.ts` |
-| `app/admin/orders/actions.ts` | `app/admin/actions.ts` (`fulfillOrderAction`, `cancelOrderAction`, …) |
+| Fulfill / cancel actions | `app/admin/actions.ts` (`fulfillOrderAction`, `cancelOrderAction`, …) |
+| Refund notes / return confirm actions | `app/admin/orders/actions.ts` (`appendOrderRefundNote`, `markOrderReturnedAction`) — shipped in 3A.3 / 3A.4 |
 | `app/admin/settings/actions.ts` | `app/admin/actions.ts` (`saveSettings`) |
 | `lib/commerce/orders.ts` | Does not exist → `app/checkout/actions.ts` + SQL RPCs + `lib/queries/*` |
 | `app/api/razorpay/order/route.ts` | Does not exist → extend checkout / Razorpay helpers, or add **(new)** if needed |
-| `app/admin/orders/[id]/page.tsx` | **(new)** via [#58](https://github.com/raghavrallan/EARTHHITTA/pull/58), then extended by 3A.* |
+| `app/admin/orders/[id]/page.tsx` | Shipped via [#58](https://github.com/raghavrallan/EARTHHITTA/pull/58); extended by 3A.3 / 3A.4 (refund notes + return confirm) |
+| `app/admin/error.tsx` | Shipped in 3A.5 |
 | `lib/email/**`, `app/api/ops/email/route.ts` | **(new)** in Wave 3B |
 | `listCatalog` | `lib/queries/catalog.ts` |
 | `shopQuery` | `lib/catalog.ts` |

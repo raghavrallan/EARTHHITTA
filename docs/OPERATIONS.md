@@ -91,9 +91,18 @@ Hosted schema updates use `npx supabase db push`, or `npx supabase db push --inc
 
 ## Vercel preview builds (Hobby quota)
 
-`scripts/vercel-ignore.sh` (`vercel.json` → `ignoreCommand`) limits Vercel preview builds to `main`, `shop-on-supabase`, and `release/*`. Other branches (PR/feature branches such as `dev/*`, `tests/*`, `docs/*`, `cursor/*`) skip Vercel preview because GitHub Actions already runs full build + test CI (Lint, Type Check, Build, Feature Tests, Migration Tests, Database Tests). On allowlisted preview branches, pushes that only touch `docs/**`, markdown (`**/*.md`, including root `README.md`), or `tests/**` since `VERCEL_GIT_PREVIOUS_SHA` (last successful deploy on the branch) are also skipped. That keeps the Hobby daily deployment limit for integration and release deploys. Production always builds. If `VERCEL_GIT_COMMIT_REF` is empty/unset, or `VERCEL_GIT_PREVIOUS_SHA` is unset or not in the shallow clone, the script builds (fail open). A skipped commit shows the Vercel GitHub check as skipped (deployment state `CANCELED`). See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#ignored-build-step-branch-allowlist--docstests).
+`scripts/vercel-ignore.sh` (`vercel.json` → `ignoreCommand`; shipped in [#74](https://github.com/raghavrallan/EARTHHITTA/pull/74)) limits Vercel preview builds to `main`, `shop-on-supabase`, and `release/*` so the project stays under the Vercel Hobby **100 deploys / 24h** cap. Other branches (PR/feature branches such as `dev/*`, `tests/*`, `docs/*`, `cursor/*`) skip Vercel preview because GitHub Actions already runs the full **7/7** CI gate (Lint, Type Check, Build, Feature Tests, Migration Tests, Database Tests, status-check) on those PRs. On allowlisted preview branches, pushes that only touch `docs/**`, markdown (`**/*.md`, including root `README.md`), or `tests/**` since `VERCEL_GIT_PREVIOUS_SHA` (last successful deploy on the branch) are also skipped. That keeps the Hobby daily deployment limit for integration and release deploys. Production always builds. If `VERCEL_GIT_COMMIT_REF` is empty/unset, or `VERCEL_GIT_PREVIOUS_SHA` is unset or not in the shallow clone, the script builds (fail open). A skipped commit shows the Vercel GitHub check as skipped (deployment state `CANCELED`). See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#ignored-build-step-branch-allowlist--docstests).
 
 **Hosted Vercel prerequisite:** `SUPABASE_SERVICE_ROLE_KEY` must be set (env **name** only in docs—never a value) in production and preview before hosted payment or ops testing. `createServiceClient()` throws when it is missing (`lib/supabase/service.ts`). Without it the Razorpay webhook cannot mark captures paid or record failures, checkout cannot stamp `razorpay_order_id`, and `/api/ops/jobs` / Shiprocket booking fail. See [BUGS.md](BUGS.md) (open item 2026-12-16) and [phases/phase-2.md](phases/phase-2.md) PR1 infra for the full caller list. DevOps has confirmed the public URL and anon key are set; the service-role key is the remaining gap.
+
+## `www.earthhitta.com` production cutover (deferred)
+
+Owner decision **2026-12-24:** defer until Phase 3 completes. Same checklist as [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#wwwearthhittacom-production-cutover-deferred) (no secrets):
+
+1. **Vault:** update hosted secret **name** `earthhitta_site_url` (read by `earthhitta-ops-jobs` pg_cron) from `https://earthhitta.vercel.app` to `https://www.earthhitta.com`.
+2. **Auth:** Site URL + redirect URLs → `https://www.earthhitta.com` (include `/auth/callback`).
+3. **Vercel prod deploy:** after Phase 3 merges to `main`, trigger production so `NEXT_PUBLIC_SITE_URL=https://www.earthhitta.com` (already in Vercel prod env vars) bakes into the build.
+4. **Optional DNS:** GoDaddy `www` CNAME from `earthhitta.com.` → `f7a8aad3f118220a.vercel-dns-017.com.`.
 
 ## Order Expiry
 
