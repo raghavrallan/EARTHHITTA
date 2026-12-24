@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3E.1 — immutable stock_ledger wired into all stock movers)
+
+- New migration `20261224230000_stock_ledger.sql`: append-only `stock_ledger` (`delta <> 0`, reasons `place`/`cancel`/`expire`/`return`/`adjust`/`bulk`); admin SELECT via `is_admin()`; anon/authenticated INSERT/UPDATE/DELETE revoked; BEFORE UPDATE trigger rejects mutation (`stock_ledger is append-only`); product FK `ON DELETE CASCADE` kept for fixture cleanup.
+- Same-transaction ledger writes inside `place_order` (`place`, −qty), `cancel_order` (`cancel`, +qty), `expire_stale_orders` (`expire`, +qty, `actor = cron`), and `mark_order_returned` (`return`, +qty). Existing behavior preserved (min order, rate limit, idempotency, nonblocking cancel shipment, return revenue exclusion, expired email enqueue).
+- `admin_adjust_product_stock(uuid, integer, text, text)` SECURITY DEFINER for admin/service_role desk adjusts (`adjust`/`bulk` only); returns `{ old_stock, new_stock, delta }`.
+- `saveProduct` uses cookie-session `admin_adjust_product_stock` when stock changes; new products with `stock > 0` insert at 0 then adjust so the initial `+stock` `adjust` row is recorded.
+- Pure helpers in `lib/stock-ledger.ts` for the test monitor (no `tests/` edits in this PR).
+- Docs: DATABASE_SCHEMA, BUSINESS_LOGIC, OPERATIONS, AUTHENTICATION_AND_AUTHORIZATION, FEATURE_MAP (`stock-ledger` as `built`), CHANGELOG. Local/CI migration only until the owner applies on hosted.
+
 ## 2026-12-24 (Phase 3 PR 3D.5 — contact / apothecary inquiry form + rate limit + admin inbox)
 
 - New migration `20261224220000_inquiries.sql`: `inquiries` + `inquiry_attempts`; RLS admin SELECT/UPDATE via `is_admin()`; no public INSERT/SELECT/UPDATE/DELETE on `inquiries`. Public inserts only via `submit_inquiry` (`SECURITY DEFINER`, `search_path = public, pg_temp`, PUBLIC revoke, execute granted to anon/authenticated/service_role) with internal `check_inquiry_rate_limit` (5 / 10 min). SQL derives throttle keys from PostgREST request IP and submitted email; caller-supplied `p_rate_key` is ignored. Local/CI only until the owner applies on hosted.

@@ -239,6 +239,14 @@ assertion: Admin confirms post-ship return via mark_order_returned; first call r
 ```
 
 ```feature
+id: stock-ledger
+status: built
+code: supabase/migrations/20261224230000_stock_ledger.sql, lib/stock-ledger.ts, app/admin/actions.ts
+test:
+assertion: Append-only stock_ledger rows are written in the same transaction by place_order, cancel_order, expire_stale_orders, mark_order_returned, and admin_adjust_product_stock; admin SELECT via is_admin; direct client INSERT/UPDATE/DELETE denied; BEFORE UPDATE rejects mutation; saveProduct adjusts via the RPC; pure helpers cover reasons and delta math.
+```
+
+```feature
 id: formulations-dialog
 status: tested
 code: components/admin/formulation-dialog.tsx, components/admin/image-url-field.tsx, components/admin/essay-form.tsx, components/admin/clear-desk-draft.tsx, app/admin/actions.ts, app/admin/products/page.tsx, app/admin/operations/page.tsx, lib/errors.ts, lib/desk-helpers.ts
