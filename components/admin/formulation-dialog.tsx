@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { deleteProduct, saveProduct, setProductListed } from "@/app/admin/actions";
 import { ImageUrlField } from "@/components/admin/image-url-field";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { fieldClass, primaryButton, quietButton } from "@/components/ui/forms";
 import { PRODUCT_DRAFT_STORAGE } from "@/lib/desk-helpers";
+import { productRowActionLabel } from "@/lib/orphan-media";
 import {
   clearSessionDraftStorage,
   forgetSessionDraftSnapshot,
@@ -59,6 +60,27 @@ interface CollectionOption {
   name: string;
 }
 
+export function FormulationEditTrigger({
+  name,
+  label = "Edit",
+  onOpen,
+}: {
+  name: string;
+  label?: string;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={quietButton}
+      aria-label={productRowActionLabel(label, name)}
+      onClick={onOpen}
+    >
+      {label}
+    </button>
+  );
+}
+
 export function FormulationDialog({
   product,
   collections,
@@ -66,18 +88,31 @@ export function FormulationDialog({
   trigger,
   draft,
   autoOpen = false,
+  open,
+  hideTrigger = false,
+  onClose,
 }: {
   product?: FormulationDraft;
   collections: CollectionOption[];
   returnTo: "/admin/products" | "/admin/operations";
-  trigger: ReactNode;
+  trigger?: ReactNode;
   draft?: FormulationFormDraft | null;
   autoOpen?: boolean;
+  open?: boolean;
+  hideTrigger?: boolean;
+  onClose?: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const headingId = useId();
   const title = product ? `Edit ${product.name}` : "New formulation";
+  const triggerLabel = product
+    ? productRowActionLabel(typeof trigger === "string" ? trigger : "Edit", product.name)
+    : typeof trigger === "string"
+      ? trigger
+      : "New formulation";
   const editKey = product?.id ?? "new";
   const hasServerDraft = Boolean(draft);
+  const shouldShow = Boolean(open) || autoOpen;
   const restoreEnabled = autoOpen && !hasServerDraft;
   const storedRaw = useSyncExternalStore(
     subscribeSessionDraftNoop,
@@ -95,28 +130,41 @@ export function FormulationDialog({
   }, [storedRaw]);
 
   useEffect(() => {
-    if (autoOpen) {
-      dialogRef.current?.showModal();
+    const dialog = dialogRef.current;
+    if (!dialog) {
+      return;
     }
-  }, [autoOpen]);
+    if (shouldShow) {
+      if (!dialog.open) {
+        dialog.showModal();
+      }
+      return;
+    }
+    if (open === false && dialog.open) {
+      dialog.close();
+    }
+  }, [shouldShow, open]);
 
   return (
     <>
-      <button
-        type="button"
-        className={quietButton}
-        aria-label={product ? title : typeof trigger === "string" ? trigger : "New formulation"}
-        onClick={() => dialogRef.current?.showModal()}
-      >
-        {trigger}
-      </button>
+      {hideTrigger ? null : (
+        <button
+          type="button"
+          className={quietButton}
+          aria-label={triggerLabel}
+          onClick={() => dialogRef.current?.showModal()}
+        >
+          {trigger ?? (product ? "Edit" : "New formulation")}
+        </button>
+      )}
       <dialog
         ref={dialogRef}
-        aria-labelledby={product ? `formulation-${product.id}` : "formulation-new"}
+        aria-labelledby={headingId}
+        onClose={onClose}
         className="m-auto w-[min(42rem,calc(100%-2rem))] rounded-2xl border border-outline-variant bg-surface p-5 text-on-surface backdrop:bg-primary/40"
       >
         <div className="mb-4 flex items-start justify-between gap-4">
-          <h2 id={product ? `formulation-${product.id}` : "formulation-new"} className="font-display text-headline-sm text-primary">
+          <h2 id={headingId} className="font-display text-headline-sm text-primary">
             {title}
           </h2>
           <button type="button" className={quietButton} onClick={() => dialogRef.current?.close()}>
@@ -219,12 +267,12 @@ export function FormulationDialog({
               {product.published ? (
                 <ConfirmSubmit
                   label="Archive"
-                  ariaLabel={`Archive ${product.name}`}
+                  ariaLabel={productRowActionLabel("Archive", product.name)}
                   message={`Archive ${product.name}? It will be hidden from the shop.`}
                   className={quietButton}
                 />
               ) : (
-                <button className={quietButton} aria-label={`Put ${product.name} back on the shop`}>
+                <button className={quietButton} aria-label={productRowActionLabel("Put back", product.name)}>
                   Put back on the shop
                 </button>
               )}
@@ -234,7 +282,7 @@ export function FormulationDialog({
               <input type="hidden" name="id" value={product.id} />
               <ConfirmSubmit
                 label="Delete"
-                ariaLabel={`Delete ${product.name}`}
+                ariaLabel={productRowActionLabel("Delete", product.name)}
                 message={`Delete ${product.name}? If it is already on an order, it will be archived instead.`}
                 className={quietButton}
               />

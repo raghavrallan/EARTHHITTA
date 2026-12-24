@@ -174,6 +174,7 @@ async function AdminProducts({
         </EmptyNote>
       ) : (
         <BulkCatalogPanel
+          key={editKey || "catalog"}
           products={bulkProducts}
           collections={collections}
           editingProduct={editingBulkProduct}
