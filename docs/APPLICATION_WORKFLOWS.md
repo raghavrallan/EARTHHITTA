@@ -72,10 +72,11 @@
 14. `/admin/returns` lists up to 100 newest `return_requests` behind `requireAdmin()` (owner SELECT for customers; admin SELECT via `is_admin()`; no customer UPDATE/DELETE). Zod status filter: `all` / `open` / `approved` / `rejected` / `completed`. Columns: status, order link, customer name/email/phone, reason, created, admin note, and approve / reject / complete actions. Approve moves `open` → `approved`; reject moves `open` \| `approved` → `rejected`; complete moves `approved` → `completed` and calls `mark_order_returned` once in the same transaction so stock restores only via 3A.4. Completing also best-effort enqueues `order_returned` mail after success.
 15. `/admin/email` lists up to 100 newest `email_outbox` rows behind `requireAdmin()` (RLS admin-select only — anon and customers never see recipient PII). Zod status filter: `all` / `queued` / `sending` (DB `processing`) / `sent` / `failed`. Columns: status, template, recipient, order link, attempts, last error, created, run after. Admin-only Resend inserts a **new** outbox row with idempotency key `resend:{sourceId}:{iso}` copying template/recipient/order_id/payload; the original row stays for audit. Resend uses service-role enqueue and also requires `requireAdmin()`.
 16. `/admin/newsletter` lists harvest subscribers behind `requireAdmin()` (admin-select RLS on `newsletter_subscribers`). Summary counts (total / active / unsubscribed), status filter `all` / `active` / `unsubscribed`, email search `q`, and Export CSV at `/admin/newsletter/export` (PII; formula-injection neutralized). Public subscribe still lowercases emails and treats duplicates as already joined. Opt-out is `GET`/`POST /api/newsletter/unsubscribe` with an HMAC token (`NEWSLETTER_UNSUBSCRIBE_SECRET`); the route sets `unsubscribed_at` via the service-role client (no public UPDATE policy).
-16. `node scripts/create-admin.mjs <email> <password> [full name]` creates that account if needed and sets `profiles.role` to `admin`. The email and password are command arguments. They are not read from `.env.local`. The script does not place an order.
+17. `node scripts/create-admin.mjs <email> <password> [full name]` creates that account if needed and sets `profiles.role` to `admin`. The email and password are command arguments. They are not read from `.env.local`. The script does not place an order.
 
 ## Newsletter
 
 1. The sanctuary form inserts a lowercased email.
 2. A duplicate email is reported as already subscribed.
-3. Addresses are visible to admins, not to the public.
+3. Addresses are visible to admins on `/admin/newsletter` (and CSV export), not to the public.
+4. Signed-token unsubscribe sets `unsubscribed_at` without a public UPDATE policy.
