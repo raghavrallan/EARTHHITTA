@@ -20,6 +20,7 @@ import { formatMoney } from "@/lib/money";
 import { openRazorpayCheckout } from "@/lib/payments/open-checkout";
 import type { CustomerAddress } from "@/lib/queries/account";
 import type { Quote } from "@/lib/queries/commerce";
+import { promoApplyLabel, promoRemoveLabel } from "@/lib/storefront-a11y";
 import type { CheckoutState } from "@/lib/types";
 
 const idle: CheckoutState = { status: "idle", message: "" };
@@ -437,6 +438,7 @@ export function CheckoutForm({
             <button
               type="button"
               className={quietButton}
+              aria-label={promoRemoveLabel(liveQuote.discountCode)}
               disabled={pending}
               onClick={removePromo}
             >
@@ -446,6 +448,7 @@ export function CheckoutForm({
             <button
               type="button"
               className={quietButton}
+              aria-label={promoApplyLabel()}
               disabled={promoPending || pending || promoInput.trim().length === 0}
               onClick={applyPromo}
             >

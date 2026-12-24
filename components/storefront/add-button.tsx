@@ -5,9 +5,15 @@ import { useRouter } from "next/navigation";
 import { addToCart } from "@/app/actions";
 import { Icon } from "@/components/storefront/icon";
 import { primaryButton } from "@/components/ui/forms";
+import {
+  addToBagLabel,
+  cartQtyDecrementLabel,
+  cartQtyIncrementLabel,
+} from "@/lib/storefront-a11y";
 
 interface AddButtonProps {
   productId: string;
+  productName?: string;
   stock: number;
   quantity?: number;
   label?: string;
@@ -16,6 +22,7 @@ interface AddButtonProps {
 
 export function AddButton({
   productId,
+  productName,
   stock,
   quantity = 1,
   label = "Add to bag",
@@ -27,6 +34,7 @@ export function AddButton({
   const [pending, startTransition] = useTransition();
   const soldOut = stock < 1;
   const max = Math.max(1, Math.min(10, stock));
+  const named = productName?.trim() || "formulation";
 
   function add() {
     setMessage(null);
@@ -55,17 +63,22 @@ export function AddButton({
           <div className="flex h-14 w-full items-center justify-between rounded-xl bg-surface-high p-1 sm:w-36">
             <button
               type="button"
-              aria-label="Decrease quantity"
+              aria-label={cartQtyDecrementLabel(named)}
               disabled={soldOut || count <= 1}
               onClick={() => setCount((value) => Math.max(1, value - 1))}
               className="flex h-10 w-10 items-center justify-center rounded-lg text-primary transition-colors hover:bg-surface disabled:opacity-40"
             >
               <Icon name="remove" className="text-[18px]" />
             </button>
-            <span className="w-8 text-center font-body text-label tabular-nums text-primary">{count}</span>
+            <span
+              className="w-8 text-center font-body text-label tabular-nums text-primary"
+              aria-live="polite"
+            >
+              {count}
+            </span>
             <button
               type="button"
-              aria-label="Increase quantity"
+              aria-label={cartQtyIncrementLabel(named)}
               disabled={soldOut || count >= max}
               onClick={() => setCount((value) => Math.min(max, value + 1))}
               className="flex h-10 w-10 items-center justify-center rounded-lg text-primary transition-colors hover:bg-surface disabled:opacity-40"
@@ -73,18 +86,30 @@ export function AddButton({
               <Icon name="add" className="text-[18px]" />
             </button>
           </div>
-          <button type="button" className={buyButton} disabled={pending || soldOut} onClick={add}>
+          <button
+            type="button"
+            className={buyButton}
+            aria-label={addToBagLabel(named)}
+            disabled={pending || soldOut}
+            onClick={add}
+          >
             <Icon name="shopping_bag" className="text-[18px]" />
             {soldOut ? "Sold through" : pending ? "Adding" : label}
           </button>
         </div>
       ) : (
-        <button type="button" className={primaryButton} disabled={pending || soldOut} onClick={add}>
+        <button
+          type="button"
+          className={primaryButton}
+          aria-label={addToBagLabel(named)}
+          disabled={pending || soldOut}
+          onClick={add}
+        >
           {soldOut ? "Sold through" : pending ? "Adding" : label}
         </button>
       )}
       {message ? (
-        <p role="status" className="font-body text-body text-on-surface-variant">
+        <p role="status" aria-live="polite" className="font-body text-body text-on-surface-variant">
           {message}
         </p>
       ) : null}

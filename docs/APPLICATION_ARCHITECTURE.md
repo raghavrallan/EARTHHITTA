@@ -27,6 +27,7 @@ lib/desk-helpers.ts desk list paging (DESK_PAGE_SIZE 100), search or-filters, dr
 lib/commerce.ts     cart and order actions shared by the UI
 lib/validation.ts   Zod schemas
 lib/security-headers.ts Wave 3G.1: CSP + security headers, safe redirects, same-origin mutation gate
+lib/storefront-a11y.ts Wave 3G.3: pure storefront aria-label helpers (cart/wishlist/pagination/address/order/promo)
 proxy.ts            session refresh and route protection
 supabase/           local config, migrations, seed
 ```

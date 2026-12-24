@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Icon } from "@/components/storefront/icon";
 
 interface CollectionFaqProps {
@@ -11,6 +11,7 @@ interface CollectionFaqProps {
 
 export function CollectionFaq({ eyebrow, intro, entries }: CollectionFaqProps) {
   const [open, setOpen] = useState<number | null>(0);
+  const baseId = useId();
 
   if (entries.length === 0) {
     return null;
@@ -29,22 +30,30 @@ export function CollectionFaq({ eyebrow, intro, entries }: CollectionFaqProps) {
         <div className="divide-y divide-outline-variant/60 border-y border-outline-variant/60">
           {entries.map((entry, index) => {
             const expanded = open === index;
+            const panelId = `${baseId}-panel-${index}`;
+            const buttonId = `${baseId}-button-${index}`;
             return (
               <div key={entry.question}>
                 <button
                   type="button"
+                  id={buttonId}
                   aria-expanded={expanded}
+                  aria-controls={panelId}
                   onClick={() => setOpen(expanded ? null : index)}
                   className="flex w-full items-center justify-between gap-4 py-5 text-left"
                 >
                   <span className="font-display text-headline-sm text-primary">{entry.question}</span>
                   <Icon name={expanded ? "remove" : "add"} className="shrink-0 text-[20px] text-primary" />
                 </button>
-                {expanded ? (
-                  <p className="pb-5 font-body text-body leading-relaxed text-on-surface-variant">
-                    {entry.answer}
-                  </p>
-                ) : null}
+                <p
+                  id={panelId}
+                  role="region"
+                  aria-labelledby={buttonId}
+                  hidden={!expanded}
+                  className="pb-5 font-body text-body leading-relaxed text-on-surface-variant"
+                >
+                  {entry.answer}
+                </p>
               </div>
             );
           })}

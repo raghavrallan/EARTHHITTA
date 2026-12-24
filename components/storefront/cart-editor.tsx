@@ -13,6 +13,12 @@ import {
 } from "@/lib/checkout-ux";
 import { formatMoney } from "@/lib/money";
 import type { CartLine } from "@/lib/queries/commerce";
+import {
+  cartQtyDecrementLabel,
+  cartQtyIncrementLabel,
+  cartRemoveItemLabel,
+  productCardLinkLabel,
+} from "@/lib/storefront-a11y";
 
 interface CartEditorProps {
   lines: CartLine[];
@@ -108,7 +114,11 @@ export function CartEditor({ lines, lineIssues }: CartEditorProps) {
                 <div className="min-w-0">
                   <h2 className="font-display text-headline-sm text-primary">
                     {line.slug ? (
-                      <Link href={`/products/${line.slug}`} className="hover:text-tertiary-container">
+                      <Link
+                        href={`/products/${line.slug}`}
+                        aria-label={productCardLinkLabel(line.name)}
+                        className="hover:text-tertiary-container"
+                      >
                         {line.name}
                       </Link>
                     ) : (
@@ -152,19 +162,22 @@ export function CartEditor({ lines, lineIssues }: CartEditorProps) {
                   <div className="flex items-center gap-3 rounded bg-surface-container px-2 py-1">
                     <button
                       type="button"
-                      aria-label={`Decrease quantity of ${line.name}`}
+                      aria-label={cartQtyDecrementLabel(line.name)}
                       disabled={pending || line.quantity <= 1}
                       onClick={() => update(line.id, line.quantity - 1)}
                       className="px-1 font-body text-sm text-on-surface hover:text-primary disabled:opacity-40"
                     >
                       −
                     </button>
-                    <span className="min-w-4 text-center font-body text-label tabular-nums text-primary">
+                    <span
+                      className="min-w-4 text-center font-body text-label tabular-nums text-primary"
+                      aria-live="polite"
+                    >
                       {line.quantity}
                     </span>
                     <button
                       type="button"
-                      aria-label={`Increase quantity of ${line.name}`}
+                      aria-label={cartQtyIncrementLabel(line.name)}
                       disabled={pending || line.quantity >= cap}
                       onClick={() => update(line.id, line.quantity + 1)}
                       className="px-1 font-body text-sm text-on-surface hover:text-primary disabled:opacity-40"
@@ -175,6 +188,7 @@ export function CartEditor({ lines, lineIssues }: CartEditorProps) {
                 )}
                 <button
                   type="button"
+                  aria-label={cartRemoveItemLabel(line.name)}
                   disabled={pending}
                   onClick={() => remove(line.id)}
                   className="inline-flex items-center gap-1 font-body text-label-sm uppercase text-on-surface-variant hover:text-tertiary disabled:opacity-40"

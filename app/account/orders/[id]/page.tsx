@@ -153,11 +153,15 @@ async function Order({
               <dd className="text-right font-body text-title text-primary">{formatMoney(order.totalCents)}</dd>
             </dl>
             {showPayAgain ? (
-              <PayAgainButton orderId={order.id} initialRemainingMinutes={payAgainMinutesLeft} />
+              <PayAgainButton
+                orderId={order.id}
+                orderRef={order.id.slice(0, 8)}
+                initialRemainingMinutes={payAgainMinutesLeft}
+              />
             ) : null}
             {showCancel ? (
               <div className="mt-5">
-                <CancelOrderButton orderId={order.id} />
+                <CancelOrderButton orderId={order.id} orderRef={order.id.slice(0, 8)} />
               </div>
             ) : null}
           </section>

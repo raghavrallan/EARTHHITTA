@@ -6,6 +6,7 @@ import { ReviewForm } from "@/components/storefront/review-form";
 import { WishlistButton } from "@/components/storefront/wishlist-button";
 import { formatMoney } from "@/lib/money";
 import type { FormulationNotes } from "@/lib/queries/product-page";
+import { productCardLinkLabel } from "@/lib/storefront-a11y";
 import type { CraftStep, Product } from "@/lib/types";
 
 export interface ProductReview {
@@ -213,10 +214,16 @@ export function ProductDetail({
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
               <div className="min-w-0 flex-1">
-                <AddButton productId={product.id} stock={product.stock} showQuantity />
+                <AddButton
+                  productId={product.id}
+                  productName={product.name}
+                  stock={product.stock}
+                  showQuantity
+                />
               </div>
               <WishlistButton
                 productId={product.id}
+                productName={product.name}
                 saved={wishlistSaved}
                 signedIn={signedIn}
                 variant="detail"
@@ -386,7 +393,11 @@ export function ProductDetail({
             >
               {companions.map((item) => (
                 <article key={item.id} className="flex flex-col overflow-hidden rounded-xl bg-surface shadow-sm">
-                  <Link href={`/products/${item.slug}`} className="relative block h-64 overflow-hidden bg-surface-high">
+                  <Link
+                    href={`/products/${item.slug}`}
+                    aria-label={productCardLinkLabel(item.name)}
+                    className="relative block h-64 overflow-hidden bg-surface-high"
+                  >
                     <Photo src={item.image} alt={item.imageAlt} sizes="(min-width: 1024px) 30vw, 100vw" />
                     {item.badge ? (
                       <span className={`absolute top-3 left-3 rounded px-2.5 py-1 font-body text-label-sm ${badgeClass[item.badgeTone]}`}>
@@ -408,7 +419,7 @@ export function ProductDetail({
                       <p className="mt-2 font-body text-body text-on-surface-variant">{item.summary}</p>
                     </div>
                     <p className="font-body text-title tabular-nums text-primary">{formatMoney(item.priceCents)}</p>
-                    <AddButton productId={item.id} stock={item.stock} />
+                    <AddButton productId={item.id} productName={item.name} stock={item.stock} />
                   </div>
                 </article>
               ))}

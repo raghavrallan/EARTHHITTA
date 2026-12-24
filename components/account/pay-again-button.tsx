@@ -5,14 +5,18 @@ import { startTransition, useRef, useState } from "react";
 import { markPaymentFailed, refreshAfterCheckout, resumeOrderPayment } from "@/app/checkout/actions";
 import { Notice, primaryButton } from "@/components/ui/forms";
 import { openRazorpayCheckout } from "@/lib/payments/open-checkout";
+import { payAgainLabel } from "@/lib/storefront-a11y";
 
 const openedCheckouts = new Set<string>();
 
 export function PayAgainButton({
   orderId,
+  orderRef,
   initialRemainingMinutes,
 }: {
   orderId: string;
+  /** Short display id for unique aria-label context (e.g. first 8 chars). */
+  orderRef?: string;
   initialRemainingMinutes: number;
 }) {
   const router = useRouter();
@@ -114,6 +118,7 @@ export function PayAgainButton({
         className={`${primaryButton} w-full`}
         disabled={pending}
         aria-busy={pending}
+        aria-label={payAgainLabel(orderRef?.trim() || orderId.slice(0, 8))}
         onClick={() => {
           void startPayAgain();
         }}

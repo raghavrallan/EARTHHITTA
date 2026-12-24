@@ -4,9 +4,11 @@ import { useState, useTransition, type MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 import { toggleWishlistItem } from "@/app/account/wishlist/actions";
 import { Icon } from "@/components/storefront/icon";
+import { wishlistToggleLabel } from "@/lib/storefront-a11y";
 
 interface WishlistButtonProps {
   productId: string;
+  productName: string;
   saved: boolean;
   signedIn: boolean;
   /** Compact heart for shop cards; default is PDP-sized control. */
@@ -16,6 +18,7 @@ interface WishlistButtonProps {
 
 export function WishlistButton({
   productId,
+  productName,
   saved: initialSaved,
   signedIn,
   variant = "detail",
@@ -54,7 +57,8 @@ export function WishlistButton({
     });
   }
 
-  const label = saved ? "Remove from saved items" : "Save for later";
+  // Keep "Save for later" / "Remove from saved items" phrasing; helper adds product context.
+  const label = wishlistToggleLabel(productName, saved);
   const card =
     variant === "card"
       ? "inline-flex h-9 w-9 items-center justify-center rounded-full bg-surface-low/90 text-primary shadow-sm backdrop-blur-sm transition hover:bg-surface-high disabled:opacity-60"
@@ -84,7 +88,7 @@ export function WishlistButton({
         <Icon name="favorite" filled={saved} className={variant === "card" ? "text-[18px]" : "text-[22px]"} />
       </button>
       {message ? (
-        <p role="status" className={statusClass}>
+        <p role="status" aria-live="polite" className={statusClass}>
           {message}
         </p>
       ) : null}

@@ -10,6 +10,7 @@ import { requireProfile } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
 import { listWishlistItems } from "@/lib/queries/account";
 import { privatePageMetadata } from "@/lib/seo";
+import { productCardLinkLabel, wishlistRemoveLabel } from "@/lib/storefront-a11y";
 
 export const metadata: Metadata = privatePageMetadata({
   path: "/account/wishlist",
@@ -72,6 +73,7 @@ async function Wishlist({ searchParams }: { searchParams: Promise<{ notice?: str
               >
                 <Link
                   href={`/products/${item.slug}`}
+                  aria-label={productCardLinkLabel(item.name)}
                   className="relative block h-28 overflow-hidden bg-surface-container sm:h-auto sm:min-h-[112px]"
                 >
                   <Photo src={item.image} alt={item.imageAlt} sizes="112px" />
@@ -80,7 +82,9 @@ async function Wishlist({ searchParams }: { searchParams: Promise<{ notice?: str
                   <div className="flex flex-wrap items-baseline justify-between gap-3">
                     <div>
                       <h3 className="font-display text-title text-primary">
-                        <Link href={`/products/${item.slug}`}>{item.name}</Link>
+                        <Link href={`/products/${item.slug}`} aria-label={productCardLinkLabel(item.name)}>
+                          {item.name}
+                        </Link>
                       </h3>
                       <p className="mt-1 font-body text-body text-on-surface-variant">
                         {formatMoney(item.priceCents)}
@@ -89,13 +93,22 @@ async function Wishlist({ searchParams }: { searchParams: Promise<{ notice?: str
                     </div>
                     <form action={removeWishlistItem}>
                       <input type="hidden" name="productId" value={item.productId} />
-                      <button type="submit" className={quietButton}>
+                      <button
+                        type="submit"
+                        className={quietButton}
+                        aria-label={wishlistRemoveLabel(item.name)}
+                      >
                         Remove
                       </button>
                     </form>
                   </div>
                   <div className="max-w-xs">
-                    <AddButton productId={item.productId} stock={item.stock} label="Add to bag" />
+                    <AddButton
+                      productId={item.productId}
+                      productName={item.name}
+                      stock={item.stock}
+                      label="Add to bag"
+                    />
                   </div>
                 </div>
               </li>

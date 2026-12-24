@@ -4,6 +4,16 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Storefront unlabeled controls, missing skip link & nav focus (2026-12-24)
+
+**Fixed**: Critical storefront journey (header → shop → PDP → cart → checkout → account) had gaps for keyboard and assistive tech: no skip-to-content target on `<main>`, menu open control lacked an explicit `aria-label`, nav drawer closed on Escape but did not trap focus or restore it to the opener, repeated cart/wishlist/address/order actions reused generic visible text without unique names, newsletter email ids were static, and account nav used `overflow-x-auto` so destinations could scroll off a 375–390px viewport.
+
+**Fix**: Phase 3 PR 3G.3 — `lib/storefront-a11y.ts` helpers + skip link / `#main-content`, drawer focus trap, unique `aria-label`s with product/order/address context, `useId()` on newsletter/inquiry/review fields, account nav `flex-wrap`, and `:focus-visible` rings. Visual system unchanged.
+
+**Blast radius**: Storefront chrome and account/shop/cart/checkout interactive controls only.
+
+---
+
 ## return_requests updated_at trigger left PUBLIC execute (2026-12-24)
 
 **Fixed**: Phase 3 PR 3G.2 static RLS / `SECURITY DEFINER` audit found that `set_return_requests_updated_at()` (BEFORE UPDATE trigger helper from `20261224190000_return_requests.sql`) never revoked `EXECUTE` from `PUBLIC` / `anon` / `authenticated`. Sibling helpers (`set_customer_addresses_updated_at`, `customer_addresses_clear_other_defaults`, `set_discount_codes_updated_at`) already revoked. Postgres grants `EXECUTE` to `PUBLIC` by default.
@@ -221,7 +231,7 @@ alter table public.orders alter column user_id drop not null;
 | --- | --- | --- |
 | 2026-12-16 | Hosted Vercel / service role | `SUPABASE_SERVICE_ROLE_KEY` is **unset** in Vercel (production, preview, development—devops). `createServiceClient()` throws when missing (`lib/supabase/service.ts`). Hosted payment and ops then fail: Razorpay webhook `payment.captured` / `payment.failed`, checkout stamp of `razorpay_order_id` and `markPaymentFailed`, desk `queueShipment`, and ops job helpers via `/api/ops/jobs`. Checkout creates the service client before `createRazorpayOrder` so a missing key fails without an unlinked Razorpay order; webhook still 5xx. Env **name** only—never values. Prerequisite before hosted payment testing. Tracked in [phases/phase-2.md](phases/phase-2.md) PR1 infra. |
 | 2026-12-16 | Admin image upload | Uploading into `product-images` then closing the formulation/essay dialog without saving can leave an orphan object in the bucket (failed-save cleanup only runs on the save path). Carried minor from Phase 1 PR5. |
-| 2026-12-09 | Admin desk (remaining) | Phase 1 walk bugs B1–B10 and enhancements 3.1 / 3.2 / 3.4 / 3.13 are shipped (#30, #32, #23, #24, #25). Phase 2 pack slip `/admin/orders/[id]` shipped (#58). Phase 3 Waves 3A–3F closed the desk roadmap items through settings/CMS/customer notes/IST reporting/phone+a11y (#72–#143). Wave **3G.1** security headers shipped; **3G.2** RLS/`SECURITY DEFINER` audit + hardening migration on this PR (negative `test:db` assertions owned by test monitor). Remaining Wave **3G** items: storefront a11y, CWV/favicon, OAuth consent, release docs parity in [audit/ADMIN_ROADMAP.md](audit/ADMIN_ROADMAP.md) / [phases/phase-3.md](phases/phase-3.md). |
+| 2026-12-09 | Admin desk (remaining) | Phase 1 walk bugs B1–B10 and enhancements 3.1 / 3.2 / 3.4 / 3.13 are shipped (#30, #32, #23, #24, #25). Phase 2 pack slip `/admin/orders/[id]` shipped (#58). Phase 3 Waves 3A–3F closed the desk roadmap items through settings/CMS/customer notes/IST reporting/phone+a11y (#72–#143). Wave **3G.1** security headers shipped; **3G.2** RLS/`SECURITY DEFINER` audit + hardening; **3G.3** storefront mobile/keyboard/a11y pass on this PR (test monitor owns stacked `tests/`). Remaining Wave **3G** items: CWV/favicon, OAuth consent, release docs parity in [audit/ADMIN_ROADMAP.md](audit/ADMIN_ROADMAP.md) / [phases/phase-3.md](phases/phase-3.md). |
 | 2026-12-06 | Hosted Auth URLs | The hosted dashboard still needs Site URL `http://localhost:3000` and the callback URLs in `docs/SUPABASE_CONFIGURATION.md`. Those values are not in the repo. `supabase/config.jsonc` is the local Docker stack only. |
 | 2026-12-07 | Checkout, delivery | The Razorpay key id and secret are not set. Checkout records an unpaid order and says no card is charged until both keys exist. `book_shipment` still refuses unless the order is paid, the phone has 10 digits, and the Shiprocket settings in `docs/OPERATIONS.md` are set. |
 | 2026-12-06 | Signup | Hosted email confirmation is on. A new account cannot sign in until that email is confirmed. The message goes to the real inbox, not the local mail catcher. |

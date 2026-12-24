@@ -23,6 +23,12 @@ import { listWishlistProductIds } from "@/lib/queries/account";
 import { listCatalog, listShopCollections } from "@/lib/queries/catalog";
 import { getSeo } from "@/lib/queries/home";
 import { publicPageMetadata } from "@/lib/seo";
+import {
+  paginationNextLabel,
+  paginationPageLabel,
+  paginationPreviousLabel,
+  productCardLinkLabel,
+} from "@/lib/storefront-a11y";
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getSeo("/shop");
@@ -292,12 +298,17 @@ async function Shop({
             {catalog.products.map((product) => (
               <article key={product.id} className="flex flex-col overflow-hidden rounded-xl bg-surface-low shadow-sm">
                 <div className="relative">
-                  <Link href={`/products/${product.slug}`} className="relative block h-72 bg-surface-container">
+                  <Link
+                    href={`/products/${product.slug}`}
+                    aria-label={productCardLinkLabel(product.name)}
+                    className="relative block h-72 bg-surface-container"
+                  >
                     <Photo src={product.image} alt={product.imageAlt} sizes="33vw" />
                   </Link>
                   <div className="absolute top-3 right-3 z-10">
                     <WishlistButton
                       productId={product.id}
+                      productName={product.name}
                       saved={savedIds.has(product.id)}
                       signedIn={signedIn}
                       variant="card"
@@ -307,11 +318,13 @@ async function Shop({
                 <div className="flex flex-1 flex-col gap-3 p-4">
                   <p className="font-body text-label-sm uppercase text-secondary">{product.latin}</p>
                   <h2 className="font-display text-headline-sm text-primary">
-                    <Link href={`/products/${product.slug}`}>{product.name}</Link>
+                    <Link href={`/products/${product.slug}`} aria-label={productCardLinkLabel(product.name)}>
+                      {product.name}
+                    </Link>
                   </h2>
                   <p className="font-body text-body text-primary">{formatMoney(product.priceCents)}</p>
                   <p className="font-body text-xs text-on-surface-variant">{product.stock} in this batch</p>
-                  <AddButton productId={product.id} stock={product.stock} />
+                  <AddButton productId={product.id} productName={product.name} stock={product.stock} />
                 </div>
               </article>
             ))}
@@ -333,6 +346,7 @@ async function Shop({
                       sort: query.sort,
                       page: currentPage - 1,
                     })}
+                    aria-label={paginationPreviousLabel(currentPage - 1)}
                     className="inline-flex h-9 items-center justify-center rounded-[0.125rem] bg-surface-container px-3 text-primary transition-colors hover:bg-surface-high"
                   >
                     Previous
@@ -355,6 +369,7 @@ async function Shop({
                       sort: query.sort,
                       page: currentPage + 1,
                     })}
+                    aria-label={paginationNextLabel(currentPage + 1)}
                     className="inline-flex h-9 items-center justify-center rounded-[0.125rem] bg-surface-container px-3 text-primary transition-colors hover:bg-surface-high"
                   >
                     Next
@@ -369,6 +384,7 @@ async function Shop({
                 )}
               </div>
               <p className="font-body text-label tracking-wider text-on-surface-variant" aria-live="polite">
+                <span className="sr-only">{paginationPageLabel(currentPage, pages)}. </span>
                 {currentPage} of {pages}
               </p>
             </nav>
