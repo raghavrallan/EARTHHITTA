@@ -335,6 +335,14 @@ assertion: Admin /admin/content edits botanicals, craft_steps, and editorial_pag
 ```
 
 ```feature
+id: customer-detail
+status: built
+code: supabase/migrations/20261225010000_customer_notes.sql, lib/customer-notes.ts, app/admin/customers/page.tsx, app/admin/customers/[id]/page.tsx, app/admin/customers/[id]/actions.ts
+test:
+assertion: Admin /admin/customers/[id] shows profile summary, deep-links to /admin/orders?q=<email>, and reads/writes admin-only customer_notes behind requireAdmin and is_admin() RLS; notes never live on profiles; set_customer_role stays unchanged.
+```
+
+```feature
 id: announcement
 status: tested
 code: lib/announcement.ts, lib/queries/frame.ts, lib/queries/home.ts, app/admin/settings/page.tsx

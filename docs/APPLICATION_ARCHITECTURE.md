@@ -7,6 +7,7 @@ app/                routes, loading and error UI, route handlers
 components/         storefront and admin presentation
 app/admin/error.tsx desk-scoped error boundary (section name + retry; storefront `app/error.tsx` unchanged)
 app/admin/orders/   orders list + `[id]` pack slip, return confirm, and manual refund notes (`detail.ts` / `refund-notes.ts` loaders; print hides desk chrome and the refund/return sections)
+app/admin/customers/ customers list + `[id]` detail (orders deep-link + admin-only `customer_notes`)
 lib/supabase/       browser, cookie, and public clients
 lib/queries/        server reads
 lib/email/          Wave 3B: outbox enqueue/send/runner (`outbox.ts`), Resend provider, HTML-escaped templates, payment/ops hooks (`hooks.ts`), admin outbox helpers (`admin-outbox.ts`); desk `/admin/email`; cron `/api/ops/email`
@@ -18,6 +19,7 @@ lib/discounts.ts    Wave 3E.3: normalize/compute/map discount helpers for checko
 lib/promo-desk.ts   Wave 3E.4: promo form validation (no z.coerce.number), IST datetime-local, error mapping; desk `/admin/promos`
 lib/checkout-ux.ts  Wave 3E.5: shared cart/checkout stock + ₹199 / post-discount gate (no silent qty truncation)
 lib/content-cms.ts  Wave 3F.2: botanicals / craft_steps / editorial_pages validation (no z.coerce.number), error mapping; desk `/admin/content`
+lib/customer-notes.ts Wave 3F.3: UUID parse, note-body Zod, orders deep-link, error mapping; desk `/admin/customers/[id]`
 lib/desk-helpers.ts desk list paging (DESK_PAGE_SIZE 100), search or-filters, draft cookies
 lib/commerce.ts     cart and order actions shared by the UI
 lib/validation.ts   Zod schemas
