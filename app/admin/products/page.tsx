@@ -123,6 +123,14 @@ async function AdminProducts({
     unitsSold: sold.get(product.id) ?? 0,
     low: product.stock <= threshold,
   }));
+  const editingBulkProduct: BulkCatalogProduct | undefined = editingProduct
+    ? {
+        ...editingProduct,
+        collectionName: collectionName.get(editingProduct.collection_id) ?? "—",
+        unitsSold: sold.get(editingProduct.id) ?? 0,
+        low: editingProduct.stock <= threshold,
+      }
+    : undefined;
 
   return (
     <div className="flex flex-col gap-6">
@@ -168,7 +176,7 @@ async function AdminProducts({
         <BulkCatalogPanel
           products={bulkProducts}
           collections={collections}
-          editingProduct={editingProduct}
+          editingProduct={editingBulkProduct}
           draft={draft}
           editingOffPage={editingOffPage}
         />

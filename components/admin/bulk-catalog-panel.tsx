@@ -41,7 +41,7 @@ export function BulkCatalogPanel({
 }: {
   products: BulkCatalogProduct[];
   collections: CollectionOption[];
-  editingProduct?: FormulationDraft;
+  editingProduct?: BulkCatalogProduct;
   draft?: FormulationFormDraft | null;
   editingOffPage?: boolean;
 }) {
@@ -61,19 +61,10 @@ export function BulkCatalogPanel({
       selected.has(editingProduct.id) &&
       !onPage.some((product) => product.id === editingProduct.id)
     ) {
-      return [
-        {
-          ...editingProduct,
-          collectionName:
-            collections.find((collection) => collection.id === editingProduct.collection_id)?.name ?? "—",
-          unitsSold: 0,
-          low: false,
-        },
-        ...onPage,
-      ];
+      return [editingProduct, ...onPage];
     }
     return onPage;
-  }, [products, selected, editingOffPage, editingProduct, collections]);
+  }, [products, selected, editingOffPage, editingProduct]);
 
   function toggleOne(id: string) {
     setPending(null);
@@ -285,14 +276,12 @@ export function BulkCatalogPanel({
               </td>
               <ProductCells
                 name={editingProduct.name}
-                collectionName={
-                  collections.find((collection) => collection.id === editingProduct.collection_id)?.name ?? "—"
-                }
+                collectionName={editingProduct.collectionName}
                 priceCents={editingProduct.price_cents}
                 stock={editingProduct.stock}
                 published={editingProduct.published}
-                unitsSold={0}
-                low={false}
+                unitsSold={editingProduct.unitsSold}
+                low={editingProduct.low}
               />
               <td className={deskCell}>
                 <FormulationDialog
@@ -396,7 +385,6 @@ function BulkConfirmForm({
 
   return (
     <form action={formAction} className="inline">
-      <input type="hidden" name="returnTo" value="/admin/products" />
       {productIds.map((id) => (
         <input key={id} type="hidden" name="productIds" value={id} />
       ))}

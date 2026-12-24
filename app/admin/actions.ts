@@ -535,6 +535,7 @@ export async function bulkSetProductStock(formData: FormData): Promise<void> {
   }
 
   const deltas = computeBulkStockDeltas(rows, nextStock);
+  let adjusted = 0;
   for (const item of deltas) {
     const { error: adjustError } = await supabase.rpc("admin_adjust_product_stock", {
       p_product_id: item.productId,
@@ -542,8 +543,12 @@ export async function bulkSetProductStock(formData: FormData): Promise<void> {
       p_reason: "bulk",
     });
     if (adjustError) {
+      if (adjusted > 0) {
+        revalidateBulkCatalogPaths();
+      }
       notice(back, "The selected stock levels could not be updated.");
     }
+    adjusted += 1;
   }
 
   revalidateBulkCatalogPaths();
