@@ -60,7 +60,7 @@ Phase 3 Wave **3E** shipped 5/5 into `shop-on-supabase` (inventory ledger, promo
 | Admin promo desk `/admin/promos` | [#129](https://github.com/raghavrallan/EARTHHITTA/pull/129) (3E.4) |
 | Cart & checkout stock/promo UX guardrails | [#131](https://github.com/raghavrallan/EARTHHITTA/pull/131) (3E.5) |
 
-**Still open from this roadmap:** §1.12–1.14 (phone layout, a11y names, IST reporting) and remaining §2 / §3 items not covered by Waves 3A–3E / 3F.1–3F.3 (desk phone/a11y, security/a11y/CWV → Phase 3 waves 3F.4–3G). Settings copy (§2.3), home CMS (§3.12), and customer detail/notes (§2.4 / §3.7) shipped in 3F.1–3F.3.
+**Still open from this roadmap:** §1.12–1.13 (phone layout, a11y names) and remaining §2 / §3 items not covered by Waves 3A–3E / 3F.1–3F.4 (desk phone/a11y, security/a11y/CWV → Phase 3 waves 3F.5–3G). Settings copy (§2.3), home CMS (§3.12), customer detail/notes (§2.4 / §3.7), and IST reporting (§1.14) shipped in 3F.1–3F.4.
 
 Security findings that are already fixed (payment check on fulfill, self-role and last-admin guards, minimum order on the settings form, image host checks, `enqueue_ops_job` limited to the service role) stay in [ADMIN_AUDIT.md](ADMIN_AUDIT.md). Sections below keep the original walk wording as the historical record.
 
@@ -296,7 +296,7 @@ The cards say "Excludes cancelled". The previous-period comparison is omitted wh
 
 **Priority:** P1.
 
-### 1.14 The reporting window is UTC — P2 — S
+### 1.14 The reporting window is UTC — P2 — S — **Shipped (Phase 3 PR 3F.4)**
 
 **Where:** `dashboardRange` and `windowBounds` in [`app/admin/desk.ts`](../../app/admin/desk.ts). Both use `toISOString()` and a `Z` suffix. The store is INR, and shipping is India (`docs/OPERATIONS.md`).
 
@@ -309,6 +309,8 @@ The cards say "Excludes cancelled". The previous-period comparison is omitted wh
 **Risk:** Read. Historical totals for the same dates will move by a few hours once, which should be noted in the changelog when it ships.
 
 **Priority:** P2.
+
+**Shipped:** Phase 3 PR 3F.4 — `dashboardRange` / `windowBounds` / `ordersDateIsoBounds` and dashboard daily bars use Asia/Kolkata (`UTC+5:30`); From/To labeled `(IST)`. One-time historical bar shift noted in [CHANGELOG.md](CHANGELOG.md).
 
 ### 1.15 A thrown desk error uses the shop error page — P2 — S — **Shipped** ([#80](https://github.com/raghavrallan/EARTHHITTA/pull/80) / 3A.5)
 

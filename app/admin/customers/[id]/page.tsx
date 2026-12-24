@@ -6,7 +6,7 @@ import {
   addCustomerNote,
   deleteCustomerNote,
 } from "@/app/admin/customers/[id]/actions";
-import { customerPhoneLabel, fetchAllCsvRows, isPaidRevenueOrder } from "@/app/admin/desk";
+import { customerPhoneLabel, fetchAllCsvRows, isPaidRevenueOrder, istCalendarDay } from "@/app/admin/desk";
 import { DeskNotice, DeskPanel, EmptyNote, MetricCard } from "@/app/admin/desk-ui";
 import { formatOrderDate } from "@/components/account/order-card";
 import { RouteLoading } from "@/components/storefront/route-loading";
@@ -128,7 +128,7 @@ async function CustomerDetail({
   const phoneLabel = customerPhoneLabel({
     hasOrder: orders.length > 0,
     phone: latestPhone,
-    lastOrder: orders[0]?.created_at.slice(0, 10) ?? null,
+    lastOrder: orders[0] ? (istCalendarDay(orders[0].created_at) || orders[0].created_at.slice(0, 10)) : null,
     orderCount: nonCancelled.length,
     spentCents,
   });

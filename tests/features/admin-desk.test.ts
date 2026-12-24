@@ -145,7 +145,7 @@ test("orders date window keeps each valid end; both blank means no limit", () =>
   assert.doesNotThrow(() => ordersDateWindow({ from: "", to: "2026-12-02" }));
   assert.deepEqual(ordersDateWindow({ from: "", to: "2026-12-02" }), { to: "2026-12-02" });
   assert.deepEqual(ordersDateIsoBounds({ to: "2026-12-02" }), {
-    end: "2026-12-02T23:59:59.999Z",
+    end: "2026-12-02T18:29:59.999Z",
   });
 
   assert.deepEqual(ordersDateWindow({ from: "2026-12-08", to: "2026-12-01" }), {
@@ -157,8 +157,8 @@ test("orders date window keeps each valid end; both blank means no limit", () =>
     to: "2026-12-01",
   });
   assert.deepEqual(ordersDateIsoBounds({ from: "2026-12-01", to: "2026-12-01" }), {
-    start: "2026-12-01T00:00:00.000Z",
-    end: "2026-12-01T23:59:59.999Z",
+    start: "2026-11-30T18:30:00.000Z",
+    end: "2026-12-01T18:29:59.999Z",
   });
 
   assert.doesNotThrow(() => ordersDateWindow({ from: "2026-12-01", to: "2026-02-30" }));
@@ -197,7 +197,7 @@ test("orders date window keeps each valid end; both blank means no limit", () =>
   const toOnly = ordersDateWindow({ to: "2026-12-02" });
   assert.ok(toOnly);
   const toBounds = ordersDateIsoBounds(toOnly);
-  assert.equal(toBounds.end, "2026-12-02T23:59:59.999Z");
+  assert.equal(toBounds.end, "2026-12-02T18:29:59.999Z");
   assert.deepEqual(
     fixtures
       .filter((row) => toBounds.start === undefined || row.created_at >= toBounds.start)
@@ -241,13 +241,13 @@ test("applyOrdersDateWindow applies only the ends that exist on a shared query b
   const fromOnly = fakeQuery();
   applyOrdersDateWindow(fromOnly, { from: "2026-12-02" });
   assert.deepEqual(fromOnly.calls, [
-    { method: "gte", column: "created_at", value: "2026-12-02T00:00:00.000Z" },
+    { method: "gte", column: "created_at", value: "2026-12-01T18:30:00.000Z" },
   ]);
 
   const toOnly = fakeQuery();
   applyOrdersDateWindow(toOnly, { to: "2026-12-02" });
   assert.deepEqual(toOnly.calls, [
-    { method: "lte", column: "created_at", value: "2026-12-02T23:59:59.999Z" },
+    { method: "lte", column: "created_at", value: "2026-12-02T18:29:59.999Z" },
   ]);
 
   const blank = fakeQuery();
@@ -258,8 +258,8 @@ test("applyOrdersDateWindow applies only the ends that exist on a shared query b
   const both = fakeQuery();
   applyOrdersDateWindow(both, { from: "2026-12-01", to: "2026-12-02" });
   assert.deepEqual(both.calls, [
-    { method: "gte", column: "created_at", value: "2026-12-01T00:00:00.000Z" },
-    { method: "lte", column: "created_at", value: "2026-12-02T23:59:59.999Z" },
+    { method: "gte", column: "created_at", value: "2026-11-30T18:30:00.000Z" },
+    { method: "lte", column: "created_at", value: "2026-12-02T18:29:59.999Z" },
   ]);
 });
 
@@ -531,8 +531,8 @@ test("the dashboard counts non-cancelled orders inside the selected dates", () =
     to: "2026-12-03",
   });
   assert.deepEqual(windowBounds("2026-12-08", "2026-12-08"), {
-    start: "2026-12-08T00:00:00.000Z",
-    end: "2026-12-08T23:59:59.999Z",
+    start: "2026-12-07T18:30:00.000Z",
+    end: "2026-12-08T18:29:59.999Z",
   });
   assert.deepEqual(previousWindow("2026-12-01", "2026-12-03"), { from: "2026-11-28", to: "2026-11-30" });
   assert.deepEqual(previousWindow("2026-12-01", "2026-12-01"), { from: "2026-11-30", to: "2026-11-30" });
@@ -647,8 +647,8 @@ test("dashboard money counts paid non-cancelled only; order counts stay non-canc
     to: "2026-12-03",
   });
   assert.deepEqual(windowBounds("2026-12-08", "2026-12-08"), {
-    start: "2026-12-08T00:00:00.000Z",
-    end: "2026-12-08T23:59:59.999Z",
+    start: "2026-12-07T18:30:00.000Z",
+    end: "2026-12-08T18:29:59.999Z",
   });
   assert.deepEqual(previousWindow("2026-12-01", "2026-12-03"), { from: "2026-11-28", to: "2026-11-30" });
   assert.deepEqual(previousWindow("2026-12-01", "2026-12-01"), { from: "2026-11-30", to: "2026-11-30" });
@@ -744,12 +744,12 @@ test("desk date window: from-only, to-only, both, inclusive edges, invalid input
   });
   // inclusive same-day bounds (start of from day through end of to day)
   assert.deepEqual(windowBounds("2026-12-01", "2026-12-01"), {
-    start: "2026-12-01T00:00:00.000Z",
-    end: "2026-12-01T23:59:59.999Z",
+    start: "2026-11-30T18:30:00.000Z",
+    end: "2026-12-01T18:29:59.999Z",
   });
   assert.deepEqual(windowBounds("2026-12-01", "2026-12-03"), {
-    start: "2026-12-01T00:00:00.000Z",
-    end: "2026-12-03T23:59:59.999Z",
+    start: "2026-11-30T18:30:00.000Z",
+    end: "2026-12-03T18:29:59.999Z",
   });
   // invalid day strings (wrong shape) are treated as unset for that end; no throw
   assert.deepEqual(dashboardRange({ from: "12-01-2026", to: "not-a-day" }, today), {
@@ -1077,8 +1077,8 @@ test("isPaidRevenueOrder and dashboard figures count paid non-cancelled only", (
     to: "2026-12-03",
   });
   assert.deepEqual(windowBounds("2026-12-08", "2026-12-08"), {
-    start: "2026-12-08T00:00:00.000Z",
-    end: "2026-12-08T23:59:59.999Z",
+    start: "2026-12-07T18:30:00.000Z",
+    end: "2026-12-08T18:29:59.999Z",
   });
   assert.deepEqual(previousWindow("2026-12-01", "2026-12-03"), { from: "2026-11-28", to: "2026-11-30" });
   assert.deepEqual(previousWindow("2026-12-01", "2026-12-01"), { from: "2026-11-30", to: "2026-11-30" });
@@ -1304,8 +1304,8 @@ test("orders list and CSV export honor status=expired alongside q, from, and to"
   });
   assert.deepEqual(expired.calls, [
     { method: "eq", column: "status", value: "expired" },
-    { method: "gte", column: "created_at", value: "2026-12-01T00:00:00.000Z" },
-    { method: "lte", column: "created_at", value: "2026-12-02T23:59:59.999Z" },
+    { method: "gte", column: "created_at", value: "2026-11-30T18:30:00.000Z" },
+    { method: "lte", column: "created_at", value: "2026-12-02T18:29:59.999Z" },
   ]);
   assert.equal(
     withQuery("/admin/orders/export", {
@@ -1324,7 +1324,7 @@ test("orders list and CSV export honor status=expired alongside q, from, and to"
   const unknownStatus = fakeQuery();
   applyOrdersDeskFilters(unknownStatus, { status: "shipped", from: "2026-12-01", to: "" });
   assert.deepEqual(unknownStatus.calls, [
-    { method: "gte", column: "created_at", value: "2026-12-01T00:00:00.000Z" },
+    { method: "gte", column: "created_at", value: "2026-11-30T18:30:00.000Z" },
   ]);
 
   const csv = ordersCsv([

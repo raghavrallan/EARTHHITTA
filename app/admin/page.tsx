@@ -6,6 +6,7 @@ import {
   dashboardFigures,
   dashboardRange,
   isPaidRevenueOrder,
+  istCalendarDay,
   previousWindow,
   windowBounds,
 } from "@/app/admin/desk";
@@ -151,7 +152,7 @@ async function AdminHome({
 
   const byDay = new Map<string, number>();
   for (const order of paid) {
-    const day = order.created_at.slice(0, 10);
+    const day = istCalendarDay(order.created_at);
     byDay.set(day, (byDay.get(day) ?? 0) + order.total_cents);
   }
   const days = [...byDay.entries()].sort(([left], [right]) => left.localeCompare(right));
@@ -187,11 +188,11 @@ async function AdminHome({
       ) : null}
       <form method="get" className="flex w-fit max-w-full flex-wrap items-end gap-3 rounded-full border border-outline-variant bg-surface-low px-4 py-2">
         <label className="font-body text-label-sm uppercase tracking-wider text-primary">
-          From
+          From (IST)
           <input type="date" name="from" defaultValue={from} className="mt-1 block rounded-[0.125rem] border border-outline-variant bg-surface px-3 py-2 font-body text-body" />
         </label>
         <label className="font-body text-label-sm uppercase tracking-wider text-primary">
-          To
+          To (IST)
           <input type="date" name="to" defaultValue={to} className="mt-1 block rounded-[0.125rem] border border-outline-variant bg-surface px-3 py-2 font-body text-body" />
         </label>
         <button className="rounded-full bg-primary-container px-4 py-2 font-body text-label-sm uppercase tracking-wider text-on-primary">Apply</button>
@@ -232,7 +233,7 @@ async function AdminHome({
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-2xl border border-outline-variant/70 bg-surface-low p-5">
           <h2 className="font-display text-headline-sm text-primary">Revenue by day</h2>
-          <p className="mt-1 font-body text-body text-on-surface-variant">Paid orders only.</p>
+          <p className="mt-1 font-body text-body text-on-surface-variant">Paid orders only (IST calendar days).</p>
           {days.length === 0 ? (
             <EmptyNote className="mt-3">No paid orders in this range.</EmptyNote>
           ) : (

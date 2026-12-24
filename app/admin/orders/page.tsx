@@ -6,6 +6,7 @@ import {
   applyOrdersDateWindow,
   canCancelOrder,
   canFulfillOrder,
+  istCalendarDay,
   ordersDateWindow,
   parseOrdersDeskQuery,
   shipmentDeskLabel,
@@ -183,7 +184,7 @@ async function AdminOrders({
           </select>
         </label>
         <label className="font-body text-label-sm uppercase tracking-wider text-primary">
-          From
+          From (IST)
           <input
             type="date"
             name="from"
@@ -192,7 +193,7 @@ async function AdminOrders({
           />
         </label>
         <label className="font-body text-label-sm uppercase tracking-wider text-primary">
-          To
+          To (IST)
           <input
             type="date"
             name="to"
@@ -209,11 +210,11 @@ async function AdminOrders({
         <p className="font-body text-body text-on-surface-variant">
           {query ? `Matching “${query}”. ` : null}
           {dateWindow?.from && dateWindow.to
-            ? `Dates ${dateWindow.from} to ${dateWindow.to}. `
+            ? `Dates ${dateWindow.from} to ${dateWindow.to} (IST). `
             : dateWindow?.from
-              ? `On or after ${dateWindow.from}. `
+              ? `On or after ${dateWindow.from} (IST). `
               : dateWindow?.to
-                ? `Up to and including ${dateWindow.to}. `
+                ? `Up to and including ${dateWindow.to} (IST). `
                 : null}
           <Link
             href={withQuery("/admin/orders", { status: status || undefined })}
@@ -267,7 +268,7 @@ async function AdminOrders({
               const shortId = order.id.slice(0, 8);
               return (
                 <tr key={order.id}>
-                  <td className={`${deskCell} whitespace-nowrap`}>{order.created_at.slice(0, 10)}</td>
+                  <td className={`${deskCell} whitespace-nowrap`}>{istCalendarDay(order.created_at) || order.created_at.slice(0, 10)}</td>
                   <td className={deskCell}><Link href={`/admin/orders/${order.id}`} className="text-primary underline-offset-2 hover:underline">{order.full_name}</Link></td>
                   <td className={deskCell}>{order.email}</td>
                   <td className={`${deskCell} max-w-56`}>
