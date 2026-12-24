@@ -20,9 +20,9 @@ Forgot-password sends a recovery link to `/auth/callback?next=/reset-password`. 
 | --- | --- |
 | Visitor | Read the published catalog, journal, story, and policies. Join the newsletter. |
 | Customer | Everything a visitor can do, plus a bag, checkout, own orders, and a review after a purchase. Own shipment tracking is via `get_own_order_shipment` only (status, courier, awb)—not a select on `shipments`, so `last_error` and `label_url` stay hidden. |
-| Admin | The customer actions, plus the desk: orders, formulations, customers, collections, reviews (moderate via `delete_review`), journal, and search entries. Admin select on `shipments` (`shipments_admin`) is unchanged. |
+| Admin | The customer actions, plus the desk: orders, formulations, customers, collections, reviews (moderate via `delete_review`), journal, search entries, and manual refund notes on `/admin/orders/[id]`. Admin select on `shipments` (`shipments_admin`) is unchanged. Admin select/insert on `order_refund_notes` via `is_admin()`. |
 
-`/admin` redirects anyone who is not an admin to `/account`. Server actions call `requireAdmin()` again. Row Level Security is the third check. The desk header Sign out control calls the same `signOut` action as the shop account menu and clears the session cookies the same way. `/admin/orders/[id]` is a read-only pack slip: the page calls `requireAdmin()` and loads with the cookie-session client so `is_admin()` RLS applies; it does not use the service-role client.
+`/admin` redirects anyone who is not an admin to `/account`. Server actions call `requireAdmin()` again. Row Level Security is the third check. The desk header Sign out control calls the same `signOut` action as the shop account menu and clears the session cookies the same way. `/admin/orders/[id]` is a pack slip plus an admin-only manual refund notes ledger: the page and `appendOrderRefundNote` call `requireAdmin()` and use the cookie-session client so `is_admin()` RLS applies; they do not use the service-role client. Anon and customers cannot select or insert `order_refund_notes`.
 
 ## What is not signed in
 
