@@ -2,7 +2,8 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { stockFilterParam, withQuery } from "@/app/admin/desk";
-import { DeskNotice, DeskTable, deskCell, deskHead, EmptyNote, IncompleteNote, LowMark } from "@/app/admin/desk-ui";
+import { DeskNotice, EmptyNote, IncompleteNote } from "@/app/admin/desk-ui";
+import { BulkCatalogPanel, type BulkCatalogProduct } from "@/components/admin/bulk-catalog-panel";
 import { ClearDeskDraft } from "@/components/admin/clear-desk-draft";
 import { FormulationDialog, type FormulationDraft, type FormulationFormDraft } from "@/components/admin/formulation-dialog";
 import { RouteLoading } from "@/components/storefront/route-loading";
@@ -16,7 +17,6 @@ import {
   pageRange,
   PRODUCT_DRAFT_COOKIE,
 } from "@/lib/desk-helpers";
-import { formatMoney } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 
 interface CollectionOption {
@@ -113,6 +113,16 @@ async function AdminProducts({
   const hasMore = (productsResult.count ?? 0) > page * DESK_PAGE_SIZE;
   const filterActive = Boolean(query) || stock === "low";
   const listQuery = { q: query || undefined, stock: stock || undefined };
+  const editingOffPage = Boolean(
+    editingProduct && !products.some((product) => product.id === editingProduct.id),
+  );
+
+  const bulkProducts: BulkCatalogProduct[] = products.map((product) => ({
+    ...product,
+    collectionName: collectionName.get(product.collection_id) ?? "—",
+    unitsSold: sold.get(product.id) ?? 0,
+    low: product.stock <= threshold,
+  }));
 
   return (
     <div className="flex flex-col gap-6">
@@ -146,7 +156,7 @@ async function AdminProducts({
           nextHref={hasMore ? withQuery("/admin/products", { ...listQuery, page: String(page + 1) }) : undefined}
         />
       ) : null}
-      {products.length === 0 ? (
+      {products.length === 0 && !editingOffPage ? (
         <EmptyNote>
           {filterActive
             ? stock === "low" && !query
@@ -155,70 +165,13 @@ async function AdminProducts({
             : "No formulations yet."}
         </EmptyNote>
       ) : (
-        <DeskTable className="min-w-[52rem]">
-          <thead>
-            <tr>
-              <th scope="col" className={deskHead}>Name</th>
-              <th scope="col" className={deskHead}>Collection</th>
-              <th scope="col" className={deskHead}>Price</th>
-              <th scope="col" className={deskHead}>Stock</th>
-              <th scope="col" className={deskHead}>Published</th>
-              <th scope="col" className={deskHead}>Units sold (paid)</th>
-              <th scope="col" className={deskHead}>
-                <span className="sr-only">Edit</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {editingProduct && !products.some((product) => product.id === editingProduct.id) ? (
-              <tr className="bg-surface-container">
-                <td className={deskCell}>{editingProduct.name}</td>
-                <td className={deskCell}>{collectionName.get(editingProduct.collection_id) ?? "—"}</td>
-                <td className={`${deskCell} tabular-nums`}>{formatMoney(editingProduct.price_cents)}</td>
-                <td className={`${deskCell} tabular-nums`}>{editingProduct.stock}</td>
-                <td className={deskCell}>{editingProduct.published ? "Published" : "Hidden"}</td>
-                <td className={`${deskCell} tabular-nums`}>{sold.get(editingProduct.id) ?? 0}</td>
-                <td className={deskCell}>
-                  <FormulationDialog
-                    product={editingProduct}
-                    collections={collections}
-                    returnTo="/admin/products"
-                    trigger="Editing"
-                    draft={draft}
-                    autoOpen
-                  />
-                </td>
-              </tr>
-            ) : null}
-            {products.map((product) => {
-              const low = product.stock <= threshold;
-              const openThis = editingProduct?.id === product.id;
-              return (
-                <tr key={product.id}>
-                  <td className={deskCell}>{product.name}</td>
-                  <td className={deskCell}>{collectionName.get(product.collection_id) ?? "—"}</td>
-                  <td className={`${deskCell} tabular-nums`}>{formatMoney(product.price_cents)}</td>
-                  <td className={`${deskCell} tabular-nums`}>
-                    {product.stock}
-                    {low ? <LowMark /> : null}
-                  </td>
-                  <td className={deskCell}>{product.published ? "Published" : "Hidden"}</td>
-                  <td className={`${deskCell} tabular-nums`}>{sold.get(product.id) ?? 0}</td>
-                  <td className={deskCell}>
-                    <FormulationDialog
-                      product={product}
-                      collections={collections}
-                      returnTo="/admin/products"
-                      trigger={openThis ? "Editing" : "Edit"}
-                      draft={openThis ? draft : null}
-                      autoOpen={openThis}
-                    />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </DeskTable>
+        <BulkCatalogPanel
+          products={bulkProducts}
+          collections={collections}
+          editingProduct={editingProduct}
+          draft={draft}
+          editingOffPage={editingOffPage}
+        />
       )}
     </div>
   );

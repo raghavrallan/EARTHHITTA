@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3E.2 — bulk publish & stock adjust on /admin/products)
+
+- Pure helpers in `lib/bulk-catalog.ts`: validate/dedupe product UUIDs, validate `publish` / `archive` / `set_stock` inputs (non-negative integer stock 0..10000), and `computeBulkStockDeltas` so unchanged stock skips ledger writes.
+- Server actions `bulkPublishProducts`, `bulkArchiveProducts`, `bulkSetProductStock` in `app/admin/actions.ts` behind `requireAdmin()`; selected ids only; stock set uses `admin_adjust_product_stock` with `p_reason: "bulk"` (no new migration — `bulk` already allowed by `20261224230000_stock_ledger.sql`); revalidates `/admin/products`, `/shop`, and layout.
+- `/admin/products` multi-select UI (`components/admin/bulk-catalog-panel.tsx`): per-row checkboxes, select-all / clear, selected-count action bar, confirmation panel listing affected product names before submit; success/error via desk notice.
+- Docs: PAGE_INVENTORY, FEATURE_MAP (`bulk-catalog` as `built`; test monitor owns tests), CHANGELOG. Screenshot: `docs/audit/screenshots/p3-3e2-bulk-catalog.png`.
+
 ## 2026-12-24 (Phase 3 PR 3E.1 — immutable stock_ledger wired into all stock movers)
 
 - New migration `20261224230000_stock_ledger.sql`: append-only `stock_ledger` (`delta <> 0`, reasons `place`/`cancel`/`expire`/`return`/`adjust`/`bulk`); admin SELECT via `is_admin()`; anon/authenticated INSERT/UPDATE/DELETE revoked; BEFORE UPDATE trigger rejects mutation (`stock_ledger is append-only`) except the FK `orders` `ON DELETE SET NULL` that nulls `order_id` only after the order row is gone; product FK `ON DELETE CASCADE` kept for fixture cleanup.

@@ -25,6 +25,10 @@ import { supabaseUrl } from "@/lib/env";
 import { formulationRemoval, formulationReturn, publishedFlag } from "@/lib/errors";
 import { parseMoneyCents, rupeesToPaise } from "@/lib/money";
 import { assignedRole } from "@/lib/navigation";
+import {
+  computeBulkStockDeltas,
+  validateBulkCatalogMutation,
+} from "@/lib/bulk-catalog";
 import { shouldRecordStockDelta } from "@/lib/stock-ledger";
 import {
   PRODUCT_IMAGES_BUCKET,
@@ -428,6 +432,131 @@ export async function setProductListed(formData: FormData): Promise<void> {
   }
   revalidatePath("/", "layout");
   notice(back, published ? "Formulation is on the shop again." : "Formulation archived. It is hidden from the shop.");
+}
+
+function revalidateBulkCatalogPaths(): void {
+  revalidatePath("/admin/products");
+  revalidatePath("/shop");
+  revalidatePath("/", "layout");
+}
+
+/** Bulk publish selected formulations (selected ids only). */
+export async function bulkPublishProducts(formData: FormData): Promise<void> {
+  await requireAdmin();
+  const back = "/admin/products" as const;
+  const parsed = validateBulkCatalogMutation({
+    action: "publish",
+    productIds: formData.getAll("productIds"),
+  });
+  if (!parsed.ok) {
+    notice(back, parsed.error);
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("products")
+    .update({ published: true })
+    .in("id", parsed.data.productIds);
+  if (error) {
+    notice(back, "The selected formulations could not be published.");
+  }
+
+  revalidateBulkCatalogPaths();
+  const count = parsed.data.productIds.length;
+  notice(
+    back,
+    count === 1
+      ? "1 formulation is on the shop again."
+      : `${count} formulations are on the shop again.`,
+  );
+}
+
+/** Bulk archive selected formulations (selected ids only; no deletes). */
+export async function bulkArchiveProducts(formData: FormData): Promise<void> {
+  await requireAdmin();
+  const back = "/admin/products" as const;
+  const parsed = validateBulkCatalogMutation({
+    action: "archive",
+    productIds: formData.getAll("productIds"),
+  });
+  if (!parsed.ok) {
+    notice(back, parsed.error);
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("products")
+    .update({ published: false })
+    .in("id", parsed.data.productIds);
+  if (error) {
+    notice(back, "The selected formulations could not be archived.");
+  }
+
+  revalidateBulkCatalogPaths();
+  const count = parsed.data.productIds.length;
+  notice(
+    back,
+    count === 1
+      ? "1 formulation archived. It is hidden from the shop."
+      : `${count} formulations archived. They are hidden from the shop.`,
+  );
+}
+
+/**
+ * Bulk set stock for selected formulations.
+ * Ledger rows use `admin_adjust_product_stock` with reason `bulk` only when stock changes.
+ */
+export async function bulkSetProductStock(formData: FormData): Promise<void> {
+  await requireAdmin();
+  const back = "/admin/products" as const;
+  const parsed = validateBulkCatalogMutation({
+    action: "set_stock",
+    productIds: formData.getAll("productIds"),
+    stock: formData.get("stock"),
+  });
+  if (!parsed.ok) {
+    notice(back, parsed.error);
+  }
+  if (parsed.data.action !== "set_stock") {
+    notice(back, "Choose a bulk action.");
+  }
+
+  const nextStock = parsed.data.stock;
+  const productIds = parsed.data.productIds;
+  const supabase = await createClient();
+  const existing = await supabase.from("products").select("id, stock").in("id", productIds);
+  if (existing.error) {
+    notice(back, "The selected formulations could not be updated.");
+  }
+
+  const rows = (existing.data ?? []) as { id: string; stock: number }[];
+  if (rows.length !== productIds.length) {
+    notice(back, "One or more selected formulations could not be found.");
+  }
+
+  const deltas = computeBulkStockDeltas(rows, nextStock);
+  for (const item of deltas) {
+    const { error: adjustError } = await supabase.rpc("admin_adjust_product_stock", {
+      p_product_id: item.productId,
+      p_new_stock: item.nextStock,
+      p_reason: "bulk",
+    });
+    if (adjustError) {
+      notice(back, "The selected stock levels could not be updated.");
+    }
+  }
+
+  revalidateBulkCatalogPaths();
+  if (deltas.length === 0) {
+    notice(back, "Stock was already at that level for the selected formulations.");
+  }
+  const count = deltas.length;
+  notice(
+    back,
+    count === 1
+      ? `1 formulation stock set to ${nextStock}.`
+      : `${count} formulation stock levels set to ${nextStock}.`,
+  );
 }
 
 export async function saveJournal(formData: FormData): Promise<void> {
