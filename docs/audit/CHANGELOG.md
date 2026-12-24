@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3B.1 — email_outbox schema & enqueue)
+
+- New migration `20261224140000_email_outbox.sql`: `email_outbox` table (`template`, `to_email`, nullable `order_id` on delete set null, `payload`, `status` queued/processing/sent/failed, `attempts`, unique `idempotency_key`, `last_error`, `run_after`, `created_at`) with claim index on `(status, run_after)` where queued. Admin-select RLS via `is_admin()`; no anon/customer select/insert/update/delete. Service-role-only `SECURITY DEFINER` `enqueue_email_outbox` (`search_path = public, pg_temp`, PUBLIC/anon/authenticated execute revoked) returns existing id on duplicate `idempotency_key`. Local/CI only until owner applies on hosted. No provider, cron, or order/payment hooks yet (3B.2–3B.5).
+- `lib/email/outbox.ts`: zod-validated `enqueueEmailOutbox` via the service-role client; exports `EmailOutboxStatus`, `EmailOutboxRow`, and enqueue input/result types. Errors stay generic (no recipient/payload/secret logging).
+
 ## 2026-12-24 (docs — Phase 3 Wave 3A sync + www cutover checklist)
 
 - Docs only on `shop-on-supabase`: mark Wave **3A complete (5/5)** — [#72](https://github.com/raghavrallan/EARTHHITTA/pull/72) (`19bdb3d3`), [#75](https://github.com/raghavrallan/EARTHHITTA/pull/75) (`cc989e5e`), [#73](https://github.com/raghavrallan/EARTHHITTA/pull/73) (`87d299eb`), [#78](https://github.com/raghavrallan/EARTHHITTA/pull/78) (`39e35767`), [#80](https://github.com/raghavrallan/EARTHHITTA/pull/80) (`4b27abc7`).
