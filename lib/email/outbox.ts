@@ -80,7 +80,7 @@ export function clampEmailOutboxBatchSize(
     typeof batchSize === "number" && Number.isFinite(batchSize)
       ? Math.trunc(batchSize)
       : EMAIL_OUTBOX_BATCH_DEFAULT;
-  return Math.max(1, Math.min(EMAIL_OUTBOX_BATCH_MAX, raw || EMAIL_OUTBOX_BATCH_DEFAULT));
+  return Math.max(1, Math.min(EMAIL_OUTBOX_BATCH_MAX, raw));
 }
 
 /**

@@ -322,7 +322,7 @@ id: email-outbox-batch-size
 status: built
 code: lib/email/outbox.ts
 test:
-assertion: clampEmailOutboxBatchSize and claim_email_outbox clamp the runner batch to 1 through 10 inclusive with default 10 so a cron tick stays within the Vercel Hobby timeout budget.
+assertion: clampEmailOutboxBatchSize and claim_email_outbox clamp the runner batch to 1 through 10 inclusive; 0 and negatives clamp to 1, undefined and non-finite values use default 10, so a cron tick stays within the Vercel Hobby timeout budget.
 ```
 
 ```feature
