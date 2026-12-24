@@ -25,6 +25,7 @@ const core: NavItem[] = [
   { href: "/admin/customers", label: "Customers", icon: "group" },
   { href: "/admin/products", label: "Formulations", icon: "spa", badge: "lowStock" },
   { href: "/admin/orders", label: "Orders", icon: "receipt_long", badge: "placed" },
+  { href: "/admin/returns", label: "Returns", icon: "assignment_return" },
   { href: "/admin/operations", label: "Delivery", icon: "local_shipping" },
   { href: "/admin/email", label: "Email", icon: "mail" },
 ];
@@ -61,6 +62,7 @@ const sectionTitles: { title: string; test: (pathname: string) => boolean }[] = 
   { title: "Customers", test: (pathname) => pathname.startsWith("/admin/customers") },
   { title: "Formulations", test: (pathname) => pathname.startsWith("/admin/products") },
   { title: "Orders", test: (pathname) => pathname.startsWith("/admin/orders") },
+  { title: "Returns", test: (pathname) => pathname.startsWith("/admin/returns") },
   { title: "Delivery", test: (pathname) => pathname.startsWith("/admin/operations") },
   { title: "Email", test: (pathname) => pathname.startsWith("/admin/email") },
   { title: "Reviews", test: (pathname) => pathname.startsWith("/admin/reviews") },

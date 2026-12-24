@@ -176,6 +176,27 @@ export const orderRefundNoteFormSchema = z.object({
     .max(2000, "Keep the refund note under 2000 characters."),
 });
 
+/** Customer return-request intake (Phase 3C.4). Reason trimmed 1..1000. */
+export const submitReturnRequestSchema = z.object({
+  orderId: z.uuid(),
+  reason: z
+    .string()
+    .trim()
+    .min(1, "Enter a reason for the return.")
+    .max(1000, "Keep the reason under 1000 characters."),
+});
+
+/** Admin approve / reject / complete a return request. Optional note ≤1000. */
+export const adminReturnRequestActionSchema = z.object({
+  requestId: z.uuid(),
+  adminNote: z
+    .string()
+    .trim()
+    .max(1000, "Keep the admin note under 1000 characters.")
+    .optional()
+    .transform((value) => (value && value.length > 0 ? value : undefined)),
+});
+
 /** Desk phone: blank keeps the stored value; otherwise same rule as checkout. */
 export const optionalDeskPhoneSchema = z
   .string()

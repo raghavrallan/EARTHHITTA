@@ -30,9 +30,11 @@ export interface AccountOrder {
   country: string;
   phone: string | null;
   paymentStatus: "unpaid" | "paid" | "failed";
+  /** Set when an admin confirms a post-ship return via mark_order_returned. */
+  returnedAt: string | null;
   awaitingRazorpay: boolean;
   items: AccountOrderItem[];
-  /** Status, courier, awb only — from get_own_order_shipment (never last_error / label_url). */
+  /** Status, courier, awb, updated_at — from get_own_order_shipment (never last_error / label_url). */
   shipment: AccountShipmentTracking | null;
 }
 
@@ -66,12 +68,13 @@ interface RawOrder {
   country: string;
   phone: string | null;
   payment_status: AccountOrder["paymentStatus"];
+  returned_at: string | null;
   razorpay_order_id: string | null;
   order_items: RawItem[] | null;
 }
 
 const orderSelect =
-  "id, status, total_cents, subtotal_cents, shipping_cents, tax_cents, created_at, full_name, line1, city, region, postal_code, country, phone, payment_status, razorpay_order_id, order_items(name, quantity, unit_price_cents, products(slug, image_url, image_alt, summary))";
+  "id, status, total_cents, subtotal_cents, shipping_cents, tax_cents, created_at, full_name, line1, city, region, postal_code, country, phone, payment_status, returned_at, razorpay_order_id, order_items(name, quantity, unit_price_cents, products(slug, image_url, image_alt, summary))";
 
 function firstProduct(value: RawItem["products"]): RawProduct | null {
   if (!value) {
@@ -97,6 +100,7 @@ function mapOrder(row: RawOrder, shipment: AccountShipmentTracking | null = null
     country: row.country,
     phone: row.phone,
     paymentStatus: row.payment_status,
+    returnedAt: row.returned_at ?? null,
     awaitingRazorpay: awaitingPayment(row.payment_status, row.razorpay_order_id),
     items: (row.order_items ?? []).map((item) => {
       const product = firstProduct(item.products);
@@ -125,11 +129,17 @@ async function fetchOwnOrderShipment(
   if (!data) {
     return null;
   }
-  const row = data as { status: string; courier: string | null; awb: string | null };
+  const row = data as {
+    status: string;
+    courier: string | null;
+    awb: string | null;
+    updated_at?: string | null;
+  };
   return {
     status: row.status,
     courier: row.courier ?? null,
     awb: row.awb ?? null,
+    updatedAt: row.updated_at ?? null,
   };
 }
 
@@ -358,4 +368,57 @@ export async function listWishlistProductIds(userId: string | null | undefined):
   } catch {
     return new Set();
   }
+}
+
+export interface AccountReturnRequest {
+  id: string;
+  orderId: string;
+  reason: string;
+  status: "open" | "approved" | "rejected" | "completed";
+  adminNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt: string | null;
+}
+
+interface RawReturnRequest {
+  id: string;
+  order_id: string;
+  reason: string;
+  status: AccountReturnRequest["status"];
+  admin_note: string | null;
+  created_at: string;
+  updated_at: string;
+  resolved_at: string | null;
+}
+
+function mapReturnRequest(row: RawReturnRequest): AccountReturnRequest {
+  return {
+    id: row.id,
+    orderId: row.order_id,
+    reason: row.reason,
+    status: row.status,
+    adminNote: row.admin_note,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    resolvedAt: row.resolved_at,
+  };
+}
+
+/** Owner return requests for one order (newest first). RLS enforces user_id. */
+export async function listAccountReturnRequestsForOrder(
+  userId: string,
+  orderId: string,
+): Promise<AccountReturnRequest[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("return_requests")
+    .select("id, order_id, reason, status, admin_note, created_at, updated_at, resolved_at")
+    .eq("user_id", userId)
+    .eq("order_id", orderId)
+    .order("created_at", { ascending: false });
+  if (error) {
+    throw new Error(error.message);
+  }
+  return ((data ?? []) as RawReturnRequest[]).map(mapReturnRequest);
 }

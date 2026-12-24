@@ -12,6 +12,8 @@ export type AccountShipmentTracking = {
   status: string;
   courier: string | null;
   awb: string | null;
+  /** shipments.updated_at — when status is delivered, anchors the 7-day return window. */
+  updatedAt?: string | null;
 };
 
 export function orderFigures(orders: { status: string; totalCents: number }[]) {
