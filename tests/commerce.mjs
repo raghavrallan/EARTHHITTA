@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 
@@ -3027,6 +3027,402 @@ try {
     `denied enqueue paths should leave exactly 3 fixture rows, saw ${(outboxAfterDenied ?? []).length}.`,
   );
 
+  // Phase 3 PR 3B.3: claim_email_outbox security, behavior, SKIP LOCKED, and pg_cron job.
+  // Park 3B.1 enqueue fixtures so claim behavior asserts only see claim-* rows.
+  const { error: parkEnqueueError } = await admin
+    .from("email_outbox")
+    .update({ status: "sent" })
+    .like("idempotency_key", `commerce-outbox-${stamp}%`);
+  assert(!parkEnqueueError, parkEnqueueError?.message ?? "Could not park enqueue fixtures before claim tests.");
+
+  const claimEmailOutboxFn = "public.claim_email_outbox(integer)";
+  const claimEmailProsecdef = pgScalar(`
+    SELECT prosecdef::text
+    FROM pg_proc
+    WHERE oid = '${claimEmailOutboxFn}'::regprocedure
+  `);
+  assert(
+    claimEmailProsecdef === "t" || claimEmailProsecdef === "true",
+    `claim_email_outbox must be SECURITY DEFINER, saw '${claimEmailProsecdef}'.`,
+  );
+  const claimEmailSearchPath = pgScalar(`
+    SELECT coalesce(array_to_string(proconfig, ','), '')
+    FROM pg_proc
+    WHERE oid = '${claimEmailOutboxFn}'::regprocedure
+  `);
+  assert(
+    claimEmailSearchPath.toLowerCase().includes("search_path=public") ||
+      claimEmailSearchPath.toLowerCase().includes("search_path = public"),
+    `claim_email_outbox must pin search_path, saw '${claimEmailSearchPath}'.`,
+  );
+  const claimEmailPublicExec = pgScalar(`
+    SELECT has_function_privilege('public', '${claimEmailOutboxFn}', 'EXECUTE')::text
+  `);
+  assert(
+    claimEmailPublicExec === "f" || claimEmailPublicExec === "false",
+    `PUBLIC must not EXECUTE claim_email_outbox, saw '${claimEmailPublicExec}'.`,
+  );
+  const claimEmailAnonExec = pgScalar(`
+    SELECT has_function_privilege('anon', '${claimEmailOutboxFn}', 'EXECUTE')::text
+  `);
+  assert(
+    claimEmailAnonExec === "f" || claimEmailAnonExec === "false",
+    `anon must not EXECUTE claim_email_outbox, saw '${claimEmailAnonExec}'.`,
+  );
+  const claimEmailAuthExec = pgScalar(`
+    SELECT has_function_privilege('authenticated', '${claimEmailOutboxFn}', 'EXECUTE')::text
+  `);
+  assert(
+    claimEmailAuthExec === "f" || claimEmailAuthExec === "false",
+    `authenticated must not EXECUTE claim_email_outbox, saw '${claimEmailAuthExec}'.`,
+  );
+  const claimEmailServiceExec = pgScalar(`
+    SELECT has_function_privilege('service_role', '${claimEmailOutboxFn}', 'EXECUTE')::text
+  `);
+  assert(
+    claimEmailServiceExec === "t" || claimEmailServiceExec === "true",
+    `service_role must EXECUTE claim_email_outbox, saw '${claimEmailServiceExec}'.`,
+  );
+
+  const claimCronJob = pgScalar(`
+    SELECT coalesce(string_agg(jobname || ':' || schedule, ',' ORDER BY jobname), '')
+    FROM cron.job
+    WHERE jobname = 'earthhitta-email-outbox'
+  `);
+  assert(
+    claimCronJob === "earthhitta-email-outbox:* * * * *",
+    `expected pg_cron job earthhitta-email-outbox every minute, saw '${claimCronJob}'.`,
+  );
+  const claimCronCommand = pgScalar(`
+    SELECT coalesce(command, '')
+    FROM cron.job
+    WHERE jobname = 'earthhitta-email-outbox'
+  `);
+  assert(
+    claimCronCommand.includes("/api/ops/email"),
+    `earthhitta-email-outbox command must POST /api/ops/email, saw '${claimCronCommand.slice(0, 120)}'.`,
+  );
+  assert(
+    claimCronCommand.includes("earthhitta_site_url") &&
+      claimCronCommand.includes("earthhitta_cron_secret"),
+    "earthhitta-email-outbox must reference vault secret names only.",
+  );
+  assert(
+    !/Bearer\s+[A-Za-z0-9_\-]{8,}/.test(claimCronCommand) ||
+      claimCronCommand.includes("earthhitta_cron_secret"),
+    "earthhitta-email-outbox must not hardcode a bearer token value.",
+  );
+
+  const claimPrefix = `commerce-claim-${stamp}`;
+  const claimEmail = `claim.${stamp}@earthhitta.test`;
+  const claimFixtures = [
+    {
+      key: `${claimPrefix}-due-a`,
+      status: "queued",
+      attempts: 0,
+      run_after: new Date(Date.now() - 60_000).toISOString(),
+    },
+    {
+      key: `${claimPrefix}-due-b`,
+      status: "queued",
+      attempts: 1,
+      run_after: new Date(Date.now() - 30_000).toISOString(),
+    },
+    {
+      key: `${claimPrefix}-due-c`,
+      status: "queued",
+      attempts: 2,
+      run_after: new Date(Date.now() - 10_000).toISOString(),
+    },
+    {
+      key: `${claimPrefix}-future`,
+      status: "queued",
+      attempts: 0,
+      run_after: new Date(Date.now() + 3_600_000).toISOString(),
+    },
+    {
+      key: `${claimPrefix}-processing`,
+      status: "processing",
+      attempts: 1,
+      run_after: new Date(Date.now() - 60_000).toISOString(),
+    },
+    {
+      key: `${claimPrefix}-sent`,
+      status: "sent",
+      attempts: 1,
+      run_after: new Date(Date.now() - 60_000).toISOString(),
+    },
+    {
+      key: `${claimPrefix}-failed`,
+      status: "failed",
+      attempts: 5,
+      run_after: new Date(Date.now() - 60_000).toISOString(),
+    },
+    {
+      key: `${claimPrefix}-attempts-max`,
+      status: "queued",
+      attempts: 5,
+      run_after: new Date(Date.now() - 60_000).toISOString(),
+    },
+  ];
+
+  for (const fixture of claimFixtures) {
+    const { error: claimInsertError } = await admin.from("email_outbox").insert({
+      template: "order-confirmation",
+      to_email: claimEmail,
+      idempotency_key: fixture.key,
+      payload: { kind: "claim-fixture", key: fixture.key },
+      status: fixture.status,
+      attempts: fixture.attempts,
+      run_after: fixture.run_after,
+    });
+    assert(!claimInsertError, claimInsertError?.message ?? `Could not insert claim fixture ${fixture.key}.`);
+  }
+
+  const { data: claimDueIds, error: claimDueIdsError } = await admin
+    .from("email_outbox")
+    .select("id, idempotency_key, status, attempts")
+    .in("idempotency_key", [`${claimPrefix}-due-a`, `${claimPrefix}-due-b`, `${claimPrefix}-due-c`])
+    .order("idempotency_key");
+  assert(!claimDueIdsError && (claimDueIds ?? []).length === 3, claimDueIdsError?.message ?? "Could not load due claim fixtures.");
+
+  const anonClaim = await anonClient.rpc("claim_email_outbox", { p_batch_size: 5 });
+  assert(anonClaim.error, "anon must not call claim_email_outbox.");
+  assert(
+    /permission denied|not granted|403|42501/i.test(String(anonClaim.error.message)),
+    `anon claim error should be permission denied, got: ${anonClaim.error.message}`,
+  );
+
+  const buyerClaim = await buyer.rpc("claim_email_outbox", { p_batch_size: 5 });
+  assert(buyerClaim.error, "authenticated customer must not call claim_email_outbox.");
+  assert(
+    /permission denied|not granted|403|42501/i.test(String(buyerClaim.error.message)),
+    `buyer claim error should be permission denied, got: ${buyerClaim.error.message}`,
+  );
+
+  const adminClaim = await other.rpc("claim_email_outbox", { p_batch_size: 5 });
+  assert(adminClaim.error, "authenticated admin must not call claim_email_outbox.");
+  assert(
+    /permission denied|not granted|403|42501/i.test(String(adminClaim.error.message)),
+    `admin claim error should be permission denied, got: ${adminClaim.error.message}`,
+  );
+
+  const { data: claimedOne, error: claimedOneError } = await admin.rpc("claim_email_outbox", {
+    p_batch_size: 1,
+  });
+  assert(!claimedOneError, claimedOneError?.message ?? "service_role claim_email_outbox(1) failed.");
+  assert(Array.isArray(claimedOne) && claimedOne.length === 1, `claim batch 1 should return 1 row, saw ${claimedOne?.length ?? 0}.`);
+  assert(claimedOne[0].status === "processing", `claimed row status should be processing, saw ${claimedOne[0].status}.`);
+  assert(
+    claimedOne[0].idempotency_key === `${claimPrefix}-due-a`,
+    `claim should take earliest due row, saw ${claimedOne[0].idempotency_key}.`,
+  );
+  assert(
+    claimedOne[0].attempts === 1,
+    `claim must increment attempts once (0→1), saw ${claimedOne[0].attempts}.`,
+  );
+
+  const { data: claimedClamp, error: claimedClampError } = await admin.rpc("claim_email_outbox", {
+    p_batch_size: 100,
+  });
+  assert(!claimedClampError, claimedClampError?.message ?? "service_role claim_email_outbox(100) failed.");
+  assert(
+    Array.isArray(claimedClamp) && claimedClamp.length === 2,
+    `claim clamp 100 should take remaining 2 due rows, saw ${claimedClamp?.length ?? 0}.`,
+  );
+  const claimedClampKeys = new Set((claimedClamp ?? []).map((row) => row.idempotency_key));
+  assert(claimedClampKeys.has(`${claimPrefix}-due-b`), "claim missed due-b.");
+  assert(claimedClampKeys.has(`${claimPrefix}-due-c`), "claim missed due-c.");
+  for (const row of claimedClamp ?? []) {
+    assert(row.status === "processing", `clamped claim status should be processing, saw ${row.status}.`);
+    assert(
+      row.attempts === (row.idempotency_key === `${claimPrefix}-due-b` ? 2 : 3),
+      `clamped claim attempts mismatch for ${row.idempotency_key}: ${row.attempts}.`,
+    );
+  }
+
+  const { data: claimedEmpty, error: claimedEmptyError } = await admin.rpc("claim_email_outbox", {
+    p_batch_size: 10,
+  });
+  assert(!claimedEmptyError, claimedEmptyError?.message ?? "empty claim_email_outbox failed.");
+  assert(
+    Array.isArray(claimedEmpty) && claimedEmpty.length === 0,
+    `no due queued rows should remain, saw ${claimedEmpty?.length ?? 0}.`,
+  );
+
+  const { data: skippedRows, error: skippedRowsError } = await admin
+    .from("email_outbox")
+    .select("idempotency_key, status, attempts")
+    .in("idempotency_key", [
+      `${claimPrefix}-future`,
+      `${claimPrefix}-processing`,
+      `${claimPrefix}-sent`,
+      `${claimPrefix}-failed`,
+      `${claimPrefix}-attempts-max`,
+    ]);
+  assert(!skippedRowsError && (skippedRows ?? []).length === 5, skippedRowsError?.message ?? "Could not reload skipped claim fixtures.");
+  for (const row of skippedRows ?? []) {
+    const expected = claimFixtures.find((f) => f.key === row.idempotency_key);
+    assert(expected, `unexpected skipped row ${row.idempotency_key}.`);
+    assert(
+      row.status === expected.status,
+      `skipped fixture ${row.idempotency_key} status changed to ${row.status}.`,
+    );
+    assert(
+      row.attempts === expected.attempts,
+      `skipped fixture ${row.idempotency_key} attempts changed to ${row.attempts}.`,
+    );
+  }
+
+  // Batch-size clamp edges via SQL (0 → 1, null default → 10, negatives → 1).
+  const { error: claimEdgeInsertError } = await admin.from("email_outbox").insert([
+    {
+      template: "order-confirmation",
+      to_email: claimEmail,
+      idempotency_key: `${claimPrefix}-edge-a`,
+      payload: {},
+      status: "queued",
+      attempts: 0,
+      run_after: new Date(Date.now() - 5_000).toISOString(),
+    },
+    {
+      template: "order-confirmation",
+      to_email: claimEmail,
+      idempotency_key: `${claimPrefix}-edge-b`,
+      payload: {},
+      status: "queued",
+      attempts: 0,
+      run_after: new Date(Date.now() - 4_000).toISOString(),
+    },
+  ]);
+  assert(!claimEdgeInsertError, claimEdgeInsertError?.message ?? "Could not insert claim edge fixtures.");
+
+  const { data: claimedZero, error: claimedZeroError } = await admin.rpc("claim_email_outbox", {
+    p_batch_size: 0,
+  });
+  assert(!claimedZeroError, claimedZeroError?.message ?? "claim_email_outbox(0) failed.");
+  assert(
+    Array.isArray(claimedZero) && claimedZero.length === 1,
+    `p_batch_size 0 must clamp to 1, saw ${claimedZero?.length ?? 0}.`,
+  );
+
+  const { data: claimedNeg, error: claimedNegError } = await admin.rpc("claim_email_outbox", {
+    p_batch_size: -5,
+  });
+  assert(!claimedNegError, claimedNegError?.message ?? "claim_email_outbox(-5) failed.");
+  assert(
+    Array.isArray(claimedNeg) && claimedNeg.length === 1,
+    `p_batch_size -5 must clamp to 1, saw ${claimedNeg?.length ?? 0}.`,
+  );
+
+  // Concurrent SKIP LOCKED: hold FOR UPDATE on one due row; claim must skip it.
+  const { error: skipLockInsertError } = await admin.from("email_outbox").insert([
+    {
+      template: "order-confirmation",
+      to_email: claimEmail,
+      idempotency_key: `${claimPrefix}-lock-a`,
+      payload: {},
+      status: "queued",
+      attempts: 0,
+      run_after: new Date(Date.now() - 3_000).toISOString(),
+    },
+    {
+      template: "order-confirmation",
+      to_email: claimEmail,
+      idempotency_key: `${claimPrefix}-lock-b`,
+      payload: {},
+      status: "queued",
+      attempts: 0,
+      run_after: new Date(Date.now() - 2_000).toISOString(),
+    },
+  ]);
+  assert(!skipLockInsertError, skipLockInsertError?.message ?? "Could not insert SKIP LOCKED fixtures.");
+
+  const { data: lockRows, error: lockRowsError } = await admin
+    .from("email_outbox")
+    .select("id, idempotency_key")
+    .in("idempotency_key", [`${claimPrefix}-lock-a`, `${claimPrefix}-lock-b`]);
+  assert(!lockRowsError && (lockRows ?? []).length === 2, lockRowsError?.message ?? "Could not load SKIP LOCKED fixtures.");
+  const lockA = (lockRows ?? []).find((row) => row.idempotency_key === `${claimPrefix}-lock-a`);
+  const lockB = (lockRows ?? []).find((row) => row.idempotency_key === `${claimPrefix}-lock-b`);
+  assert(lockA?.id && lockB?.id, "SKIP LOCKED fixture ids missing.");
+
+  const dbUrl = resolveDbUrl();
+  const lockHolder = spawn(
+    "psql",
+    [dbUrl, "-v", "ON_ERROR_STOP=1", "-q"],
+    { stdio: ["pipe", "pipe", "pipe"] },
+  );
+  let lockHolderReady = false;
+  const lockHolderOut = [];
+  lockHolder.stdout.on("data", (chunk) => {
+    const text = String(chunk);
+    lockHolderOut.push(text);
+    if (text.includes("LOCK_READY")) {
+      lockHolderReady = true;
+    }
+  });
+  lockHolder.stderr.on("data", (chunk) => {
+    lockHolderOut.push(String(chunk));
+  });
+
+  lockHolder.stdin.write("BEGIN;\n");
+  lockHolder.stdin.write(
+    `SELECT id FROM public.email_outbox WHERE id = '${lockA.id}' FOR UPDATE;\n`,
+  );
+  lockHolder.stdin.write("SELECT 'LOCK_READY' AS ready;\n");
+
+  const lockWaitStarted = Date.now();
+  while (!lockHolderReady && Date.now() - lockWaitStarted < 10_000) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert(lockHolderReady, `Could not acquire FOR UPDATE lock for SKIP LOCKED test: ${lockHolderOut.join("")}`);
+
+  const { data: claimedWhileLocked, error: claimedWhileLockedError } = await admin.rpc(
+    "claim_email_outbox",
+    { p_batch_size: 10 },
+  );
+  assert(
+    !claimedWhileLockedError,
+    claimedWhileLockedError?.message ?? "claim_email_outbox during SKIP LOCKED failed.",
+  );
+  const claimedWhileLockedIds = new Set((claimedWhileLocked ?? []).map((row) => row.id));
+  assert(
+    !claimedWhileLockedIds.has(lockA.id),
+    "claim_email_outbox claimed a row held by FOR UPDATE (SKIP LOCKED failed).",
+  );
+  assert(
+    claimedWhileLockedIds.has(lockB.id),
+    "claim_email_outbox should claim the unlocked due row.",
+  );
+  assert(
+    (claimedWhileLocked ?? []).length === 1,
+    `expected exactly 1 unlocked claim while lock held, saw ${(claimedWhileLocked ?? []).length}.`,
+  );
+
+  lockHolder.stdin.write("ROLLBACK;\n");
+  lockHolder.stdin.write("\\q\n");
+  await new Promise((resolve) => {
+    lockHolder.on("close", resolve);
+    setTimeout(resolve, 5_000);
+  });
+
+  const { data: claimedAfterUnlock, error: claimedAfterUnlockError } = await admin.rpc(
+    "claim_email_outbox",
+    { p_batch_size: 10 },
+  );
+  assert(!claimedAfterUnlockError, claimedAfterUnlockError?.message ?? "claim after unlock failed.");
+  assert(
+    Array.isArray(claimedAfterUnlock) &&
+      claimedAfterUnlock.length === 1 &&
+      claimedAfterUnlock[0].id === lockA.id,
+    `after unlock, claim should take lock-a, saw ${JSON.stringify(claimedAfterUnlock)}.`,
+  );
+  assert(
+    claimedAfterUnlock[0].status === "processing" && claimedAfterUnlock[0].attempts === 1,
+    "unlocked claim must set processing and increment attempts.",
+  );
+
   // Demote the desk account: pack reads of other people's orders must fail again.
   const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
   assert(!demoteError, demoteError?.message ?? "Could not demote the desk role.");
@@ -3039,6 +3435,7 @@ try {
   console.log(`commerce checks passed (${assertions} assertions)`);
 } finally {
   await admin.from("email_outbox").delete().like("idempotency_key", `commerce-outbox-${stamp}%`);
+  await admin.from("email_outbox").delete().like("idempotency_key", `commerce-claim-${stamp}%`);
   await admin.from("seo_entries").delete().like("path", `/commerce-seo-${stamp}%`);
   await admin.from("seo_entries").delete().eq("path", `/customer-seo-${stamp}`);
   await admin.from("products").delete().eq("slug", "hacked-product");

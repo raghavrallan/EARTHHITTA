@@ -16,6 +16,7 @@ const stubSpecifiers = new Map([
   ["@/lib/supabase/server", path.join(stubsDir, "lib-supabase-server.mjs")],
   ["@/lib/supabase/service", path.join(stubsDir, "lib-supabase-service.mjs")],
   ["@/lib/ops/jobs", path.join(stubsDir, "lib-ops-jobs.mjs")],
+  ["@/lib/email/outbox", path.join(stubsDir, "lib-email-outbox.mjs")],
   ["@/lib/payments/checkout", path.join(stubsDir, "lib-payments-checkout.mjs")],
   ["@/lib/payments/razorpay", path.join(stubsDir, "lib-payments-razorpay.mjs")],
   ["next/cache", path.join(stubsDir, "next-cache.mjs")],
