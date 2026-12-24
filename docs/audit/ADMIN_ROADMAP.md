@@ -79,7 +79,7 @@ Phase 3 Wave **3G** shipped 6/6 into `shop-on-supabase` (security / a11y / CWV /
 | Storefront mobile, keyboard & a11y | [#150](https://github.com/raghavrallan/EARTHHITTA/pull/150) (3G.3) |
 | CWV, brand icons/favicon, image sizing & caching | [#152](https://github.com/raghavrallan/EARTHHITTA/pull/152) (3G.4) |
 | Supabase OAuth 2.1 Server consent (`/oauth/consent`) | [#154](https://github.com/raghavrallan/EARTHHITTA/pull/154) (3G.5) |
-| Release-parity docs sweep | 3G.6 (`docs/p3-3g6-release-parity`) |
+| Release-parity docs sweep | [#156](https://github.com/raghavrallan/EARTHHITTA/pull/156) (3G.6) |
 
 **Still open from this roadmap:** none for Phase 3 desk/storefront scope. Hosted cutover (Vault / Auth / **15** Phase 3 migrations) and Phase 4+ remain outside this walk.
 

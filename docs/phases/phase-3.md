@@ -2,7 +2,7 @@
 
 **Status:** Approved (owner sign-off 2026-12-24) for all thirty-six PRs across seven waves. Spec (docs only). Dev builds each PR against this document. The auditor reviews each PR against it. The test monitor turns the expected-behavior lists into tests. Auditor approval of the spec text is separate from this owner sign-off.
 
-**Wave progress:** **3A–3G complete (36/36)** — merged into `shop-on-supabase` through tip `5996ac9e` (2026-12-24; Wave **3G** feature PRs through `5996ac9e`; **3G.6** is this release-parity docs PR). Phase 3 is **release-parity ready** for `v2.0.0` cutover (hosted migrations + owner yes still required). See [Wave 3A shipped](#wave-3a-shipped-55), [Wave 3B shipped](#wave-3b-shipped-55), [Wave 3C shipped](#wave-3c-shipped-55), [Wave 3D shipped](#wave-3d-shipped-55), [Wave 3E shipped](#wave-3e-shipped-55), [Wave 3F shipped](#wave-3f-shipped-55), and [Wave 3G shipped](#wave-3g-shipped-66).
+**Wave progress:** **3A–3G complete (36/36)** — merged into `shop-on-supabase` through tip `5996ac9e` (2026-12-24; Wave **3G** feature PRs through `5996ac9e`; **3G.6** docs PR [#156](https://github.com/raghavrallan/EARTHHITTA/pull/156)). Phase 3 is **release-parity ready** for `v2.0.0` cutover (hosted migrations + owner yes still required). See [Wave 3A shipped](#wave-3a-shipped-55), [Wave 3B shipped](#wave-3b-shipped-55), [Wave 3C shipped](#wave-3c-shipped-55), [Wave 3D shipped](#wave-3d-shipped-55), [Wave 3E shipped](#wave-3e-shipped-55), [Wave 3F shipped](#wave-3f-shipped-55), and [Wave 3G shipped](#wave-3g-shipped-66).
 
 **Base branch:** `shop-on-supabase`
 
@@ -352,7 +352,7 @@ Merged into `shop-on-supabase` (newest first on the branch tip `5996ac9e`). Feat
 | **3G.3** | [#150](https://github.com/raghavrallan/EARTHHITTA/pull/150) | [#151](https://github.com/raghavrallan/EARTHHITTA/pull/151) | `5abc1fb0` | Storefront mobile, keyboard & a11y audit | None |
 | **3G.4** | [#152](https://github.com/raghavrallan/EARTHHITTA/pull/152) | [#153](https://github.com/raghavrallan/EARTHHITTA/pull/153) | `4dfe357a` | Core Web Vitals, brand icons/favicon, image sizing & caching | None |
 | **3G.5** | [#154](https://github.com/raghavrallan/EARTHHITTA/pull/154) | [#155](https://github.com/raghavrallan/EARTHHITTA/pull/155) | `5996ac9e` | Supabase OAuth 2.1 Server consent flow (`/oauth/consent`) | None |
-| **3G.6** | this docs PR (`docs/p3-3g6-release-parity`) | — | (this PR) | Release-parity docs sweep for `v2.0.0` | None |
+| **3G.6** | [#156](https://github.com/raghavrallan/EARTHHITTA/pull/156) | — | `06c2f809` | Release-parity docs sweep for `v2.0.0` | None |
 
 **Shipped symbols / paths (verified on tip `5996ac9e`):**
 
