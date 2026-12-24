@@ -11,6 +11,11 @@ import { Field, primaryButton, quietButton } from "@/components/ui/forms";
 import { shownPhone } from "@/lib/account";
 import { requireProfile } from "@/lib/auth";
 import { listCustomerAddresses, type CustomerAddress } from "@/lib/queries/account";
+import {
+  addressEditLabel,
+  addressRemoveLabel,
+  addressSetDefaultLabel,
+} from "@/lib/storefront-a11y";
 
 export default function AddressesPage({
   searchParams,
@@ -69,7 +74,11 @@ async function Addresses({ searchParams }: { searchParams: Promise<{ notice?: st
                     {!address.isDefault ? (
                       <form action={setDefaultCustomerAddress}>
                         <input type="hidden" name="addressId" value={address.id} />
-                        <button type="submit" className={quietButton}>
+                        <button
+                          type="submit"
+                          className={quietButton}
+                          aria-label={addressSetDefaultLabel(address.label)}
+                        >
                           Set default
                         </button>
                       </form>
@@ -77,12 +86,17 @@ async function Addresses({ searchParams }: { searchParams: Promise<{ notice?: st
                     <Link
                       href={`/account/addresses?edit=${address.id}`}
                       className={quietButton}
+                      aria-label={addressEditLabel(address.label)}
                     >
                       Edit
                     </Link>
                     <form action={deleteCustomerAddress}>
                       <input type="hidden" name="addressId" value={address.id} />
-                      <button type="submit" className={quietButton}>
+                      <button
+                        type="submit"
+                        className={quietButton}
+                        aria-label={addressRemoveLabel(address.label)}
+                      >
                         Remove
                       </button>
                     </form>

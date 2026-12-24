@@ -8,6 +8,7 @@ import { Icon } from "@/components/storefront/icon";
 import { Photo } from "@/components/storefront/photo";
 import { formulationsForRitual } from "@/lib/catalog";
 import { formatMoney } from "@/lib/money";
+import { addToBagLabel, productCardLinkLabel } from "@/lib/storefront-a11y";
 import type { HomeContent, Product, Ritual } from "@/lib/types";
 
 type Filter = "all" | Ritual;
@@ -121,7 +122,7 @@ export function ProductGrid({ dispensary }: ProductGridProps) {
                   <button
                     type="button"
                     title="Add to bag"
-                    aria-label={`Add ${product.name} to bag`}
+                    aria-label={addToBagLabel(product.name)}
                     disabled={pending || soldOut}
                     onClick={() => add(product.id)}
                     className="absolute right-3 bottom-3 flex h-10 w-10 items-center justify-center rounded-full bg-surface/90 text-primary shadow-md transition-colors hover:bg-primary hover:text-on-primary disabled:opacity-60"
@@ -145,7 +146,11 @@ export function ProductGrid({ dispensary }: ProductGridProps) {
                       </span>
                     </div>
                     <h3 className="mt-1 font-display text-headline-sm text-primary">
-                      <Link href={`/products/${product.slug}`} className="hover:text-tertiary-container">
+                      <Link
+                        href={`/products/${product.slug}`}
+                        aria-label={productCardLinkLabel(product.name)}
+                        className="hover:text-tertiary-container"
+                      >
                         {product.name}
                       </Link>
                     </h3>
@@ -159,6 +164,7 @@ export function ProductGrid({ dispensary }: ProductGridProps) {
                     </span>
                     <button
                       type="button"
+                      aria-label={addToBagLabel(product.name)}
                       disabled={pending || soldOut}
                       onClick={() => add(product.id)}
                       className="rounded-[0.125rem] bg-primary-container px-4 py-2 font-body text-label-sm uppercase tracking-wider text-on-primary shadow-sm transition-colors hover:bg-primary disabled:opacity-60"

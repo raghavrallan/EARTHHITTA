@@ -5,6 +5,7 @@ import { Icon } from "@/components/storefront/icon";
 import { Photo } from "@/components/storefront/photo";
 import type { CollectionPageCopy } from "@/lib/collection-pages";
 import { formatMoney } from "@/lib/money";
+import { productCardLinkLabel } from "@/lib/storefront-a11y";
 import type { Product } from "@/lib/types";
 
 interface CollectionViewProps {
@@ -128,6 +129,7 @@ export function CollectionView({ collection, copy, products, faqEntries }: Colle
                 >
                   <Link
                     href={`/products/${product.slug}`}
+                    aria-label={productCardLinkLabel(product.name)}
                     className="relative block h-80 overflow-hidden bg-surface-container"
                   >
                     <Photo
@@ -147,7 +149,11 @@ export function CollectionView({ collection, copy, products, faqEntries }: Colle
                       {product.latin}
                     </p>
                     <h3 className="font-display text-headline-sm text-primary">
-                      <Link href={`/products/${product.slug}`} className="hover:text-tertiary-container">
+                      <Link
+                        href={`/products/${product.slug}`}
+                        aria-label={productCardLinkLabel(product.name)}
+                        className="hover:text-tertiary-container"
+                      >
                         {product.name}
                       </Link>
                     </h3>
@@ -158,7 +164,12 @@ export function CollectionView({ collection, copy, products, faqEntries }: Colle
                       </span>
                       <p className="font-body text-xs text-on-surface-variant">{product.stock} in this batch</p>
                     </div>
-                    <AddButton productId={product.id} stock={product.stock} label="Add to bag" />
+                    <AddButton
+                      productId={product.id}
+                      productName={product.name}
+                      stock={product.stock}
+                      label="Add to bag"
+                    />
                   </div>
                 </article>
               ))}

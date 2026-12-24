@@ -17,6 +17,7 @@ const itemClass = "block w-full px-4 py-2 text-left font-body text-body text-pri
 export function AccountMenu({ account }: { account: AccountMenuIdentity | null }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
 
   useEffect(() => {
@@ -32,7 +33,9 @@ export function AccountMenu({ account }: { account: AccountMenuIdentity | null }
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        event.preventDefault();
         setOpen(false);
+        triggerRef.current?.focus();
       }
     }
 
@@ -47,6 +50,7 @@ export function AccountMenu({ account }: { account: AccountMenuIdentity | null }
   return (
     <div className="relative" ref={rootRef}>
       <button
+        ref={triggerRef}
         type="button"
         className="p-1.5 text-on-surface-variant hover:text-primary"
         aria-label="Account"
@@ -61,7 +65,7 @@ export function AccountMenu({ account }: { account: AccountMenuIdentity | null }
         <div
           id={menuId}
           role="menu"
-          className="absolute right-0 top-full z-50 mt-2 w-64 border border-outline-variant/80 bg-surface-low py-2 shadow-[0_12px_32px_rgba(30,52,35,0.08)]"
+          className="absolute right-0 top-full z-50 mt-2 w-[min(16rem,calc(100vw-2rem))] border border-outline-variant/80 bg-surface-low py-2 shadow-[0_12px_32px_rgba(30,52,35,0.08)]"
         >
           {account ? (
             <>

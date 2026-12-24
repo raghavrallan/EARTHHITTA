@@ -14,6 +14,7 @@ import { listCatalog } from "@/lib/queries/catalog";
 import { getEditorial } from "@/lib/queries/content";
 import { getSeo } from "@/lib/queries/home";
 import { publicPageMetadata } from "@/lib/seo";
+import { productCardLinkLabel } from "@/lib/storefront-a11y";
 
 export async function generateMetadata({
   params,
@@ -79,16 +80,22 @@ async function Collection({ params }: { params: Promise<{ slug: string }> }) {
         ) : null}
         {catalog.products.map((product) => (
           <article key={product.id} className="flex flex-col overflow-hidden rounded-xl bg-surface-low shadow-sm">
-            <Link href={`/products/${product.slug}`} className="relative block h-72 bg-surface-container">
+            <Link
+              href={`/products/${product.slug}`}
+              aria-label={productCardLinkLabel(product.name)}
+              className="relative block h-72 bg-surface-container"
+            >
               <Photo src={product.image} alt={product.imageAlt} sizes="33vw" />
             </Link>
             <div className="flex flex-1 flex-col gap-3 p-4">
               <h2 className="font-display text-headline-sm text-primary">
-                <Link href={`/products/${product.slug}`}>{product.name}</Link>
+                <Link href={`/products/${product.slug}`} aria-label={productCardLinkLabel(product.name)}>
+                  {product.name}
+                </Link>
               </h2>
               <p className="font-body text-body text-primary">{formatMoney(product.priceCents)}</p>
               <p className="font-body text-xs text-on-surface-variant">{product.stock} in this batch</p>
-              <AddButton productId={product.id} stock={product.stock} />
+              <AddButton productId={product.id} productName={product.name} stock={product.stock} />
             </div>
           </article>
         ))}
