@@ -9,13 +9,14 @@ export const storeNavigation: NavLink[] = [
   { label: "Our Story", href: "/story", tone: "quiet" },
   { label: "Ingredients", href: "/ingredients", tone: "quiet" },
   { label: "Journal", href: "/journal", tone: "quiet" },
-  { label: "Contact", href: "/#sanctuary", tone: "quiet" },
+  { label: "Contact", href: "/contact", tone: "quiet" },
 ];
 
 export const wisdomLinks = [
   { label: "Our Story", href: "/story" },
   { label: "Ingredients", href: "/ingredients" },
   { label: "Journal", href: "/journal" },
+  { label: "Contact", href: "/contact" },
   { label: "Shipping & Returns", href: "/pages/shipping" },
 ];
 

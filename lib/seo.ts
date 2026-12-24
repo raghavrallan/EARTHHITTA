@@ -167,6 +167,7 @@ const staticPublicPaths = [
   "/story",
   "/ingredients",
   "/journal",
+  "/contact",
   ...policyLinks.map((link) => link.href),
 ] as const;
 

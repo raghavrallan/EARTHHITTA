@@ -29,6 +29,7 @@ const core: NavItem[] = [
   { href: "/admin/operations", label: "Delivery", icon: "local_shipping" },
   { href: "/admin/email", label: "Email", icon: "mail" },
   { href: "/admin/newsletter", label: "Newsletter", icon: "forward_to_inbox" },
+  { href: "/admin/inquiries", label: "Inquiries", icon: "contact_mail" },
 ];
 
 const content: NavItem[] = [
@@ -54,6 +55,7 @@ const searchPlaceholders: Record<string, string> = {
   "/admin/products": "Search formulations",
   "/admin/orders": "Search name, email, city, phone, or order id",
   "/admin/newsletter": "Search email",
+  "/admin/inquiries": "Search name, email, order, or message",
   "/admin/reviews": "Search reviews",
   "/admin/collections": "Search collections",
   "/admin/journal": "Search essays",
@@ -68,6 +70,7 @@ const sectionTitles: { title: string; test: (pathname: string) => boolean }[] = 
   { title: "Delivery", test: (pathname) => pathname.startsWith("/admin/operations") },
   { title: "Email", test: (pathname) => pathname.startsWith("/admin/email") },
   { title: "Newsletter", test: (pathname) => pathname.startsWith("/admin/newsletter") },
+  { title: "Inquiries", test: (pathname) => pathname.startsWith("/admin/inquiries") },
   { title: "Reviews", test: (pathname) => pathname.startsWith("/admin/reviews") },
   { title: "Collections", test: (pathname) => pathname.startsWith("/admin/collections") },
   { title: "Journal", test: (pathname) => pathname.startsWith("/admin/journal") },
