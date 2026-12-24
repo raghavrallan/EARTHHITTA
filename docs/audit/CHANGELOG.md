@@ -2,11 +2,22 @@
 
 ## 2026-12-23 (docs — Phase 1 / Phase 2 shipped sync)
 
-- Docs only: sync Markdown with merged Phase 1 (#30, #32, #23, #24, #25), data #29, and Phase 2 **5/5** (#56, #61, #59, #58, #62) after merging `shop-on-supabase` (including #19 / #58 / #68 / #70 / #69 / #20 / #21).
+- Docs only: sync Markdown with merged Phase 1 (#30, #32, #23, #24, #25), data #29, and Phase 2 **5/5** (#56, #61, #59, #58, #62) after merging `shop-on-supabase` (including #19 / #58 / #68 / #70 / #69 / #20 / #21 / #17 / #22 / #74).
 - DEPLOYMENT_GUIDE: full migration list through `20261224010000`; document `npx supabase db push --include-all` for out-of-order pending hosted versions; accurate env **name** list (incl. publishable alternate, `CRON_SECRET`, `JOBS_URL`, platform ignore-build vars). OPERATIONS / SUPABASE_CONFIGURATION match.
 - DATABASE_SCHEMA: `order_attempts`, 8-arg `place_order`, `check_order_rate_limit`, cancel / `get_own_order_shipment` / paid-only `product_units_sold` / Storage bucket notes aligned with migrations.
 - BUSINESS_LOGIC / APPLICATION_WORKFLOWS / APPLICATION_ARCHITECTURE / API_AND_SERVICE_DOCUMENTATION: rate limit, service client before `createRazorpayOrder`, webhook 5xx on missing service role, `saveSettings` minimum order, image upload orphan-on-dismiss minor; pack slip `/admin/orders/[id]` from #58.
-- ADMIN_ROADMAP / phases README + phase-1/2 status headers / docs README / BUGS open table / ISSUES_AND_RESOLUTIONS: mark Phase 1 and Phase 2 shipped (PR4 no longer open); Phase 3 index from #70 kept; Web Analytics (#69), journal article layout (#20), and collection pages (#21) notes kept; do not rewrite Phase 1 Open question 9 (already resolved in #42).
+- ADMIN_ROADMAP / phases README + phase-1/2 status headers / docs README / BUGS open table / ISSUES_AND_RESOLUTIONS: mark Phase 1 and Phase 2 shipped (PR4 no longer open); Phase 3 index from #70 kept; Web Analytics (#69), journal (#20), collection pages (#21), shop dispensary (#17), ingredients (#22), and Vercel branch allowlist (#74) notes kept; do not rewrite Phase 1 Open question 9 (already resolved in #42).
+
+## 2026-12-24 (devops — Vercel branch allowlist)
+
+- `scripts/vercel-ignore.sh` skips preview builds unless `VERCEL_GIT_COMMIT_REF` is `main`, `shop-on-supabase`, or `release/*` (PR/feature branches rely on GitHub Actions CI). Allowlisted previews still skip docs/markdown/tests-only ranges since `VERCEL_GIT_PREVIOUS_SHA`. Production always builds; empty `VERCEL_GIT_COMMIT_REF` fails open to a build. Documented in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`.
+
+## 2026-12-10 (Shop dispensary layout)
+
+- `/shop` matches the Stitch Shop All Catalog composition: dispensary h1, left Dispensary Filters column, ritual chip row, Batch 04 featured card, pagination when results exist (`1 of 1` with disabled prev/next when a single page; hidden when there are no results), micro-brew pull quote, and inbox newsletter via existing `NewsletterForm` banner / `subscribeToSanctuary`.
+- Merged `origin/shop-on-supabase` (`84be350`) into `design/shop-page` so PR #17 is mergeable and `pull_request` CI can run. Kept both CHANGELOG, BUGS, architecture, workflows, page inventory, issues, and design.md sides.
+- No catalog query, `pageSize`, schema, or commerce logic changes.
+
 
 ## 2026-12-10 (Collection pages design)
 
@@ -266,6 +277,12 @@
 - Added `docs/design.md`: Stitch project as storefront UI source of truth, business-logic-over-design rule, verified design tokens with code citations, screen-to-route map, and first parity audit (0 of 14 screens → 13 in scope after `/journal` pick). Owner exceptions later recorded; open decisions cleared.
 - Linked `docs/design.md` from `docs/README.md`.
 - Corrected G2 as a false gap: announcement bar is `text-label-sm` (11px / 500 / `0.1em`) in Stitch and live. Dropped false h1/button tracking gaps: live uses `tracking-tight` (`-0.025em`) and `tracking-wider` (`0.05em`), matching Stitch. G1 section padding resolved via #14.
+
+## 2026-12-10 (Ingredients Stitch layout)
+
+- `/ingredients` follows Stitch Our Ingredients (Botanical Library): hero with four-stat row and specimen band, botanical-type filter chips, richer cards from existing botanical fields, six Ritus matrix, dark Clean Alchemy Standard band, and closing CTA to shop and FAQ.
+- No schema, migration, cart, checkout, or auth changes. The h1 and botanical cards stay database rows (seed now includes Living Pharmacopoeia title and Amla from #31). Dosha chips and per-card energetics remain waiting on owner schema. Sections use `py-space-xl` after G1 landed the token. FAQ CTA label is **Ask us**.
+
 
 ## 2026-12-10 (Design G1)
 

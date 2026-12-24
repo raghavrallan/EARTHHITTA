@@ -32,6 +32,7 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 - Signed-in reads and writes use `@supabase/ssr`. The session stays in cookies (`path=/`, `sameSite=lax`, not `httpOnly`). The app does not copy it into `localStorage`.
 - Account order queries also filter `.eq("user_id", profile.id)` as a second layer on top of RLS.
 - Mutations are Server Actions. JSON route handlers are `/api/home`, `/api/cart`, `/api/newsletter`, `/api/razorpay/webhook`, and `/api/ops/jobs`. The Apidog import for those routes is `docs/apidog/earthhitta.openapi.json`.
+- `/shop` is a visual dispensary layout over `listCatalog`: left filters, ritual chips, a static Batch 04 card, product tiles, pagination when results exist (hidden when empty), a pull-quote band, and the shared `NewsletterForm` banner. Catalog query params and `pageSize` are unchanged.
 - Desk list pages use ranged selects from `lib/desk-helpers` (`DESK_PAGE_SIZE` 100) with incomplete warnings. Orders CSV export (`/admin/orders/export`) is the only caller of `fetchAllCsvRows` in `app/admin/desk.ts`, which pages past PostgREST `max_rows` for the full filtered set.
 - `formatMoney` in `lib/money.ts` prints stored paise as rupees (`en-IN`, `INR`). Product prices, shipping, and order totals use that one formatter. The shop does not apply an exchange rate.
 - `formatAnnouncement` in `lib/announcement.ts` resolves `{{minimum_order}}` in `store_settings.announcement` from `minimum_order_cents` for `getFrame` and `getHomeContent`. Missing settings leave the chrome blank-safe. A missing or non-positive minimum drops the `over {{minimum_order}}` phrase.
@@ -44,6 +45,10 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 ## Rendering
 
 `cacheComponents` is on. `connection()`, `cookies()`, and `new Date()` during a page render sit inside that page's `<Suspense>`. The account layout and the admin layout each wrap their shell the same way, and each page still wraps its own read. The fallback is `RouteLoading`: the wordmark leaf inside a thin ring, on the cream surface. `app/loading.tsx` uses the same mark for a full-page wait.
+
+## Storefront editorial pages
+
+`/ingredients` composes `IngredientsHero`, `IngredientsLibrary` (client filter chips over the botanical rows), `IngredientsRitus`, `IngredientsAlchemy`, and `IngredientsCta`. The hero title and botanical cards still come from `editorial_pages` and `botanicals`. The Ritus, Clean Alchemy, and CTA bands are static copy from the Stitch Ingredients screen.
 
 `/story` loads `editorial_pages` slug `story` through `getEditorial`, then `StoryScreen` composes the Stitch Our Story layout: hero with four stats, Kerala kitchen (philosophy pattern), dark Law of 40 Vessels band, four terroir cards, founder notebooks (Anita Bhalla), and a sanctuary-style closing CTA. Stats, vessels cards, terroir, and notebooks are static Stitch copy in the component; there is no schema change for them.
 
