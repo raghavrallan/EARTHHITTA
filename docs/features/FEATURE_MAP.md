@@ -352,9 +352,9 @@ assertion: Desk dashboardRange, windowBounds, ordersDateIsoBounds, daily revenue
 
 ```feature
 id: desk-phone-a11y
-status: built
+status: tested
 code: lib/orphan-media.ts, lib/orphan-media-scan.ts, app/admin/desk-chrome.tsx, app/admin/orders/page.tsx, app/admin/products/page.tsx, app/admin/operations/page.tsx, app/admin/actions.ts, components/admin/bulk-catalog-panel.tsx, components/admin/operations-inventory.tsx, components/admin/formulation-dialog.tsx, components/ui/confirm-submit.tsx
-test:
+test: tests/features/desk-phone-a11y.test.ts
 assertion: Desk mobile nav wraps without horizontal clip; orders/products/operations stack on phone width with unique aria-labels that include the row name or order id; admin-only orphan product-images scan lists unreferenced objects under products/ and journal/ and deleteOrphanMedia re-checks all DB image URLs before remove so referenced files are never deleted.
 ```
 
