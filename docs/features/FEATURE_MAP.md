@@ -280,33 +280,33 @@ assertion: expire_stale_orders best-effort enqueues order_expired with order:{id
 
 ```feature
 id: email-hook-shipment-booked
-status: built
+status: tested
 code: lib/email/hooks.ts, lib/ops/jobs.ts
-test:
+test: tests/features/email-hook-shipment-booked.test.ts
 assertion: bookShipment best-effort enqueues shipment_booked via order:{id}:shipment after a new AWB is persisted; payload may include awb and courier; AWB short-circuit stays free of extra order reads; enqueue failure never rolls back booking or fails the ops job.
 ```
 
 ```feature
 id: email-hook-order-cancelled
-status: built
+status: tested
 code: lib/email/hooks.ts, app/admin/actions.ts, app/account/actions.ts, components/storefront/cancel-order.tsx
-test:
+test: tests/features/email-hook-order-cancelled.test.ts
 assertion: After cancel_order succeeds on desk or account paths, best-effort enqueues order_cancelled via order:{id}:cancelled; enqueue failure never fails the cancel action; cancel_order RPC failure does not enqueue; unpaid place_order in checkout/actions stays free of email hook imports.
 ```
 
 ```feature
 id: email-hook-order-returned
-status: built
+status: tested
 code: lib/email/hooks.ts, app/admin/orders/actions.ts
-test:
+test: tests/features/email-hook-order-returned.test.ts
 assertion: markOrderReturnedAction best-effort enqueues order_returned via order:{id}:returned only after mark_order_returned succeeds (including idempotent already-returned); RPC failure never enqueues; enqueue failure never fails the desk action.
 ```
 
 ```feature
 id: admin-email-outbox
-status: built
+status: tested
 code: app/admin/email/page.tsx, app/admin/email/actions.ts, app/admin/desk-chrome.tsx, lib/email/admin-outbox.ts
-test:
+test: tests/features/admin-email-outbox.test.ts
 assertion: /admin/email requires requireAdmin on page load and resend; zod status filter all/queued/sending/sent/failed maps sending to processing; table shows status template recipient order link attempts last error timestamps; Resend inserts a new email_outbox row with resend:{sourceId}:{iso} copying template recipient order_id payload; anon and non-admin never see the PII list; RLS on email_outbox is not weakened.
 ```
 
