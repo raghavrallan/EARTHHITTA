@@ -7,6 +7,7 @@
 - `/account/addresses` CRUD UI + account nav / header menu link; profile Delivery section links to saved addresses. Actions revalidate account paths.
 - Docs: DATABASE_SCHEMA, PAGE_INVENTORY, APPLICATION_WORKFLOWS, FEATURE_MAP (`built` block; test monitor owns tests).
 - Screenshot: `docs/audit/screenshots/p3-3c1-account-addresses.png`.
+- Review follow-up: migration header comment now matches DATABASE_SCHEMA / CHANGELOG (hosted apply during 3C.1 verification). Automated `test:db` / feature tests and `FEATURE_MAP` `tested` status stay with the test monitor.
 
 ## 2026-12-24 (docs — Phase 3 Wave 3B sync)
 

@@ -1,7 +1,8 @@
 -- Phase 3 Wave 3C PR 3C.1 — saved customer addresses (owner-only CRUD).
 -- Separate table; never overload profiles (Owner decision 1).
 -- Phone ≥10 digits matches checkout / Shiprocket / place_order.
--- Local/CI only until the owner applies on hosted Supabase.
+-- Applied on hosted EARTHHITTA during 3C.1 screenshot verification (additive).
+-- Wave 3A/3B migrations remain unapplied on hosted until the owner applies them.
 
 create table public.customer_addresses (
   id uuid primary key default gen_random_uuid(),
