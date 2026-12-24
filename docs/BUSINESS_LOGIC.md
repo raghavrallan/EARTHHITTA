@@ -30,10 +30,12 @@ The buyer or an admin can cancel a `placed` unpaid order. Stock goes back. Cance
 
 Refunds stay manual and out of band. The desk order detail page (`/admin/orders/[id]`) has an append-only `order_refund_notes` ledger (amount in paise plus a note) for recording those refunds. Saving a note does not call the Razorpay Refund API and does not change `payment_status`. Paid cancel remains refused.
 
+Post-ship returns are confirmed by an admin on `/admin/orders/[id]` via `mark_order_returned`. Shiprocket RTO may set `shipments.status = 'returned'` without restoring stock; stock restore and `orders.returned_at` happen only on admin confirmation. The RPC is idempotent (`returned_at` already set → no second stock restore). Unpaid or unshipped orders are refused. Paid cancel stays refused.
+
 ## Reviews
 
 `submit_review` requires a signed-in buyer with a non-cancelled order that contains the formulation, a rating from 1 to 5, and at least 20 characters. One review per person per formulation. The home reflections list reads `list_reviews`. An empty list stays empty. Moderation is a hard delete through `delete_review` (author or admin); there is no soft-hide flag. The desk screen is `/admin/reviews`.
 
 ## Stock
 
-Each seeded formulation starts at 40, the batch cap named on the flagship screen. That number is inventory, not a sold-unit count. Dashboard revenue, average order value, customer spentCents, and units sold (`product_units_sold` / `unitsSold`) count only orders with `payment_status = paid` and `status <> cancelled` (`isPaidRevenueOrder`). A paid order that is later cancelled counts 0. Dashboard order count and customer checkout count still mean non-cancelled checkouts (including unpaid and expired), on purpose.
+Each seeded formulation starts at 40, the batch cap named on the flagship screen. That number is inventory, not a sold-unit count. Dashboard revenue, average order value, customer spentCents, and units sold (`product_units_sold` / `unitsSold`) count only orders with `payment_status = paid`, `status <> cancelled`, and `returned_at` null (`isPaidRevenueOrder`). A paid order that is later cancelled or admin-confirmed returned counts 0. Dashboard order count and customer checkout count still mean non-cancelled checkouts (including unpaid and expired), on purpose.

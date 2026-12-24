@@ -24,6 +24,7 @@ interface RangeOrder {
   full_name: string;
   city: string;
   payment_status: string;
+  returned_at: string | null;
 }
 
 interface EarlierOrder {
@@ -31,6 +32,7 @@ interface EarlierOrder {
   status: string;
   total_cents: number;
   payment_status: string;
+  returned_at: string | null;
 }
 
 interface StockRow {
@@ -85,7 +87,9 @@ async function AdminHome({
     await Promise.all([
       supabase
         .from("orders")
-        .select("id, status, total_cents, created_at, full_name, city, payment_status", { count: "exact" })
+        .select("id, status, total_cents, created_at, full_name, city, payment_status, returned_at", {
+          count: "exact",
+        })
         .gte("created_at", start)
         .lte("created_at", end)
         .order("created_at", { ascending: false })
@@ -106,7 +110,7 @@ async function AdminHome({
       earlierBounds
         ? supabase
             .from("orders")
-            .select("id, status, total_cents, payment_status", { count: "exact" })
+            .select("id, status, total_cents, payment_status, returned_at", { count: "exact" })
             .gte("created_at", earlierBounds.start)
             .lte("created_at", earlierBounds.end)
             .range(0, DESK_PAGE_SIZE - 1)

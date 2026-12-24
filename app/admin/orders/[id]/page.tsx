@@ -12,6 +12,7 @@ import {
 } from "@/app/admin/orders/detail";
 import { getAdminOrderRefundNotes } from "@/app/admin/orders/refund-notes";
 import { OrderRefundNotesLedger } from "@/components/admin/order-refund-notes";
+import { OrderReturnConfirm } from "@/components/admin/order-return-confirm";
 import { PrintPackSlipButton } from "@/components/admin/print-pack-slip";
 import { formatOrderDate } from "@/components/account/order-card";
 import { Photo } from "@/components/storefront/photo";
@@ -58,6 +59,11 @@ async function AdminOrderDetail({
 
   const lead = order.items[0];
   const shipment = order.shipment;
+  const isReturnNotice = Boolean(
+    notice && /return confirmed|restore stock|marked returned|shipped order|paid order can be marked/i.test(notice),
+  );
+  const returnNotice = isReturnNotice ? notice : undefined;
+  const refundNotice = isReturnNotice ? undefined : notice;
 
   return (
     <div className="admin-pack-slip flex flex-col gap-6">
@@ -106,10 +112,16 @@ async function AdminOrderDetail({
           <section className="border border-outline-variant/80 bg-surface-low p-5">
             <p className="font-body text-label uppercase text-secondary">
               {adminOrderStatusLabel(order.status)} · {adminOrderPaymentLabel(order)}
+              {order.returnedAt ? " · Returned" : ""}
             </p>
             <h2 className="mt-2 font-display text-headline-sm text-primary">{formatOrderDate(order.createdAt)}</h2>
             <p className="mt-2 font-body text-label-sm uppercase text-on-surface-variant">{order.id}</p>
             <p className="mt-2 font-body text-body text-on-surface">{order.email}</p>
+            {order.returnedAt ? (
+              <p className="mt-3 font-body text-label-sm uppercase tracking-wider text-secondary">
+                Returned · {formatOrderDate(order.returnedAt)}
+              </p>
+            ) : null}
           </section>
 
           <section className="border border-outline-variant/80 bg-surface-low p-5">
@@ -165,7 +177,15 @@ async function AdminOrderDetail({
             </dl>
           </section>
 
-          <OrderRefundNotesLedger orderId={order.id} notes={refundNotes} notice={notice} />
+          <OrderReturnConfirm
+            orderId={order.id}
+            paymentStatus={order.paymentStatus}
+            returnedAt={order.returnedAt}
+            shipmentStatus={shipment?.status}
+            notice={returnNotice}
+          />
+
+          <OrderRefundNotesLedger orderId={order.id} notes={refundNotes} notice={refundNotice} />
         </aside>
       </div>
     </div>

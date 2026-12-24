@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3A.4 — mark order returned)
+
+- New migration `20261224130000_mark_order_returned.sql`: `orders.returned_at`; admin-only `SECURITY DEFINER` `mark_order_returned` (fixed `search_path`, PUBLIC/anon execute revoked) locks the order, requires paid + shipment in `booked`/`in_transit`/`delivered`/`returned`, sets `returned_at`, marks eligible shipments `returned`, restores `order_items` stock once; second call is a jsonb no-op. `product_units_sold` excludes `returned_at` not null. Local/CI only until owner applies on hosted. `cancel_order` unpaid/paid rules unchanged.
+- `isPaidRevenueOrder` excludes returned orders (`returned_at != null`); dashboard, customers spentCents, and units sold selects include `returned_at`.
+- `/admin/orders/[id]` shows Confirm return & restore stock (zod + `markOrderReturnedAction`) when paid + eligible shipment and `returned_at` is null; after confirm shows a returned timestamp badge and hides the button.
+
 ## 2026-12-23 (docs — Phase 1 / Phase 2 shipped sync)
 
 - Docs only: sync Markdown with merged Phase 1 (#30, #32, #23, #24, #25), data #29, and Phase 2 **5/5** (#56, #61, #59, #58, #62) after merging `shop-on-supabase` (including #19 / #58 / #68 / #70 / #69 / #20 / #21 / #17 / #22 / #74 / #73).
@@ -7,6 +13,7 @@
 - DATABASE_SCHEMA: `order_attempts`, 8-arg `place_order`, `check_order_rate_limit`, cancel / `get_own_order_shipment` / paid-only `product_units_sold` / Storage bucket notes aligned with migrations.
 - BUSINESS_LOGIC / APPLICATION_WORKFLOWS / APPLICATION_ARCHITECTURE / API_AND_SERVICE_DOCUMENTATION: rate limit, service client before `createRazorpayOrder`, webhook 5xx on missing service role, `saveSettings` minimum order, image upload orphan-on-dismiss minor; pack slip `/admin/orders/[id]` from #58.
 - ADMIN_ROADMAP / phases README + phase-1/2 status headers / docs README / BUGS open table / ISSUES_AND_RESOLUTIONS: mark Phase 1 and Phase 2 shipped (PR4 no longer open); Phase 3 index from #70 kept; Web Analytics (#69), journal (#20), collection pages (#21), shop dispensary (#17), ingredients (#22), and Vercel branch allowlist (#74) notes kept; do not rewrite Phase 1 Open question 9 (already resolved in #42).
+
 
 ## 2026-12-24 (devops — Vercel branch allowlist)
 

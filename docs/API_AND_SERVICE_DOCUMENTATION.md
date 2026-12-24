@@ -28,11 +28,12 @@ Server Actions are not in that file. Next.js posts them as a flight body with an
 | `updateName`, `changePassword` | `app/account/actions.ts` | Profile and password. |
 | `saveProduct`, `deleteProduct`, `setProductListed`, `saveCollection`, `saveJournal`, `saveSeo`, `deleteSeo`, `saveSettings`, `setRole`, `fulfillOrderAction`, `cancelOrderAction`, `deleteReviewAction`, `createCatalogImageUpload` | `app/admin/actions.ts` | Desk. Admin only. `deleteReviewAction` calls `delete_review` only (no direct table delete). `saveCollection` updates nav name, optional page headline, and the other collection fields. `saveJournal` accepts an optional author and sets `published_at` only on first publish. `saveSeo` updates by original path; `deleteSeo` removes a row. Failed product/journal saves preserve a short-lived draft cookie. Fulfill/cancel map RPC errors to desk sentences. `saveSettings` writes the announcement, free-shipping threshold, shipping amount, **minimum order**, tax basis points, and the low-stock threshold. It does not write `currency`. `createCatalogImageUpload` validates file metadata (name, MIME jpeg/png/webp/avif, size ≤ 5 MB) after `requireAdmin()` and returns a signed upload URL for the browser; it does not accept file bytes. `saveProduct` / `saveJournal` accept optional `imageStoragePath`, confirm the path under `products/` or `journal/` and that the object exists, then write the public HTTPS URL. Upload-then-close without save can leave an orphan in `product-images`. |
 | `appendOrderRefundNote` | `app/admin/orders/actions.ts` | Admin only. Zod-validated amount (rupees → paise) and note; inserts into `order_refund_notes` with `created_by`. Does not call Razorpay and does not change `payment_status`. |
+| `markOrderReturnedAction` | `app/admin/orders/actions.ts` | Admin only. Zod-validated order id; calls `mark_order_returned`. Maps RPC errors to desk sentences; revalidates order detail, orders list, and dashboard. Idempotent stock restore. |
 
 
 ## SQL functions
 
-`cart_quote`, `increment_cart_quantity`, `upsert_cart_item`, `check_order_rate_limit`, `place_order`, `cancel_order`, `get_own_order_shipment`, `fulfill_order`, `expire_stale_orders`, `submit_review`, `delete_review`, `list_reviews`, `review_rating_rows`, `set_customer_role`, `product_units_sold`.
+`cart_quote`, `increment_cart_quantity`, `upsert_cart_item`, `check_order_rate_limit`, `place_order`, `cancel_order`, `mark_order_returned`, `get_own_order_shipment`, `fulfill_order`, `expire_stale_orders`, `submit_review`, `delete_review`, `list_reviews`, `review_rating_rows`, `set_customer_role`, `product_units_sold`.
 
 ### upsert_cart_item
 
