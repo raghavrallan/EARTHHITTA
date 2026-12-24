@@ -1,7 +1,36 @@
 import { NextResponse } from "next/server";
+import {
+  enqueueOrderConfirmationEmail,
+  enqueueOrderPaymentFailedEmail,
+} from "@/lib/email/hooks";
 import { enqueueShipment } from "@/lib/ops/jobs";
 import { verifyRazorpayWebhook } from "@/lib/payments/razorpay";
 import { createServiceClient } from "@/lib/supabase/service";
+
+type OrderEmailRow = {
+  id: string;
+  email: string;
+  full_name: string | null;
+  id_text: string | null;
+  payment_status: string;
+  status: string;
+};
+
+async function loadOrderForEmail(
+  supabase: ReturnType<typeof createServiceClient>,
+  orderId: string,
+): Promise<OrderEmailRow | null> {
+  const { data, error } = await supabase
+    .from("orders")
+    .select("id, email, full_name, id_text, payment_status, status")
+    .eq("id", orderId)
+    .maybeSingle();
+  if (error) {
+    console.error("[Webhook] Failed to load order for email:", error.message);
+    return null;
+  }
+  return (data as OrderEmailRow | null) ?? null;
+}
 
 export async function POST(request: Request) {
   const raw = await request.text();
@@ -65,6 +94,12 @@ export async function POST(request: Request) {
     }
     
     if (data?.id) {
+      // Confirmation before shipment: must not depend on Shiprocket; best-effort never throws.
+      const paidOrder = await loadOrderForEmail(supabase, data.id);
+      if (paidOrder && paidOrder.payment_status === "paid") {
+        await enqueueOrderConfirmationEmail(paidOrder);
+      }
+
       try {
         await enqueueShipment(data.id);
       } catch (e) {
@@ -102,15 +137,37 @@ export async function POST(request: Request) {
   }
   if (payment?.order_id && event.event === "payment.failed") {
     const supabase = createServiceClient();
-    const { error: failError } = await supabase
+    const { data: failedOrder, error: failedFetchError } = await supabase
       .from("orders")
-      .update({ payment_status: "failed" })
+      .select("id, email, full_name, id_text, payment_status, status")
       .eq("razorpay_order_id", payment.order_id)
-      .eq("payment_status", "unpaid");
-      
-    if (failError) {
-      console.error("[Webhook] Failed to mark payment as failed:", failError.message);
-      return NextResponse.json({ error: "Failed to mark payment as failed" }, { status: 500 });
+      .maybeSingle();
+
+    if (failedFetchError) {
+      console.error("[Webhook] Failed to fetch order for payment.failed:", failedFetchError.message);
+      return NextResponse.json({ error: "Database error" }, { status: 500 });
+    }
+
+    if (failedOrder) {
+      const row = failedOrder as OrderEmailRow;
+      // Never send payment-failed mail for a paid order.
+      if (row.payment_status !== "paid") {
+        if (row.payment_status === "unpaid") {
+          const { error: failError } = await supabase
+            .from("orders")
+            .update({ payment_status: "failed" })
+            .eq("id", row.id)
+            .eq("payment_status", "unpaid");
+
+          if (failError) {
+            console.error("[Webhook] Failed to mark payment as failed:", failError.message);
+            return NextResponse.json({ error: "Failed to mark payment as failed" }, { status: 500 });
+          }
+        }
+
+        // Idempotent key order:{id}:failed — duplicate webhooks enqueue at most once.
+        await enqueueOrderPaymentFailedEmail(row);
+      }
     }
   }
 
