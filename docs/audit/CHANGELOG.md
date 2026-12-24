@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3E.4 — Admin promo CRUD + usage limits)
+
+- New desk at `/admin/promos` (`app/admin/promos/page.tsx`) behind `requireAdmin()`: lists `discount_codes` with type/value label, active badge, live `used_count` vs `max_uses`, per-customer limit, min subtotal, and active window; create/edit form; Toggle Active.
+- Server actions `createPromoCode`, `updatePromoCode`, `togglePromoCodeActive` in `app/admin/promos/actions.ts` (every action starts with `requireAdmin()`); revalidate `/admin/promos`; duplicate code (`23505`) and check failures map to clean notices via `mapPromoDeskError`.
+- Pure helpers in `lib/promo-desk.ts` for the test monitor (no `tests/` edits in this PR): strict integer parsing without `z.coerce.number()`, code charset matching SQL, rupees→paise for fixed value and min subtotal (same as formulations/settings). Datetime-local `starts_at` / `ends_at` are interpreted and formatted as Asia/Kolkata (IST, +05:30) regardless of host timezone; form labels say `(IST)`. Integer and fixed-paise fields are capped at Postgres `int4` max (`2147483647`). `?edit=` lookups ignore non-UUID values.
+- Desk nav: Promos link in `app/admin/desk-chrome.tsx`. No new migration (uses 3E.3 tables + admin-only RLS).
+- Docs: PAGE_INVENTORY, FEATURE_MAP (`promo-desk` as `built`), API_AND_SERVICE_DOCUMENTATION, APPLICATION_ARCHITECTURE, CHANGELOG. Screenshot: `docs/audit/screenshots/p3-3e4-promo-desk.png`.
+
 ## 2026-12-24 (Phase 3 PR 3E.3 — discount_codes in quote_amounts & place_order)
 
 - New migration `20261225000000_discount_codes.sql`: `discount_codes` + `discount_redemptions`; `orders.discount_code` / `orders.discount_cents`; admin-only RLS on codes (SELECT/INSERT/UPDATE/DELETE via `is_admin()`) and redemptions (SELECT only); no public/customer listing. Old `quote_amounts(integer)` and 8-arg `place_order` dropped (zero overloads). New optional `p_discount_code` (default null) on both RPCs keeps existing callers working; `quote_amounts` also accepts optional `p_user_id` / `p_customer_email` for per-user preview. SQL computes percent/fixed `discount_cents`; `place_order` locks the code row, re-checks limits, increments `used_count`, inserts one redemption (unique `order_id`, cascade on order delete), and enforces post-discount total ≥ `minimum_order_cents` (Owner decision 4). Idempotent retries do not double-redeem. Local/CI only until the owner applies on hosted.

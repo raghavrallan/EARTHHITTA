@@ -12,6 +12,8 @@ lib/queries/        server reads
 lib/email/          Wave 3B: outbox enqueue/send/runner (`outbox.ts`), Resend provider, HTML-escaped templates, payment/ops hooks (`hooks.ts`), admin outbox helpers (`admin-outbox.ts`); desk `/admin/email`; cron `/api/ops/email`
 lib/newsletter.ts   Wave 3D.4: signed unsubscribe tokens, CSV builder, status helpers; desk `/admin/newsletter`; route `/api/newsletter/unsubscribe`
 lib/inquiries.ts    Wave 3D.5: inquiry Zod schema, status filter helpers, rate-key builder; public `/contact`; desk `/admin/inquiries`
+lib/discounts.ts    Wave 3E.3: normalize/compute/map discount helpers for checkout quote & place
+lib/promo-desk.ts   Wave 3E.4: promo form validation (no z.coerce.number), error mapping; desk `/admin/promos`
 lib/desk-helpers.ts desk list paging (DESK_PAGE_SIZE 100), search or-filters, draft cookies
 lib/commerce.ts     cart and order actions shared by the UI
 lib/validation.ts   Zod schemas
