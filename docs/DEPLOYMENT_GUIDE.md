@@ -60,7 +60,6 @@ Before deployment, ensure the hosted Supabase project has the migrations under `
 - `20261210030000_admin_audit_complete.sql` — Admin audit complete
 - `20261210040000_orders_user_id_nullable.sql` — Orders survive profile delete
 - `20261210050000_schedule_ops_crons.sql` — `earthhitta-expire-stale-orders` + `earthhitta-ops-jobs`
-- `20261224150000_email_outbox_cron.sql` — `claim_email_outbox` + `earthhitta-email-outbox` (local/CI until owner applies on hosted)
 - `20261210120000_cancel_order_nonblocking_shipment.sql` — Unpaid cancel past pre-booking shipments
 - `20261210130000_product_units_sold.sql` — Admin paid-only units sold RPC
 - `20261210140000_product_images.sql` / `20261210150000_product_variants.sql` — PDP gallery and variants
@@ -72,6 +71,11 @@ Before deployment, ensure the hosted Supabase project has the migrations under `
 - `20261224000000_journal_posts_author.sql` / `20261224010000_collections_headline.sql` — Journal author + collection headline
 - `20261224120000_order_refund_notes.sql` — Admin-only `order_refund_notes` ledger for manual / out-of-band refund notes (**local/CI only** until Phase 3 finishes and the owner approves hosted apply)
 - `20261224130000_mark_order_returned.sql` — `orders.returned_at` + admin-only `mark_order_returned` RPC; paid revenue / `product_units_sold` exclude returned (**local/CI only** until Phase 3 finishes and the owner approves hosted apply)
+- `20261224140000_email_outbox.sql` — `email_outbox` table + service-role `enqueue_email_outbox` (**local/CI only** until Phase 3 finishes and the owner approves hosted apply)
+- `20261224150000_email_outbox_cron.sql` — `claim_email_outbox` + pg_cron `earthhitta-email-outbox` → `/api/ops/email` (**local/CI only** until Phase 3 finishes and the owner approves hosted apply)
+- `20261224160000_expire_stale_orders_email.sql` — `expire_stale_orders` best-effort `order_expired` enqueue (**local/CI only** until Phase 3 finishes and the owner approves hosted apply)
+
+**Pending hosted (5 Phase 3 migrations ahead of hosted):** `20261224120000_order_refund_notes.sql`, `20261224130000_mark_order_returned.sql`, `20261224140000_email_outbox.sql`, `20261224150000_email_outbox_cron.sql`, `20261224160000_expire_stale_orders_email.sql`.
 
 ### Applying pending hosted migrations
 
