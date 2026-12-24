@@ -306,7 +306,7 @@ id: email-outbox-runner
 status: built
 code: lib/email/outbox.ts, app/api/ops/email/route.ts, supabase/migrations/20261224150000_email_outbox_cron.sql
 test:
-assertion: runEmailOutboxBatch claims due queued rows via claim_email_outbox (FOR UPDATE SKIP LOCKED, status processing, attempts incremented once in SQL) then sendOutboxRow without double-increment; returns claimed sent retried failed skipped counts only; pg_cron earthhitta-email-outbox posts /api/ops/email every minute using vault secret names earthhitta_site_url and earthhitta_cron_secret.
+assertion: runEmailOutboxBatch claims due queued rows via claim_email_outbox (FOR UPDATE SKIP LOCKED, status processing, attempts incremented once in SQL) then sendOutboxRow without double-increment; a throw on one claimed row is recovered with the 5-attempt retry contract and remaining claimed rows still run; returns claimed sent retried failed skipped counts only; pg_cron earthhitta-email-outbox posts /api/ops/email every minute using vault secret names earthhitta_site_url and earthhitta_cron_secret.
 ```
 
 ```feature

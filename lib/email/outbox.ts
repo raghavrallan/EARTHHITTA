@@ -102,6 +102,34 @@ function emptyBatchSummary(): EmailOutboxBatchSummary {
   return { claimed: 0, sent: 0, retried: 0, failed: 0, skipped: 0 };
 }
 
+/**
+ * After a claimed `processing` row throws mid-send/update, re-queue or fail it
+ * with the same 5-attempt / 60s contract so later claimed rows in the batch can run.
+ * Never increments `attempts` again. Never logs PII.
+ */
+async function recoverClaimedOutboxRow(
+  row: EmailOutboxRow,
+  supabase: ReturnType<typeof createServiceClient>,
+  nowMs: number,
+  lastError: string,
+): Promise<"queued" | "failed"> {
+  const attempts = workingEmailOutboxAttempts(row);
+  const failure = nextEmailOutboxAfterFailure(attempts, lastError, nowMs);
+  const { error } = await supabase
+    .from("email_outbox")
+    .update({
+      status: failure.status,
+      last_error: failure.last_error,
+      run_after: failure.run_after,
+      attempts,
+    })
+    .eq("id", row.id);
+  if (error) {
+    throw new Error("Failed to update email outbox row.");
+  }
+  return failure.status;
+}
+
 function mapClaimedOutboxRow(raw: Record<string, unknown>): EmailOutboxRow {
   const payload = raw.payload;
   return {
@@ -331,6 +359,8 @@ export async function sendOutboxRow(
  *   not bumped again; 5th failure stays `failed`, else re-queues with 60s backoff.
  *
  * Returns counts only — never recipients, payloads, bodies, or secrets.
+ * A throw on one claimed row is recovered (re-queue or fail) so remaining
+ * rows in the same batch still run.
  */
 export async function runEmailOutboxBatch(
   batchSize: number = EMAIL_OUTBOX_BATCH_DEFAULT,
@@ -350,21 +380,37 @@ export async function runEmailOutboxBatch(
     : [];
   const summary = emptyBatchSummary();
   summary.claimed = rows.length;
+  const nowMs = deps.now?.() ?? Date.now();
 
   for (const row of rows) {
-    const result = await sendOutboxRow(row, { ...deps, supabase });
-    if (result.outcome === "sent") {
-      summary.sent += 1;
-      continue;
-    }
-    if (result.outcome === "skipped") {
-      summary.skipped += 1;
-      continue;
-    }
-    if (result.status === "failed") {
-      summary.failed += 1;
-    } else {
-      summary.retried += 1;
+    try {
+      const result = await sendOutboxRow(row, { ...deps, supabase });
+      if (result.outcome === "sent") {
+        summary.sent += 1;
+        continue;
+      }
+      if (result.outcome === "skipped") {
+        summary.skipped += 1;
+        continue;
+      }
+      if (result.status === "failed") {
+        summary.failed += 1;
+      } else {
+        summary.retried += 1;
+      }
+    } catch (caught) {
+      const lastError = sanitizeEmailOutboxError(caught);
+      try {
+        const status = await recoverClaimedOutboxRow(row, supabase, nowMs, lastError);
+        if (status === "failed") {
+          summary.failed += 1;
+        } else {
+          summary.retried += 1;
+        }
+      } catch {
+        // Leave the row as claimed; still process the rest of the batch.
+        summary.failed += 1;
+      }
     }
   }
 
