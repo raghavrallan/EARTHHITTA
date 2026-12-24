@@ -10,6 +10,7 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 
 | Issue | Resolution |
 | --- | --- |
+| 3C.4 customer return INSERT queried `shipments` under `shipments_admin`; sibling `order_id` was self-equality; `get_own_order_shipment` gained `updated_at`; insert errors leaked Postgres/RLS text. | Unmerged migration edited in place: `is_order_return_eligible`, sibling `existing.order_id = p_order_id`, separate `get_own_order_return_window`, shipment RPC restored to status/courier/awb, `now()`, user-safe insert copy. |
 | `/ingredients` did not match Stitch Botanical Library (stats, filters, Ritus, Clean Alchemy, CTA). | Layout sections added under `components/storefront/ingredients-*.tsx`. Reads stay on editorial + botanicals. Dosha attributes and card energetics still wait on owner schema. |
 | `/shop` did not match Stitch Shop All Catalog (title, filter placement, hidden single-page pagination, missing Batch 04 / chips / quote / inbox). | Visual-only update in `app/shop/page.tsx`: new h1, left Dispensary Filters, ritual chips, Batch 04 card, disabled-safe pagination when results exist (hidden on empty), micro-brew pull quote, reused `NewsletterForm` banner. Query params and `pageSize` unchanged. |
 | `/shop/[slug]` did not follow the Stitch collection artboards (plain PageIntro only). | Collection pages use a hero with `collections.image_url` and eyebrow, value cards, product grid, ingredient story, ritual steps, dark brand band, and FAQ from `/pages/faq`. |

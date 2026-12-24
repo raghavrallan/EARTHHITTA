@@ -1,8 +1,13 @@
-import { awaitingPayment, orderFigures, type AccountShipmentTracking } from "@/lib/account";
+import {
+  awaitingPayment,
+  orderFigures,
+  type AccountOrderReturnWindow,
+  type AccountShipmentTracking,
+} from "@/lib/account";
 import { createClient } from "@/lib/supabase/server";
 
 export { awaitingPayment, orderFigures };
-export type { AccountShipmentTracking };
+export type { AccountOrderReturnWindow, AccountShipmentTracking };
 
 export interface AccountOrderItem {
   name: string;
@@ -34,7 +39,7 @@ export interface AccountOrder {
   returnedAt: string | null;
   awaitingRazorpay: boolean;
   items: AccountOrderItem[];
-  /** Status, courier, awb, updated_at — from get_own_order_shipment (never last_error / label_url). */
+  /** Status, courier, awb only — from get_own_order_shipment (never last_error / label_url). */
   shipment: AccountShipmentTracking | null;
 }
 
@@ -133,13 +138,11 @@ async function fetchOwnOrderShipment(
     status: string;
     courier: string | null;
     awb: string | null;
-    updated_at?: string | null;
   };
   return {
     status: row.status,
     courier: row.courier ?? null,
     awb: row.awb ?? null,
-    updatedAt: row.updated_at ?? null,
   };
 }
 
@@ -421,4 +424,31 @@ export async function listAccountReturnRequestsForOrder(
     throw new Error(error.message);
   }
   return ((data ?? []) as RawReturnRequest[]).map(mapReturnRequest);
+}
+
+/**
+ * Owner-only delivery status + delivered_at for the 7-day return window.
+ * Uses get_own_order_return_window (never last_error / label_url).
+ * Does not change get_own_order_shipment.
+ */
+export async function getAccountOrderReturnWindow(
+  userId: string,
+  orderId: string,
+): Promise<AccountOrderReturnWindow> {
+  void userId;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .rpc("get_own_order_return_window", { p_order_id: orderId })
+    .maybeSingle();
+  if (error) {
+    throw new Error(error.message);
+  }
+  if (!data) {
+    return { shipmentStatus: null, deliveredAt: null };
+  }
+  const row = data as { shipment_status: string | null; delivered_at: string | null };
+  return {
+    shipmentStatus: row.shipment_status ?? null,
+    deliveredAt: row.delivered_at ?? null,
+  };
 }

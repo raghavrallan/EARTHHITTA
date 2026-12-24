@@ -78,7 +78,8 @@ export function returnRequestStatusLabel(status: string): string {
 }
 
 /**
- * True when `deliveredAt` is within RETURN_WINDOW_DAYS of `now` (inclusive of the boundary).
+ * True when `now` is on or before `deliveredAt` + RETURN_WINDOW_DAYS
+ * (matches SQL `now() <= shipments.updated_at + interval '7 days'`).
  */
 export function isWithinReturnWindow(
   deliveredAt: string | Date,
@@ -89,11 +90,11 @@ export function isWithinReturnWindow(
   if (Number.isNaN(delivered.getTime())) {
     return false;
   }
-  const elapsedMs = now.getTime() - delivered.getTime();
-  if (elapsedMs < 0) {
+  const windowEndMs = delivered.getTime() + windowDays * 24 * 60 * 60 * 1000;
+  if (now.getTime() < delivered.getTime()) {
     return false;
   }
-  return elapsedMs <= windowDays * 24 * 60 * 60 * 1000;
+  return now.getTime() <= windowEndMs;
 }
 
 /** True when any existing request blocks a new intake. */

@@ -16,6 +16,7 @@ import { requireProfile } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
 import {
   getAccountOrder,
+  getAccountOrderReturnWindow,
   listAccountOrders,
   listAccountReturnRequestsForOrder,
 } from "@/lib/queries/account";
@@ -44,10 +45,11 @@ async function Order({
   const profile = await requireProfile("/account/orders");
   const { id } = await params;
   const { notice } = await searchParams;
-  const [order, orders, returnRequests] = await Promise.all([
+  const [order, orders, returnRequests, returnWindow] = await Promise.all([
     getAccountOrder(profile.id, id),
     listAccountOrders(profile.id),
     listAccountReturnRequestsForOrder(profile.id, id),
+    getAccountOrderReturnWindow(profile.id, id),
   ]);
   if (!order) {
     notFound();
@@ -147,8 +149,8 @@ async function Order({
             orderId={order.id}
             paymentStatus={order.paymentStatus}
             returnedAt={order.returnedAt}
-            shipmentStatus={order.shipment?.status}
-            deliveredAt={order.shipment?.updatedAt}
+            shipmentStatus={returnWindow.shipmentStatus ?? order.shipment?.status}
+            deliveredAt={returnWindow.deliveredAt}
             requests={returnRequests}
             notice={notice}
           />
