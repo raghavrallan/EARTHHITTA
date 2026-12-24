@@ -34,6 +34,7 @@ const core: NavItem[] = [
 ];
 
 const content: NavItem[] = [
+  { href: "/admin/content", label: "Content", icon: "auto_stories" },
   { href: "/admin/collections", label: "Collections", icon: "grid_view" },
   { href: "/admin/reviews", label: "Reviews", icon: "rate_review" },
   { href: "/admin/journal", label: "Journal", icon: "menu_book" },
@@ -58,6 +59,7 @@ const searchPlaceholders: Record<string, string> = {
   "/admin/newsletter": "Search email",
   "/admin/inquiries": "Search name, email, order, or message",
   "/admin/reviews": "Search reviews",
+  "/admin/content": "Search content",
   "/admin/collections": "Search collections",
   "/admin/journal": "Search essays",
   "/admin/seo": "Search paths",
@@ -74,6 +76,7 @@ const sectionTitles: { title: string; test: (pathname: string) => boolean }[] = 
   { title: "Inquiries", test: (pathname) => pathname.startsWith("/admin/inquiries") },
   { title: "Promos", test: (pathname) => pathname.startsWith("/admin/promos") },
   { title: "Reviews", test: (pathname) => pathname.startsWith("/admin/reviews") },
+  { title: "Content", test: (pathname) => pathname.startsWith("/admin/content") },
   { title: "Collections", test: (pathname) => pathname.startsWith("/admin/collections") },
   { title: "Journal", test: (pathname) => pathname.startsWith("/admin/journal") },
   { title: "Search", test: (pathname) => pathname.startsWith("/admin/seo") },
