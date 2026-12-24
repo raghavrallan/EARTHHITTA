@@ -344,7 +344,7 @@ function PromoForm({ promo }: { promo?: PromoRow }) {
       </label>
 
       <label className="flex flex-col gap-1.5 font-body text-label-sm uppercase tracking-wider text-primary">
-        Starts at
+        Starts at (IST)
         <input
           name="starts_at"
           type="datetime-local"
@@ -354,7 +354,7 @@ function PromoForm({ promo }: { promo?: PromoRow }) {
       </label>
 
       <label className="flex flex-col gap-1.5 font-body text-label-sm uppercase tracking-wider text-primary">
-        Ends at
+        Ends at (IST)
         <input
           name="ends_at"
           type="datetime-local"

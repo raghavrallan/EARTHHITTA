@@ -4,7 +4,7 @@
 
 - New desk at `/admin/promos` (`app/admin/promos/page.tsx`) behind `requireAdmin()`: lists `discount_codes` with type/value label, active badge, live `used_count` vs `max_uses`, per-customer limit, min subtotal, and active window; create/edit form; Toggle Active.
 - Server actions `createPromoCode`, `updatePromoCode`, `togglePromoCodeActive` in `app/admin/promos/actions.ts` (every action starts with `requireAdmin()`); revalidate `/admin/promos`; duplicate code (`23505`) and check failures map to clean notices via `mapPromoDeskError`.
-- Pure helpers in `lib/promo-desk.ts` for the test monitor (no `tests/` edits in this PR): strict integer parsing without `z.coerce.number()`, code charset matching SQL, rupees→paise for fixed value and min subtotal (same as formulations/settings).
+- Pure helpers in `lib/promo-desk.ts` for the test monitor (no `tests/` edits in this PR): strict integer parsing without `z.coerce.number()`, code charset matching SQL, rupees→paise for fixed value and min subtotal (same as formulations/settings). Datetime-local `starts_at` / `ends_at` are interpreted and formatted as Asia/Kolkata (IST, +05:30) regardless of host timezone; form labels say `(IST)`.
 - Desk nav: Promos link in `app/admin/desk-chrome.tsx`. No new migration (uses 3E.3 tables + admin-only RLS).
 - Docs: PAGE_INVENTORY, FEATURE_MAP (`promo-desk` as `built`), API_AND_SERVICE_DOCUMENTATION, APPLICATION_ARCHITECTURE, CHANGELOG. Screenshot: `docs/audit/screenshots/p3-3e4-promo-desk.png`.
 

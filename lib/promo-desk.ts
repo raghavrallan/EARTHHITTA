@@ -70,38 +70,6 @@ export function parsePositiveInt(
 }
 
 /**
- * Parse a required non-negative integer (0..).
- * Same rejection rules as parsePositiveInt (no coerce via Number()).
- */
-export function parseNonNegativeInt(
-  raw: unknown,
-  emptyMessage: string,
-  invalidMessage: string,
-): { ok: true; value: number } | { ok: false; error: string } {
-  if (raw == null || isBlankString(raw)) {
-    return { ok: false, error: emptyMessage };
-  }
-  if (typeof raw !== "number" && typeof raw !== "string") {
-    return { ok: false, error: invalidMessage };
-  }
-  if (typeof raw === "string") {
-    const trimmed = raw.trim();
-    if (!POSITIVE_INT_PATTERN.test(trimmed)) {
-      return { ok: false, error: invalidMessage };
-    }
-    const n = Number.parseInt(trimmed, 10);
-    if (!Number.isSafeInteger(n) || n < 0) {
-      return { ok: false, error: invalidMessage };
-    }
-    return { ok: true, value: n };
-  }
-  if (!Number.isSafeInteger(raw) || raw < 0) {
-    return { ok: false, error: invalidMessage };
-  }
-  return { ok: true, value: raw };
-}
-
-/**
  * Optional positive integer: blank / null / undefined → null (unlimited).
  * Present values must be a positive whole number.
  */
@@ -220,9 +188,17 @@ export function parseActiveFlag(raw: unknown): boolean {
   return false;
 }
 
+/** Timezone-less datetime-local from `<input type="datetime-local">`. */
+const DATETIME_LOCAL_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/;
+
+/** Explicit ISO zone: `Z` or `±HH:MM` / `±HHMM`. */
+const EXPLICIT_ZONE_PATTERN = /(?:[zZ]|[+-]\d{2}:?\d{2})$/;
+
 /**
  * Optional ISO or datetime-local (`YYYY-MM-DDTHH:mm` / with seconds).
  * Blank → null. Invalid → error. Returns UTC ISO string.
+ * Timezone-less datetime-local values are interpreted as Asia/Kolkata (IST, +05:30).
+ * Explicit `Z` or `±HH:MM` offsets are preserved.
  */
 export function parseOptionalTimestamp(
   raw: unknown,
@@ -235,8 +211,11 @@ export function parseOptionalTimestamp(
     return { ok: false, error: `Enter a valid ${label}.` };
   }
   const trimmed = raw.trim();
-  // datetime-local has no zone — treat as local wall time via Date parse.
-  const date = new Date(trimmed);
+  const asUtc =
+    DATETIME_LOCAL_PATTERN.test(trimmed) && !EXPLICIT_ZONE_PATTERN.test(trimmed)
+      ? `${trimmed}+05:30`
+      : trimmed;
+  const date = new Date(asUtc);
   if (Number.isNaN(date.getTime())) {
     return { ok: false, error: `Enter a valid ${label}.` };
   }
@@ -260,8 +239,7 @@ export function validatePromoDeskInput(input: {
   active?: unknown;
   max_uses?: unknown;
   per_user_limit?: unknown;
-  min_subtotal_paise?: unknown;
-  /** Rupees form field for min subtotal (preferred over min_subtotal_paise). */
+  /** Rupees form field for min subtotal (converted to paise). */
   min_subtotal?: unknown;
   starts_at?: unknown;
   ends_at?: unknown;
@@ -292,9 +270,7 @@ export function validatePromoDeskInput(input: {
   if (!perUser.ok) {
     return perUser;
   }
-  const minSubtotalRaw =
-    input.min_subtotal !== undefined ? input.min_subtotal : input.min_subtotal_paise;
-  const minSubtotal = parseMinSubtotalPaise(minSubtotalRaw);
+  const minSubtotal = parseMinSubtotalPaise(input.min_subtotal);
   if (!minSubtotal.ok) {
     return minSubtotal;
   }
@@ -341,7 +317,10 @@ export function formatPromoDiscountLabel(
   return `${formatMoney(discountValue)} off`;
 }
 
-/** datetime-local value from a stored timestamptz (local wall clock). */
+/**
+ * datetime-local value from a stored timestamptz, always in Asia/Kolkata (IST),
+ * independent of the server host timezone (Vercel runs UTC).
+ */
 export function toDatetimeLocalValue(iso: string | null | undefined): string {
   if (!iso) {
     return "";
@@ -350,8 +329,28 @@ export function toDatetimeLocalValue(iso: string | null | undefined): string {
   if (Number.isNaN(date.getTime())) {
     return "";
   }
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const pick = (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  const year = pick("year");
+  const month = pick("month");
+  const day = pick("day");
+  // Some engines may emit hour "24" for midnight; datetime-local wants "00".
+  const hourRaw = pick("hour");
+  const hour = hourRaw === "24" ? "00" : hourRaw.padStart(2, "0");
+  const minute = pick("minute").padStart(2, "0");
+  if (!year || !month || !day || !hour || !minute) {
+    return "";
+  }
+  return `${year}-${month}-${day}T${hour}:${minute}`;
 }
 
 /** Rupees string for fixed-value / min-subtotal form defaults. */
