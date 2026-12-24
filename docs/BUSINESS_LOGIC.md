@@ -28,9 +28,9 @@ New orders are `placed` with `payment_status` `unpaid`. Checkout stores a phone 
 
 The buyer or an admin can cancel a `placed` unpaid order. Stock goes back. Cancel is refused when `payment_status` is `paid`, or when a blocking shipment exists (any shipment that is not `queued`/`failed` with a null airway bill). An unpaid order with only a mistaken pre-booking shipment (`queued` or `failed`, null `awb`) can still be cancelled; that shipment row is marked `cancelled` in the same transaction. An admin can mark a `placed` **paid** order `fulfilled`. Fulfilled and cancelled orders stay that way.
 
-Refunds stay manual and out of band. The desk order detail page (`/admin/orders/[id]`) has an append-only `order_refund_notes` ledger (amount in paise plus a note) for recording those refunds. Saving a note does not call the Razorpay Refund API and does not change `payment_status`. Paid cancel remains refused.
+Refunds stay manual and out of band. The desk order detail page (`/admin/orders/[id]`) has an append-only `order_refund_notes` ledger (amount in paise plus a note) for recording those refunds (`20261224120000_order_refund_notes.sql` — local/CI until owner applies on hosted). Saving a note does not call the Razorpay Refund API and does not change `payment_status`. Paid cancel remains refused.
 
-Post-ship returns are confirmed by an admin on `/admin/orders/[id]` via `mark_order_returned`. Shiprocket RTO may set `shipments.status = 'returned'` without restoring stock; stock restore and `orders.returned_at` happen only on admin confirmation. The RPC is idempotent (`returned_at` already set → no second stock restore). Unpaid or unshipped orders are refused. Paid cancel stays refused.
+Post-ship returns are confirmed by an admin on `/admin/orders/[id]` via `mark_order_returned` (`20261224130000_mark_order_returned.sql` — local/CI until owner applies on hosted). Shiprocket RTO may set `shipments.status = 'returned'` without restoring stock; stock restore and `orders.returned_at` happen only on admin confirmation. The RPC is idempotent (`returned_at` already set → no second stock restore). Unpaid or unshipped orders are refused. Paid cancel stays refused.
 
 ## Reviews
 
