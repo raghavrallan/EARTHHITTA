@@ -15,7 +15,7 @@ import {
 } from "@/lib/account";
 import { requireProfile } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
-import { isOrderPayAgainEligible } from "@/lib/payments/pay-again";
+import { isOrderPayAgainEligible, payAgainRemainingMinutes } from "@/lib/payments/pay-again";
 import {
   getAccountOrder,
   getAccountOrderReturnWindow,
@@ -59,12 +59,17 @@ async function Order({
   const others = orders.filter((row) => row.id !== order.id);
   const lead = order.items[0];
   const showCancel = canCancelAccountOrder(order, order.shipment);
-  const showPayAgain = isOrderPayAgainEligible({
-    status: order.status,
-    paymentStatus: order.paymentStatus,
-    expiredAt: order.expiredAt,
-    createdAt: order.createdAt,
-  });
+  const now = new Date();
+  const showPayAgain = isOrderPayAgainEligible(
+    {
+      status: order.status,
+      paymentStatus: order.paymentStatus,
+      expiredAt: order.expiredAt,
+      createdAt: order.createdAt,
+    },
+    now,
+  );
+  const payAgainMinutesLeft = payAgainRemainingMinutes({ createdAt: order.createdAt }, now);
 
   return (
     <div className="flex flex-col gap-10">
@@ -148,7 +153,7 @@ async function Order({
               <dd className="text-right font-body text-title text-primary">{formatMoney(order.totalCents)}</dd>
             </dl>
             {showPayAgain ? (
-              <PayAgainButton orderId={order.id} createdAt={order.createdAt} />
+              <PayAgainButton orderId={order.id} initialRemainingMinutes={payAgainMinutesLeft} />
             ) : null}
             {showCancel ? (
               <div className="mt-5">

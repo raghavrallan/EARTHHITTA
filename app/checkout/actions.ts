@@ -189,13 +189,21 @@ export async function placeOrder(_state: CheckoutState, formData: FormData): Pro
  * (Owner decision 6); otherwise creates and stamps atomically.
  */
 export async function resumeOrderPayment(orderId: string): Promise<CheckoutState> {
-  const profile = await requireProfile(`/account/orders/${orderId}`);
-  if (!z.uuid().safeParse(orderId).success) {
+  const parsedId = z.uuid().safeParse(orderId);
+  if (!parsedId.success) {
     return payAgainNotFound();
   }
 
+  const profile = await requireProfile(`/account/orders/${parsedId.data}`);
+
+  let charges = false;
+  try {
+    charges = await checkoutChargesCard();
+  } catch {
+    charges = false;
+  }
   const keyId = process.env.RAZORPAY_KEY_ID;
-  if (!keyId) {
+  if (!charges || !keyId) {
     return { status: "error", message: "Payment could not be prepared." };
   }
 
@@ -209,7 +217,7 @@ export async function resumeOrderPayment(orderId: string): Promise<CheckoutState
   const { data, error } = await service
     .from("orders")
     .select(resumeOrderSelect)
-    .eq("id", orderId)
+    .eq("id", parsedId.data)
     .maybeSingle();
   const row = data as ResumeOrderRow | null;
   if (error || !row || row.user_id !== profile.id) {
@@ -267,7 +275,7 @@ export async function resumeOrderPayment(orderId: string): Promise<CheckoutState
       const { data: again, error: againError } = await service
         .from("orders")
         .select(resumeOrderSelect)
-        .eq("id", orderId)
+        .eq("id", parsedId.data)
         .maybeSingle();
       const raced = again as ResumeOrderRow | null;
       if (againError || !raced || raced.user_id !== profile.id) {

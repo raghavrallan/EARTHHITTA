@@ -5,24 +5,21 @@ import { startTransition, useRef, useState } from "react";
 import { markPaymentFailed, refreshAfterCheckout, resumeOrderPayment } from "@/app/checkout/actions";
 import { Notice, primaryButton } from "@/components/ui/forms";
 import { openRazorpayCheckout } from "@/lib/payments/open-checkout";
-import { payAgainRemainingMinutes } from "@/lib/payments/pay-again";
 
 const openedCheckouts = new Set<string>();
 
 export function PayAgainButton({
   orderId,
-  createdAt,
+  initialRemainingMinutes,
 }: {
   orderId: string;
-  createdAt: string;
+  initialRemainingMinutes: number;
 }) {
   const router = useRouter();
   const inFlight = useRef(false);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [tone, setTone] = useState<"error" | "ok">("error");
-
-  const minutesLeft = payAgainRemainingMinutes({ createdAt });
 
   function release() {
     inFlight.current = false;
@@ -108,8 +105,8 @@ export function PayAgainButton({
   return (
     <div className="mt-5 flex flex-col gap-3">
       <p className="font-body text-body text-on-surface-variant">
-        {minutesLeft > 0
-          ? `Payment window: about ${minutesLeft} minute${minutesLeft === 1 ? "" : "s"} left.`
+        {initialRemainingMinutes > 0
+          ? `Payment window: about ${initialRemainingMinutes} minute${initialRemainingMinutes === 1 ? "" : "s"} left.`
           : "Payment window is ending soon."}
       </p>
       <button
