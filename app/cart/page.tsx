@@ -8,10 +8,22 @@ import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { primaryButton } from "@/components/ui/forms";
 import { getProfile } from "@/lib/auth";
+import { evaluateCheckoutGate } from "@/lib/checkout-ux";
 import { checkoutChargesCard } from "@/lib/payments/checkout";
+import { listCustomerAddresses, type CustomerAddress } from "@/lib/queries/account";
 import { getCart, getShippingRule } from "@/lib/queries/commerce";
 import { getSeo } from "@/lib/queries/home";
 import { privatePageMetadata } from "@/lib/seo";
+
+/** Defaults first, then newest. Empty when signed out, none saved, or the load fails. */
+async function loadSavedAddresses(userId: string | undefined): Promise<CustomerAddress[]> {
+  if (!userId) return [];
+  try {
+    return await listCustomerAddresses(userId);
+  } catch {
+    return [];
+  }
+}
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getSeo("/cart");
@@ -32,10 +44,26 @@ export default function CartPage() {
 
 async function Cart() {
   const profile = await getProfile();
-  const { lines, quote } = await getCart();
-  const rule = await getShippingRule();
-  const chargesCard = await checkoutChargesCard();
+  const [{ lines, quote }, rule, chargesCard, savedAddresses] = await Promise.all([
+    getCart(),
+    getShippingRule(),
+    checkoutChargesCard(),
+    loadSavedAddresses(profile?.id),
+  ]);
   const minimumCents = 19900;
+  const gateLines = lines.map((line) => ({
+    id: line.id,
+    name: line.name,
+    quantity: line.quantity,
+    stock: line.stock,
+    published: line.published,
+  }));
+  const gate = evaluateCheckoutGate({
+    lines: gateLines,
+    subtotalCents: quote.subtotalCents,
+    totalCents: quote.totalCents,
+    minimumOrderCents: minimumCents,
+  });
 
   return (
     <StoreFrame>
@@ -55,7 +83,9 @@ async function Cart() {
               <p className="font-body text-label-sm uppercase text-secondary">Bag</p>
               <h1 className="mt-1 font-display text-headline-md text-primary">Your bag</h1>
               <p className="mt-2 font-body text-xs text-on-surface-variant">
-                Quantities are checked against the batch still on the shelf.
+                Quantities are checked against the batch still on the shelf. Unavailable or low-stock
+                lines must be adjusted or removed before checkout — quantities are never truncated
+                silently.
               </p>
             </header>
             <DeliveryMeter quote={quote} rule={rule} />
@@ -70,16 +100,21 @@ async function Cart() {
                 </Link>
               </div>
             ) : (
-              <CartEditor lines={lines} />
+              <CartEditor lines={lines} lineIssues={gate.lineIssues} />
             )}
-            <BagTotals quote={quote} minimumCents={minimumCents} />
+            <BagTotals
+              quote={quote}
+              minimumCents={minimumCents}
+              gateMessage={!gate.canSubmit ? gate.blockingReason : null}
+            />
           </section>
           <aside className="rounded-xl bg-surface-low p-5 shadow-sm lg:col-span-5 lg:p-7">
             <header className="border-b border-primary/10 pb-4">
               <p className="font-body text-label-sm uppercase text-secondary">Checkout</p>
               <h2 className="mt-1 font-display text-headline-sm text-primary">Delivery</h2>
               <p className="mt-2 font-body text-xs text-on-surface-variant">
-                The total is calculated from the shop settings when the order is placed.
+                Apply a promo for a live quote. Place order stays disabled while the bag is below the
+                ₹199 minimum or holds unavailable lines.
               </p>
             </header>
             <div className="mt-5">
@@ -87,7 +122,10 @@ async function Cart() {
                 <CheckoutForm
                   defaultName={profile.full_name}
                   chargesCard={chargesCard}
-                  totalCents={quote.totalCents}
+                  quote={quote}
+                  lines={gateLines}
+                  minimumOrderCents={minimumCents}
+                  savedAddresses={savedAddresses}
                 />
               ) : (
                 <p className="font-body text-body text-on-surface-variant">

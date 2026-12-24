@@ -2,19 +2,29 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { cancelOrder } from "@/app/checkout/actions";
+import { cancelOrder } from "@/app/account/actions";
 import { quietButton } from "@/components/ui/forms";
+import { cancelOrderLabel } from "@/lib/storefront-a11y";
 
-export function CancelOrderButton({ orderId }: { orderId: string }) {
+export function CancelOrderButton({
+  orderId,
+  orderRef,
+}: {
+  orderId: string;
+  /** Short display id for unique aria-label context (e.g. first 8 chars). */
+  orderRef?: string;
+}) {
   const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const ref = orderRef?.trim() || orderId.slice(0, 8);
 
   return (
     <div className="flex flex-col gap-2">
       <button
         type="button"
         className={quietButton}
+        aria-label={cancelOrderLabel(ref)}
         disabled={pending}
         onClick={() => {
           if (!window.confirm("Cancel this order and return the stock?")) {
@@ -31,7 +41,11 @@ export function CancelOrderButton({ orderId }: { orderId: string }) {
       >
         {pending ? "Cancelling" : "Cancel order"}
       </button>
-      {message ? <p className="font-body text-body text-on-surface-variant">{message}</p> : null}
+      {message ? (
+        <p role="status" aria-live="polite" className="font-body text-body text-on-surface-variant">
+          {message}
+        </p>
+      ) : null}
     </div>
   );
 }

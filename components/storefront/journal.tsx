@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Icon } from "@/components/storefront/icon";
 import { Photo } from "@/components/storefront/photo";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import type { HomeContent } from "@/lib/types";
 
 interface JournalProps {
@@ -34,7 +35,7 @@ export function Journal({ journal }: JournalProps) {
                   src={entry.image}
                   alt={entry.imageAlt}
                   className="object-cover transition duration-500 group-hover:scale-105"
-                  sizes="(min-width: 768px) 33vw, 100vw"
+                  sizes={IMAGE_SIZES.collectionStrip}
                 />
                 <span className="absolute bottom-3 left-3 rounded bg-surface/90 px-2.5 py-1 font-body text-label-sm text-primary backdrop-blur-md">
                   {entry.readTime}

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Manrope, Playfair_Display } from "next/font/google";
 import { allowsSearchIndexing, noindexRobots, siteOrigin } from "@/lib/seo";
 import "./globals.css";
@@ -46,7 +48,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0..1,0&display=swap"
         />
       </head>
-      <body className="min-h-full bg-surface font-body text-on-surface">{children}</body>
+      <body className="min-h-full bg-surface font-body text-on-surface">
+        {children}
+        <Analytics />
+        <SpeedInsights />
+      </body>
     </html>
   );
 }

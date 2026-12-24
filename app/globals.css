@@ -101,6 +101,48 @@ input[type="number"]::-webkit-inner-spin-button {
   cursor: not-allowed;
 }
 
+/* Keyboard focus ring for storefront interactive controls (mouse clicks stay quiet). */
+:where(
+  a[href],
+  button,
+  summary,
+  [role="button"],
+  [role="menuitem"],
+  input:not([type="hidden"]),
+  select,
+  textarea
+):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+:where(a[href], button, summary, [role="button"], [role="menuitem"]):focus:not(:focus-visible) {
+  outline: none;
+}
+
+.storefront-skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 60;
+  padding: 0.5rem 1rem;
+  border-radius: 0.125rem;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-family: var(--font-body);
+  font-size: var(--text-label);
+  letter-spacing: var(--text-label--letter-spacing);
+  font-weight: var(--text-label--font-weight);
+  text-transform: uppercase;
+}
+
+.storefront-skip-link:focus {
+  left: 1rem;
+  top: 1rem;
+  outline: 2px solid var(--color-on-primary);
+  outline-offset: 2px;
+}
+
 .material-symbols-outlined {
   font-family: "Material Symbols Outlined";
   font-weight: normal;
@@ -157,5 +199,20 @@ section[id] {
 
   .earthhitta-loader-leaf {
     opacity: 1;
+  }
+}
+
+/* Admin pack slip: hide desk chrome and non-slip UI when printing. */
+@media print {
+  .desk-chrome-print-hide {
+    display: none !important;
+  }
+
+  .admin-pack-slip {
+    gap: 1rem;
+  }
+
+  .admin-pack-slip a[href]::after {
+    content: none;
   }
 }

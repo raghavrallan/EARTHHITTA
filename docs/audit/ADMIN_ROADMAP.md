@@ -1,16 +1,95 @@
 # Admin desk roadmap
 
-**Date:** 2026-12-09
+**Date:** 2026-12-09 (walk). **Status update:** 2026-12-24 on `shop-on-supabase` (Waves **3A–3G** complete; tip `5996ac9e`; Phase 3 **36/36**; release-parity ready for `v2.0.0`).
 **Branch reviewed:** `shop-on-supabase`
 **Scope:** product and UX of the admin desk. Catalog prices are seeded placeholders. This review does not propose price changes.
 
-Security findings that are already fixed (payment check on fulfill, self-role and last-admin guards, minimum order on the settings form, image host checks, `enqueue_ops_job` limited to the service role) stay in [ADMIN_AUDIT.md](ADMIN_AUDIT.md). This document is the follow-up from using the desk.
+## Shipped since this walk (do not re-open as bugs)
+
+Phase 1 ([phase-1.md](../phases/phase-1.md)) closed the walk bugs and the listed enhancements:
+
+| Item | Shipped |
+| --- | --- |
+| B1–B5 (address, fulfill/cancel UI, queue+cancel, paid revenue, journal `published_at`) | [#30](https://github.com/raghavrallan/EARTHHITTA/pull/30) |
+| B6–B10 (SEO rename/delete, draft/errors, role confirm, paging + id search + `product_units_sold`, sign out) | [#32](https://github.com/raghavrallan/EARTHHITTA/pull/32) |
+| 2.2 / 3.1 low-stock filter + badge; 3.2 id/date search + CSV (`DESK_PAGE_SIZE` 100, `fetchAllCsvRows`, search includes `line1` / `region` / `postal_code`) | [#23](https://github.com/raghavrallan/EARTHHITTA/pull/23) |
+| 3.4 review moderation (`/admin/reviews` → `delete_review`) | [#24](https://github.com/raghavrallan/EARTHHITTA/pull/24) |
+| 3.13 product image upload (`product-images`, 5 MB jpeg/png/webp/avif) | [#25](https://github.com/raghavrallan/EARTHHITTA/pull/25) |
+| Journal `author` + collection `headline` desk editors | [#29](https://github.com/raghavrallan/EARTHHITTA/pull/29) |
+
+Phase 2 shipped 5/5 (not desk-roadmap bugs, but related): no anon→service-role fallback (#56), customer shipment tracking (#61), failed-payment expiry (#59), admin pack slip + print §2.1 / §3.5 (#58), SEO foundations (#62).
+
+Phase 3 Wave **3A** shipped 5/5 into `shop-on-supabase` (see [phase-3.md](../phases/phase-3.md#wave-3a-shipped-55)):
+
+| Item | Shipped |
+| --- | --- |
+| 1.16 jobs payload link + Retry + Run now | [#72](https://github.com/raghavrallan/EARTHHITTA/pull/72) (3A.1) |
+| 1.11 expired filter + fulfill/cancel query preserve | [#75](https://github.com/raghavrallan/EARTHHITTA/pull/75) (3A.2) |
+| 3.3 manual refund notes ledger (`order_refund_notes`) | [#73](https://github.com/raghavrallan/EARTHHITTA/pull/73) (3A.3) |
+| 3.9 post-ship return confirm + stock restore (`mark_order_returned`); revenue excludes `returned_at` | [#78](https://github.com/raghavrallan/EARTHHITTA/pull/78) (3A.4) |
+| 1.15 admin `error.tsx` + ops diagnostics strip + ops 5xx generic body | [#80](https://github.com/raghavrallan/EARTHHITTA/pull/80) (3A.5) |
+
+Phase 3 Wave **3B** shipped 5/5 (transactional email outbox / Resend / cron / hooks / `/admin/email` — see [phase-3.md](../phases/phase-3.md#wave-3b-shipped-55)).
+
+Phase 3 Wave **3C** shipped 5/5 into `shop-on-supabase` (customer self-serve; desk impact is the returns queue):
+
+| Item | Shipped |
+| --- | --- |
+| Customer addresses + checkout picker (storefront /account) | [#97](https://github.com/raghavrallan/EARTHHITTA/pull/97) / [#99](https://github.com/raghavrallan/EARTHHITTA/pull/99) (3C.1–3C.2) |
+| Wishlist (storefront) | [#101](https://github.com/raghavrallan/EARTHHITTA/pull/101) (3C.3) |
+| Customer return-request intake + `/admin/returns` queue (complete → `mark_order_returned`) | [#103](https://github.com/raghavrallan/EARTHHITTA/pull/103) (3C.4) |
+| Pay again for unpaid/failed placed orders (&lt;30m) | [#106](https://github.com/raghavrallan/EARTHHITTA/pull/106) (3C.5) |
+
+Phase 3 Wave **3D** shipped 5/5 into `shop-on-supabase` (storefront discovery + desk engagement; see [phase-3.md](../phases/phase-3.md#wave-3d-shipped-55)):
+
+| Item | Shipped |
+| --- | --- |
+| Shop collection / in-stock facets (storefront `/shop`) | [#109](https://github.com/raghavrallan/EARTHHITTA/pull/109) (3D.1) |
+| Verified-buyer reviews + `/admin/reviews` order/payment context | [#111](https://github.com/raghavrallan/EARTHHITTA/pull/111) (3D.2) |
+| Ritual-pairing companions on PDP (storefront) | [#113](https://github.com/raghavrallan/EARTHHITTA/pull/113) (3D.3) |
+| 3.6 Newsletter desk + CSV export + signed unsubscribe | [#115](https://github.com/raghavrallan/EARTHHITTA/pull/115) (3D.4) |
+| Contact inquiries + `/admin/inquiries` inbox | [#118](https://github.com/raghavrallan/EARTHHITTA/pull/118) (3D.5) |
+
+Phase 3 Wave **3E** shipped 5/5 into `shop-on-supabase` (inventory ledger, promos, checkout guardrails; see [phase-3.md](../phases/phase-3.md#wave-3e-shipped-55)):
+
+| Item | Shipped |
+| --- | --- |
+| 3.8 Immutable `stock_ledger` + `admin_adjust_product_stock` | [#121](https://github.com/raghavrallan/EARTHHITTA/pull/121) (3E.1) |
+| 3.10 Bulk publish & stock adjust on `/admin/products` | [#125](https://github.com/raghavrallan/EARTHHITTA/pull/125) (3E.2) |
+| 3.11 `discount_codes` in `quote_amounts` & `place_order` (₹199 floor) | [#127](https://github.com/raghavrallan/EARTHHITTA/pull/127) (3E.3) |
+| Admin promo desk `/admin/promos` | [#129](https://github.com/raghavrallan/EARTHHITTA/pull/129) (3E.4) |
+| Cart & checkout stock/promo UX guardrails | [#131](https://github.com/raghavrallan/EARTHHITTA/pull/131) (3E.5) |
+
+Phase 3 Wave **3F** shipped 5/5 into `shop-on-supabase` (admin CMS, settings, customer desk, reporting; see [phase-3.md](../phases/phase-3.md#wave-3f-shipped-55)):
+
+| Item | Shipped |
+| --- | --- |
+| 2.3 Settings sanctuary/footer/newsletter copy editors | [#134](https://github.com/raghavrallan/EARTHHITTA/pull/134) (3F.1) |
+| 3.12 Home botanicals / craft steps / editorial CMS (`/admin/content`) | [#136](https://github.com/raghavrallan/EARTHHITTA/pull/136) (3F.2) |
+| 2.4 / 3.7 Customer detail + admin-only `customer_notes` | [#138](https://github.com/raghavrallan/EARTHHITTA/pull/138) (3F.3) |
+| 1.14 Asia/Kolkata IST reporting window | [#140](https://github.com/raghavrallan/EARTHHITTA/pull/140) (3F.4) |
+| 1.12–1.13 Desk phone layout, a11y labels & orphan `product-images` cleanup | [#142](https://github.com/raghavrallan/EARTHHITTA/pull/142) (3F.5) |
+
+Phase 3 Wave **3G** shipped 6/6 into `shop-on-supabase` (security / a11y / CWV / OAuth / docs parity; see [phase-3.md](../phases/phase-3.md#wave-3g-shipped-66)):
+
+| Item | Shipped |
+| --- | --- |
+| Security headers, CSP, redirect & CSRF | [#145](https://github.com/raghavrallan/EARTHHITTA/pull/145) (3G.1) |
+| Full RLS & `SECURITY DEFINER` audit + hardening | [#148](https://github.com/raghavrallan/EARTHHITTA/pull/148) (3G.2) |
+| Storefront mobile, keyboard & a11y | [#150](https://github.com/raghavrallan/EARTHHITTA/pull/150) (3G.3) |
+| CWV, brand icons/favicon, image sizing & caching | [#152](https://github.com/raghavrallan/EARTHHITTA/pull/152) (3G.4) |
+| Supabase OAuth 2.1 Server consent (`/oauth/consent`) | [#154](https://github.com/raghavrallan/EARTHHITTA/pull/154) (3G.5) |
+| Release-parity docs sweep | [#156](https://github.com/raghavrallan/EARTHHITTA/pull/156) (3G.6) |
+
+**Still open from this roadmap:** none for Phase 3 desk/storefront scope. Hosted cutover (Vault / Auth / **15** Phase 3 migrations) and Phase 4+ remain outside this walk.
+
+Security findings that are already fixed (payment check on fulfill, self-role and last-admin guards, minimum order on the settings form, image host checks, `enqueue_ops_job` limited to the service role) stay in [ADMIN_AUDIT.md](ADMIN_AUDIT.md). Sections below keep the original walk wording as the historical record.
 
 ## How this was reviewed
 
 The desk was walked in a browser against the local Supabase stack and `next dev` on `localhost:3000`. No hosted project keys were used. Screenshots are in [admin-screens/](admin-screens/). The red **N** mark in some shots is the local Next.js dev indicator.
 
-Routes that exist and were opened: `/admin`, `/admin/products` (new, edit, validation, slug clash, stock), `/admin/orders` (list, search, fulfill, cancel), `/admin/operations` (weights, queue shipment, jobs), `/admin/customers` (role change), `/admin/settings`, `/admin/journal`, `/admin/seo`, plus the same desk at 390px wide. There is no `/admin/orders/[id]`, no reviews screen, and no sign-out control in the desk chrome.
+Routes that existed and were opened on the walk: `/admin`, `/admin/products` (new, edit, validation, slug clash, stock), `/admin/orders` (list, search, fulfill, cancel), `/admin/operations` (weights, queue shipment, jobs), `/admin/customers` (role change), `/admin/settings`, `/admin/journal`, `/admin/seo`, plus the same desk at 390px wide. At walk time there was no `/admin/orders/[id]`, no reviews screen, and no sign-out control in the desk chrome. **Today on `shop-on-supabase`:** reviews (verified-buyer context #111), sign-out, `/admin/orders/[id]` pack slip + print (#58), expired filter + query preserve (#75), refund notes (#73), return confirm (#78), ops Retry/Run now + diagnostics (#72 / #80), desk `error.tsx` (#80), `/admin/email` outbox (#93), `/admin/returns` queue (#103), `/admin/newsletter` + CSV (#115), `/admin/inquiries` (#118), formulations bulk actions (#125), `/admin/promos` (#129), settings sanctuary/footer/newsletter copy (#134), `/admin/content` CMS (#136), `/admin/customers/[id]` + notes (#138), IST reporting (#140), and desk phone/a11y + orphan media cleanup (#142) shipped.
 
 Effort: **S** is one screen, a label, or a query filter, with no migration. **M** is a new screen or a careful change to an existing RPC. **L** is a new table, a checkout change, or new RLS.
 
@@ -196,7 +275,7 @@ The cards say "Excludes cancelled". The previous-period comparison is omitted wh
 
 **Priority:** P1.
 
-### 1.11 Actions throw away the filter, and Expired is not a filter — P1 — S
+### 1.11 Actions throw away the filter, and Expired is not a filter — P1 — S — **Shipped** ([#75](https://github.com/raghavrallan/EARTHHITTA/pull/75) / 3A.2)
 
 **Where:** `notice()` in [`app/admin/actions.ts`](../../app/admin/actions.ts) redirects to the bare path. `orderStatusParam` in [`app/admin/desk.ts`](../../app/admin/desk.ts) allows `placed`, `fulfilled`, and `cancelled`.
 
@@ -210,7 +289,7 @@ The cards say "Excludes cancelled". The previous-period comparison is omitted wh
 
 **Priority:** P1.
 
-### 1.12 Phone layout hides the actions — P1 — S
+### 1.12 Phone layout hides the actions — P1 — S — **Shipped (Phase 3 PR 3F.5)**
 
 **Where:** [`app/admin/desk-chrome.tsx`](../../app/admin/desk-chrome.tsx), [`app/admin/desk-ui.tsx`](../../app/admin/desk-ui.tsx). Orders table is `min-w-[64rem]`.
 
@@ -224,7 +303,9 @@ The cards say "Excludes cancelled". The previous-period comparison is omitted wh
 
 **Priority:** P1.
 
-### 1.13 Several controls have no unique name — P1 — S
+**Shipped:** Wrapping mobile desk nav; stacked order / formulation / delivery cards on phone width so Fulfill, Cancel, and Edit stay visible without horizontal clip. Orphan `product-images` cleanup panel on `/admin/operations`.
+
+### 1.13 Several controls have no unique name — P1 — S — **Shipped (Phase 3 PR 3F.5)**
 
 **Where:** Journal editor ([shot 13](admin-screens/13-journal-editor.png)): 9 inputs or textareas with a placeholder and no label, and one real label (Published). SEO editor ([shot 16](admin-screens/16-seo-editor.png)): 3 unlabeled fields. Delivery queue: every phone box has `aria-label="Phone for this delivery"`. Every product row has an Edit button with the same accessible name. Each formulation dialog is in the DOM even while closed (`components/admin/formulation-dialog.tsx`).
 
@@ -238,7 +319,9 @@ The cards say "Excludes cancelled". The previous-period comparison is omitted wh
 
 **Priority:** P1.
 
-### 1.14 The reporting window is UTC — P2 — S
+**Shipped (desk lists in scope for 3F.5):** Formulation Edit/Archive/Delete, order Fulfill/Cancel, and delivery phone/queue controls include the product name or order id in `aria-label`. Journal/SEO unlabeled fields remain for later storefront/a11y wave work where noted.
+
+### 1.14 The reporting window is UTC — P2 — S — **Shipped (Phase 3 PR 3F.4)**
 
 **Where:** `dashboardRange` and `windowBounds` in [`app/admin/desk.ts`](../../app/admin/desk.ts). Both use `toISOString()` and a `Z` suffix. The store is INR, and shipping is India (`docs/OPERATIONS.md`).
 
@@ -252,7 +335,9 @@ The cards say "Excludes cancelled". The previous-period comparison is omitted wh
 
 **Priority:** P2.
 
-### 1.15 A thrown desk error uses the shop error page — P2 — S
+**Shipped:** Phase 3 PR 3F.4 — `dashboardRange` / `windowBounds` / `ordersDateIsoBounds` and dashboard daily bars use Asia/Kolkata (`UTC+5:30`); From/To labeled `(IST)`. One-time historical bar shift noted in [CHANGELOG.md](CHANGELOG.md).
+
+### 1.15 A thrown desk error uses the shop error page — P2 — S — **Shipped** ([#80](https://github.com/raghavrallan/EARTHHITTA/pull/80) / 3A.5)
 
 **Where:** `app/error.tsx`. There is no `app/admin/error.tsx`. Failed Supabase reads `throw new Error(failure.message)` from the page.
 
@@ -266,7 +351,7 @@ The cards say "Excludes cancelled". The previous-period comparison is omitted wh
 
 **Priority:** P2.
 
-### 1.16 The jobs list cannot be acted on — P1 — S
+### 1.16 The jobs list cannot be acted on — P1 — S — **Shipped** ([#72](https://github.com/raghavrallan/EARTHHITTA/pull/72) / 3A.1; diagnostics strip [#80](https://github.com/raghavrallan/EARTHHITTA/pull/80) / 3A.5)
 
 **Where:** [`app/admin/operations/page.tsx`](../../app/admin/operations/page.tsx). The runner is `runOpsJobs` in [`lib/ops/jobs.ts`](../../lib/ops/jobs.ts).
 
@@ -312,13 +397,13 @@ These improve screens that already work. The flow fixes above come first.
 
 **Priority:** P2.
 
-### 2.3 Settings can edit the copy the shop already stores — P2 — S
+### 2.3 Settings can edit the copy the shop already stores — P2 — S — **Shipped** (3F.1 / `dev/p3-3f1-settings-copy`)
 
-**Where:** [`app/admin/settings/page.tsx`](../../app/admin/settings/page.tsx). The form writes announcement, free-shipping threshold, shipping, minimum order, tax basis points, and low-stock threshold. Currency is displayed and correctly omitted from the update. `store_settings` also has `sanctuary_eyebrow`, `sanctuary_title`, `sanctuary_body`, `sanctuary_note`, `footer_blurb`, `newsletter_title`, and `newsletter_body`, which the storefront reads (`lib/queries/frame.ts`, `lib/queries/home.ts`).
+**Where:** [`app/admin/settings/page.tsx`](../../app/admin/settings/page.tsx). The form writes announcement, free-shipping threshold, shipping, minimum order, tax basis points, low-stock threshold, and sanctuary / newsletter / footer copy (`sanctuary_*`, `newsletter_*`, `footer_*` including origin label/origin). Currency is displayed and correctly omitted from the update. Storefront readers stay `lib/queries/frame.ts` and `lib/queries/home.ts`.
 
-**What:** Add those text fields to the same form. Keep currency read-only. The tax field should keep saying basis points.
+**What:** Those text fields are on the same form. Currency stays read-only. The tax field still says basis points. Announcement keeps the `{{minimum_order}}` token hint.
 
-**Why:** Changing the footer or the newsletter intro is a database edit today.
+**Why:** Changing the footer or the newsletter intro no longer needs a database edit.
 
 **Effort:** S.
 
@@ -326,19 +411,15 @@ These improve screens that already work. The flow fixes above come first.
 
 **Priority:** P2.
 
-### 2.4 Customers need a way into that person's orders — P2 — S
+### 2.4 Customers need a way into that person's orders — P2 — S — **Shipped** (Phase 3F.3)
 
-**Where:** [`app/admin/customers/page.tsx`](../../app/admin/customers/page.tsx).
+**Where:** [`app/admin/customers/page.tsx`](../../app/admin/customers/page.tsx), [`app/admin/customers/[id]/page.tsx`](../../app/admin/customers/[id]/page.tsx).
 
-**What:** The row shows name, email, a phone taken from the latest order, order count, spend, last order date, and role. Spend uses the same "not cancelled" rule as the dashboard (1.4), so it includes unpaid and expired. The name is not a link. "No order" and "No phone" are already clear empty states.
+**What (shipped):** Name links to `/admin/customers/[id]`. Detail page deep-links to `/admin/orders?q=<email>` and lists recent orders. Paid spend on the customers desk uses `isPaidRevenueOrder` (paid, non-cancelled, non-returned).
 
-**Why:** Answering "what did this person buy?" means retyping their name into Orders.
-
-**Effort:** S. Link the name to `/admin/orders?q=` with the email, and fix the spend definition with 1.4.
+**Why:** Answering "what did this person buy?" meant retyping their name into Orders.
 
 **Risk:** Read.
-
-**Priority:** P2.
 
 ### 2.5 Formulations: preview the image and say which host is allowed — P2 — S
 
@@ -418,7 +499,7 @@ Included only where the schema or the desk already has a place to hang the work.
 
 **Priority:** P1.
 
-### 3.3 A manual refund note on the order — P1 — M
+### 3.3 A manual refund note on the order — P1 — M — **Shipped** ([#73](https://github.com/raghavrallan/EARTHHITTA/pull/73) / 3A.3)
 
 **Exists:** paid orders cannot be cancelled. The RPC says to contact support for a refund. The Razorpay webhook rejects a payment on an expired order and tells the operator a manual refund is required (`app/api/razorpay/webhook/route.ts`, `docs/OPERATIONS.md`). There is no refund table and no Razorpay refund call.
 
@@ -474,21 +555,15 @@ Included only where the schema or the desk already has a place to hang the work.
 
 **Priority:** P2.
 
-### 3.7 Customer note — P2 — M
+### 3.7 Customer note — P2 — M — **Shipped** (Phase 3F.3)
 
-**Exists:** profiles have name, email, and role. Phone on the desk is copied from the latest order. There is no note column.
+**Exists (shipped):** Separate `customer_notes` table (`20261225010000_customer_notes.sql`) with admin-only RLS via `is_admin()`. Desk timeline + add/delete on `/admin/customers/[id]`. Never a column on `profiles` (self-select). `set_customer_role` unchanged.
 
-**What:** One text note on the profile, edited from the customers row or from the order page.
+**Why:** "Allergic to sesame" and "call before delivery" needed somewhere admin-only to live.
 
-**Why:** "Allergic to sesame" and "call before delivery" have nowhere to live.
+**Risk:** Migration and RLS. Notes stay off `profiles`.
 
-**Effort:** M.
-
-**Risk:** Migration and RLS. The note must be admin-only. Profiles are also readable by the signed-in user, so the note cannot be a public column on `profiles` unless the select policy hides it.
-
-**Priority:** P2.
-
-### 3.8 Stock history — P2 — L
+### 3.8 Stock history — P2 — L — **Shipped** ([#121](https://github.com/raghavrallan/EARTHHITTA/pull/121) / 3E.1)
 
 **Exists:** stock is a single integer, overwritten by the formulation dialog, by `place_order`, by `cancel_order`, and by `expire_stale_orders`. There is no ledger.
 
@@ -502,7 +577,7 @@ Included only where the schema or the desk already has a place to hang the work.
 
 **Priority:** P2.
 
-### 3.9 Returns, using the shipment status that already exists — P2 — M
+### 3.9 Returns, using the shipment status that already exists — P2 — M — **Shipped** ([#78](https://github.com/raghavrallan/EARTHHITTA/pull/78) / 3A.4)
 
 **Exists:** `shipments.status` allows `returned`. Nothing in the desk sets it. Cancel is refused once any shipment row exists.
 
@@ -516,7 +591,7 @@ Included only where the schema or the desk already has a place to hang the work.
 
 **Priority:** P2.
 
-### 3.10 Bulk edit of published and stock — P2 — M
+### 3.10 Bulk edit of published and stock — P2 — M — **Shipped** ([#125](https://github.com/raghavrallan/EARTHHITTA/pull/125) / 3E.2)
 
 **Exists:** one dialog per formulation, plus a weight field per row on Delivery. Archive is per row and has no confirm (1.7).
 
@@ -530,7 +605,7 @@ Included only where the schema or the desk already has a place to hang the work.
 
 **Priority:** P2.
 
-### 3.11 Discount codes — P2 — L
+### 3.11 Discount codes — P2 — L — **Shipped** ([#127](https://github.com/raghavrallan/EARTHHITTA/pull/127) / 3E.3; desk [#129](https://github.com/raghavrallan/EARTHHITTA/pull/129) / 3E.4; UX [#131](https://github.com/raghavrallan/EARTHHITTA/pull/131) / 3E.5)
 
 **Exists:** nothing. Checkout totals come from `place_order` and `store_settings` (shipping, tax, minimum). No coupon table.
 
@@ -544,9 +619,9 @@ Included only where the schema or the desk already has a place to hang the work.
 
 **Priority:** P2.
 
-### 3.12 Editors for the home content the database already has — P2 — M
+### 3.12 Editors for the home content the database already has — P2 — M — **shipped (Phase 3 PR 3F.2)**
 
-**Exists:** admin write policies on `collections`, `botanicals`, `craft_steps`, and `editorial_pages`. The shop renders them. The desk edits journal posts and SEO paths only.
+**Exists:** admin write policies on `collections`, `botanicals`, `craft_steps`, and `editorial_pages`. The shop renders them. Collections already have `/admin/collections`. Botanicals, craft steps, and editorial pages now have `/admin/content` (tabs + CRUD) behind `requireAdmin()` with `lib/content-cms.ts` validation; anon stays read-only.
 
 **What:** The same dialog pattern as formulations, for those four tables.
 

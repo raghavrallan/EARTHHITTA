@@ -4,6 +4,44 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Storefront unlabeled controls, missing skip link & nav focus (2026-12-24)
+
+**Fixed**: Critical storefront journey (header → shop → PDP → cart → checkout → account) had gaps for keyboard and assistive tech: no skip-to-content target on `<main>`, menu open control lacked an explicit `aria-label`, nav drawer closed on Escape but did not trap focus or restore it to the opener, repeated cart/wishlist/address/order actions reused generic visible text without unique names, newsletter email ids were static, and account nav used `overflow-x-auto` so destinations could scroll off a 375–390px viewport.
+
+**Fix**: Phase 3 PR 3G.3 — `lib/storefront-a11y.ts` helpers + skip link / `#main-content`, drawer focus trap, unique `aria-label`s with product/order/address context, `useId()` on newsletter/inquiry/review fields, account nav `flex-wrap`, and `:focus-visible` rings. Visual system unchanged.
+
+**Blast radius**: Storefront chrome and account/shop/cart/checkout interactive controls only.
+
+---
+
+## return_requests updated_at trigger left PUBLIC execute (2026-12-24)
+
+**Fixed**: Phase 3 PR 3G.2 static RLS / `SECURITY DEFINER` audit found that `set_return_requests_updated_at()` (BEFORE UPDATE trigger helper from `20261224190000_return_requests.sql`) never revoked `EXECUTE` from `PUBLIC` / `anon` / `authenticated`. Sibling helpers (`set_customer_addresses_updated_at`, `customer_addresses_clear_other_defaults`, `set_discount_codes_updated_at`) already revoked. Postgres grants `EXECUTE` to `PUBLIC` by default.
+
+**Fix**: New migration `20261225020000_rls_security_definer_hardening.sql` revokes `ALL` on that function from `PUBLIC`, `anon`, and `authenticated`. Does not change RLS policies or weaken access. Every `public` table already had RLS; every `SECURITY DEFINER` already pinned `search_path` and revoked `PUBLIC` execute; zero unintended overloads. Inventory in `lib/rls-audit.ts` / `docs/SECURITY.md`.
+
+**Blast radius**: Trigger-helper execute grants only; local/CI until owner applies on hosted.
+
+---
+
+## Ingredients page vs Stitch botanical library (2026-12-10)
+
+**Fixed**: `/ingredients` was a short editorial article plus plain botanical list cards. Stitch screen `bb49a7b10da04cf8a5519b7674b52d14` (Our Ingredients / Botanical Library) expects a hero with a four-stat row and specimen band, botanical-type filter chips, richer specimen cards, a six Ritus matrix, a dark Clean Alchemy Standard band, and a closing CTA.
+
+**Change**: Storefront sections in `components/storefront/ingredients-*.tsx` render that layout. The page still reads `editorial_pages.ingredients` and `botanicals` only. The h1 stays the database title. Dosha filters and Ayurvedic energetics fields on cards stay out until the owner adds schema or content. Seed content from #31 supplies the Living Pharmacopoeia title and Amla when the database is reset from seed.
+
+---
+
+## Admin pack slip print, error text, shipment label, and line keys (2026-12-23)
+
+**Fixed**: Landscape print of `/admin/orders/[id]` kept `lg:grid` on the desk frame, so hiding the rail left the slip in a 16rem column. A failed order query threw the raw PostgREST message. Shipment status `in_transit` rendered as `In_transit`. Two order lines with the same name and unit price shared a React key.
+
+**Fix**: `DeskFrame` adds `print:block`. `getAdminOrderDetail` logs the query error and throws `The order could not load.` `adminShipmentStatusLabel` replaces underscores with spaces before capitalizing. The pack slip selects `order_items.id` and keys each line on that id.
+
+**Blast radius**: Admin pack slip screen and print only.
+
+---
+
 ## Journal category searchParams array crash (2026-12-16)
 
 **Fixed**: `/journal?category=a&category=b` arrived as `string[]`, so `rawCategory?.trim()` threw and the page 500’d.
@@ -81,7 +119,8 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 **Fix**: Scoped both SELECT policies to the parent product (`published` or `is_admin()`). Variants also require `active` unless the caller is admin. Tightened `product_images.url` to the same https host allow-list as Zod (`lh3.googleusercontent.com` / `*.supabase.co`). Catalog reads treat image/variant query failures as empty lists instead of leaking PostgREST messages.
 
-**Migrations** (edited in place; not yet on hosted / `shop-on-supabase`): `20261210140000_product_images.sql`, `20261210150000_product_variants.sql`.
+**Migrations** (in repo on `shop-on-supabase`; hosted apply is owner/devops): `20261210140000_product_images.sql`, `20261210150000_product_variants.sql`.
+
 ---
 
 ## Stitch Global Section Spacing Mismatch (G1) (2026-12-10)
@@ -168,7 +207,7 @@ alter table public.orders alter column user_id drop not null;
 
 ### Verified Safe (Not Bugs)
 
-**BUG-001 (CSRF)**: Next.js Server Actions provide Origin validation. No custom tokens needed.
+**BUG-001 (CSRF)**: Next.js Server Actions provide Origin validation. No custom tokens needed. **Follow-up (3G.1):** cookie/public JSON mutations `POST /api/cart` and `POST /api/newsletter` lacked Origin/Referer checks; fixed with `isSameOriginMutation` (403). Cron/webhook/unsubscribe stay on bearer/HMAC.
 
 **BUG-006 (XSS)**: All content rendered via React JSX auto-escaping. No dangerouslySetInnerHTML, no markdown parsers.
 
@@ -190,20 +229,29 @@ alter table public.orders alter column user_id drop not null;
 
 | Found | Where | What is wrong |
 | --- | --- | --- |
-| 2026-12-16 | Hosted Vercel / service role | `SUPABASE_SERVICE_ROLE_KEY` is **unset** in Vercel (production, preview, development—devops). `createServiceClient()` throws when missing (`lib/supabase/service.ts:6-8`). Hosted payment and ops then fail: Razorpay webhook `payment.captured` / `payment.failed` (`app/api/razorpay/webhook/route.ts:18`, `:74`), checkout stamp of `razorpay_order_id` and `markPaymentFailed` (`app/checkout/actions.ts:119`, `:156`), desk `queueShipment` (`app/admin/operations/actions.ts:34`), and ops job helpers (`lib/ops/jobs.ts:26`, `:116`, `:147`, `:182` via `/api/ops/jobs`). Env **name** only—never values. Prerequisite before hosted payment testing. Tracked in [phases/phase-2.md](phases/phase-2.md) PR1 infra. |
-| 2026-12-09 | Admin desk | Product and UX bugs from a full local walk of the desk. P0 B1–B5 fixed in Phase 1 PR1 (#30); P1 B6–B10 fixed in Phase 1 PR2 (#32). Remaining open items are later roadmap work in [audit/ADMIN_ROADMAP.md](audit/ADMIN_ROADMAP.md). |
+| 2026-12-16 | Hosted Vercel / service role | `SUPABASE_SERVICE_ROLE_KEY` is **unset** in Vercel (production, preview, development—devops). `createServiceClient()` throws when missing (`lib/supabase/service.ts`). Hosted payment and ops then fail: Razorpay webhook `payment.captured` / `payment.failed`, checkout stamp of `razorpay_order_id` and `markPaymentFailed`, desk `queueShipment`, and ops job helpers via `/api/ops/jobs`. Checkout creates the service client before `createRazorpayOrder` so a missing key fails without an unlinked Razorpay order; webhook still 5xx. Env **name** only—never values. Prerequisite before hosted payment testing. Tracked in [phases/phase-2.md](phases/phase-2.md) PR1 infra. |
+| 2026-12-16 | Admin image upload | Uploading into `product-images` then closing the formulation/essay dialog without saving can leave an orphan object in the bucket (failed-save cleanup only runs on the save path). Carried minor from Phase 1 PR5. |
+| 2026-12-09 | Admin desk (remaining) | Phase 1–3 desk roadmap items are closed on `shop-on-supabase` (Waves **3A–3G** **36/36**, tip `5996ac9e`). Remaining open work is non-desk: hosted `SUPABASE_SERVICE_ROLE_KEY`, Auth URL / Vault cutover, pricing placeholders — see other Open rows and [phases/phase-3.md](phases/phase-3.md). |
 | 2026-12-06 | Hosted Auth URLs | The hosted dashboard still needs Site URL `http://localhost:3000` and the callback URLs in `docs/SUPABASE_CONFIGURATION.md`. Those values are not in the repo. `supabase/config.jsonc` is the local Docker stack only. |
 | 2026-12-07 | Checkout, delivery | The Razorpay key id and secret are not set. Checkout records an unpaid order and says no card is charged until both keys exist. `book_shipment` still refuses unless the order is paid, the phone has 10 digits, and the Shiprocket settings in `docs/OPERATIONS.md` are set. |
 | 2026-12-06 | Signup | Hosted email confirmation is on. A new account cannot sign in until that email is confirmed. The message goes to the real inbox, not the local mail catcher. |
-| 2026-12-09 | Unpaid orders and stock | Unpaid orders hold stock indefinitely. No expiry or cleanup mechanism. | **FIXED** - Orders expire after 30 minutes unpaid, stock restored automatically. Opportunistic cleanup on every checkout + optional pg_cron schedule. See migration `20261209200000_idempotency_expiry_rate_limit.sql`. |
-| 2026-12-09 | Pricing | Product prices display as ₹26-68 but appear to be USD amounts converted without exchange rate. See `docs/PRICING_FINDINGS.md`. | **Owner decision required** - Needs verification if prices are intentional or need ~83x multiplier for proper INR pricing. |
-| 2026-12-09 | Missing idempotency | Double-clicks or retries could create duplicate orders. No idempotency protection beyond 30s time window. | **FIXED** - Client-generated idempotency keys stored in orders.idempotency_key with unique (user_id, key) constraint. Same key returns existing order. See migration `20261209200000_idempotency_expiry_rate_limit.sql`. |
-| 2026-12-09 | No rate limiting | Users could spam order attempts. No protection against abuse. | **FIXED** - 5 orders per user per 10 minutes enforced in SQL via check_order_rate_limit(). See migration `20261209200000_idempotency_expiry_rate_limit.sql`. |
+| 2026-12-09 | Pricing | Product prices display as ₹26-68 but appear to be USD amounts converted without exchange rate. See `docs/PRICING_FINDINGS.md`. Owner decision recorded as placeholder seed data in [OWNER_DECISIONS.md](OWNER_DECISIONS.md). |
 
 ## Fixed
 
 | Fixed | Where | What broke | Change |
 | --- | --- | --- | --- |
+| 2026-12-24 | 3G.6 docs parity | Phase 3 docs still said **30/36**, **14** pending migrations, and “no CSP” after Wave 3G feature PRs shipped. | Docs sweep: **36/36** / tip `5996ac9e`; **15** Phase 3 migrations through `20261225020000_rls_security_definer_hardening.sql`; CSP/headers match 3G.1; Wave 3G shipped table recorded. |
+| 2026-12-24 | 3G.5 OAuth consent | Hosted Supabase OAuth 2.1 Server had no storefront Authorization Path. | `/oauth/consent` + `lib/oauth.ts`; `/oauth` in `privatePrefixes` / robots; cutover Authorization Path note. |
+| 2026-12-24 | 3G.4 favicon / CWV | Browser tab used the default Next.js “N” favicon; storefront images lacked shared sizes/TTL helpers. | Earthhitta `favicon.ico` / `icon.svg` / `apple-icon.png`; `lib/cwv-config.ts` + `Photo` `preload`/`IMAGE_SIZES`; `images.formats` + `minimumCacheTTL` on Hobby. |
+| 2026-12-24 | 3G.3 storefront a11y | Storefront nav/forms lacked consistent skip link, focus trap, and labeled controls. | `lib/storefront-a11y.ts`; `#main-content` skip link; nav drawer focus trap + Escape/focus return; `useId()` forms; wrapping mobile account nav. |
+| 2026-12-24 | 3G.2 RLS audit | `set_return_requests_updated_at()` left default `PUBLIC`/`anon`/`authenticated` `EXECUTE` while sibling trigger helpers already revoked. | `20261225020000_rls_security_definer_hardening.sql` revokes `ALL` on that function; matrix in `docs/SECURITY.md` / `lib/rls-audit.ts`. No RLS weakening. |
+| 2026-12-24 | 3G.1 security headers | No CSP/security headers; open-redirect / CSRF gaps on cookie JSON mutations. | `lib/security-headers.ts` + `next.config.ts` headers; enforceable CSP; `sanitizeNextPath`; same-origin mutation gate; `docs/SECURITY.md`. |
+| 2026-12-24 | 3C.4 return requests | Customer INSERT RLS queried `public.shipments` under `shipments_admin`, so every owner insert failed. Unqualified `order_id` in the sibling check was self-equality. Extending `get_own_order_shipment` with `updated_at` broke the Phase 2 RPC contract. Insert failures could show raw Postgres/RLS text. Admin timestamps used `timezone('utc', now())`. | Unmerged `20261224190000_return_requests.sql` edited in place: `is_order_return_eligible(p_order_id)` (`SECURITY DEFINER`) gates INSERT; sibling check uses `existing.order_id = p_order_id`; `get_own_order_return_window` returns status + delivered_at; shipment RPC stays status/courier/awb; timestamps use `now()`; `submitReturnRequest` maps insert errors to user-safe copy. |
+| 2026-12-10 | `/shop` | Stitch Shop All Catalog mismatch: title still said “Shop all formulations”, filters sat in a top row, pagination hid when `pageSize` exceeded product count, and the artboard’s Batch 04 card, chip row, micro-brew quote, and inbox block were missing. | Restyled `app/shop/page.tsx` only: h1 “Apothecary Dispensary & Botanical Formulations”, left Dispensary Filters column, ritual chips, Batch 04 featured card, prev/next with `1 of 1` disabled spans when results exist (pager hidden on empty results), philosophy-pattern pull quote (Anita Bhalla), and `NewsletterForm` banner. No schema or query changes. |
+| 2026-12-10 | `/shop/[slug]` | Collection pages used a plain `PageIntro` and product cards only. They did not match the Stitch teas, face oils, and hair and lip artboards (hero with collection image, value cards, ingredient story, ritual steps, dark brand band, FAQ). | Replaced the intro with a hero from `collections.image_url` and eyebrow, added Stitch section copy in `lib/collection-pages.ts`, kept the live product grid and ₹ prices, and reused `/pages/faq` for the accordion. |
+| 2026-12-10 | `/journal/[slug]` | Essay detail was a single narrow column and missed the Stitch article chrome (TOC, pull quote, related formulations, botanical archive, Letters from Nature). | `EditorialArticle` gains `layout="journal"`: two columns on desktop with TOC from optional `##` headings, Stitch pull quote, related products from existing catalog queries, archive strip of other posts, and reused `NewsletterForm` (banner → `subscribeToSanctuary`). Seasonal/pharmacopeia widgets left out (need structured content). Story uses `StoryScreen`; policy pages stay on the simple layout. |
+| 2026-12-10 | `/story` | Design mismatch: the route rendered one `EditorialArticle` instead of the Stitch Our Story six sections (hero with four stats, Kerala kitchen, Law of 40 Vessels band, terroir cards, founder notebooks, closing CTA). | `StoryScreen` in `components/storefront/story-screen.tsx` builds those sections from Stitch copy and patterns from `philosophy.tsx` / `sanctuary.tsx`. Still reads `editorial_pages` for kicker, subtitle, body, and image. Kitchen quote and founder notebooks name Anita Bhalla (live founder exception over the Stitch design name). No schema or commerce changes. |
 | 2026-12-23 | `tests/commerce.mjs` | After merging `shop-on-supabase`, `test:db` failed with `Identifier 'guest' has already been declared`. The journal/collection RLS block and the later `product_units_sold` anon check both declared `const guest`. | Journal/collection RLS checks and the later `product_units_sold` anon RPC reuse `anonCatalog`. After merging design seed content (#31), `pnpm test:db` passed (414 assertions). |
 | 2026-12-23 | `/products/[slug]` | After #26, the product read selected `ritual_steps` / `results_panel`, so hosted (migrations not applied) returned `column products.ritual_steps does not exist` and the page failed. | `getProductBySlug` retries without those columns and parses them as null. |
 | 2026-12-16 | `expire_stale_orders` stock restore | `UPDATE products … FROM order_items` applied only one joined row per product when several expired orders shared a `product_id`, so the other orders' quantities were never restored (inherited from `20261209200000`; caught in #59 review). | `20261217100000_expire_failed_payment_orders.sql` aggregates `sum(quantity)` by `product_id` before updating stock. |
@@ -224,12 +272,12 @@ alter table public.orders alter column user_id drop not null;
 | 2026-12-10 | `/admin/products`, journal (B7) | Zod and DB failures used generic copy; the dialog closed and the draft was lost; Archive had no confirm. | First Zod message is shown; unique slug keeps the slug sentence; other DB errors are generic; failed saves reopen with a draft cookie; Archive confirms. |
 | 2026-12-10 | `/admin/customers` (B8) | Make admin / Make customer submitted with no confirm. | Confirm names the person and the target role. RPC guards unchanged. |
 | 2026-12-10 | Desk lists (B9) | Lists could silently stop at PostgREST `max_rows`; order search omitted order id; products loaded every `order_items` row for units sold. | Pages use ranged selects with an incomplete warning; order search includes id; `product_units_sold` RPC aggregates units. |
-| 2026-12-16 | Units sold (paid-only) | `product_units_sold` and desk `unitsSold` counted every non-cancelled order, so unpaid / failed-payment lines inflated sold qty vs revenue / spentCents. | RPC and `isPaidRevenueOrder` require `payment_status = paid` **and** `status <> cancelled` (a later cancel/refund counts 0); revenue / spentCents / `unitsSold` share that helper. Edited `20261210130000_product_units_sold.sql` in place (not on hosted). |
+| 2026-12-16 | Units sold (paid-only) | `product_units_sold` and desk `unitsSold` counted every non-cancelled order, so unpaid / failed-payment lines inflated sold qty vs revenue / spentCents. | RPC and `isPaidRevenueOrder` require `payment_status = paid` **and** `status <> cancelled` (a later cancel/refund counts 0); revenue / spentCents / `unitsSold` share that helper. Migration `20261210130000_product_units_sold.sql` on `shop-on-supabase` (hosted apply owner/devops). |
 | 2026-12-16 | `/admin/orders` search | PostgREST `.or()` used `id::text` (invalid in filters), so desk search failed; items/shipments were the first 100 table rows; product-name search never hit the server filter. | Generated `orders.id_text`; server `.or()` uses `id_text` plus `id.in` from matching `order_items.name`; items/shipments load with `.in("order_id", pageIds)`. |
 | 2026-12-16 | `/admin/seo` create/delete | New SEO rows used `upsert` (silent overwrite); `deleteSeo` reported success with 0 rows deleted. | `insert` + 23505 “path already exists”; delete `.select("path")` and not-found notice. |
 | 2026-12-16 | Formulation/essay drafts | Stale draft cookie could apply to the wrong edit; bodies over ~4 KB dropped the cookie. | Draft applies only when `draft.id` matches the edit key; cookie cleared after apply; oversized drafts use sessionStorage (cookie skipped with notice). |
 | 2026-12-10 | Desk chrome (B10) | No Sign out on the desk header. | Header form calls existing `signOut`. |
-| open | Desk date filters | `windowBounds` uses UTC midnight–end-of-day, so orders placed 00:00–05:29 IST can fall on the previous calendar day in `from`/`to` filters (dashboard and orders/CSV share this). | Deferred: Asia/Kolkata reporting window is Phase 1 out of scope (ADMIN_ROADMAP 1.14 / P2). |
+| 2026-12-24 | Desk date filters | `windowBounds` used UTC midnight–end-of-day, so orders placed 00:00–05:29 IST fell on the previous calendar day in `from`/`to` filters (dashboard and orders/CSV shared this). | Phase 3 PR 3F.4: `dashboardRange`, `windowBounds`, `ordersDateIsoBounds`, and dashboard daily bars use Asia/Kolkata (`UTC+5:30`) civil days; From/To controls labeled `(IST)`. |
 | 2026-12-09 | Cart additions | Concurrent additions of the same product could overwrite each other (read-modify-write race condition). Two simultaneous +1 operations would result in +1 instead of +2. | Added `increment_cart_quantity` SQL function that atomically increments quantity. Migration `20261209120000_atomic_cart_increment.sql`. |
 | 2026-12-09 | Order placement | Users could create duplicate orders by double-clicking "Place order", retrying on timeout, or using multiple tabs. No idempotency protection. | Added check for recent orders within 30-second window in `placeOrder` action. Returns existing order ID if too recent. |
 | 2026-12-09 | Payment webhook | Razorpay webhook marked orders as paid without verifying payment amount matched order total. Defense-in-depth issue. | Webhook now reads order `total_cents` and verifies it matches Razorpay payment entity amount and currency is INR before marking paid. Returns 400 on mismatch. |
@@ -246,7 +294,7 @@ alter table public.orders alter column user_id drop not null;
 | 2026-12-07 | `/admin`, `/admin/orders`, `/admin/products`, `/admin/customers`, `/admin/journal`, `/admin/seo` | Next.js Instant error: `connection()` inside `createClient` ran during prerender. The page called `requireAdmin()` itself. A Suspense boundary in the layout does not cover the page segment. | Each desk page is a sync export. The async read sits inside `<Suspense>`. |
 | 2026-12-07 | `/account`, `/account/profile`, `/account/orders`, `/account/orders/[id]` | Same Instant error. The page called `requireProfile()` outside Suspense. | Same page-level Suspense pattern. |
 | 2026-12-06 | `createClient` | GoTrue checked session expiry with `Date.now()` during a Cache Components prerender. | `lib/supabase/server.ts` awaits `connection()` before `cookies()`. |
-| 2026-12-06 | Home | Empty `NEXT_PUBLIC_SUPABASE_ANON_KEY` threw and the home page crashed. | Server-only fallback to `SUPABASE_SERVICE_ROLE_KEY` when the publishable key is absent. The secret is not stored in a `NEXT_PUBLIC_` variable. |
+| 2026-12-06 | Home | Empty `NEXT_PUBLIC_SUPABASE_ANON_KEY` threw and the home page crashed. | Early fix fell back to `SUPABASE_SERVICE_ROLE_KEY` on the server. **Superseded by Phase 2 PR1 (#56):** public clients and `proxy.ts` never use the service role; missing URL or both public keys fail closed with a generic 500. |
 | 2026-12-06 | `supabase start` | `is_admin()` was created before `profiles`. | The function is created after the table. |
 | 2026-12-06 | Commerce test | Two teas were expected to total $64. Delivery made the total $72. | The test asserts free shipping at three tins and $8 delivery on one tin. |
 | 2026-12-07 | `scripts/create-superadmin.mjs` | The secret-key client counted another person's orders, so the desk order was skipped. | The order check filters `.eq("user_id", user.id)`. |

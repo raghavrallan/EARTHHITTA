@@ -42,6 +42,100 @@ export const addressSchema = z.object({
     .refine((value) => value.replace(/\D/g, "").length >= 10, "Enter a phone number with at least 10 digits."),
 });
 
+/** Digits-only length after stripping non-digits (checkout / Shiprocket / customer_addresses). */
+export function customerAddressPhoneDigits(phone: string): number {
+  return phone.replace(/\D/g, "").length;
+}
+
+/** True when the phone has at least 10 digits after stripping non-digits. */
+export function isValidCustomerAddressPhone(phone: string): boolean {
+  return customerAddressPhoneDigits(phone) >= 10;
+}
+
+const customerAddressLabelSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a label.")
+  .max(40, "Keep the label under 40 characters.");
+
+/** Create a saved customer address (Phase 3C.1). */
+export const customerAddressCreateSchema = addressSchema.extend({
+  label: customerAddressLabelSchema.default("Home"),
+  isDefault: z.boolean().optional().default(false),
+});
+
+/** Update a saved customer address. */
+export const customerAddressUpdateSchema = customerAddressCreateSchema.extend({
+  addressId: z.uuid(),
+});
+
+/** Delete a saved customer address. */
+export const customerAddressDeleteSchema = z.object({
+  addressId: z.uuid(),
+});
+
+/** Set a saved customer address as the default. */
+export const customerAddressSetDefaultSchema = z.object({
+  addressId: z.uuid(),
+});
+
+/** Toggle a saved wishlist product (Phase 3C.3). */
+export const wishlistToggleSchema = z.object({
+  productId: z.uuid(),
+});
+
+/** Parse create form fields from FormData-like values. */
+export function parseCustomerAddressCreateInput(input: {
+  label?: unknown;
+  fullName?: unknown;
+  line1?: unknown;
+  city?: unknown;
+  region?: unknown;
+  postalCode?: unknown;
+  country?: unknown;
+  phone?: unknown;
+  isDefault?: unknown;
+}) {
+  return customerAddressCreateSchema.safeParse({
+    label: input.label ?? "Home",
+    fullName: input.fullName,
+    line1: input.line1,
+    city: input.city,
+    region: input.region,
+    postalCode: input.postalCode,
+    country: input.country ?? "India",
+    phone: input.phone,
+    isDefault: input.isDefault === true || input.isDefault === "on" || input.isDefault === "true",
+  });
+}
+
+/** Parse update form fields from FormData-like values. */
+export function parseCustomerAddressUpdateInput(input: {
+  addressId?: unknown;
+  label?: unknown;
+  fullName?: unknown;
+  line1?: unknown;
+  city?: unknown;
+  region?: unknown;
+  postalCode?: unknown;
+  country?: unknown;
+  phone?: unknown;
+  isDefault?: unknown;
+}) {
+  return customerAddressUpdateSchema.safeParse({
+    addressId: input.addressId,
+    label: input.label ?? "Home",
+    fullName: input.fullName,
+    line1: input.line1,
+    city: input.city,
+    region: input.region,
+    postalCode: input.postalCode,
+    country: input.country ?? "India",
+    phone: input.phone,
+    isDefault: input.isDefault === true || input.isDefault === "on" || input.isDefault === "true",
+  });
+}
+
 export const reviewSchema = z.object({
   productId: z.uuid(),
   rating: z.coerce.number().int().min(1).max(5),
@@ -64,6 +158,43 @@ export const quantitySchema = z.object({
 
 export const adminOrderIdSchema = z.object({
   orderId: z.uuid(),
+});
+
+/** Admin confirm return & restore stock on a post-ship order. */
+export const markOrderReturnedFormSchema = z.object({
+  orderId: z.uuid(),
+});
+
+/** Manual refund note on the admin order desk. Amount is rupees text; convert with rupeesToPaise. */
+export const orderRefundNoteFormSchema = z.object({
+  orderId: z.uuid(),
+  amount: z.string().trim().min(1, "Enter a refund amount in rupees."),
+  note: z
+    .string()
+    .trim()
+    .min(1, "Enter a refund note.")
+    .max(2000, "Keep the refund note under 2000 characters."),
+});
+
+/** Customer return-request intake (Phase 3C.4). Reason trimmed 1..1000. */
+export const submitReturnRequestSchema = z.object({
+  orderId: z.uuid(),
+  reason: z
+    .string()
+    .trim()
+    .min(1, "Enter a reason for the return.")
+    .max(1000, "Keep the reason under 1000 characters."),
+});
+
+/** Admin approve / reject / complete a return request. Optional note ≤1000. */
+export const adminReturnRequestActionSchema = z.object({
+  requestId: z.uuid(),
+  adminNote: z
+    .string()
+    .trim()
+    .max(1000, "Keep the admin note under 1000 characters.")
+    .optional()
+    .transform((value) => (value && value.length > 0 ? value : undefined)),
 });
 
 /** Desk phone: blank keeps the stored value; otherwise same rule as checkout. */
@@ -255,6 +386,11 @@ export const seoFormSchema = z.object({
   description: z.string().trim().min(2).max(200),
 });
 
+/** Optional sanctuary/footer/newsletter copy — omitted keys stay valid for existing callers. */
+const settingsCopyShort = z.string().trim().min(1).max(120);
+const settingsCopyMedium = z.string().trim().min(1).max(200);
+const settingsCopyLong = z.string().trim().min(1).max(2000);
+
 export const settingsFormSchema = z.object({
   announcement: z.string().trim().min(1).max(2000),
   freeShipping: z.string().trim(),
@@ -262,6 +398,15 @@ export const settingsFormSchema = z.object({
   minimumOrder: z.string().trim(),
   taxRateBps: z.coerce.number().int().min(0).max(10000),
   lowStockThreshold: z.coerce.number().int().min(0).max(100000),
+  sanctuaryEyebrow: settingsCopyShort.optional(),
+  sanctuaryTitle: settingsCopyMedium.optional(),
+  sanctuaryBody: settingsCopyLong.optional(),
+  sanctuaryNote: settingsCopyLong.optional(),
+  footerBlurb: settingsCopyLong.optional(),
+  footerOriginLabel: settingsCopyShort.optional(),
+  footerOrigin: settingsCopyMedium.optional(),
+  newsletterTitle: settingsCopyMedium.optional(),
+  newsletterBody: settingsCopyLong.optional(),
 });
 
 export function settingsWrite(input: {
@@ -271,6 +416,15 @@ export function settingsWrite(input: {
   minimumOrderCents: number;
   taxRateBps: number;
   lowStockThreshold: number;
+  sanctuaryEyebrow?: string;
+  sanctuaryTitle?: string;
+  sanctuaryBody?: string;
+  sanctuaryNote?: string;
+  footerBlurb?: string;
+  footerOriginLabel?: string;
+  footerOrigin?: string;
+  newsletterTitle?: string;
+  newsletterBody?: string;
 }) {
   return {
     announcement: input.announcement,
@@ -279,5 +433,14 @@ export function settingsWrite(input: {
     minimum_order_cents: input.minimumOrderCents,
     tax_rate_bps: input.taxRateBps,
     low_stock_threshold: input.lowStockThreshold,
+    ...(input.sanctuaryEyebrow !== undefined ? { sanctuary_eyebrow: input.sanctuaryEyebrow } : {}),
+    ...(input.sanctuaryTitle !== undefined ? { sanctuary_title: input.sanctuaryTitle } : {}),
+    ...(input.sanctuaryBody !== undefined ? { sanctuary_body: input.sanctuaryBody } : {}),
+    ...(input.sanctuaryNote !== undefined ? { sanctuary_note: input.sanctuaryNote } : {}),
+    ...(input.footerBlurb !== undefined ? { footer_blurb: input.footerBlurb } : {}),
+    ...(input.footerOriginLabel !== undefined ? { footer_origin_label: input.footerOriginLabel } : {}),
+    ...(input.footerOrigin !== undefined ? { footer_origin: input.footerOrigin } : {}),
+    ...(input.newsletterTitle !== undefined ? { newsletter_title: input.newsletterTitle } : {}),
+    ...(input.newsletterBody !== undefined ? { newsletter_body: input.newsletterBody } : {}),
   };
 }

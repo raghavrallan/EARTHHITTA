@@ -1,10 +1,10 @@
 # Phase 2 — Security, customer tracking, stock release, admin pack page, SEO
 
-**Status:** Approved (owner sign-off 2026-12-17) for all five PRs. Spec (docs only). Dev builds the five PRs against this document. The auditor reviews each PR against it. The test monitor turns the expected-behavior lists into tests. Auditor approval of the spec text is separate from this owner sign-off.
+**Status:** Approved (owner sign-off 2026-12-17) for all five PRs. **Shipped 5/5 into `shop-on-supabase`:** PR1 ([#56](https://github.com/raghavrallan/EARTHHITTA/pull/56)), PR2 ([#61](https://github.com/raghavrallan/EARTHHITTA/pull/61)), PR3 ([#59](https://github.com/raghavrallan/EARTHHITTA/pull/59)), PR4 ([#58](https://github.com/raghavrallan/EARTHHITTA/pull/58)), PR5 ([#62](https://github.com/raghavrallan/EARTHHITTA/pull/62)). Spec remains the acceptance record. Auditor approval of the spec text is separate from owner sign-off.
 
 **Base branch:** `shop-on-supabase`
 
-**Source of scope:** Open items in [docs/BUGS.md](../BUGS.md) (anon-key service-role fallback; hosted `SUPABASE_SERVICE_ROLE_KEY` unset); customer shipment gap vs `shipments_admin` in `supabase/migrations/20261207233000_operations.sql`; failed-payment stock hold vs `expire_stale_orders` in `20261209200000_idempotency_expiry_rate_limit.sql`; [docs/audit/ADMIN_ROADMAP.md](../audit/ADMIN_ROADMAP.md) §2.1 / §3.5 (order pack page + print); missing `app/sitemap.ts` / `app/robots.ts` and root metadata. Current behavior was confirmed against `lib/**`, `proxy.ts`, `app/account/**`, `app/admin/**`, `app/api/razorpay/**`, `app/checkout/**`, `app/layout.tsx`, and `supabase/migrations/**` on `shop-on-supabase`.
+**Source of scope:** Open items in [docs/BUGS.md](../BUGS.md) (hosted `SUPABASE_SERVICE_ROLE_KEY` unset; anon-key service-role fallback was closed by PR1); customer shipment gap vs `shipments_admin` in `supabase/migrations/20261207233000_operations.sql` (closed by PR2); failed-payment stock hold vs `expire_stale_orders` (closed by PR3); [docs/audit/ADMIN_ROADMAP.md](../audit/ADMIN_ROADMAP.md) §2.1 / §3.5 (order pack page + print — closed by PR4 / #58); missing `app/sitemap.ts` / `app/robots.ts` and root metadata (closed by PR5). Behavior under “Current behavior anchors” is the **pre-ship** snapshot; live code on `shop-on-supabase` is the post-merge state in APPLICATION_ARCHITECTURE / APPLICATION_WORKFLOWS / DATABASE_SCHEMA / PAGE_INVENTORY.
 
 **Owner ask:** Docs wrote `phase-2.md`. Owner signed off 2026-12-17 (Raghav Rallan, chat “approved” at 02:55 IST) for all five PRs and the [Owner decisions](#owner-decisions). Each Dev PR branches off `shop-on-supabase` as `dev/p2-prN-...`.
 
@@ -328,7 +328,9 @@ Anything not in the five PRs above is out of Phase 2, including:
 
 ### Problem and value
 
-There is no `/admin/orders/[id]` ([ADMIN_ROADMAP](../audit/ADMIN_ROADMAP.md) §2.1). Dashboard recent orders link to `?q=<full name>`, which matches several orders. Packers need one order: address, lines, money breakdown, payment + Razorpay ids, shipment status + awb, and a print stylesheet for the pack slip (§3.5)—no PDF library.
+**Pre-ship:** There was no `/admin/orders/[id]` ([ADMIN_ROADMAP](../audit/ADMIN_ROADMAP.md) §2.1). Dashboard recent orders linked to `?q=<full name>`, which matches several orders. Packers need one order: address, lines, money breakdown, payment + Razorpay ids, shipment status + awb, and a print stylesheet for the pack slip (§3.5)—no PDF library.
+
+**Shipped (#58):** Read-only pack slip at `app/admin/orders/[id]/page.tsx` with loaders in `app/admin/orders/detail.ts` (Zod UUID gate, cookie-session client, `requireAdmin()`); list and dashboard names link to the detail route; `PrintPackSlipButton` + desk chrome `print:hidden` / frame `print:block`.
 
 ### Affected code paths (real)
 
@@ -469,12 +471,13 @@ There is no `app/sitemap.ts` or `app/robots.ts`. Root `layout.tsx` has no `metad
 
 Build (and merge into `shop-on-supabase`) in this order:
 
-1. **PR1** (P0 keys) — approved; open as [#56](https://github.com/raghavrallan/EARTHHITTA/pull/56) (tests in [#57](https://github.com/raghavrallan/EARTHHITTA/pull/57)); unblocks honest RLS on public reads; devops already confirmed anon key + URL on Vercel prod/preview/development. Checkout / missing-key behavior for that PR lives on #56 (and later FEATURE_MAP when it merges)—not restated here.
-2. **PR3** (failed-payment expiry) — commerce; after PR1 so misconfigured keys are not compounding stock bugs in QA; hosted migration before `main`.
-3. **PR5** (SEO) — origin `https://earthhitta.vercel.app` (approved by owner 2026-12-17).
-4. **PR2** (customer tracking) — shipments RPC migration; Cancel UI depends on Phase 1 cancel rules if those already merged.
+1. **PR1** (P0 keys) — **shipped** [#56](https://github.com/raghavrallan/EARTHHITTA/pull/56) (tests [#57](https://github.com/raghavrallan/EARTHHITTA/pull/57)).
+2. **PR3** (failed-payment expiry) — **shipped** [#59](https://github.com/raghavrallan/EARTHHITTA/pull/59).
+3. **PR5** (SEO) — **shipped** [#62](https://github.com/raghavrallan/EARTHHITTA/pull/62); origin `https://earthhitta.vercel.app`.
+4. **PR2** (customer tracking) — **shipped** [#61](https://github.com/raghavrallan/EARTHHITTA/pull/61).
+5. **PR4** (admin order detail) — **shipped** [#58](https://github.com/raghavrallan/EARTHHITTA/pull/58): read-only `/admin/orders/[id]` pack slip + print (`app/admin/orders/detail.ts`, `PrintPackSlipButton`, desk chrome `print:hidden` / `print:block`).
 
-**PR4** (admin order detail) waits until Phase 1 PR [#23](https://github.com/raghavrallan/EARTHHITTA/pull/23) merges—both touch the orders desk and `app/admin/desk.ts`. PR4 may start early as a draft that stays out of `app/admin/desk.ts` and syncs after #23 merges. Each Phase 2 PR branches off `shop-on-supabase` as `dev/p2-prN-...`.
+Each Phase 2 PR branched off `shop-on-supabase` as `dev/p2-prN-...`.
 
 Do not open parallel merges that edit the same account query helpers or `expire_stale_orders` without rebasing onto the previous merged PR.
 
@@ -520,17 +523,18 @@ Schema shape for refund notes (later phase) and visual polish for new admin deta
 
 ## Code vs docs conflicts
 
-Do **not** resolve these in this docs-only PR beyond listing them (except the OPERATIONS leaked-password line, which this docs PR corrects).
+Historical pre-ship conflicts (kept for the audit trail). Post-merge state on `shop-on-supabase`:
 
-| Topic | Code today | Docs today |
+| Topic | Live code (after PR1–PR5) | Notes |
 | --- | --- | --- |
-| Service-role anon fallback | `lib/env.ts` + `proxy.ts` still fall back (BUGS open) | BUGS correctly open; some setup prose may still describe the home-page “fix” fallback as acceptable |
-| Hosted service-role key | `createServiceClient` throws if unset (`lib/supabase/service.ts:6-8`); Vercel has no `SUPABASE_SERVICE_ROLE_KEY` (devops) | Was understated as ops-jobs-only; this docs PR lists all callers and opens a BUGS row |
-| Unpaid stock hold | `expire_stale_orders` covers **unpaid** only; **failed** still holds stock | BUGS marks the indefinite unpaid-hold item **FIXED**; failed-payment hold is the remaining gap (this phase PR3) |
-| Account Cancel | UI: any `placed`; RPC: refuses paid + any shipment | PAGE_INVENTORY: “Cancel while placed” with no payment/shipment clause |
-| Leaked password protection | N/A (dashboard setting; Pro feature) | OPERATIONS said “Required”; this docs PR records skip on current plan with decision trail |
-| `proxy.ts` vs publishable key | `proxy.ts:7` is anon \|\| service role; missing key → `NextResponse.next()` | Env helper accepts anon then publishable; PR1 requires proxy to match that order and fail closed |
-| Webhook DB error leakage | `app/api/razorpay/webhook/route.ts:28`, `:62`, `:82` return `details: error.message` | Folded into Phase 2 PR3 scope (generic body; log server-side) |
+| Service-role anon fallback | `supabaseAnonKey()` / `proxy.ts` never return `SUPABASE_SERVICE_ROLE_KEY`; fail closed with generic 500 | Closed by #56 |
+| Hosted service-role key | `createServiceClient` still throws if unset; Vercel gap remains open in [BUGS.md](../BUGS.md) | Infra / devops; not fixed by app PRs |
+| Failed / unpaid stock hold | `expire_stale_orders` expires `placed` + `unpaid`/`failed` after 30 minutes (`20261217100000`) | Closed by #59 |
+| Account Cancel + shipment | Cancel UI matches `canCancelAccountOrder` / live `cancel_order`; shipment via `get_own_order_shipment` | Closed by #61 |
+| Leaked password protection | Skipped on current plan (OPERATIONS + ISSUES) | Unchanged |
+| Webhook DB error leakage | Plain `{ error }` body; details logged server-side | Closed by #59 |
+| SEO foundations | `app/sitemap.ts` / `app/robots.ts` / `lib/seo.ts` | Closed by #62 |
+| Admin pack page (PR4) | Read-only `/admin/orders/[id]` with UUID gate, cookie-session client, print stylesheet | Closed by #58 |
 
 ---
 

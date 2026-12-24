@@ -1,4 +1,4 @@
-import { averageRating, catalogPage, catalogSearchTerm } from "@/lib/catalog";
+import { averageRating, catalogPage, catalogSearchTerm, rankCompanionProducts } from "@/lib/catalog";
 import { createPublicClient } from "@/lib/supabase/public";
 import type {
   BadgeTone,
@@ -15,6 +15,13 @@ export interface CatalogQuery {
   q?: string;
   sort?: "featured" | "price-asc" | "price-desc" | "name";
   page?: number;
+  /** When true, only products with `products.stock > 0` (variants do not carry stock). */
+  inStock?: boolean;
+}
+
+export interface ShopCollectionOption {
+  slug: string;
+  name: string;
 }
 
 export interface CatalogPage {
@@ -22,7 +29,15 @@ export interface CatalogPage {
   total: number;
   page: number;
   pageSize: number;
-  collection: { slug: string; name: string; headline: string | null; description: string } | null;
+  collection: {
+    slug: string;
+    name: string;
+    eyebrow: string;
+    headline: string | null;
+    description: string;
+    image: string;
+    imageAlt: string;
+  } | null;
 }
 
 const pageSize = 12;
@@ -72,7 +87,7 @@ export async function listCatalog(query: CatalogQuery): Promise<CatalogPage> {
   if (query.collectionSlug) {
     const { data, error } = await supabase
       .from("collections")
-      .select("id, slug, name, headline, description")
+      .select("id, slug, name, eyebrow, headline, description, image_url, image_alt")
       .eq("slug", query.collectionSlug)
       .maybeSingle();
     if (error) {
@@ -84,8 +99,11 @@ export async function listCatalog(query: CatalogQuery): Promise<CatalogPage> {
     collection = {
       slug: data.slug,
       name: data.name,
+      eyebrow: data.eyebrow,
       headline: data.headline ?? null,
       description: data.description,
+      image: data.image_url,
+      imageAlt: data.image_alt,
     };
     collectionId = data.id;
   }
@@ -103,6 +121,9 @@ export async function listCatalog(query: CatalogQuery): Promise<CatalogPage> {
   }
   if (query.ritual === "skincare" || query.ritual === "teas") {
     request = request.eq("ritual", query.ritual);
+  }
+  if (query.inStock) {
+    request = request.gt("stock", 0);
   }
   if (query.q) {
     const term = catalogSearchTerm(query.q);
@@ -231,7 +252,45 @@ export async function getProductBySlug(slug: string) {
   };
 }
 
-export async function listCompanionProducts(currentId: string, collectionId: string): Promise<Product[]> {
+/** Published formulations for editorial asides, ordered by shop sort. */
+/** Nav collections for `/shop` facet pills (same public read as the storefront frame). */
+export async function listShopCollections(): Promise<ShopCollectionOption[]> {
+  const supabase = createPublicClient();
+  const { data, error } = await supabase.from("collections").select("slug, name").order("sort_order");
+  if (error) {
+    throw new Error(error.message);
+  }
+  return (data ?? []).map((row) => ({ slug: row.slug, name: row.name }));
+}
+
+export async function listPublishedProducts(limit = 3): Promise<Product[]> {
+  const supabase = createPublicClient();
+  const { data, error } = await supabase
+    .from("products")
+    .select(
+      "id, slug, name, ritual, latin, badge, badge_tone, price_cents, stock, summary, description, image_url, image_alt",
+    )
+    .eq("published", true)
+    .order("sort_order")
+    .limit(limit);
+  if (error) {
+    throw new Error(error.message);
+  }
+  const rows = (data ?? []) as ProductRow[];
+  const ratings = await ratingsFor(rows.map((row) => row.id));
+  return rows.map((row) => mapProduct(row, ratings.get(row.id) ?? []));
+}
+
+/**
+ * Published companions for the PDP: same-ritual first, then same-collection
+ * fallback, capped at 3, excluding the current product. Ranking is pure via
+ * {@link rankCompanionProducts}; the query keeps `.eq("published", true)` + RLS.
+ */
+export async function listCompanionProducts(current: {
+  id: string;
+  ritual: Ritual;
+  collectionId: string;
+}): Promise<Product[]> {
   const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("products")
@@ -239,18 +298,28 @@ export async function listCompanionProducts(currentId: string, collectionId: str
       "id, slug, name, ritual, latin, badge, badge_tone, price_cents, stock, summary, description, image_url, image_alt, collection_id",
     )
     .eq("published", true)
-    .neq("id", currentId)
+    .neq("id", current.id)
+    .or(`ritual.eq.${current.ritual},collection_id.eq.${current.collectionId}`)
     .order("sort_order");
   if (error) {
     throw new Error(error.message);
   }
 
-  const rows = [...((data ?? []) as (ProductRow & { collection_id: string })[])].sort((a, b) => {
-    const aSame = a.collection_id === collectionId ? 0 : 1;
-    const bSame = b.collection_id === collectionId ? 0 : 1;
-    return aSame - bSame;
-  });
-  const picked = rows.slice(0, 3);
+  const rows = (data ?? []) as (ProductRow & { collection_id: string })[];
+  const candidates = rows.map((row) => ({
+    ...row,
+    collectionId: row.collection_id,
+    published: true as const,
+  }));
+  const picked = rankCompanionProducts(
+    {
+      id: current.id,
+      ritual: current.ritual,
+      collectionId: current.collectionId,
+    },
+    candidates,
+    3,
+  );
   const ratings = await ratingsFor(picked.map((row) => row.id));
   return picked.map((row) => ({
     ...mapProduct(row, ratings.get(row.id) ?? []),

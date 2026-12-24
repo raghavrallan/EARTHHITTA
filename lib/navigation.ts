@@ -1,4 +1,5 @@
 import type { NavLink } from "@/lib/types";
+import { sanitizeNextPath } from "@/lib/security-headers";
 
 export const storeNavigation: NavLink[] = [
   { label: "Home", href: "/", tone: "display" },
@@ -9,13 +10,14 @@ export const storeNavigation: NavLink[] = [
   { label: "Our Story", href: "/story", tone: "quiet" },
   { label: "Ingredients", href: "/ingredients", tone: "quiet" },
   { label: "Journal", href: "/journal", tone: "quiet" },
-  { label: "Contact", href: "/#sanctuary", tone: "quiet" },
+  { label: "Contact", href: "/contact", tone: "quiet" },
 ];
 
 export const wisdomLinks = [
   { label: "Our Story", href: "/story" },
   { label: "Ingredients", href: "/ingredients" },
   { label: "Journal", href: "/journal" },
+  { label: "Contact", href: "/contact" },
   { label: "Shipping & Returns", href: "/pages/shipping" },
 ];
 
@@ -26,14 +28,12 @@ export const policyLinks = [
   { label: "Terms of Ritual", href: "/pages/terms" },
 ];
 
+/**
+ * Post-login / post-auth redirect sanitizer. Delegates to
+ * `sanitizeNextPath` in lib/security-headers.ts (canonical allow-list).
+ */
 export function safeNext(value: unknown, fallback = "/account"): string {
-  if (typeof value !== "string") {
-    return fallback;
-  }
-  if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\")) {
-    return fallback;
-  }
-  return value;
+  return sanitizeNextPath(value, fallback);
 }
 
 const policySlugs = new Set(policyLinks.map((link) => link.href.slice("/pages/".length)));

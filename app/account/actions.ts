@@ -1,9 +1,13 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireProfile } from "@/lib/auth";
+import { enqueueOrderCancelledEmail } from "@/lib/email/hooks";
+import { dbMessage } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/server";
+import type { SubscribeState } from "@/lib/types";
 import { changePasswordSchema } from "@/lib/validation";
 
 export async function updateName(formData: FormData): Promise<void> {
@@ -52,4 +56,33 @@ export async function changePassword(formData: FormData): Promise<void> {
 
   await supabase.auth.signOut({ scope: "others" });
   redirect("/account/profile?notice=Password+changed.+Other+sessions+were+signed+out.");
+}
+
+/**
+ * Customer cancel for a placed unpaid order.
+ * Best-effort `order_cancelled` enqueue after `cancel_order` succeeds —
+ * never fails the cancel action if outbox write fails.
+ */
+export async function cancelOrder(orderId: string): Promise<SubscribeState> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("cancel_order", { p_order: orderId });
+  if (error) {
+    return { status: "error", message: dbMessage(error) };
+  }
+
+  try {
+    const { data: cancelled } = await supabase
+      .from("orders")
+      .select("id, email, full_name, id_text")
+      .eq("id", orderId)
+      .maybeSingle();
+    if (cancelled?.email) {
+      await enqueueOrderCancelledEmail(cancelled);
+    }
+  } catch {
+    // Swallow — cancel already succeeded.
+  }
+
+  revalidatePath("/", "layout");
+  return { status: "success", message: "The order was cancelled and the stock returned." };
 }

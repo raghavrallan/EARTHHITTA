@@ -4,7 +4,13 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { journalPublishedAt, mapOrderActionError, orderActionNotice, withQuery } from "@/app/admin/desk";
+import {
+  journalPublishedAt,
+  mapOrderActionError,
+  orderActionNotice,
+  ordersActionReturnQuery,
+  withQuery,
+} from "@/app/admin/desk";
 import { requireAdmin } from "@/lib/auth";
 import {
   deskDraftFitsCookie,
@@ -14,10 +20,17 @@ import {
   PRODUCT_DRAFT_COOKIE,
   seoSaveMessage,
 } from "@/lib/desk-helpers";
+import { enqueueOrderCancelledEmail } from "@/lib/email/hooks";
 import { supabaseUrl } from "@/lib/env";
 import { formulationRemoval, formulationReturn, publishedFlag } from "@/lib/errors";
 import { parseMoneyCents, rupeesToPaise } from "@/lib/money";
 import { assignedRole } from "@/lib/navigation";
+import {
+  computeBulkStockDeltas,
+  validateBulkCatalogMutation,
+} from "@/lib/bulk-catalog";
+import { shouldRecordStockDelta } from "@/lib/stock-ledger";
+import { resolveDeletableOrphanPaths } from "@/lib/orphan-media-scan";
 import {
   PRODUCT_IMAGES_BUCKET,
   type CatalogImageFolder,
@@ -269,6 +282,7 @@ export async function saveProduct(formData: FormData): Promise<void> {
     notice(back, draftNotice(cleanupError ?? "Enter a price above zero.", stored), { edit });
   }
 
+  const nextStock = parsed.data.stock;
   const row = {
     collection_id: parsed.data.collectionId,
     slug: parsed.data.slug,
@@ -278,7 +292,7 @@ export async function saveProduct(formData: FormData): Promise<void> {
     badge: parsed.data.badge,
     badge_tone: parsed.data.badgeTone,
     price_cents: price,
-    stock: parsed.data.stock,
+    stock: nextStock,
     summary: parsed.data.summary,
     description: parsed.data.description,
     image_url: parsed.data.imageUrl,
@@ -289,17 +303,91 @@ export async function saveProduct(formData: FormData): Promise<void> {
   };
 
   const supabase = await createClient();
-  const write = parsed.data.id
-    ? await supabase.from("products").update(row).eq("id", parsed.data.id)
-    : await supabase.from("products").insert(row);
+  const imageStoragePath = image.storagePath;
 
-  if (write.error) {
-    const cleanupError = await removeValidatedCatalogImage("products", image.storagePath);
+  async function failFormulationSave(
+    error: { message?: string; code?: string } | string | null | undefined,
+    options?: { keepUploadedImage?: boolean },
+  ): Promise<never> {
+    const cleanupError = options?.keepUploadedImage
+      ? null
+      : await removeValidatedCatalogImage("products", imageStoragePath);
     const stored = await storeDraft(
       PRODUCT_DRAFT_COOKIE,
-      productDraftPayload(formData, { clearImageUrl: Boolean(image.storagePath) }),
+      productDraftPayload(formData, {
+        clearImageUrl: Boolean(imageStoragePath) && !options?.keepUploadedImage,
+      }),
     );
-    notice(back, draftNotice(cleanupError ?? formulationSaveMessage(write.error), stored), { edit });
+    const message =
+      typeof error === "string"
+        ? error
+        : formulationSaveMessage(error ?? { code: undefined });
+    notice(back, draftNotice(cleanupError ?? message, stored), { edit });
+  }
+
+  if (parsed.data.id) {
+    const existing = await supabase
+      .from("products")
+      .select("stock")
+      .eq("id", parsed.data.id)
+      .maybeSingle();
+    const existingRow = existing.data;
+    if (existing.error || existingRow == null) {
+      await failFormulationSave(existing.error ?? "The formulation could not be saved.");
+    } else {
+      const previousStock = existingRow.stock;
+      const fieldsWithoutStock = {
+        collection_id: row.collection_id,
+        slug: row.slug,
+        name: row.name,
+        ritual: row.ritual,
+        latin: row.latin,
+        badge: row.badge,
+        badge_tone: row.badge_tone,
+        price_cents: row.price_cents,
+        summary: row.summary,
+        description: row.description,
+        image_url: row.image_url,
+        image_alt: row.image_alt,
+        published: row.published,
+        sort_order: row.sort_order,
+        weight_grams: row.weight_grams,
+      };
+      const write = await supabase.from("products").update(fieldsWithoutStock).eq("id", parsed.data.id);
+      if (write.error) {
+        await failFormulationSave(write.error);
+      }
+
+      if (shouldRecordStockDelta(previousStock, nextStock)) {
+        const { error: adjustError } = await supabase.rpc("admin_adjust_product_stock", {
+          p_product_id: parsed.data.id,
+          p_new_stock: nextStock,
+          p_reason: "adjust",
+        });
+        if (adjustError) {
+          // Product row already committed and points at the uploaded image.
+          await failFormulationSave(adjustError, { keepUploadedImage: true });
+        }
+      }
+    }
+  } else {
+    // Insert at stock 0, then adjust so the initial +stock ledger row is atomic with the stock set.
+    const createRow = nextStock > 0 ? { ...row, stock: 0 } : row;
+    const created = await supabase.from("products").insert(createRow).select("id").single();
+    const createdId = created.data?.id;
+    if (created.error || !createdId) {
+      await failFormulationSave(created.error ?? "The formulation could not be saved.");
+    } else if (nextStock > 0) {
+      const { error: adjustError } = await supabase.rpc("admin_adjust_product_stock", {
+        p_product_id: createdId,
+        p_new_stock: nextStock,
+        p_reason: "adjust",
+      });
+      if (adjustError) {
+        // Product row already committed and points at the uploaded image.
+        await failFormulationSave(adjustError, { keepUploadedImage: true });
+      }
+    }
   }
 
   const jar = await cookies();
@@ -345,6 +433,136 @@ export async function setProductListed(formData: FormData): Promise<void> {
   }
   revalidatePath("/", "layout");
   notice(back, published ? "Formulation is on the shop again." : "Formulation archived. It is hidden from the shop.");
+}
+
+function revalidateBulkCatalogPaths(): void {
+  revalidatePath("/admin/products");
+  revalidatePath("/shop");
+  revalidatePath("/", "layout");
+}
+
+/** Bulk publish selected formulations (selected ids only). */
+export async function bulkPublishProducts(formData: FormData): Promise<void> {
+  await requireAdmin();
+  const back = "/admin/products" as const;
+  const parsed = validateBulkCatalogMutation({
+    action: "publish",
+    productIds: formData.getAll("productIds"),
+  });
+  if (!parsed.ok) {
+    notice(back, parsed.error);
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("products")
+    .update({ published: true })
+    .in("id", parsed.data.productIds);
+  if (error) {
+    notice(back, "The selected formulations could not be published.");
+  }
+
+  revalidateBulkCatalogPaths();
+  const count = parsed.data.productIds.length;
+  notice(
+    back,
+    count === 1
+      ? "1 formulation is on the shop again."
+      : `${count} formulations are on the shop again.`,
+  );
+}
+
+/** Bulk archive selected formulations (selected ids only; no deletes). */
+export async function bulkArchiveProducts(formData: FormData): Promise<void> {
+  await requireAdmin();
+  const back = "/admin/products" as const;
+  const parsed = validateBulkCatalogMutation({
+    action: "archive",
+    productIds: formData.getAll("productIds"),
+  });
+  if (!parsed.ok) {
+    notice(back, parsed.error);
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("products")
+    .update({ published: false })
+    .in("id", parsed.data.productIds);
+  if (error) {
+    notice(back, "The selected formulations could not be archived.");
+  }
+
+  revalidateBulkCatalogPaths();
+  const count = parsed.data.productIds.length;
+  notice(
+    back,
+    count === 1
+      ? "1 formulation archived. It is hidden from the shop."
+      : `${count} formulations archived. They are hidden from the shop.`,
+  );
+}
+
+/**
+ * Bulk set stock for selected formulations.
+ * Ledger rows use `admin_adjust_product_stock` with reason `bulk` only when stock changes.
+ */
+export async function bulkSetProductStock(formData: FormData): Promise<void> {
+  await requireAdmin();
+  const back = "/admin/products" as const;
+  const parsed = validateBulkCatalogMutation({
+    action: "set_stock",
+    productIds: formData.getAll("productIds"),
+    stock: formData.get("stock"),
+  });
+  if (!parsed.ok) {
+    notice(back, parsed.error);
+  }
+  if (parsed.data.action !== "set_stock") {
+    notice(back, "Choose a bulk action.");
+  }
+
+  const nextStock = parsed.data.stock;
+  const productIds = parsed.data.productIds;
+  const supabase = await createClient();
+  const existing = await supabase.from("products").select("id, stock").in("id", productIds);
+  if (existing.error) {
+    notice(back, "The selected formulations could not be updated.");
+  }
+
+  const rows = (existing.data ?? []) as { id: string; stock: number }[];
+  if (rows.length !== productIds.length) {
+    notice(back, "One or more selected formulations could not be found.");
+  }
+
+  const deltas = computeBulkStockDeltas(rows, nextStock);
+  let adjusted = 0;
+  for (const item of deltas) {
+    const { error: adjustError } = await supabase.rpc("admin_adjust_product_stock", {
+      p_product_id: item.productId,
+      p_new_stock: item.nextStock,
+      p_reason: "bulk",
+    });
+    if (adjustError) {
+      if (adjusted > 0) {
+        revalidateBulkCatalogPaths();
+      }
+      notice(back, "The selected stock levels could not be updated.");
+    }
+    adjusted += 1;
+  }
+
+  revalidateBulkCatalogPaths();
+  if (deltas.length === 0) {
+    notice(back, "Stock was already at that level for the selected formulations.");
+  }
+  const count = deltas.length;
+  notice(
+    back,
+    count === 1
+      ? `1 formulation stock set to ${nextStock}.`
+      : `${count} formulation stock levels set to ${nextStock}.`,
+  );
 }
 
 export async function saveJournal(formData: FormData): Promise<void> {
@@ -554,9 +772,21 @@ export async function saveSettings(formData: FormData): Promise<void> {
     minimumOrder: formData.get("minimumOrder"),
     taxRateBps: formData.get("taxRateBps"),
     lowStockThreshold: formData.get("lowStockThreshold"),
+    sanctuaryEyebrow: formData.get("sanctuaryEyebrow") ?? undefined,
+    sanctuaryTitle: formData.get("sanctuaryTitle") ?? undefined,
+    sanctuaryBody: formData.get("sanctuaryBody") ?? undefined,
+    sanctuaryNote: formData.get("sanctuaryNote") ?? undefined,
+    footerBlurb: formData.get("footerBlurb") ?? undefined,
+    footerOriginLabel: formData.get("footerOriginLabel") ?? undefined,
+    footerOrigin: formData.get("footerOrigin") ?? undefined,
+    newsletterTitle: formData.get("newsletterTitle") ?? undefined,
+    newsletterBody: formData.get("newsletterBody") ?? undefined,
   });
   if (!parsed.success) {
-    notice("/admin/settings", "Check the announcement, shipping, minimum order, tax, and low-stock fields.");
+    notice(
+      "/admin/settings",
+      "Check the announcement, shipping, minimum order, tax, low-stock, and storefront copy fields.",
+    );
   }
   const freeShipping = parseMoneyCents(parsed.data.freeShipping);
   const shipping = parseMoneyCents(parsed.data.shipping);
@@ -580,6 +810,15 @@ export async function saveSettings(formData: FormData): Promise<void> {
         minimumOrderCents: minimumOrder,
         taxRateBps: parsed.data.taxRateBps,
         lowStockThreshold: parsed.data.lowStockThreshold,
+        sanctuaryEyebrow: parsed.data.sanctuaryEyebrow,
+        sanctuaryTitle: parsed.data.sanctuaryTitle,
+        sanctuaryBody: parsed.data.sanctuaryBody,
+        sanctuaryNote: parsed.data.sanctuaryNote,
+        footerBlurb: parsed.data.footerBlurb,
+        footerOriginLabel: parsed.data.footerOriginLabel,
+        footerOrigin: parsed.data.footerOrigin,
+        newsletterTitle: parsed.data.newsletterTitle,
+        newsletterBody: parsed.data.newsletterBody,
       }),
     )
     .eq("id", 1)
@@ -588,6 +827,7 @@ export async function saveSettings(formData: FormData): Promise<void> {
     notice("/admin/settings", "Settings could not be saved.");
   }
   revalidatePath("/", "layout");
+  revalidatePath("/admin/settings");
   notice("/admin/settings", "Settings saved.");
 }
 
@@ -605,36 +845,51 @@ export async function setRole(formData: FormData): Promise<void> {
 
 export async function fulfillOrderAction(formData: FormData): Promise<void> {
   await requireAdmin();
+  const returnQuery = ordersActionReturnQuery(formData);
   const parsed = adminOrderIdSchema.safeParse({ orderId: formData.get("orderId") });
   if (!parsed.success) {
-    notice("/admin/orders", "Choose an order.");
+    notice("/admin/orders", "Choose an order.", returnQuery);
   }
   const supabase = await createClient();
   const { error } = await supabase.rpc("fulfill_order", { p_order: parsed.data.orderId });
   if (error) {
-    notice("/admin/orders", mapOrderActionError(error.message));
+    notice("/admin/orders", mapOrderActionError(error.message), returnQuery);
   }
   revalidatePath("/admin/orders");
   revalidatePath("/admin");
   revalidatePath("/", "layout");
-  redirect(orderActionNotice("/admin/orders", "Order fulfilled."));
+  redirect(orderActionNotice("/admin/orders", "Order fulfilled.", returnQuery));
 }
 
 export async function cancelOrderAction(formData: FormData): Promise<void> {
   await requireAdmin();
+  const returnQuery = ordersActionReturnQuery(formData);
   const parsed = adminOrderIdSchema.safeParse({ orderId: formData.get("orderId") });
   if (!parsed.success) {
-    notice("/admin/orders", "Choose an order.");
+    notice("/admin/orders", "Choose an order.", returnQuery);
   }
   const supabase = await createClient();
   const { error } = await supabase.rpc("cancel_order", { p_order: parsed.data.orderId });
   if (error) {
-    notice("/admin/orders", mapOrderActionError(error.message));
+    notice("/admin/orders", mapOrderActionError(error.message), returnQuery);
+  }
+  // Best-effort cancel mail after cancel_order succeeds — never fails the desk action.
+  try {
+    const { data: cancelled } = await supabase
+      .from("orders")
+      .select("id, email, full_name, id_text")
+      .eq("id", parsed.data.orderId)
+      .maybeSingle();
+    if (cancelled?.email) {
+      await enqueueOrderCancelledEmail(cancelled);
+    }
+  } catch {
+    // Swallow — cancel already succeeded.
   }
   revalidatePath("/admin/orders");
   revalidatePath("/admin");
   revalidatePath("/", "layout");
-  redirect(orderActionNotice("/admin/orders", "Order cancelled."));
+  redirect(orderActionNotice("/admin/orders", "Order cancelled.", returnQuery));
 }
 
 export async function deleteReviewAction(formData: FormData): Promise<void> {
@@ -653,4 +908,45 @@ export async function deleteReviewAction(formData: FormData): Promise<void> {
   }
   revalidatePath("/", "layout");
   notice("/admin/reviews", "Review removed.");
+}
+
+/**
+ * Admin-only: delete Storage objects under products/ or journal/ that are still
+ * unreferenced after a fresh DB re-check. Never deletes a referenced path.
+ */
+export async function deleteOrphanMedia(formData: FormData): Promise<void> {
+  await requireAdmin();
+
+  const requested = formData
+    .getAll("path")
+    .map((value) => String(value).trim())
+    .filter(Boolean);
+  if (requested.length === 0) {
+    notice("/admin/operations", "Select at least one orphan image to delete.");
+  }
+
+  const resolved = await resolveDeletableOrphanPaths(requested);
+  if (!resolved.ok) {
+    notice("/admin/operations", resolved.notice);
+  }
+
+  if (resolved.paths.length === 0) {
+    notice(
+      "/admin/operations",
+      "None of the selected files are deletable orphans anymore. Scan again.",
+    );
+  }
+
+  const { error } = await resolved.storage.storage.from(PRODUCT_IMAGES_BUCKET).remove(resolved.paths);
+  if (error) {
+    console.error("[orphan-media-delete]", error.message);
+    notice("/admin/operations", "Those orphan images could not be deleted.");
+  }
+
+  revalidatePath("/admin/operations");
+  const count = resolved.paths.length;
+  notice(
+    "/admin/operations",
+    count === 1 ? "Deleted 1 orphan image." : `Deleted ${count} orphan images.`,
+  );
 }

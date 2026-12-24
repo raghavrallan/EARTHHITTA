@@ -229,8 +229,8 @@ test("buildRobots: production allows / and disallows private prefixes with sitem
   };
   assert.equal(rules.userAgent, "*");
   assert.equal(rules.allow, "/");
-  assert.deepEqual(rules.disallow, ["/admin", "/account", "/cart", "/checkout", "/api"]);
-  assert.deepEqual(robotsDisallowPaths(), ["/admin", "/account", "/cart", "/checkout", "/api"]);
+  assert.deepEqual(rules.disallow, ["/admin", "/account", "/cart", "/checkout", "/api", "/oauth"]);
+  assert.deepEqual(robotsDisallowPaths(), ["/admin", "/account", "/cart", "/checkout", "/api", "/oauth"]);
 });
 
 test("buildRobots: non-production disallows / (preview/dev not indexed)", () => {

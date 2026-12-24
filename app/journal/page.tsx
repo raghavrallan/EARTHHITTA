@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { Icon } from "@/components/storefront/icon";
 import { NewsletterForm } from "@/components/storefront/newsletter-form";
 import { Photo } from "@/components/storefront/photo";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { buildJournalIndex } from "@/lib/journal";
@@ -101,9 +102,9 @@ async function JournalIndex({
                 <Photo
                   src={featured.image_url}
                   alt={featured.image_alt}
-                  priority
+                  preload
                   className="object-cover transition duration-500 group-hover:scale-105"
-                  sizes="(min-width: 1024px) 55vw, 100vw"
+                  sizes={IMAGE_SIZES.journalFeatured}
                 />
                 <span className="absolute bottom-3 left-3 rounded-[0.125rem] bg-surface/90 px-2.5 py-1 font-body text-label-sm text-primary backdrop-blur-md">
                   {featured.read_minutes} min read
@@ -164,7 +165,7 @@ async function JournalIndex({
                     src={post.image_url}
                     alt={post.image_alt}
                     className="object-cover transition duration-500 group-hover:scale-105"
-                    sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                    sizes={IMAGE_SIZES.productGrid}
                   />
                   <span className="absolute bottom-3 left-3 rounded-[0.125rem] bg-surface/90 px-2.5 py-1 font-body text-label-sm text-primary backdrop-blur-md">
                     {post.read_minutes} min

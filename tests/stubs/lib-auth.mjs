@@ -11,5 +11,8 @@ export async function requireAdmin() {
   if (!profile) {
     throw new Error("feature stub: admin profile not set");
   }
+  if (profile.role !== "admin") {
+    throw new Error("feature stub: not admin");
+  }
   return profile;
 }

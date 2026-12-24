@@ -12,14 +12,16 @@ Restart `pnpm dev` after changing that value.
 
 ## Hosted project
 
-Migrations `20261206180000_earthhitta.sql`, `20261207233000_operations.sql`, and `20261208013000_place_order_phone.sql` are applied, along with `supabase/seed.sql`. The catalog has the six formulations. `store_settings` is present. `desk@earthhitta.test` exists with role `admin`.
+The hosted project (`yagjnglohlhdazcabxvv`) currently has **28** `schema_migrations` rows: the **27** migrations on `main` plus out-of-band `20261224132042` (`customer_addresses` applied during Phase 3 3C.1 verification; additive; 0 health lints; no prod impact). That hosted version differs from repo `20261224170000_customer_addresses.sql` and must be reconciled with owner approval + `@earthhitta supabase` at Phase 3 cutover. Other Phase 3 migrations on `shop-on-supabase` through `20261225020000_rls_security_definer_hardening.sql` (**15** pending files, including Wave 3D `inquiries`, Wave 3E `stock_ledger` + `discount_codes`, Wave 3F `customer_notes`, and Wave 3G RLS/`SECURITY DEFINER` hardening) remain local/CI until that approval (full list in [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md)). The catalog has the six formulations. `store_settings` is present. `desk@earthhitta.test` exists with role `admin`.
 
 Hosted email confirmation is on. The desk account was confirmed by the admin script, so it can sign in. A person who registers through the site must confirm the email before the session is created.
 
-`supabase/config.jsonc` applies to the local Docker stack only. On the hosted project, set Authentication → URL configuration to:
+`supabase/config.jsonc` applies to the local Docker stack only. On the hosted project, Authentication → URL configuration for local work stays:
 
 - Site URL: `http://localhost:3000`
 - Redirect URLs: `http://localhost:3000/auth/callback` and `http://127.0.0.1:3000/auth/callback`
+
+Production Auth Site URL / redirect URLs → `https://www.earthhitta.com` remain **pending** owner confirmation in 1:1 chat with `@earthhitta supabase` (see [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#wwwearthhittacom-production-cutover-deferred)). When OAuth 2.1 Server is enabled at cutover, set OAuth Server **Authorization Path** to `/oauth/consent` (`https://www.earthhitta.com/oauth/consent`); storefront route is `app/oauth/consent` (Phase **3G.5**). Env **names** only — never values.
 
 ## Local stack
 
@@ -30,7 +32,9 @@ Hosted email confirmation is on. The desk account was confirmed by the admin scr
 ```
 NEXT_PUBLIC_SUPABASE_URL=https://yagjnglohlhdazcabxvv.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
 NEXT_PUBLIC_SITE_URL=
+NEWSLETTER_UNSUBSCRIBE_SECRET=
 SUPABASE_SERVICE_ROLE_KEY=
 SUPABASE_DB_URL=
 RAZORPAY_KEY_ID=
@@ -40,11 +44,17 @@ SHIPROCKET_EMAIL=
 SHIPROCKET_PASSWORD=
 SHIPROCKET_PICKUP_LOCATION=
 JOBS_SECRET=
+CRON_SECRET=
+JOBS_URL=
+EMAIL_PROVIDER=
+RESEND_API_KEY=
+EMAIL_FROM=
+EMAIL_DRY_RUN=
 ```
 
-`NEXT_PUBLIC_SITE_URL` is optional. When unset, production SEO uses `https://earthhitta.vercel.app` and preview deployments use `VERCEL_URL`.
+`NEXT_PUBLIC_SITE_URL` is optional. When unset, production SEO uses `https://earthhitta.vercel.app` and preview deployments use `VERCEL_URL`. It is also used when building absolute newsletter unsubscribe URLs.
 
-The Razorpay, Shiprocket, and jobs values are explained in [OPERATIONS.md](OPERATIONS.md). Leave them empty until those accounts exist.
+The Razorpay, Shiprocket, jobs, and transactional email values are explained in [OPERATIONS.md](OPERATIONS.md). Leave them empty until those accounts exist. Email env **names** only: `EMAIL_PROVIDER` (default `resend`), `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DRY_RUN` (dry-run when the API key is blank, when `EMAIL_DRY_RUN` is `true`, or on Vercel preview unless `EMAIL_DRY_RUN` is `false`). Newsletter unsubscribe HMAC env **name**: `NEWSLETTER_UNSUBSCRIBE_SECRET` (never put a value in docs).
 
 `NEXT_PUBLIC_SUPABASE_ANON_KEY` is the publishable key (or set `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` instead). `SUPABASE_SERVICE_ROLE_KEY` is the secret key. The browser bundle must not contain the secret. `lib/env.ts` and `proxy.ts` read only the anon/publishable public key; missing URL or both public keys fails closed. `createServiceClient()` and scripts/tests that need elevated access read `SUPABASE_SERVICE_ROLE_KEY` on purpose (`scripts/create-admin.mjs`, `scripts/create-superadmin.mjs`, `tests/commerce.mjs`). `SUPABASE_DB_URL` is only for applying migrations.
 
@@ -60,7 +70,9 @@ The script creates that account if needed and sets `profiles.role` to `admin`. `
 
 ## Mail
 
-Hosted mail is Supabase's own mailer. Password reset and signup confirmation go to the person's inbox. The local mail catcher at http://127.0.0.1:54324 only sees mail from `npx supabase start`.
+Hosted mail for Auth (password reset and signup confirmation) is Supabase's own mailer. The local mail catcher at http://127.0.0.1:54324 only sees mail from `npx supabase start`.
+
+Transactional shop mail (order confirmation, payment failed, expiry, shipment, cancel, return) uses the `email_outbox` table and `lib/email/` (Phase 3B.1–3B.5 shipped). Configure env **names** `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DRY_RUN`, and `CRON_SECRET` on the app host — never put values in this doc. Dry-run performs no HTTP and never logs recipients or bodies (active when the API key is blank, `EMAIL_DRY_RUN` is `true`, or `VERCEL_ENV` is `preview` unless `EMAIL_DRY_RUN` is `false`). pg_cron job `earthhitta-email-outbox` posts `/api/ops/email` each minute using vault secret **names** `earthhitta_site_url` and `earthhitta_cron_secret` (must match `CRON_SECRET`). Hooks: Razorpay webhook + `expire_stale_orders` + `bookShipment` + cancel/return desk actions; admin outbox at `/admin/email`. Wave 3A–3G migrations stay local/CI (except hosted out-of-band `20261224132042` for addresses) until the owner + `@earthhitta supabase` approve hosted apply / reconcile — **15** pending files through `20261225020000_rls_security_definer_hardening.sql`. See [OPERATIONS.md](OPERATIONS.md).
 
 ## Studio
 

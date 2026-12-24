@@ -2,9 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { formatOrderDate, OrderCard } from "@/components/account/order-card";
+import { PayAgainButton } from "@/components/account/pay-again-button";
+import { ReturnRequestPanel } from "@/components/account/return-request-panel";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { CancelOrderButton } from "@/components/storefront/cancel-order";
 import { Photo } from "@/components/storefront/photo";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import {
   canCancelAccountOrder,
   orderStatusLabel,
@@ -13,39 +16,74 @@ import {
 } from "@/lib/account";
 import { requireProfile } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
-import { getAccountOrder, listAccountOrders } from "@/lib/queries/account";
+import { isOrderPayAgainEligible, payAgainRemainingMinutes } from "@/lib/payments/pay-again";
+import {
+  getAccountOrder,
+  getAccountOrderReturnWindow,
+  listAccountOrders,
+  listAccountReturnRequestsForOrder,
+} from "@/lib/queries/account";
 
-export default function OrderPage({ params }: { params: Promise<{ id: string }> }) {
+export default function OrderPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ notice?: string }>;
+}) {
   return (
     <Suspense fallback={<RouteLoading label="Order" />}>
-      <Order params={params} />
+      <Order params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Order({ params }: { params: Promise<{ id: string }> }) {
+async function Order({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ notice?: string }>;
+}) {
   const profile = await requireProfile("/account/orders");
   const { id } = await params;
-  const [order, orders] = await Promise.all([getAccountOrder(profile.id, id), listAccountOrders(profile.id)]);
+  const { notice } = await searchParams;
+  const [order, orders, returnRequests, returnWindow] = await Promise.all([
+    getAccountOrder(profile.id, id),
+    listAccountOrders(profile.id),
+    listAccountReturnRequestsForOrder(profile.id, id),
+    getAccountOrderReturnWindow(profile.id, id),
+  ]);
   if (!order) {
     notFound();
   }
   const others = orders.filter((row) => row.id !== order.id);
   const lead = order.items[0];
   const showCancel = canCancelAccountOrder(order, order.shipment);
+  const now = new Date();
+  const showPayAgain = isOrderPayAgainEligible(
+    {
+      status: order.status,
+      paymentStatus: order.paymentStatus,
+      expiredAt: order.expiredAt,
+      createdAt: order.createdAt,
+    },
+    now,
+  );
+  const payAgainMinutesLeft = payAgainRemainingMinutes({ createdAt: order.createdAt }, now);
 
   return (
     <div className="flex flex-col gap-10">
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)]">
         <div className="flex flex-col gap-5">
           <div className="relative h-80 overflow-hidden bg-surface-container sm:h-[420px]">
-            {lead?.image ? <Photo src={lead.image} alt={lead.imageAlt ?? lead.name} sizes="(min-width: 1024px) 50vw, 100vw" priority /> : null}
+            {lead?.image ? <Photo src={lead.image} alt={lead.imageAlt ?? lead.name} sizes={IMAGE_SIZES.orderLead} preload /> : null}
           </div>
           <ul className="flex flex-col gap-4">
             {order.items.map((item) => (
               <li key={`${item.name}-${item.unitPriceCents}`} className="grid grid-cols-[72px_1fr] gap-4">
                 <div className="relative h-[72px] overflow-hidden bg-surface-container">
-                  {item.image ? <Photo src={item.image} alt={item.imageAlt ?? item.name} sizes="72px" /> : null}
+                  {item.image ? <Photo src={item.image} alt={item.imageAlt ?? item.name} sizes={IMAGE_SIZES.orderThumb} /> : null}
                 </div>
                 <div className="flex flex-col gap-1">
                   <div className="flex items-baseline justify-between gap-4">
@@ -115,12 +153,28 @@ async function Order({ params }: { params: Promise<{ id: string }> }) {
               <dt className="text-primary">Total</dt>
               <dd className="text-right font-body text-title text-primary">{formatMoney(order.totalCents)}</dd>
             </dl>
+            {showPayAgain ? (
+              <PayAgainButton
+                orderId={order.id}
+                orderRef={order.id.slice(0, 8)}
+                initialRemainingMinutes={payAgainMinutesLeft}
+              />
+            ) : null}
             {showCancel ? (
               <div className="mt-5">
-                <CancelOrderButton orderId={order.id} />
+                <CancelOrderButton orderId={order.id} orderRef={order.id.slice(0, 8)} />
               </div>
             ) : null}
           </section>
+          <ReturnRequestPanel
+            orderId={order.id}
+            paymentStatus={order.paymentStatus}
+            returnedAt={order.returnedAt}
+            shipmentStatus={returnWindow.shipmentStatus ?? order.shipment?.status}
+            deliveredAt={returnWindow.deliveredAt}
+            requests={returnRequests}
+            notice={notice}
+          />
         </aside>
       </div>
 

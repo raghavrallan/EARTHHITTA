@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { adminPath, requiresSession, roleMayEnterDesk } from "@/lib/navigation";
+import { sanitizeNextPath } from "@/lib/security-headers";
 
 export async function proxy(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -35,7 +36,9 @@ export async function proxy(request: NextRequest) {
   if (!user && requiresSession(path)) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/login";
-    redirectUrl.searchParams.set("next", path);
+    // Pathname is already relative; still run through the allow-list so a
+    // crafted path cannot become an open redirect via ?next=.
+    redirectUrl.searchParams.set("next", sanitizeNextPath(path, "/account"));
     return NextResponse.redirect(redirectUrl);
   }
 
