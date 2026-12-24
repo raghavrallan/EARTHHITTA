@@ -35,7 +35,7 @@ The API user is created in Shiprocket under Settings → API. It is not the norm
 
 Razorpay orders are created on the server with the key id and key secret. The browser receives the key id only when Checkout.js opens. It never receives the secret.
 
-That path runs after `place_order` succeeds, and only when `store_settings.currency` is `INR` and both Razorpay keys are set. The amount is `orders.total_cents` as integer paise, the same number the shop stored. The server then writes `razorpay_order_id` with the service-role client, because authenticated users cannot update `orders`. Stock has already moved inside `place_order`.
+That path runs after `place_order` succeeds, and only when `store_settings.currency` is `INR` and both Razorpay keys are set. The amount is `orders.total_cents` as integer paise, the same number the shop stored. The server then writes `razorpay_order_id` with the service-role client, because authenticated users cannot update `orders`. Stock has already moved inside `place_order`. Account **Pay again** (`resumeOrderPayment`) may reopen Checkout for the same order under the 30-minute window without a second stock decrement: it reuses a non-empty `razorpay_order_id` or creates and stamps one with a conditional update.
 
 `POST /api/razorpay/webhook` trusts a body only when `X-Razorpay-Signature` matches HMAC-SHA256 of the raw body and `RAZORPAY_WEBHOOK_SECRET`. `payment.captured` is the only writer of `payment_status = paid`. It matches `orders.razorpay_order_id`, stores `razorpay_payment_id`, and queues `book_shipment`. A repeat of the same capture does not queue a second job. `payment.failed` sets `failed` on an unpaid match and does not queue a courier. If Checkout.js reports a failed attempt and the customer closes it, the browser asks the server to set `failed` on that person's own unpaid order. Closing the window without a failed attempt leaves the order `unpaid`. Neither path books a courier.
 
@@ -128,7 +128,7 @@ Owner decision **2026-12-24:** defer until Phase 3 completes. Same checklist as 
 
 ## Order Expiry
 
-Orders that remain `placed` with `payment_status` `unpaid` **or** `failed` for 30+ minutes automatically expire and their stock is restored exactly once. Paid orders are never expired. There is no separate retry-payment window after failure—the same 30-minute age gate applies. This is handled by `expire_stale_orders()` (failed path in `20261217100000_expire_failed_payment_orders.sql`; expired-mail enqueue in `20261224160000_expire_stale_orders_email.sql`), which:
+Orders that remain `placed` with `payment_status` `unpaid` **or** `failed` for 30+ minutes automatically expire and their stock is restored exactly once. Paid orders are never expired. Within that same 30-minute age gate (strictly under 30 minutes, `expired_at` null), the owner may **Pay again** via `resumeOrderPayment` (reuses `razorpay_order_id` when present; never calls `place_order` / never changes stock). This is handled by `expire_stale_orders()` (failed path in `20261217100000_expire_failed_payment_orders.sql`; expired-mail enqueue in `20261224160000_expire_stale_orders_email.sql`), which:
 
 - Selects only `status = 'placed'` and `payment_status in ('unpaid','failed')` with `expired_at is null` and `created_at` older than 30 minutes (row lock / WHERE re-check so a concurrent capture that already set `paid` cannot expire)
 - Restores line quantities to `products.stock` once, then sets `status = 'expired'` and `expired_at`
