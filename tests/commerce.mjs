@@ -3108,8 +3108,7 @@ try {
     "earthhitta-email-outbox must reference vault secret names only.",
   );
   assert(
-    !/Bearer\s+[A-Za-z0-9_\-]{8,}/.test(claimCronCommand) ||
-      claimCronCommand.includes("earthhitta_cron_secret"),
+    !/Bearer\s+[A-Za-z0-9_\-]{8,}/.test(claimCronCommand),
     "earthhitta-email-outbox must not hardcode a bearer token value.",
   );
 
@@ -3365,46 +3364,59 @@ try {
     lockHolderOut.push(String(chunk));
   });
 
-  lockHolder.stdin.write("BEGIN;\n");
-  lockHolder.stdin.write(
-    `SELECT id FROM public.email_outbox WHERE id = '${lockA.id}' FOR UPDATE;\n`,
-  );
-  lockHolder.stdin.write("SELECT 'LOCK_READY' AS ready;\n");
+  try {
+    lockHolder.stdin.write("BEGIN;\n");
+    lockHolder.stdin.write(
+      `SELECT id FROM public.email_outbox WHERE id = '${lockA.id}' FOR UPDATE;\n`,
+    );
+    lockHolder.stdin.write("SELECT 'LOCK_READY' AS ready;\n");
 
-  const lockWaitStarted = Date.now();
-  while (!lockHolderReady && Date.now() - lockWaitStarted < 10_000) {
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    const lockWaitStarted = Date.now();
+    while (!lockHolderReady && Date.now() - lockWaitStarted < 10_000) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert(lockHolderReady, `Could not acquire FOR UPDATE lock for SKIP LOCKED test: ${lockHolderOut.join("")}`);
+
+    const { data: claimedWhileLocked, error: claimedWhileLockedError } = await admin.rpc(
+      "claim_email_outbox",
+      { p_batch_size: 10 },
+    );
+    assert(
+      !claimedWhileLockedError,
+      claimedWhileLockedError?.message ?? "claim_email_outbox during SKIP LOCKED failed.",
+    );
+    const claimedWhileLockedIds = new Set((claimedWhileLocked ?? []).map((row) => row.id));
+    assert(
+      !claimedWhileLockedIds.has(lockA.id),
+      "claim_email_outbox claimed a row held by FOR UPDATE (SKIP LOCKED failed).",
+    );
+    assert(
+      claimedWhileLockedIds.has(lockB.id),
+      "claim_email_outbox should claim the unlocked due row.",
+    );
+    assert(
+      (claimedWhileLocked ?? []).length === 1,
+      `expected exactly 1 unlocked claim while lock held, saw ${(claimedWhileLocked ?? []).length}.`,
+    );
+  } finally {
+    try {
+      lockHolder.stdin.write("ROLLBACK;\n");
+      lockHolder.stdin.write("\\q\n");
+    } catch {
+      // stdin may already be closed if psql exited early.
+    }
+    let lockHolderClosed = false;
+    await new Promise((resolve) => {
+      lockHolder.on("close", () => {
+        lockHolderClosed = true;
+        resolve();
+      });
+      setTimeout(resolve, 5_000);
+    });
+    if (!lockHolderClosed) {
+      lockHolder.kill("SIGKILL");
+    }
   }
-  assert(lockHolderReady, `Could not acquire FOR UPDATE lock for SKIP LOCKED test: ${lockHolderOut.join("")}`);
-
-  const { data: claimedWhileLocked, error: claimedWhileLockedError } = await admin.rpc(
-    "claim_email_outbox",
-    { p_batch_size: 10 },
-  );
-  assert(
-    !claimedWhileLockedError,
-    claimedWhileLockedError?.message ?? "claim_email_outbox during SKIP LOCKED failed.",
-  );
-  const claimedWhileLockedIds = new Set((claimedWhileLocked ?? []).map((row) => row.id));
-  assert(
-    !claimedWhileLockedIds.has(lockA.id),
-    "claim_email_outbox claimed a row held by FOR UPDATE (SKIP LOCKED failed).",
-  );
-  assert(
-    claimedWhileLockedIds.has(lockB.id),
-    "claim_email_outbox should claim the unlocked due row.",
-  );
-  assert(
-    (claimedWhileLocked ?? []).length === 1,
-    `expected exactly 1 unlocked claim while lock held, saw ${(claimedWhileLocked ?? []).length}.`,
-  );
-
-  lockHolder.stdin.write("ROLLBACK;\n");
-  lockHolder.stdin.write("\\q\n");
-  await new Promise((resolve) => {
-    lockHolder.on("close", resolve);
-    setTimeout(resolve, 5_000);
-  });
 
   const { data: claimedAfterUnlock, error: claimedAfterUnlockError } = await admin.rpc(
     "claim_email_outbox",
