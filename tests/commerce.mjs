@@ -683,6 +683,126 @@ try {
   const { data: deletedBotanical } = await admin.from("botanicals").select("id").eq("id", adminBotanical.id).maybeSingle();
   assert(!deletedBotanical, "Admin delete left the botanical probe in place.");
 
+  // Craft steps: anon read, anon / non-admin cannot write, admin can CRUD.
+  const { data: craftRows, error: craftReadError } = await anonCatalog
+    .from("craft_steps")
+    .select("id, title, sort_order")
+    .order("sort_order");
+  assert(!craftReadError, craftReadError?.message ?? "Anon could not read craft_steps.");
+  assert((craftRows ?? []).length >= 1, `Expected at least 1 seeded craft step, saw ${(craftRows ?? []).length}.`);
+
+  const guestCraftInsert = await anonCatalog.from("craft_steps").insert({
+    step_number: "99",
+    title: "RLS Craft Probe",
+    body: "Should be rejected for anonymous writers.",
+    icon: "spa",
+    label: "Probe",
+    sort_order: 999,
+  });
+  assert(guestCraftInsert.error, "Anonymous visitors should not insert craft_steps.");
+
+  const customerCraftInsert = await buyer.from("craft_steps").insert({
+    step_number: "98",
+    title: "Customer Craft Probe",
+    body: "Should be rejected for non-admin customers.",
+    icon: "spa",
+    label: "Probe",
+    sort_order: 998,
+  });
+  assert(customerCraftInsert.error, "Non-admin customers should not insert craft_steps.");
+
+  const craftProbe = {
+    step_number: "97",
+    title: "Admin Craft Probe",
+    body: "Admin write probe for craft_steps RLS.",
+    icon: "forest",
+    label: "Admin",
+    sort_order: 997,
+  };
+  const { data: adminCraft, error: adminCraftInsertError } = await other
+    .from("craft_steps")
+    .insert(craftProbe)
+    .select("id")
+    .single();
+  assert(!adminCraftInsertError && adminCraft?.id, adminCraftInsertError?.message ?? "Admin could not insert a craft step.");
+
+  const adminCraftUpdate = await other
+    .from("craft_steps")
+    .update({ body: "Admin updated craft probe." })
+    .eq("id", adminCraft.id);
+  assert(!adminCraftUpdate.error, `Admin should be able to update craft_steps: ${adminCraftUpdate.error?.message}`);
+
+  const adminCraftDelete = await other.from("craft_steps").delete().eq("id", adminCraft.id);
+  assert(!adminCraftDelete.error, `Admin should be able to delete craft_steps: ${adminCraftDelete.error?.message}`);
+  const { data: deletedCraft } = await admin.from("craft_steps").select("id").eq("id", adminCraft.id).maybeSingle();
+  assert(!deletedCraft, "Admin delete left the craft_steps probe in place.");
+
+  // Editorial pages: anon read (covered below for ingredients), anon / non-admin cannot write, admin can CRUD.
+  const guestEditorialInsert = await anonCatalog.from("editorial_pages").insert({
+    slug: "rls-editorial-probe",
+    kicker: "Probe",
+    title: "RLS Editorial Probe",
+    subtitle: "",
+    body: "Should be rejected for anonymous writers.",
+    image_url: null,
+    image_alt: "",
+    extra: {},
+  });
+  assert(guestEditorialInsert.error, "Anonymous visitors should not insert editorial_pages.");
+
+  const customerEditorialInsert = await buyer.from("editorial_pages").insert({
+    slug: "customer-editorial-probe",
+    kicker: "Probe",
+    title: "Customer Editorial Probe",
+    subtitle: "",
+    body: "Should be rejected for non-admin customers.",
+    image_url: null,
+    image_alt: "",
+    extra: {},
+  });
+  assert(customerEditorialInsert.error, "Non-admin customers should not insert editorial_pages.");
+
+  const editorialProbe = {
+    slug: "admin-editorial-probe",
+    kicker: "Admin",
+    title: "Admin Editorial Probe",
+    subtitle: "RLS",
+    body: "Admin write probe for editorial_pages RLS.",
+    image_url: null,
+    image_alt: "",
+    extra: { probe: true },
+  };
+  const { data: adminEditorial, error: adminEditorialInsertError } = await other
+    .from("editorial_pages")
+    .insert(editorialProbe)
+    .select("slug")
+    .single();
+  assert(
+    !adminEditorialInsertError && adminEditorial?.slug === "admin-editorial-probe",
+    adminEditorialInsertError?.message ?? "Admin could not insert an editorial page.",
+  );
+
+  const adminEditorialUpdate = await other
+    .from("editorial_pages")
+    .update({ body: "Admin updated editorial probe." })
+    .eq("slug", "admin-editorial-probe");
+  assert(
+    !adminEditorialUpdate.error,
+    `Admin should be able to update editorial_pages: ${adminEditorialUpdate.error?.message}`,
+  );
+
+  const adminEditorialDelete = await other.from("editorial_pages").delete().eq("slug", "admin-editorial-probe");
+  assert(
+    !adminEditorialDelete.error,
+    `Admin should be able to delete editorial_pages: ${adminEditorialDelete.error?.message}`,
+  );
+  const { data: deletedEditorial } = await admin
+    .from("editorial_pages")
+    .select("slug")
+    .eq("slug", "admin-editorial-probe")
+    .maybeSingle();
+  assert(!deletedEditorial, "Admin delete left the editorial_pages probe in place.");
+
   const { data: settingsRow, error: settingsReadError } = await anonCatalog
     .from("store_settings")
     .select("announcement, minimum_order_cents")
@@ -7399,6 +7519,12 @@ try {
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999992");
   await admin.from("botanicals").delete().eq("name", "RLS Botanical Probe");
   await admin.from("botanicals").delete().eq("name", "Admin Botanical Probe");
+  await admin.from("craft_steps").delete().eq("title", "RLS Craft Probe");
+  await admin.from("craft_steps").delete().eq("title", "Customer Craft Probe");
+  await admin.from("craft_steps").delete().eq("title", "Admin Craft Probe");
+  await admin.from("editorial_pages").delete().eq("slug", "rls-editorial-probe");
+  await admin.from("editorial_pages").delete().eq("slug", "customer-editorial-probe");
+  await admin.from("editorial_pages").delete().eq("slug", "admin-editorial-probe");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999997");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999996");
   await admin.from("product_images").delete().eq("id", "c9999999-9999-4999-8999-999999999999");

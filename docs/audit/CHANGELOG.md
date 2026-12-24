@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3F.2 — Home botanicals, craft steps & editorial CMS editors)
+
+- New desk at `/admin/content` (`app/admin/content/page.tsx`) behind `requireAdmin()` with tabs for `botanicals`, `craft_steps`, and `editorial_pages` (`?tab=` allowlist; `?edit=` UUID/slug/`new`). Create / edit / delete forms match the journal / promos desk aesthetic; session drafts restore values after validation errors.
+- Server actions in `app/admin/content/actions.ts` (every action starts with `requireAdmin()`); cookie-session client keeps admin write RLS; anon stays read-only. Revalidates `/`, `/story`, `/ingredients`, policy pages, and `/admin/content`. Duplicate slug (`23505`) and check failures map to clean notices via `mapContentCmsError`.
+- Pure helpers in `lib/content-cms.ts` for the test monitor (no `tests/` edits in this PR): strict non-coercing sort-order integers capped at Postgres `int4` max, slug charset matching SQL, optional editorial image URL allow-list, editorial `extra` JSON object parse, and FormData optional-key handling (`?? undefined`).
+- Desk nav: Content link in `app/admin/desk-chrome.tsx`. No new migration (tables + admin write RLS already exist).
+- Docs: PAGE_INVENTORY, FEATURE_MAP (`home-cms` as `built`), API_AND_SERVICE_DOCUMENTATION, APPLICATION_ARCHITECTURE, ADMIN_ROADMAP §3.12, CHANGELOG. Screenshot: `docs/audit/screenshots/p3-3f2-home-cms.png`.
+
 ## 2026-12-24 (Phase 3 PR 3F.1 — store_settings sanctuary/footer/newsletter copy editors)
 
 - `/admin/settings` adds Sanctuary, Newsletter, and Footer copy sections for every `sanctuary_*`, `newsletter_*`, and `footer_*` column already on `store_settings` (read by `lib/queries/home.ts` / `lib/queries/frame.ts`). Currency stays read-only; announcement keeps the `{{minimum_order}}` hint.
