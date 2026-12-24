@@ -1,6 +1,6 @@
 # Admin desk roadmap
 
-**Date:** 2026-12-09 (walk). **Status update:** 2026-12-24 on `shop-on-supabase` (Waves 3A–3F complete; tip `b0c278ae`; Phase 3 **30/36**).
+**Date:** 2026-12-09 (walk). **Status update:** 2026-12-24 on `shop-on-supabase` (Waves **3A–3G** complete; tip `5996ac9e`; Phase 3 **36/36**; release-parity ready for `v2.0.0`).
 **Branch reviewed:** `shop-on-supabase`
 **Scope:** product and UX of the admin desk. Catalog prices are seeded placeholders. This review does not propose price changes.
 
@@ -70,7 +70,18 @@ Phase 3 Wave **3F** shipped 5/5 into `shop-on-supabase` (admin CMS, settings, cu
 | 1.14 Asia/Kolkata IST reporting window | [#140](https://github.com/raghavrallan/EARTHHITTA/pull/140) (3F.4) |
 | 1.12–1.13 Desk phone layout, a11y labels & orphan `product-images` cleanup | [#142](https://github.com/raghavrallan/EARTHHITTA/pull/142) (3F.5) |
 
-**Still open from this roadmap:** remaining items not covered by Waves 3A–3F (security headers, RLS audit, storefront a11y, CWV/favicon, OAuth consent, release docs parity → Phase 3 wave **3G**).
+Phase 3 Wave **3G** shipped 6/6 into `shop-on-supabase` (security / a11y / CWV / OAuth / docs parity; see [phase-3.md](../phases/phase-3.md#wave-3g-shipped-66)):
+
+| Item | Shipped |
+| --- | --- |
+| Security headers, CSP, redirect & CSRF | [#145](https://github.com/raghavrallan/EARTHHITTA/pull/145) (3G.1) |
+| Full RLS & `SECURITY DEFINER` audit + hardening | [#148](https://github.com/raghavrallan/EARTHHITTA/pull/148) (3G.2) |
+| Storefront mobile, keyboard & a11y | [#150](https://github.com/raghavrallan/EARTHHITTA/pull/150) (3G.3) |
+| CWV, brand icons/favicon, image sizing & caching | [#152](https://github.com/raghavrallan/EARTHHITTA/pull/152) (3G.4) |
+| Supabase OAuth 2.1 Server consent (`/oauth/consent`) | [#154](https://github.com/raghavrallan/EARTHHITTA/pull/154) (3G.5) |
+| Release-parity docs sweep | 3G.6 (`docs/p3-3g6-release-parity`) |
+
+**Still open from this roadmap:** none for Phase 3 desk/storefront scope. Hosted cutover (Vault / Auth / **15** Phase 3 migrations) and Phase 4+ remain outside this walk.
 
 Security findings that are already fixed (payment check on fulfill, self-role and last-admin guards, minimum order on the settings form, image host checks, `enqueue_ops_job` limited to the service role) stay in [ADMIN_AUDIT.md](ADMIN_AUDIT.md). Sections below keep the original walk wording as the historical record.
 

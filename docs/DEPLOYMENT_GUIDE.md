@@ -82,11 +82,12 @@ Before deployment, ensure the hosted Supabase project has the migrations under `
 - `20261224220000_inquiries.sql` — `inquiries` + `inquiry_attempts` + `submit_inquiry` / `check_inquiry_rate_limit` / `inquiry_client_ip_from_headers` (**local/CI only** until Phase 3 finishes and the owner approves hosted apply)
 - `20261224230000_stock_ledger.sql` — append-only `stock_ledger` + same-txn wires in stock movers + `admin_adjust_product_stock` (**local/CI only** until Phase 3 finishes and the owner approves hosted apply)
 - `20261225000000_discount_codes.sql` — `discount_codes` + `discount_redemptions` + `orders.discount_*` + updated `quote_amounts` / `place_order` (**local/CI only** until Phase 3 finishes and the owner approves hosted apply)
-- `20261225010000_customer_notes.sql` — admin-only `customer_notes` for `/admin/customers/[id]` (**local/CI only** until Phase 3 finishes and the owner approves hosted apply)
+- `20261225010000_customer_notes.sql` — admin-only `customer_notes` for `/admin/customers/[id]` (**local/CI only** until the owner approves hosted apply)
+- `20261225020000_rls_security_definer_hardening.sql` — revoke `PUBLIC`/`anon`/`authenticated` `EXECUTE` on `set_return_requests_updated_at()` (3G.2; **local/CI only** until the owner approves hosted apply)
 
 **Hosted today (`yagjnglohlhdazcabxvv`):** **28** `schema_migrations` rows = the **27** `main` migrations **plus** out-of-band `20261224132042` (`customer_addresses` applied during 3C.1 verification; additive; 0 health lints; no prod impact). That version **differs** from repo `20261224170000_customer_addresses.sql` and uses non-idempotent `create table` / `create policy`.
 
-**Pending hosted (14 Phase 3 migration files on `shop-on-supabase`, with address reconcile first):** `20261224120000_order_refund_notes.sql`, `20261224130000_mark_order_returned.sql`, `20261224140000_email_outbox.sql`, `20261224150000_email_outbox_cron.sql`, `20261224160000_expire_stale_orders_email.sql`, `20261224170000_customer_addresses.sql` (vs hosted `20261224132042`), `20261224180000_wishlist_items.sql`, `20261224190000_return_requests.sql`, `20261224200000_verified_buyer_reviews.sql`, `20261224210000_newsletter_unsubscribe.sql`, `20261224220000_inquiries.sql`, `20261224230000_stock_ledger.sql`, `20261225000000_discount_codes.sql`, `20261225010000_customer_notes.sql`.
+**Pending hosted (15 Phase 3 migration files on `shop-on-supabase`, with address reconcile first):** `20261224120000_order_refund_notes.sql`, `20261224130000_mark_order_returned.sql`, `20261224140000_email_outbox.sql`, `20261224150000_email_outbox_cron.sql`, `20261224160000_expire_stale_orders_email.sql`, `20261224170000_customer_addresses.sql` (vs hosted `20261224132042`), `20261224180000_wishlist_items.sql`, `20261224190000_return_requests.sql`, `20261224200000_verified_buyer_reviews.sql`, `20261224210000_newsletter_unsubscribe.sql`, `20261224220000_inquiries.sql`, `20261224230000_stock_ledger.sql`, `20261225000000_discount_codes.sql`, `20261225010000_customer_notes.sql`, `20261225020000_rls_security_definer_hardening.sql`.
 
 ### Applying pending hosted migrations
 
@@ -115,8 +116,9 @@ npx supabase db push --include-all
 5. Output directory: `.next` (auto-detected)
 6. Git deployment allowlist: `vercel.json` → `git.deploymentEnabled` (only `main`, `shop-on-supabase`, and `release/*` create deployments)
 7. Ignored Build Step: `bash scripts/vercel-ignore.sh` (set in `vercel.json` as `ignoreCommand`; defense-in-depth on allowlisted branches)
-8. Web Analytics: root layout includes `@vercel/analytics/next`; turn on **Web Analytics** for the project in the Vercel dashboard (no extra env vars; no CSP allowlist needed in this repo)
-9. Speed Insights: root layout includes `@vercel/speed-insights/next` (`<SpeedInsights />` in `app/layout.tsx`); turn on **Speed Insights** for the project in the Vercel dashboard (no extra env vars; `next.config.ts` does not set a Content-Security-Policy, so `/_vercel/speed-insights/*` and `va.vercel-scripts.com` are not blocked)
+8. Web Analytics: root layout includes `@vercel/analytics/next`; turn on **Web Analytics** for the project in the Vercel dashboard (no extra env vars). Phase **3G.1** enforceable CSP in `next.config.ts` already allow-lists `https://va.vercel-scripts.com` (see [SECURITY.md](SECURITY.md))
+9. Speed Insights: root layout includes `@vercel/speed-insights/next` (`<SpeedInsights />` in `app/layout.tsx`); turn on **Speed Insights** for the project in the Vercel dashboard (no extra env vars). CSP `script-src` / `connect-src` already allow Vercel Analytics / Speed Insights endpoints (see [SECURITY.md](SECURITY.md))
+10. Security headers: `lib/security-headers.ts` + `next.config.ts` `headers()` for `/(.*)` — `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options`, HSTS when `VERCEL=1`, and enforceable `Content-Security-Policy` (Razorpay, Supabase, allow-listed images, Next/Tailwind inline, Vercel vitals). `vercel.json` stays ignoreCommand / deployment allowlist only.
 
 ### Git deployment allowlist (`git.deploymentEnabled`)
 
@@ -339,14 +341,14 @@ from vault.secrets where name = 'earthhitta_site_url';
 
 ## `www.earthhitta.com` production cutover (deferred)
 
-Owner decision **2026-12-24:** defer the custom-domain cutover until **Phase 3 completes** (all waves merged, hosted migrations approved, owner yes for prod). Do not run these steps during Wave 3A–3G feature work. Env **names** and public URLs only — never secret values.
+Owner decision **2026-12-24:** defer the custom-domain cutover until Phase 3 is release-ready. **Phase 3 feature work is complete** on `shop-on-supabase` (**36/36**, tip `5996ac9e`, Wave **3G** shipped). Cutover still waits on hosted migrations + explicit owner yes for prod. Env **names** and public URLs only — never secret values.
 
 | Step | Status | Action |
 | --- | --- | --- |
 | 1. Vault site URL | **Pending** owner confirmation (1:1 with `@earthhitta supabase`) | Hosted Supabase Vault: update secret **name** `earthhitta_site_url` (used by `earthhitta-ops-jobs` and `earthhitta-email-outbox` pg_cron via `pg_net`) from `https://earthhitta.vercel.app` to `https://www.earthhitta.com` (no trailing slash). |
 | 2. Auth URLs | **Pending** owner confirmation (1:1 with `@earthhitta supabase`) | Hosted Supabase Auth → URL Configuration: Site URL `https://www.earthhitta.com`; Redirect URLs include `https://www.earthhitta.com/auth/callback` (and keep any still-needed preview URLs until cutover is verified). |
 | 2b. OAuth Server Authorization Path | **Pending** owner confirmation at Phase 3 prod cutover (1:1 with `@earthhitta supabase`) | When OAuth 2.1 Server is enabled: set Auth OAuth Server **Authorization Path** to `/oauth/consent` (`https://www.earthhitta.com/oauth/consent`). Storefront route is `app/oauth/consent`. Env **names** only (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`) — never values. No new env vars. |
-| 3. Hosted Phase 3 migrations | **Pending** owner + `@earthhitta supabase` | Reconcile hosted `20261224132042` vs repo `20261224170000_customer_addresses.sql`, then apply the remaining queued Phase 3 migrations through `20261225010000_customer_notes.sql` (**14** files; see Prerequisites). |
+| 3. Hosted Phase 3 migrations | **Pending** owner + `@earthhitta supabase` | Reconcile hosted `20261224132042` vs repo `20261224170000_customer_addresses.sql`, then apply the remaining queued Phase 3 migrations through `20261225020000_rls_security_definer_hardening.sql` (**15** files; see Prerequisites). |
 | 4. Vercel prod bake | **Done** on `main` (`f0c558ce`, [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)) | `NEXT_PUBLIC_SITE_URL=https://www.earthhitta.com` is already live in the production build (sitemap, robots, metadata). No further prod redeploy required for this env name alone. |
 | 5. Optional DNS | Optional | GoDaddy `www` CNAME may be pointed from `earthhitta.com.` to Vercel’s rank-1 target `f7a8aad3f118220a.vercel-dns-017.com.` when the owner is ready to prefer that DNS shape. |
 

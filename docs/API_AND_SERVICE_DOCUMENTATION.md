@@ -2,7 +2,7 @@
 
 The app mutates data through Server Actions. The JSON route handlers are the only calls that belong in Apidog. Import [apidog/earthhitta.openapi.json](apidog/earthhitta.openapi.json) with Apidog’s OpenAPI import. The local server is `http://localhost:3000`. Copy the `sb-yagjnglohlhdazcabxvv-auth-token` cookie from a signed-in browser for the bag. Leave `JOBS_SECRET` and the Razorpay webhook secret out of a shared project.
 
-Server Actions are not in that file. Next.js posts them as a flight body with an action id that changes on each build, so a saved curl stops working after the next compile. Checkout, the desk, and the profile forms stay in the browser.
+Server Actions are not in that file. Next.js posts them as a flight body with an action id that changes on each build, so a saved curl stops working after the next compile. Checkout, the desk, the profile forms, and OAuth consent Approve/Deny (`app/oauth/consent/actions.ts`) stay in the browser. Cookie JSON mutations on `POST /api/cart` and `POST /api/newsletter` require same-origin `Origin` or `Referer` (Phase **3G.1**); see [SECURITY.md](SECURITY.md).
 
 ## Route handlers
 

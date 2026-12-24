@@ -97,7 +97,7 @@ Phase 4 **extends** these; it does **not** re-implement them:
 | Returns | **3A.4** `mark_order_returned` + **3C.4** `return_requests` | **4B.4** keeps admin confirmation via `mark_order_returned` before stock restore; RTO banner only alerts |
 | Transactional email | **3B** — `email_outbox`, Resend provider, `earthhitta-email-outbox`, hooks | **4B.5** only adds OFD/delivered templates via existing outbox enqueue |
 | Pay-again | **3C.5** — `lib/payments/pay-again.ts`, `resumeOrderPayment`, `open-checkout.ts` | Reuse; never write `paid` from browser |
-| Security headers / CSP | **3G.1** — baseline headers + CSP (report-only allowed) | Phase 5 deepens; Phase 4 only adds what a new webhook/route requires |
+| Security headers / CSP | **3G.1** — baseline headers + **enforceable** CSP (shipped) | Phase 5 deepens; Phase 4 only adds what a new webhook/route requires |
 | Phase 3 RLS audit | **3G.2** — Phase 3 tables/RPCs negative tests | Phase 5 covers whole DB including Phase 4 tables |
 
 Standing rules (carry forward from Phases 2–3):
@@ -137,7 +137,7 @@ Verified on `shop-on-supabase` at the time this spec was written. Paths marked *
 | `dbMessage` | `lib/errors.ts`: `P0001` returns **raw** `error.message` to callers. |
 | `safeNext` | `lib/navigation.ts`: rejects non-`/` start, `//`, and `\`; further fuzz cases are Phase 5. |
 | Env example | `.env.example` lists Razorpay/Shiprocket/`JOBS_SECRET`/`CRON_SECRET` names; **missing** `EMAIL_*` / `RESEND_*` (documented in SUPABASE_CONFIGURATION; sync is Phase **5A.1**). |
-| Security headers | `next.config.ts` / `vercel.json` have **zero** security headers today (Phase **3G.1** owns baseline; Phase 5 deepens). |
+| Security headers | Phase **3G.1** shipped enforceable CSP + security headers via `lib/security-headers.ts` / `next.config.ts` `headers()`; `vercel.json` remains ignoreCommand / deployment allowlist. Phase 5 deepens (regression tests / tighter directives). |
 | `store_settings.gstin` | **Does not exist** yet (added in **4B.3**). |
 
 ---
