@@ -27,6 +27,7 @@ import {
   pageRange,
 } from "@/lib/desk-helpers";
 import { formatMoney } from "@/lib/money";
+import { orderRowActionLabel } from "@/lib/orphan-media";
 import { createClient } from "@/lib/supabase/server";
 
 const ITEM_NAME_SEARCH_LIMIT = 200;
@@ -241,25 +242,8 @@ async function AdminOrders({
       {orders.length === 0 ? (
         <EmptyNote>{filterActive ? "No orders match that filter." : "No orders."}</EmptyNote>
       ) : (
-        <DeskTable className="min-w-[80rem]">
-          <thead>
-            <tr>
-              <th scope="col" className={deskHead}>Date</th>
-              <th scope="col" className={deskHead}>Name</th>
-              <th scope="col" className={deskHead}>Email</th>
-              <th scope="col" className={deskHead}>Address</th>
-              <th scope="col" className={deskHead}>Phone</th>
-              <th scope="col" className={deskHead}>Items</th>
-              <th scope="col" className={deskHead}>Total</th>
-              <th scope="col" className={deskHead}>Payment</th>
-              <th scope="col" className={deskHead}>Status</th>
-              <th scope="col" className={deskHead}>Shipment</th>
-              <th scope="col" className={deskHead}>
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
+        <>
+          <ul className="flex flex-col gap-4 md:hidden">
             {orders.map((order) => {
               const items = itemsByOrder.get(order.id) ?? [];
               const shipment = shipmentByOrder.get(order.id);
@@ -267,69 +251,193 @@ async function AdminOrders({
               const showCancel = canCancelOrder(order, shipment);
               const shortId = order.id.slice(0, 8);
               return (
-                <tr key={order.id}>
-                  <td className={`${deskCell} whitespace-nowrap`}>{istCalendarDay(order.created_at) || order.created_at.slice(0, 10)}</td>
-                  <td className={deskCell}><Link href={`/admin/orders/${order.id}`} className="text-primary underline-offset-2 hover:underline">{order.full_name}</Link></td>
-                  <td className={deskCell}>{order.email}</td>
-                  <td className={`${deskCell} max-w-56`}>
-                    <span className="block">{order.line1}</span>
-                    <span className="block text-on-surface-variant">
-                      {order.city}, {order.region} {order.postal_code}
-                    </span>
-                  </td>
-                  <td className={deskCell}>{shownPhone(order.phone)}</td>
-                  <td className={`${deskCell} max-w-64`}>{itemLabel(items)}</td>
-                  <td className={`${deskCell} whitespace-nowrap tabular-nums`}>{formatMoney(order.total_cents)}</td>
-                  <td className={deskCell}>{labelStatus(order.payment_status)}</td>
-                  <td className={deskCell}>{labelStatus(order.status)}</td>
-                  <td className={deskCell}>{shipmentDeskLabel(shipment)}</td>
-                  <td className={deskCell}>
+                <li
+                  key={order.id}
+                  className="rounded-2xl border border-outline-variant/70 bg-surface-low p-4"
+                >
+                  <div className="flex flex-col gap-2">
+                    <p className="font-body text-label-sm uppercase tracking-wider text-secondary">
+                      {istCalendarDay(order.created_at) || order.created_at.slice(0, 10)} · {shortId}
+                    </p>
+                    <p className="font-display text-title text-primary">
+                      <Link
+                        href={`/admin/orders/${order.id}`}
+                        className="underline-offset-2 hover:underline"
+                      >
+                        {order.full_name}
+                      </Link>
+                    </p>
+                    <p className="font-body text-body text-on-surface-variant">{order.email}</p>
+                    <p className="font-body text-body text-on-surface">
+                      {order.line1}
+                      <span className="mt-1 block text-on-surface-variant">
+                        {order.city}, {order.region} {order.postal_code}
+                      </span>
+                    </p>
+                    <p className="font-body text-body text-on-surface">{shownPhone(order.phone)}</p>
+                    <p className="font-body text-body text-on-surface">{itemLabel(items)}</p>
+                    <p className="font-body text-body tabular-nums text-on-surface">
+                      {formatMoney(order.total_cents)} · {labelStatus(order.payment_status)} ·{" "}
+                      {labelStatus(order.status)}
+                    </p>
+                    <p className="font-body text-body text-on-surface-variant">
+                      Shipment: {shipmentDeskLabel(shipment)}
+                    </p>
                     {showFulfill || showCancel ? (
-                      <div className="flex flex-wrap gap-2">
-                        {showFulfill ? (
-                          <form action={fulfillOrderAction}>
-                            <input type="hidden" name="orderId" value={order.id} />
-                            <OrdersActionReturnFields
-                              status={status}
-                              query={query}
-                              from={dateWindow?.from}
-                              to={dateWindow?.to}
-                              page={page}
-                            />
-                            <ConfirmSubmit
-                              label="Fulfill"
-                              message={`Mark ${order.full_name}'s order ${shortId} fulfilled?`}
-                              className={quietButton}
-                            />
-                          </form>
-                        ) : null}
-                        {showCancel ? (
-                          <form action={cancelOrderAction}>
-                            <input type="hidden" name="orderId" value={order.id} />
-                            <OrdersActionReturnFields
-                              status={status}
-                              query={query}
-                              from={dateWindow?.from}
-                              to={dateWindow?.to}
-                              page={page}
-                            />
-                            <ConfirmSubmit
-                              label="Cancel"
-                              message={`Cancel ${order.full_name}'s order ${shortId} and return the stock?`}
-                              className={quietButton}
-                            />
-                          </form>
-                        ) : null}
+                      <div className="mt-2 flex flex-col gap-2">
+                        <OrderActionButtons
+                          orderId={order.id}
+                          fullName={order.full_name}
+                          shortId={shortId}
+                          showFulfill={showFulfill}
+                          showCancel={showCancel}
+                          status={status}
+                          query={query}
+                          from={dateWindow?.from}
+                          to={dateWindow?.to}
+                          page={page}
+                        />
                       </div>
                     ) : null}
-                  </td>
-                </tr>
+                  </div>
+                </li>
               );
             })}
-          </tbody>
-        </DeskTable>
+          </ul>
+          <div className="hidden md:block">
+            <DeskTable className="min-w-[80rem]">
+              <thead>
+                <tr>
+                  <th scope="col" className={deskHead}>Date</th>
+                  <th scope="col" className={deskHead}>Name</th>
+                  <th scope="col" className={deskHead}>Email</th>
+                  <th scope="col" className={deskHead}>Address</th>
+                  <th scope="col" className={deskHead}>Phone</th>
+                  <th scope="col" className={deskHead}>Items</th>
+                  <th scope="col" className={deskHead}>Total</th>
+                  <th scope="col" className={deskHead}>Payment</th>
+                  <th scope="col" className={deskHead}>Status</th>
+                  <th scope="col" className={deskHead}>Shipment</th>
+                  <th scope="col" className={deskHead}>
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {orders.map((order) => {
+                  const items = itemsByOrder.get(order.id) ?? [];
+                  const shipment = shipmentByOrder.get(order.id);
+                  const showFulfill = canFulfillOrder(order);
+                  const showCancel = canCancelOrder(order, shipment);
+                  const shortId = order.id.slice(0, 8);
+                  return (
+                    <tr key={order.id}>
+                      <td className={`${deskCell} whitespace-nowrap`}>
+                        {istCalendarDay(order.created_at) || order.created_at.slice(0, 10)}
+                      </td>
+                      <td className={deskCell}>
+                        <Link
+                          href={`/admin/orders/${order.id}`}
+                          className="text-primary underline-offset-2 hover:underline"
+                        >
+                          {order.full_name}
+                        </Link>
+                      </td>
+                      <td className={deskCell}>{order.email}</td>
+                      <td className={`${deskCell} max-w-56`}>
+                        <span className="block">{order.line1}</span>
+                        <span className="block text-on-surface-variant">
+                          {order.city}, {order.region} {order.postal_code}
+                        </span>
+                      </td>
+                      <td className={deskCell}>{shownPhone(order.phone)}</td>
+                      <td className={`${deskCell} max-w-64`}>{itemLabel(items)}</td>
+                      <td className={`${deskCell} whitespace-nowrap tabular-nums`}>
+                        {formatMoney(order.total_cents)}
+                      </td>
+                      <td className={deskCell}>{labelStatus(order.payment_status)}</td>
+                      <td className={deskCell}>{labelStatus(order.status)}</td>
+                      <td className={deskCell}>{shipmentDeskLabel(shipment)}</td>
+                      <td className={deskCell}>
+                        {showFulfill || showCancel ? (
+                          <div className="flex flex-wrap gap-2">
+                            <OrderActionButtons
+                              orderId={order.id}
+                              fullName={order.full_name}
+                              shortId={shortId}
+                              showFulfill={showFulfill}
+                              showCancel={showCancel}
+                              status={status}
+                              query={query}
+                              from={dateWindow?.from}
+                              to={dateWindow?.to}
+                              page={page}
+                            />
+                          </div>
+                        ) : null}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </DeskTable>
+          </div>
+        </>
       )}
     </div>
+  );
+}
+
+function OrderActionButtons({
+  orderId,
+  fullName,
+  shortId,
+  showFulfill,
+  showCancel,
+  status,
+  query,
+  from,
+  to,
+  page,
+}: {
+  orderId: string;
+  fullName: string;
+  shortId: string;
+  showFulfill: boolean;
+  showCancel: boolean;
+  status: string;
+  query: string;
+  from?: string;
+  to?: string;
+  page: number;
+}) {
+  return (
+    <>
+      {showFulfill ? (
+        <form action={fulfillOrderAction}>
+          <input type="hidden" name="orderId" value={orderId} />
+          <OrdersActionReturnFields status={status} query={query} from={from} to={to} page={page} />
+          <ConfirmSubmit
+            label="Fulfill"
+            ariaLabel={orderRowActionLabel("Fulfill", shortId)}
+            message={`Mark ${fullName}'s order ${shortId} fulfilled?`}
+            className={quietButton}
+          />
+        </form>
+      ) : null}
+      {showCancel ? (
+        <form action={cancelOrderAction}>
+          <input type="hidden" name="orderId" value={orderId} />
+          <OrdersActionReturnFields status={status} query={query} from={from} to={to} page={page} />
+          <ConfirmSubmit
+            label="Cancel"
+            ariaLabel={orderRowActionLabel("Cancel", shortId)}
+            message={`Cancel ${fullName}'s order ${shortId} and return the stock?`}
+            className={quietButton}
+          />
+        </form>
+      ) : null}
+    </>
   );
 }
 

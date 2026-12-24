@@ -160,7 +160,10 @@ export function DeskFrame({
             </form>
           </div>
         </header>
-        <nav className="desk-chrome-print-hide flex gap-2 overflow-x-auto border-b border-outline-variant/70 px-4 py-3 print:hidden lg:hidden" aria-label="Desk">
+        <nav
+          className="desk-chrome-print-hide flex flex-wrap gap-2 border-b border-outline-variant/70 px-4 py-3 print:hidden lg:hidden"
+          aria-label="Desk"
+        >
           {groups.flatMap((group) => group.items).map((item) => (
             <RailLink
               key={item.href}
@@ -199,7 +202,7 @@ function RailLink({
       href={item.badge === "lowStock" && lowStockCount > 0 ? "/admin/products?stock=low" : item.href}
       aria-current={active ? "page" : undefined}
       className={`flex items-center gap-2 rounded-[0.125rem] font-body text-body ${
-        compact ? "shrink-0 px-3 py-2" : "px-3 py-2"
+        compact ? "px-3 py-2" : "px-3 py-2"
       } ${active ? "bg-primary text-on-primary" : "text-primary hover:bg-surface-container"}`}
     >
       <Icon name={item.icon} className="text-[1.25rem]" />

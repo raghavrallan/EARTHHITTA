@@ -60,7 +60,7 @@ Phase 3 Wave **3E** shipped 5/5 into `shop-on-supabase` (inventory ledger, promo
 | Admin promo desk `/admin/promos` | [#129](https://github.com/raghavrallan/EARTHHITTA/pull/129) (3E.4) |
 | Cart & checkout stock/promo UX guardrails | [#131](https://github.com/raghavrallan/EARTHHITTA/pull/131) (3E.5) |
 
-**Still open from this roadmap:** §1.12–1.13 (phone layout, a11y names) and remaining §2 / §3 items not covered by Waves 3A–3E / 3F.1–3F.4 (desk phone/a11y, security/a11y/CWV → Phase 3 waves 3F.5–3G). Settings copy (§2.3), home CMS (§3.12), customer detail/notes (§2.4 / §3.7), and IST reporting (§1.14) shipped in 3F.1–3F.4.
+**Still open from this roadmap:** remaining §2 / §3 items not covered by Waves 3A–3F (security/a11y/CWV → Phase 3 wave 3G). Settings copy (§2.3), home CMS (§3.12), customer detail/notes (§2.4 / §3.7), IST reporting (§1.14), and desk phone/a11y (§1.12–1.13) shipped in 3F.1–3F.5.
 
 Security findings that are already fixed (payment check on fulfill, self-role and last-admin guards, minimum order on the settings form, image host checks, `enqueue_ops_job` limited to the service role) stay in [ADMIN_AUDIT.md](ADMIN_AUDIT.md). Sections below keep the original walk wording as the historical record.
 
@@ -268,7 +268,7 @@ The cards say "Excludes cancelled". The previous-period comparison is omitted wh
 
 **Priority:** P1.
 
-### 1.12 Phone layout hides the actions — P1 — S
+### 1.12 Phone layout hides the actions — P1 — S — **Shipped (Phase 3 PR 3F.5)**
 
 **Where:** [`app/admin/desk-chrome.tsx`](../../app/admin/desk-chrome.tsx), [`app/admin/desk-ui.tsx`](../../app/admin/desk-ui.tsx). Orders table is `min-w-[64rem]`.
 
@@ -282,7 +282,9 @@ The cards say "Excludes cancelled". The previous-period comparison is omitted wh
 
 **Priority:** P1.
 
-### 1.13 Several controls have no unique name — P1 — S
+**Shipped:** Wrapping mobile desk nav; stacked order / formulation / delivery cards on phone width so Fulfill, Cancel, and Edit stay visible without horizontal clip. Orphan `product-images` cleanup panel on `/admin/operations`.
+
+### 1.13 Several controls have no unique name — P1 — S — **Shipped (Phase 3 PR 3F.5)**
 
 **Where:** Journal editor ([shot 13](admin-screens/13-journal-editor.png)): 9 inputs or textareas with a placeholder and no label, and one real label (Published). SEO editor ([shot 16](admin-screens/16-seo-editor.png)): 3 unlabeled fields. Delivery queue: every phone box has `aria-label="Phone for this delivery"`. Every product row has an Edit button with the same accessible name. Each formulation dialog is in the DOM even while closed (`components/admin/formulation-dialog.tsx`).
 
@@ -295,6 +297,8 @@ The cards say "Excludes cancelled". The previous-period comparison is omitted wh
 **Risk:** None.
 
 **Priority:** P1.
+
+**Shipped (desk lists in scope for 3F.5):** Formulation Edit/Archive/Delete, order Fulfill/Cancel, and delivery phone/queue controls include the product name or order id in `aria-label`. Journal/SEO unlabeled fields remain for later storefront/a11y wave work where noted.
 
 ### 1.14 The reporting window is UTC — P2 — S — **Shipped (Phase 3 PR 3F.4)**
 

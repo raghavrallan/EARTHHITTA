@@ -7,7 +7,12 @@ import {
   bulkSetProductStock,
 } from "@/app/admin/actions";
 import { deskCell, deskHead, DeskTable, LowMark } from "@/app/admin/desk-ui";
-import { FormulationDialog, type FormulationDraft, type FormulationFormDraft } from "@/components/admin/formulation-dialog";
+import {
+  FormulationDialog,
+  FormulationEditTrigger,
+  type FormulationDraft,
+  type FormulationFormDraft,
+} from "@/components/admin/formulation-dialog";
 import { fieldClass, primaryButton, quietButton } from "@/components/ui/forms";
 import {
   BULK_STOCK_MAX,
@@ -49,6 +54,7 @@ export function BulkCatalogPanel({
   const [pending, setPending] = useState<PendingBulk | null>(null);
   const [stockInput, setStockInput] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
+  const [openProduct, setOpenProduct] = useState<BulkCatalogProduct | null>(editingProduct ?? null);
 
   const pageIds = useMemo(() => products.map((product) => product.id), [products]);
   const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
@@ -222,116 +228,199 @@ export function BulkCatalogPanel({
         </section>
       ) : null}
 
-      <DeskTable className="min-w-[56rem]">
-        <thead>
-          <tr>
-            <th scope="col" className={deskHead}>
-              <span className="sr-only">Select</span>
-              <input
-                type="checkbox"
-                checked={allSelected}
-                onChange={() => {
-                  if (allSelected) {
-                    clearSelection();
-                  } else {
-                    selectAllOnPage();
-                  }
-                }}
-                aria-label="Select all formulations on this page"
-              />
-            </th>
-            <th scope="col" className={deskHead}>
-              Name
-            </th>
-            <th scope="col" className={deskHead}>
-              Collection
-            </th>
-            <th scope="col" className={deskHead}>
-              Price
-            </th>
-            <th scope="col" className={deskHead}>
-              Stock
-            </th>
-            <th scope="col" className={deskHead}>
-              Published
-            </th>
-            <th scope="col" className={deskHead}>
-              Units sold (paid)
-            </th>
-            <th scope="col" className={deskHead}>
-              <span className="sr-only">Edit</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {editingOffPage && editingProduct ? (
-            <tr className="bg-surface-container">
-              <td className={deskCell}>
+      {openProduct ? (
+        <FormulationDialog
+          product={openProduct}
+          collections={collections}
+          returnTo="/admin/products"
+          hideTrigger
+          open
+          draft={editingProduct?.id === openProduct.id ? draft : null}
+          autoOpen={editingProduct?.id === openProduct.id}
+          onClose={() => setOpenProduct(null)}
+        />
+      ) : null}
+
+      <ul className="flex flex-col gap-4 md:hidden">
+        {editingOffPage && editingProduct ? (
+          <ProductMobileCard
+            product={editingProduct}
+            selected={selected.has(editingProduct.id)}
+            onToggle={() => toggleOne(editingProduct.id)}
+            trigger="Editing"
+            onEdit={() => setOpenProduct(editingProduct)}
+            highlight
+          />
+        ) : null}
+        {products.map((product) => {
+          const openThis = editingProduct?.id === product.id;
+          return (
+            <ProductMobileCard
+              key={product.id}
+              product={product}
+              selected={selected.has(product.id)}
+              onToggle={() => toggleOne(product.id)}
+              trigger={openThis ? "Editing" : "Edit"}
+              onEdit={() => setOpenProduct(product)}
+            />
+          );
+        })}
+      </ul>
+
+      <div className="hidden md:block">
+        <DeskTable className="min-w-[56rem]">
+          <thead>
+            <tr>
+              <th scope="col" className={deskHead}>
+                <span className="sr-only">Select</span>
                 <input
                   type="checkbox"
-                  checked={selected.has(editingProduct.id)}
-                  onChange={() => toggleOne(editingProduct.id)}
-                  aria-label={`Select ${editingProduct.name}`}
+                  checked={allSelected}
+                  onChange={() => {
+                    if (allSelected) {
+                      clearSelection();
+                    } else {
+                      selectAllOnPage();
+                    }
+                  }}
+                  aria-label="Select all formulations on this page"
                 />
-              </td>
-              <ProductCells
-                name={editingProduct.name}
-                collectionName={editingProduct.collectionName}
-                priceCents={editingProduct.price_cents}
-                stock={editingProduct.stock}
-                published={editingProduct.published}
-                unitsSold={editingProduct.unitsSold}
-                low={editingProduct.low}
-              />
-              <td className={deskCell}>
-                <FormulationDialog
-                  product={editingProduct}
-                  collections={collections}
-                  returnTo="/admin/products"
-                  trigger="Editing"
-                  draft={draft}
-                  autoOpen
-                />
-              </td>
+              </th>
+              <th scope="col" className={deskHead}>
+                Name
+              </th>
+              <th scope="col" className={deskHead}>
+                Collection
+              </th>
+              <th scope="col" className={deskHead}>
+                Price
+              </th>
+              <th scope="col" className={deskHead}>
+                Stock
+              </th>
+              <th scope="col" className={deskHead}>
+                Published
+              </th>
+              <th scope="col" className={deskHead}>
+                Units sold (paid)
+              </th>
+              <th scope="col" className={deskHead}>
+                <span className="sr-only">Edit</span>
+              </th>
             </tr>
-          ) : null}
-          {products.map((product) => {
-            const openThis = editingProduct?.id === product.id;
-            return (
-              <tr key={product.id}>
+          </thead>
+          <tbody>
+            {editingOffPage && editingProduct ? (
+              <tr className="bg-surface-container">
                 <td className={deskCell}>
                   <input
                     type="checkbox"
-                    checked={selected.has(product.id)}
-                    onChange={() => toggleOne(product.id)}
-                    aria-label={`Select ${product.name}`}
+                    checked={selected.has(editingProduct.id)}
+                    onChange={() => toggleOne(editingProduct.id)}
+                    aria-label={`Select ${editingProduct.name}`}
                   />
                 </td>
                 <ProductCells
-                  name={product.name}
-                  collectionName={product.collectionName}
-                  priceCents={product.price_cents}
-                  stock={product.stock}
-                  published={product.published}
-                  unitsSold={product.unitsSold}
-                  low={product.low}
+                  name={editingProduct.name}
+                  collectionName={editingProduct.collectionName}
+                  priceCents={editingProduct.price_cents}
+                  stock={editingProduct.stock}
+                  published={editingProduct.published}
+                  unitsSold={editingProduct.unitsSold}
+                  low={editingProduct.low}
                 />
                 <td className={deskCell}>
-                  <FormulationDialog
-                    product={product}
-                    collections={collections}
-                    returnTo="/admin/products"
-                    trigger={openThis ? "Editing" : "Edit"}
-                    draft={openThis ? draft : null}
-                    autoOpen={openThis}
+                  <FormulationEditTrigger
+                    name={editingProduct.name}
+                    label="Editing"
+                    onOpen={() => setOpenProduct(editingProduct)}
                   />
                 </td>
               </tr>
-            );
-          })}
-        </tbody>
-      </DeskTable>
+            ) : null}
+            {products.map((product) => {
+              const openThis = editingProduct?.id === product.id;
+              return (
+                <tr key={product.id}>
+                  <td className={deskCell}>
+                    <input
+                      type="checkbox"
+                      checked={selected.has(product.id)}
+                      onChange={() => toggleOne(product.id)}
+                      aria-label={`Select ${product.name}`}
+                    />
+                  </td>
+                  <ProductCells
+                    name={product.name}
+                    collectionName={product.collectionName}
+                    priceCents={product.price_cents}
+                    stock={product.stock}
+                    published={product.published}
+                    unitsSold={product.unitsSold}
+                    low={product.low}
+                  />
+                  <td className={deskCell}>
+                    <FormulationEditTrigger
+                      name={product.name}
+                      label={openThis ? "Editing" : "Edit"}
+                      onOpen={() => setOpenProduct(product)}
+                    />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </DeskTable>
+      </div>
     </div>
+  );
+}
+
+function ProductMobileCard({
+  product,
+  selected,
+  onToggle,
+  trigger,
+  onEdit,
+  highlight = false,
+}: {
+  product: BulkCatalogProduct;
+  selected: boolean;
+  onToggle: () => void;
+  trigger: string;
+  onEdit: () => void;
+  highlight?: boolean;
+}) {
+  return (
+    <li
+      className={`rounded-2xl border border-outline-variant/70 p-4 ${
+        highlight ? "bg-surface-container" : "bg-surface-low"
+      }`}
+    >
+      <div className="flex flex-col gap-3">
+        <label className="flex items-start gap-3 font-body text-body text-on-surface">
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={onToggle}
+            aria-label={`Select ${product.name}`}
+            className="mt-1"
+          />
+          <span>
+            <span className="block font-display text-title text-primary">{product.name}</span>
+            <span className="mt-1 block text-on-surface-variant">{product.collectionName}</span>
+          </span>
+        </label>
+        <p className="font-body text-body tabular-nums text-on-surface">
+          {formatMoney(product.price_cents)} · stock {product.stock}
+          {product.low ? <LowMark /> : null}
+        </p>
+        <p className="font-body text-body text-on-surface-variant">
+          {product.published ? "Published" : "Hidden"} · {product.unitsSold} units sold (paid)
+        </p>
+        <FormulationEditTrigger name={product.name} label={trigger} onOpen={onEdit} />
+      </div>
+    </li>
   );
 }
 

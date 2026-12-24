@@ -30,6 +30,7 @@ import {
   validateBulkCatalogMutation,
 } from "@/lib/bulk-catalog";
 import { shouldRecordStockDelta } from "@/lib/stock-ledger";
+import { resolveDeletableOrphanPaths } from "@/lib/orphan-media-scan";
 import {
   PRODUCT_IMAGES_BUCKET,
   type CatalogImageFolder,
@@ -907,4 +908,45 @@ export async function deleteReviewAction(formData: FormData): Promise<void> {
   }
   revalidatePath("/", "layout");
   notice("/admin/reviews", "Review removed.");
+}
+
+/**
+ * Admin-only: delete Storage objects under products/ or journal/ that are still
+ * unreferenced after a fresh DB re-check. Never deletes a referenced path.
+ */
+export async function deleteOrphanMedia(formData: FormData): Promise<void> {
+  await requireAdmin();
+
+  const requested = formData
+    .getAll("path")
+    .map((value) => String(value).trim())
+    .filter(Boolean);
+  if (requested.length === 0) {
+    notice("/admin/operations", "Select at least one orphan image to delete.");
+  }
+
+  const resolved = await resolveDeletableOrphanPaths(requested);
+  if (!resolved.ok) {
+    notice("/admin/operations", resolved.notice);
+  }
+
+  if (resolved.paths.length === 0) {
+    notice(
+      "/admin/operations",
+      "None of the selected files are deletable orphans anymore. Scan again.",
+    );
+  }
+
+  const { error } = await resolved.storage.storage.from(PRODUCT_IMAGES_BUCKET).remove(resolved.paths);
+  if (error) {
+    console.error("[orphan-media-delete]", error.message);
+    notice("/admin/operations", "Those orphan images could not be deleted.");
+  }
+
+  revalidatePath("/admin/operations");
+  const count = resolved.paths.length;
+  notice(
+    "/admin/operations",
+    count === 1 ? "Deleted 1 orphan image." : `Deleted ${count} orphan images.`,
+  );
 }
