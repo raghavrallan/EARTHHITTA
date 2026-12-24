@@ -55,6 +55,24 @@ function pgScalar(sql) {
   return out.trim();
 }
 
+function pgMustFail(sql, needle) {
+  let failed = false;
+  let message = "";
+  try {
+    execFileSync("psql", [resolveDbUrl(), "-v", "ON_ERROR_STOP=1", "-c", sql], {
+      encoding: "utf8",
+    });
+  } catch (err) {
+    failed = true;
+    message = `${err.stderr ?? ""}${err.stdout ?? ""}${err.message ?? ""}`;
+  }
+  assert(failed, `Expected SQL to fail: ${sql}`);
+  assert(
+    message.toLowerCase().includes(String(needle).toLowerCase()),
+    `Expected error containing '${needle}', saw: ${message}`,
+  );
+}
+
 
 const productId = "b0000000-0000-4000-8000-000000000004";
 
@@ -5926,6 +5944,577 @@ try {
   await admin.from("inquiries").delete().like("email", `inq.%.${stamp}@earthhitta.test`);
   await resetInquiryAttempts();
 
+  // Phase 3 PR 3E.1: stock_ledger — admin-read RLS, append-only trigger, five movers, SECURITY DEFINER.
+  const stockLedgerProductId = "b9999999-9999-4999-8999-999999999990";
+  const stockLedgerSlug = `stock-ledger-${stamp}`;
+  const stockLedgerEmail = `stock.ledger.${stamp}@earthhitta.test`;
+  const stockLedgerPassword = "ritual-test-pass";
+  const stockLedgerQty = 7;
+  const stockLedgerStartStock = 40;
+
+  const { data: ledgerAuth, error: ledgerAuthError } = await admin.auth.admin.createUser({
+    email: stockLedgerEmail,
+    password: stockLedgerPassword,
+    email_confirm: true,
+    user_metadata: { full_name: "Stock Ledger Fixture" },
+  });
+  assert(!ledgerAuthError && ledgerAuth.user, ledgerAuthError?.message ?? "Could not create stock_ledger fixture user.");
+  created.push(ledgerAuth.user.id);
+
+  const ledgerBuyer = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const ledgerSignIn = await ledgerBuyer.auth.signInWithPassword({
+    email: stockLedgerEmail,
+    password: stockLedgerPassword,
+  });
+  assert(!ledgerSignIn.error, ledgerSignIn.error?.message ?? "Stock ledger fixture could not sign in.");
+  const { data: ledgerCart, error: ledgerCartError } = await ledgerBuyer.from("carts").select("id").single();
+  assert(!ledgerCartError && ledgerCart, ledgerCartError?.message ?? "Stock ledger fixture cart missing.");
+
+  const { error: ledgerProductError } = await admin.from("products").insert({
+    ...productRow,
+    id: stockLedgerProductId,
+    name: "Stock Ledger Probe",
+    slug: stockLedgerSlug,
+    price_cents: 3200,
+    stock: stockLedgerStartStock,
+    published: true,
+  });
+  assert(!ledgerProductError, ledgerProductError?.message ?? "Could not insert stock_ledger fixture product.");
+
+  const stockLedgerTableExists = pgScalar(`
+    SELECT to_regclass('public.stock_ledger') IS NOT NULL
+  `);
+  assert(
+    stockLedgerTableExists === "t" || stockLedgerTableExists === "true",
+    "public.stock_ledger table is missing.",
+  );
+  const stockLedgerRls = pgScalar(`
+    SELECT relrowsecurity::text
+    FROM pg_class
+    WHERE oid = 'public.stock_ledger'::regclass
+  `);
+  assert(
+    stockLedgerRls === "t" || stockLedgerRls === "true",
+    `stock_ledger must enable RLS, saw '${stockLedgerRls}'.`,
+  );
+
+  for (const privilege of ["SELECT", "INSERT", "UPDATE", "DELETE"]) {
+    const anonPriv = pgScalar(`
+      SELECT has_table_privilege('anon', 'public.stock_ledger', '${privilege}')::text
+    `);
+    assert(
+      anonPriv === "f" || anonPriv === "false",
+      `anon must not ${privilege} stock_ledger, saw '${anonPriv}'.`,
+    );
+  }
+  const authSelectLedger = pgScalar(`
+    SELECT has_table_privilege('authenticated', 'public.stock_ledger', 'SELECT')::text
+  `);
+  assert(
+    authSelectLedger === "t" || authSelectLedger === "true",
+    `authenticated must SELECT stock_ledger (admin RLS), saw '${authSelectLedger}'.`,
+  );
+  for (const privilege of ["INSERT", "UPDATE", "DELETE"]) {
+    const authPriv = pgScalar(`
+      SELECT has_table_privilege('authenticated', 'public.stock_ledger', '${privilege}')::text
+    `);
+    assert(
+      authPriv === "f" || authPriv === "false",
+      `authenticated must not ${privilege} stock_ledger, saw '${authPriv}'.`,
+    );
+  }
+
+  function assertStockLedgerRpcContract(label, fnSignature, { searchPathIncludesPublic, anonMayExecute, authMayExecute, serviceMayExecute }) {
+    const prosecdef = pgScalar(`
+      SELECT prosecdef::text
+      FROM pg_proc
+      WHERE oid = '${fnSignature}'::regprocedure
+    `);
+    assert(
+      prosecdef === "t" || prosecdef === "true",
+      `${label} must be SECURITY DEFINER, saw '${prosecdef}'.`,
+    );
+    const searchPath = pgScalar(`
+      SELECT coalesce(array_to_string(proconfig, ','), '')
+      FROM pg_proc
+      WHERE oid = '${fnSignature}'::regprocedure
+    `);
+    assert(/search_path/i.test(searchPath), `${label} must pin search_path, saw '${searchPath}'.`);
+    if (searchPathIncludesPublic) {
+      assert(
+        searchPath.toLowerCase().includes("search_path=public") ||
+          searchPath.toLowerCase().includes("search_path = public"),
+        `${label} must pin search_path to public, saw '${searchPath}'.`,
+      );
+    }
+    const publicExec = pgScalar(`
+      SELECT has_function_privilege('public', '${fnSignature}', 'EXECUTE')::text
+    `);
+    assert(
+      publicExec === "f" || publicExec === "false",
+      `PUBLIC must not EXECUTE ${label}, saw '${publicExec}'.`,
+    );
+    const anonExec = pgScalar(`
+      SELECT has_function_privilege('anon', '${fnSignature}', 'EXECUTE')::text
+    `);
+    if (anonMayExecute) {
+      assert(anonExec === "t" || anonExec === "true", `anon must EXECUTE ${label}, saw '${anonExec}'.`);
+    } else {
+      assert(anonExec === "f" || anonExec === "false", `anon must not EXECUTE ${label}, saw '${anonExec}'.`);
+    }
+    const authExec = pgScalar(`
+      SELECT has_function_privilege('authenticated', '${fnSignature}', 'EXECUTE')::text
+    `);
+    if (authMayExecute) {
+      assert(authExec === "t" || authExec === "true", `authenticated must EXECUTE ${label}, saw '${authExec}'.`);
+    } else {
+      assert(authExec === "f" || authExec === "false", `authenticated must not EXECUTE ${label}, saw '${authExec}'.`);
+    }
+    if (serviceMayExecute !== undefined) {
+      const serviceExec = pgScalar(`
+        SELECT has_function_privilege('service_role', '${fnSignature}', 'EXECUTE')::text
+      `);
+      if (serviceMayExecute) {
+        assert(
+          serviceExec === "t" || serviceExec === "true",
+          `service_role must EXECUTE ${label}, saw '${serviceExec}'.`,
+        );
+      } else {
+        assert(
+          serviceExec === "f" || serviceExec === "false",
+          `service_role must not EXECUTE ${label}, saw '${serviceExec}'.`,
+        );
+      }
+    }
+  }
+
+  assertStockLedgerRpcContract("reject_stock_ledger_mutation", "public.reject_stock_ledger_mutation()", {
+    searchPathIncludesPublic: false,
+    anonMayExecute: false,
+    authMayExecute: false,
+  });
+  assertStockLedgerRpcContract(
+    "admin_adjust_product_stock",
+    "public.admin_adjust_product_stock(uuid, integer, text, text)",
+    {
+      searchPathIncludesPublic: true,
+      anonMayExecute: false,
+      authMayExecute: true,
+      serviceMayExecute: true,
+    },
+  );
+  assertStockLedgerRpcContract(
+    "place_order",
+    "public.place_order(text, text, text, text, text, text, text, text)",
+    {
+      searchPathIncludesPublic: true,
+      anonMayExecute: false,
+      authMayExecute: true,
+    },
+  );
+  assertStockLedgerRpcContract("cancel_order", "public.cancel_order(uuid)", {
+    searchPathIncludesPublic: true,
+    anonMayExecute: false,
+    authMayExecute: true,
+  });
+  assertStockLedgerRpcContract("expire_stale_orders", "public.expire_stale_orders()", {
+    searchPathIncludesPublic: true,
+    anonMayExecute: false,
+    authMayExecute: false,
+    serviceMayExecute: true,
+  });
+  assertStockLedgerRpcContract("mark_order_returned", "public.mark_order_returned(uuid)", {
+    searchPathIncludesPublic: true,
+    anonMayExecute: false,
+    authMayExecute: true,
+  });
+
+  const ledgerAddress = {
+    ...address,
+    p_full_name: "Stock Ledger Fixture",
+    p_phone: "9000000077",
+  };
+
+  async function placeStockLedgerOrder(keySuffix, quantity = stockLedgerQty) {
+    await admin.from("order_attempts").delete().eq("user_id", ledgerAuth.user.id);
+    await ledgerBuyer.from("cart_items").delete().eq("cart_id", ledgerCart.id);
+    await ledgerBuyer.from("cart_items").insert({
+      cart_id: ledgerCart.id,
+      product_id: stockLedgerProductId,
+      quantity,
+    });
+    const { data: id, error } = await ledgerBuyer.rpc("place_order", {
+      ...ledgerAddress,
+      p_idempotency_key: `p3-3e1-${stamp}-${keySuffix}`,
+    });
+    assert(!error && id, error?.message ?? `Could not place stock_ledger order ${keySuffix}.`);
+    return id;
+  }
+
+  async function ledgerRowsForOrder(orderId) {
+    const { data, error } = await admin
+      .from("stock_ledger")
+      .select("id, product_id, delta, reason, order_id, actor, created_at")
+      .eq("order_id", orderId)
+      .order("created_at", { ascending: true });
+    assert(!error, error?.message ?? `Could not read stock_ledger for order ${orderId}.`);
+    return data ?? [];
+  }
+
+  // Mover 1: place_order writes exact place row(s).
+  const placeOrderId = await placeStockLedgerOrder("place");
+  const placeRows = await ledgerRowsForOrder(placeOrderId);
+  assert(placeRows.length === 1, `place_order should write 1 ledger row, saw ${placeRows.length}.`);
+  assert(placeRows[0].product_id === stockLedgerProductId, "place ledger product_id mismatch.");
+  assert(placeRows[0].delta === -stockLedgerQty, `place ledger delta should be -${stockLedgerQty}, saw ${placeRows[0].delta}.`);
+  assert(placeRows[0].reason === "place", `place ledger reason should be place, saw ${placeRows[0].reason}.`);
+  assert(placeRows[0].order_id === placeOrderId, "place ledger order_id mismatch.");
+  assert(
+    placeRows[0].actor === ledgerAuth.user.id || placeRows[0].actor === "guest",
+    `place ledger actor unexpected: ${placeRows[0].actor}.`,
+  );
+  const { data: stockAfterPlace } = await admin.from("products").select("stock").eq("id", stockLedgerProductId).single();
+  assert(
+    stockAfterPlace.stock === stockLedgerStartStock - stockLedgerQty,
+    `place should deduct stock, saw ${stockAfterPlace.stock}.`,
+  );
+
+  // RLS: anon / non-admin cannot read or mutate; admin can SELECT but not mutate.
+  const anonLedgerClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: anonLedgerSelect, error: anonLedgerSelectError } = await anonLedgerClient
+    .from("stock_ledger")
+    .select("id")
+    .eq("order_id", placeOrderId);
+  assert(
+    anonLedgerSelectError || (anonLedgerSelect ?? []).length === 0,
+    "Anonymous visitors can SELECT stock_ledger.",
+  );
+  const anonLedgerInsert = await anonLedgerClient.from("stock_ledger").insert({
+    product_id: stockLedgerProductId,
+    delta: -1,
+    reason: "adjust",
+    order_id: null,
+    actor: "anon",
+  });
+  assert(anonLedgerInsert.error, "Anonymous visitors can INSERT stock_ledger.");
+  const anonLedgerUpdate = await anonLedgerClient
+    .from("stock_ledger")
+    .update({ delta: -99 })
+    .eq("id", placeRows[0].id)
+    .select("id");
+  assert(
+    anonLedgerUpdate.error || (anonLedgerUpdate.data ?? []).length === 0,
+    "Anonymous visitors can UPDATE stock_ledger.",
+  );
+  const anonLedgerDelete = await anonLedgerClient
+    .from("stock_ledger")
+    .delete()
+    .eq("id", placeRows[0].id)
+    .select("id");
+  assert(
+    anonLedgerDelete.error || (anonLedgerDelete.data ?? []).length === 0,
+    "Anonymous visitors can DELETE stock_ledger.",
+  );
+
+  const { data: buyerLedgerSelect, error: buyerLedgerSelectError } = await ledgerBuyer
+    .from("stock_ledger")
+    .select("id")
+    .eq("order_id", placeOrderId);
+  assert(
+    buyerLedgerSelectError || (buyerLedgerSelect ?? []).length === 0,
+    "A non-admin customer can SELECT stock_ledger.",
+  );
+  const buyerLedgerInsert = await ledgerBuyer.from("stock_ledger").insert({
+    product_id: stockLedgerProductId,
+    delta: -1,
+    reason: "adjust",
+    order_id: null,
+    actor: "buyer",
+  });
+  assert(buyerLedgerInsert.error, "A non-admin customer can INSERT stock_ledger.");
+  const buyerLedgerUpdate = await ledgerBuyer
+    .from("stock_ledger")
+    .update({ delta: -99 })
+    .eq("id", placeRows[0].id)
+    .select("id");
+  assert(
+    buyerLedgerUpdate.error || (buyerLedgerUpdate.data ?? []).length === 0,
+    "A non-admin customer can UPDATE stock_ledger.",
+  );
+  const buyerLedgerDelete = await ledgerBuyer
+    .from("stock_ledger")
+    .delete()
+    .eq("id", placeRows[0].id)
+    .select("id");
+  assert(
+    buyerLedgerDelete.error || (buyerLedgerDelete.data ?? []).length === 0,
+    "A non-admin customer can DELETE stock_ledger.",
+  );
+
+  const { data: adminLedgerSelect, error: adminLedgerSelectError } = await other
+    .from("stock_ledger")
+    .select("id, product_id, delta, reason, order_id")
+    .eq("order_id", placeOrderId);
+  assert(
+    !adminLedgerSelectError && (adminLedgerSelect ?? []).some((row) => row.id === placeRows[0].id),
+    adminLedgerSelectError?.message ?? "Admin could not SELECT stock_ledger.",
+  );
+  const adminLedgerInsert = await other.from("stock_ledger").insert({
+    product_id: stockLedgerProductId,
+    delta: -1,
+    reason: "adjust",
+    order_id: null,
+    actor: "admin-client",
+  });
+  assert(adminLedgerInsert.error, "Admin direct INSERT on stock_ledger must be denied.");
+  const adminLedgerUpdate = await other
+    .from("stock_ledger")
+    .update({ delta: -99 })
+    .eq("id", placeRows[0].id)
+    .select("id");
+  assert(
+    adminLedgerUpdate.error || (adminLedgerUpdate.data ?? []).length === 0,
+    "Admin direct UPDATE on stock_ledger must be denied.",
+  );
+  const adminLedgerDelete = await other
+    .from("stock_ledger")
+    .delete()
+    .eq("id", placeRows[0].id)
+    .select("id");
+  assert(
+    adminLedgerDelete.error || (adminLedgerDelete.data ?? []).length === 0,
+    "Admin direct DELETE on stock_ledger must be denied.",
+  );
+  const { data: placeRowAfterClientMutations } = await admin
+    .from("stock_ledger")
+    .select("id, delta")
+    .eq("id", placeRows[0].id)
+    .maybeSingle();
+  assert(
+    placeRowAfterClientMutations?.id === placeRows[0].id && placeRowAfterClientMutations.delta === -stockLedgerQty,
+    "Client mutation attempts changed a place ledger row.",
+  );
+
+  // Append-only: BEFORE UPDATE rejects every mutation (including service-role/SQL),
+  // except the orders ON DELETE SET NULL carve-out exercised below.
+  // Direct DELETE is revoked for anon/authenticated clients above; product ON DELETE
+  // CASCADE still removes ledger rows (no BEFORE DELETE trigger — by design).
+  pgMustFail(
+    `UPDATE public.stock_ledger SET delta = -1 WHERE id = '${placeRows[0].id}'`,
+    "stock_ledger is append-only",
+  );
+  pgMustFail(
+    `UPDATE public.stock_ledger SET order_id = NULL WHERE id = '${placeRows[0].id}'`,
+    "stock_ledger is append-only",
+  );
+  pgMustFail(
+    `UPDATE public.stock_ledger SET actor = 'tampered' WHERE id = '${placeRows[0].id}'`,
+    "stock_ledger is append-only",
+  );
+  const serviceLedgerUpdate = await admin
+    .from("stock_ledger")
+    .update({ actor: "tampered" })
+    .eq("id", placeRows[0].id)
+    .select("id");
+  assert(
+    serviceLedgerUpdate.error || (serviceLedgerUpdate.data ?? []).length === 0,
+    "Service-role UPDATE on stock_ledger must be blocked by the append-only trigger.",
+  );
+  if (serviceLedgerUpdate.error) {
+    assert(
+      String(serviceLedgerUpdate.error.message).toLowerCase().includes("append-only"),
+      `Service-role UPDATE error unexpected: ${serviceLedgerUpdate.error.message}`,
+    );
+  }
+  const { data: placeRowAfterSqlMutations } = await admin
+    .from("stock_ledger")
+    .select("id, delta, actor")
+    .eq("id", placeRows[0].id)
+    .single();
+  assert(
+    placeRowAfterSqlMutations?.delta === -stockLedgerQty &&
+      placeRowAfterSqlMutations.actor === placeRows[0].actor,
+    "Append-only UPDATE attempts changed the place ledger row.",
+  );
+
+  // Mover 2: cancel_order writes exact cancel row(s).
+  const { error: cancelLedgerError } = await ledgerBuyer.rpc("cancel_order", { p_order: placeOrderId });
+  assert(!cancelLedgerError, cancelLedgerError?.message ?? "cancel_order failed for stock_ledger fixture.");
+  const cancelRows = await ledgerRowsForOrder(placeOrderId);
+  const cancelOnly = cancelRows.filter((row) => row.reason === "cancel");
+  assert(cancelOnly.length === 1, `cancel_order should write 1 cancel row, saw ${cancelOnly.length}.`);
+  assert(cancelOnly[0].product_id === stockLedgerProductId, "cancel ledger product_id mismatch.");
+  assert(cancelOnly[0].delta === stockLedgerQty, `cancel ledger delta should be ${stockLedgerQty}, saw ${cancelOnly[0].delta}.`);
+  assert(cancelOnly[0].order_id === placeOrderId, "cancel ledger order_id mismatch.");
+  assert(
+    cancelOnly[0].actor === ledgerAuth.user.id || cancelOnly[0].actor === "system",
+    `cancel ledger actor unexpected: ${cancelOnly[0].actor}.`,
+  );
+  const { data: stockAfterCancel } = await admin.from("products").select("stock").eq("id", stockLedgerProductId).single();
+  assert(
+    stockAfterCancel.stock === stockLedgerStartStock,
+    `cancel should restore stock to ${stockLedgerStartStock}, saw ${stockAfterCancel.stock}.`,
+  );
+
+  // Narrow ON DELETE SET NULL carve-out on order_id.
+  const setNullOrderId = await placeStockLedgerOrder("set-null");
+  const setNullPlaceRows = await ledgerRowsForOrder(setNullOrderId);
+  assert(setNullPlaceRows.length === 1, "set-null fixture missing place ledger row.");
+  const setNullLedgerId = setNullPlaceRows[0].id;
+  const setNullSnapshot = { ...setNullPlaceRows[0] };
+  pgMustFail(
+    `UPDATE public.stock_ledger SET order_id = NULL WHERE id = '${setNullLedgerId}'`,
+    "stock_ledger is append-only",
+  );
+  pgMustFail(
+    `UPDATE public.stock_ledger SET reason = 'adjust' WHERE id = '${setNullLedgerId}'`,
+    "stock_ledger is append-only",
+  );
+  const { error: deleteOrderForSetNullError } = await admin.from("orders").delete().eq("id", setNullOrderId);
+  assert(!deleteOrderForSetNullError, deleteOrderForSetNullError?.message ?? "Deleting order for SET NULL carve-out failed.");
+  const { data: setNullAfterDelete, error: setNullAfterDeleteError } = await admin
+    .from("stock_ledger")
+    .select("id, product_id, delta, reason, order_id, actor, created_at")
+    .eq("id", setNullLedgerId)
+    .single();
+  assert(!setNullAfterDeleteError && setNullAfterDelete, setNullAfterDeleteError?.message ?? "Ledger row missing after order delete.");
+  assert(setNullAfterDelete.order_id == null, "order delete must SET NULL stock_ledger.order_id.");
+  assert(setNullAfterDelete.product_id === setNullSnapshot.product_id, "SET NULL carve-out changed product_id.");
+  assert(setNullAfterDelete.delta === setNullSnapshot.delta, "SET NULL carve-out changed delta.");
+  assert(setNullAfterDelete.reason === setNullSnapshot.reason, "SET NULL carve-out changed reason.");
+  assert(setNullAfterDelete.actor === setNullSnapshot.actor, "SET NULL carve-out changed actor.");
+  assert(
+    new Date(setNullAfterDelete.created_at).getTime() === new Date(setNullSnapshot.created_at).getTime(),
+    "SET NULL carve-out changed created_at.",
+  );
+  // After order_id is already null, further mutation still raises.
+  pgMustFail(
+    `UPDATE public.stock_ledger SET delta = ${setNullSnapshot.delta - 1} WHERE id = '${setNullLedgerId}'`,
+    "stock_ledger is append-only",
+  );
+
+  // Restore stock after the deleted (un-cancelled) place that SET NULL left deducted.
+  await admin.from("products").update({ stock: stockLedgerStartStock }).eq("id", stockLedgerProductId);
+
+  // Mover 3: expire_stale_orders writes exact expire row(s).
+  const expireOrderId = await placeStockLedgerOrder("expire");
+  await admin
+    .from("orders")
+    .update({ created_at: new Date(Date.now() - 31 * 60 * 1000).toISOString() })
+    .eq("id", expireOrderId);
+  const { data: stockBeforeExpire } = await admin.from("products").select("stock").eq("id", stockLedgerProductId).single();
+  const { error: expireLedgerError } = await admin.rpc("expire_stale_orders");
+  assert(!expireLedgerError, expireLedgerError?.message ?? "expire_stale_orders failed for stock_ledger fixture.");
+  const expireRows = await ledgerRowsForOrder(expireOrderId);
+  const expireOnly = expireRows.filter((row) => row.reason === "expire");
+  assert(expireOnly.length === 1, `expire_stale_orders should write 1 expire row, saw ${expireOnly.length}.`);
+  assert(expireOnly[0].product_id === stockLedgerProductId, "expire ledger product_id mismatch.");
+  assert(expireOnly[0].delta === stockLedgerQty, `expire ledger delta should be ${stockLedgerQty}, saw ${expireOnly[0].delta}.`);
+  assert(expireOnly[0].order_id === expireOrderId, "expire ledger order_id mismatch.");
+  assert(expireOnly[0].actor === "cron", `expire ledger actor should be cron, saw ${expireOnly[0].actor}.`);
+  const { data: stockAfterExpire } = await admin.from("products").select("stock").eq("id", stockLedgerProductId).single();
+  assert(
+    stockAfterExpire.stock === stockBeforeExpire.stock + stockLedgerQty,
+    `expire should restore ${stockLedgerQty} units, was ${stockBeforeExpire.stock}, now ${stockAfterExpire.stock}.`,
+  );
+  const { data: expiredOrderRow } = await admin.from("orders").select("status").eq("id", expireOrderId).single();
+  assert(expiredOrderRow?.status === "expired", `expire fixture status should be expired, saw ${expiredOrderRow?.status}.`);
+
+  // Mover 4: mark_order_returned writes exact return row(s).
+  const returnOrderId = await placeStockLedgerOrder("return");
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", returnOrderId);
+  await admin.from("shipments").upsert({
+    order_id: returnOrderId,
+    provider: "shiprocket",
+    status: "delivered",
+    awb: `LEDGER-AWB-${stamp}`,
+    updated_at: new Date().toISOString(),
+  });
+  const { data: stockBeforeReturnLedger } = await admin
+    .from("products")
+    .select("stock")
+    .eq("id", stockLedgerProductId)
+    .single();
+  const returnRpc = await other.rpc("mark_order_returned", { p_order: returnOrderId });
+  assert(!returnRpc.error, returnRpc.error?.message ?? "mark_order_returned failed for stock_ledger fixture.");
+  const returnRows = await ledgerRowsForOrder(returnOrderId);
+  const returnOnly = returnRows.filter((row) => row.reason === "return");
+  assert(returnOnly.length === 1, `mark_order_returned should write 1 return row, saw ${returnOnly.length}.`);
+  assert(returnOnly[0].product_id === stockLedgerProductId, "return ledger product_id mismatch.");
+  assert(returnOnly[0].delta === stockLedgerQty, `return ledger delta should be ${stockLedgerQty}, saw ${returnOnly[0].delta}.`);
+  assert(returnOnly[0].order_id === returnOrderId, "return ledger order_id mismatch.");
+  assert(
+    returnOnly[0].actor === created[1] || returnOnly[0].actor === "admin",
+    `return ledger actor unexpected: ${returnOnly[0].actor}.`,
+  );
+  const { data: stockAfterReturnLedger } = await admin
+    .from("products")
+    .select("stock")
+    .eq("id", stockLedgerProductId)
+    .single();
+  assert(
+    stockAfterReturnLedger.stock === stockBeforeReturnLedger.stock + stockLedgerQty,
+    `return should restore ${stockLedgerQty} units, was ${stockBeforeReturnLedger.stock}, now ${stockAfterReturnLedger.stock}.`,
+  );
+
+  // Mover 5: admin_adjust_product_stock writes exact adjust row (order_id null).
+  const { data: stockBeforeAdjust } = await admin.from("products").select("stock").eq("id", stockLedgerProductId).single();
+  const adjustNewStock = stockBeforeAdjust.stock + 3;
+  const { data: adjustResult, error: adjustError } = await other.rpc("admin_adjust_product_stock", {
+    p_product_id: stockLedgerProductId,
+    p_new_stock: adjustNewStock,
+    p_reason: "adjust",
+  });
+  assert(!adjustError, adjustError?.message ?? "admin_adjust_product_stock failed.");
+  assert(adjustResult?.delta === 3, `adjust RPC delta should be 3, saw ${JSON.stringify(adjustResult)}.`);
+  assert(adjustResult?.old_stock === stockBeforeAdjust.stock, "adjust RPC old_stock mismatch.");
+  assert(adjustResult?.new_stock === adjustNewStock, "adjust RPC new_stock mismatch.");
+  const { data: adjustRows, error: adjustRowsError } = await admin
+    .from("stock_ledger")
+    .select("id, product_id, delta, reason, order_id, actor")
+    .eq("product_id", stockLedgerProductId)
+    .eq("reason", "adjust")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  assert(!adjustRowsError && (adjustRows ?? []).length === 1, adjustRowsError?.message ?? "adjust ledger row missing.");
+  assert(adjustRows[0].delta === 3, `adjust ledger delta should be 3, saw ${adjustRows[0].delta}.`);
+  assert(adjustRows[0].order_id == null, "adjust ledger order_id must be null.");
+  assert(
+    adjustRows[0].actor === created[1] || adjustRows[0].actor === "admin",
+    `adjust ledger actor unexpected: ${adjustRows[0].actor}.`,
+  );
+  const { data: stockAfterAdjust } = await admin.from("products").select("stock").eq("id", stockLedgerProductId).single();
+  assert(stockAfterAdjust.stock === adjustNewStock, `adjust should set stock to ${adjustNewStock}, saw ${stockAfterAdjust.stock}.`);
+
+  // Zero-delta adjust writes no ledger row.
+  const { data: zeroAdjust, error: zeroAdjustError } = await other.rpc("admin_adjust_product_stock", {
+    p_product_id: stockLedgerProductId,
+    p_new_stock: adjustNewStock,
+    p_reason: "adjust",
+  });
+  assert(!zeroAdjustError, zeroAdjustError?.message ?? "zero-delta admin_adjust_product_stock failed.");
+  assert(zeroAdjust?.delta === 0, `zero-delta adjust should return delta 0, saw ${JSON.stringify(zeroAdjust)}.`);
+  const { data: adjustRowsAfterZero, error: adjustRowsAfterZeroError } = await admin
+    .from("stock_ledger")
+    .select("id")
+    .eq("product_id", stockLedgerProductId)
+    .eq("reason", "adjust");
+  assert(!adjustRowsAfterZeroError, adjustRowsAfterZeroError?.message ?? "Could not recount adjust rows.");
+  assert(
+    (adjustRowsAfterZero ?? []).length === 1,
+    `zero-delta adjust must not write another ledger row, saw ${(adjustRowsAfterZero ?? []).length}.`,
+  );
+
+  // Cleanup stock_ledger fixtures before demote (orders cascade via created[] later; product CASCADE clears ledger).
+  await admin.from("shipments").delete().eq("order_id", returnOrderId);
+  await admin.from("orders").delete().eq("user_id", ledgerAuth.user.id);
+  await admin.from("products").delete().eq("id", stockLedgerProductId);
+  const { data: leftoverLedger } = await admin
+    .from("stock_ledger")
+    .select("id")
+    .eq("product_id", stockLedgerProductId);
+  assert((leftoverLedger ?? []).length === 0, "stock_ledger rows remained after product delete.");
+
   // Demote the desk account: pack reads of other people's orders must fail again.
   const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
   assert(!demoteError, demoteError?.message ?? "Could not demote the desk role.");
@@ -5958,6 +6547,7 @@ try {
   await admin.from("products").delete().eq("slug", "hacked-product");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999999");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999998");
+  await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999990");
   await admin.from("botanicals").delete().eq("name", "RLS Botanical Probe");
   await admin.from("botanicals").delete().eq("name", "Admin Botanical Probe");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999997");
