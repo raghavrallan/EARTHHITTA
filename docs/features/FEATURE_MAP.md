@@ -152,9 +152,9 @@ assertion: The harvest form stores a lowercased email and treats a duplicate as 
 
 ```feature
 id: newsletter-admin
-status: built
+status: tested
 code: lib/newsletter.ts, app/admin/newsletter/page.tsx, app/admin/newsletter/export/route.ts, app/api/newsletter/unsubscribe/route.ts, app/admin/desk-chrome.tsx, supabase/migrations/20261224210000_newsletter_unsubscribe.sql
-test:
+test: tests/features/newsletter-admin.test.ts
 assertion: Admin newsletter desk lists subscribers with counts, status filter, email search, and CSV export behind requireAdmin; signed HMAC unsubscribe tokens set unsubscribed_at via the service-role client; tampered tokens return 400; insert RLS and duplicate-subscribe behavior stay unchanged.
 ```
 
