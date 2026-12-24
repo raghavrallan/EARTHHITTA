@@ -57,7 +57,7 @@ assertion: A new account receives a bag, Mindful Herbal Tea can be added to it, 
 ```feature
 id: checkout
 status: tested
-code: app/checkout/page.tsx, app/checkout/actions.ts, components/storefront/checkout-form.tsx, components/storefront/bag-quote.tsx, lib/queries/commerce.ts, supabase/migrations/20261208013000_place_order_phone.sql, supabase/migrations/20261210120000_cancel_order_nonblocking_shipment.sql
+code: app/checkout/page.tsx, app/checkout/actions.ts, components/storefront/checkout-form.tsx, components/storefront/bag-quote.tsx, lib/payments/open-checkout.ts, lib/queries/commerce.ts, supabase/migrations/20261208013000_place_order_phone.sql, supabase/migrations/20261210120000_cancel_order_nonblocking_shipment.sql
 test: tests/commerce.mjs
 assertion: place_order rejects a phone with fewer than 10 digits, stores a valid phone, reduces stock, hides the order from another customer, ships free at ₹75, and charges ₹8 below that; unpaid cancel past a single queued or failed null-awb shipment marks that shipment cancelled and restores stock, while an AWB or a paid order leaves order and shipment unchanged.
 ```
@@ -100,6 +100,14 @@ status: tested
 code: supabase/migrations/20261224190000_return_requests.sql, lib/returns.ts, lib/validation.ts, lib/account.ts, lib/queries/account.ts, app/account/orders/actions.ts, app/account/orders/[id]/page.tsx, components/account/return-request-panel.tsx, app/admin/returns/page.tsx, app/admin/returns/actions.ts, app/admin/desk-chrome.tsx
 test: tests/features/return-requests.test.ts
 assertion: Owner can submit one open return request when is_order_return_eligible is true (paid + delivered within 7 days of shipments.updated_at, no open/approved/completed sibling on that order); intake reads get_own_order_return_window; admin approve/reject/complete on /admin/returns; complete calls mark_order_returned once; stock restore only via that RPC.
+```
+
+```feature
+id: pay-again
+status: tested
+code: lib/payments/pay-again.ts, lib/payments/open-checkout.ts, lib/payments/razorpay.ts, app/checkout/actions.ts, lib/queries/account.ts, app/account/orders/[id]/page.tsx, components/account/pay-again-button.tsx, components/storefront/checkout-form.tsx
+test: tests/features/pay-again.test.ts
+assertion: Own placed unpaid/failed orders under 30 minutes with expired_at null show Pay again; resumeOrderPayment reuses razorpay_order_id or stamps one atomically without place_order or stock change; paid expired cancelled and window-elapsed hide the control.
 ```
 
 ```feature
@@ -249,9 +257,9 @@ assertion: Storefront announcement copy replaces {{minimum_order}} from store_se
 ```feature
 id: razorpay
 status: external
-code: lib/payments/razorpay.ts, lib/payments/checkout.ts, app/api/razorpay/webhook/route.ts, app/checkout/actions.ts, components/storefront/checkout-form.tsx
+code: lib/payments/razorpay.ts, lib/payments/checkout.ts, lib/payments/open-checkout.ts, lib/payments/pay-again.ts, app/api/razorpay/webhook/route.ts, app/checkout/actions.ts, components/storefront/checkout-form.tsx, components/account/pay-again-button.tsx
 test:
-assertion: Checkout opens Razorpay only when the currency is INR and both keys are set, and only the webhook marks an order paid, which stays external because the keys are unset and the currency check reads the database. Late capture on expired stays refused for manual refund. Webhook DB error body contract is covered by razorpay-webhook-error-body.
+assertion: Checkout opens Razorpay only when the currency is INR and both keys are set, and only the webhook marks an order paid, which stays external because the keys are unset and the currency check reads the database. Late capture on expired stays refused for manual refund. Webhook DB error body contract is covered by razorpay-webhook-error-body. Pay-again reuses or stamps razorpay_order_id under the 30-minute window without stock change.
 ```
 
 ```feature

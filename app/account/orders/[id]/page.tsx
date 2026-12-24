@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { formatOrderDate, OrderCard } from "@/components/account/order-card";
+import { PayAgainButton } from "@/components/account/pay-again-button";
 import { ReturnRequestPanel } from "@/components/account/return-request-panel";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { CancelOrderButton } from "@/components/storefront/cancel-order";
@@ -14,6 +15,7 @@ import {
 } from "@/lib/account";
 import { requireProfile } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
+import { isOrderPayAgainEligible, payAgainRemainingMinutes } from "@/lib/payments/pay-again";
 import {
   getAccountOrder,
   getAccountOrderReturnWindow,
@@ -57,6 +59,17 @@ async function Order({
   const others = orders.filter((row) => row.id !== order.id);
   const lead = order.items[0];
   const showCancel = canCancelAccountOrder(order, order.shipment);
+  const now = new Date();
+  const showPayAgain = isOrderPayAgainEligible(
+    {
+      status: order.status,
+      paymentStatus: order.paymentStatus,
+      expiredAt: order.expiredAt,
+      createdAt: order.createdAt,
+    },
+    now,
+  );
+  const payAgainMinutesLeft = payAgainRemainingMinutes({ createdAt: order.createdAt }, now);
 
   return (
     <div className="flex flex-col gap-10">
@@ -139,6 +152,9 @@ async function Order({
               <dt className="text-primary">Total</dt>
               <dd className="text-right font-body text-title text-primary">{formatMoney(order.totalCents)}</dd>
             </dl>
+            {showPayAgain ? (
+              <PayAgainButton orderId={order.id} initialRemainingMinutes={payAgainMinutesLeft} />
+            ) : null}
             {showCancel ? (
               <div className="mt-5">
                 <CancelOrderButton orderId={order.id} />

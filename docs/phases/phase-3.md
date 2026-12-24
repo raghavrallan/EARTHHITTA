@@ -118,7 +118,7 @@ Verified on `shop-on-supabase` after Wave 3B merged (`5fa76524`). Paths marked *
 | Account address | `app/account/profile/page.tsx` shows latest order address snapshot only—no saved-address CRUD. |
 | Wishlist | `wishlist_items` + `/account/wishlist` + PDP/shop hearts (**3C.3**). Local/CI migration until owner applies on hosted. |
 | Return requests | `return_requests` + `/admin/returns` + account intake on `/account/orders/[id]` (**3C.4**). Local/CI migration until owner applies on hosted. |
-| Pay-again | Failed/unpaid `placed` orders wait for expiry; no customer retry control on `app/account/orders/[id]/page.tsx`. |
+| Pay-again | Own `placed` + `unpaid`/`failed` with `expired_at` null and age &lt;30m show **Pay again** on `app/account/orders/[id]/page.tsx` via `resumeOrderPayment` / `lib/payments/pay-again.ts` (reuses `razorpay_order_id`, zero stock change). Shipped in **3C.5**. |
 | Shop facets | `shopQuery` in `lib/catalog.ts` (`q`, `ritual`, `sort`, `page`); `listCatalog` in `lib/queries/catalog.ts` filters by `collectionSlug` when set (used by `/shop/[slug]`). `/shop` has no collection facet or `in_stock` toggle. |
 | Companions | `listCompanionProducts` in `lib/queries/catalog.ts` ranks same-`collection_id` first, capped at 3—not ritual-first. |
 | Reviews | `submit_review` in `20261206180000_earthhitta.sql` accepts any non-cancelled order (including unpaid/expired); `delete_review` hard-deletes; desk at `app/admin/reviews/page.tsx`. |
@@ -972,10 +972,10 @@ Failed payments stay `placed` for 30 min with no way for the customer to retry p
 
 #### Acceptance criteria
 
-- [ ] Expired or ≥30m order refused; paid order hides button.
-- [ ] Stock count unchanged on retry.
-- [ ] Race with expiry still hits webhook refund-required path.
-- [ ] Docs: APPLICATION_WORKFLOWS, BUSINESS_LOGIC, FEATURE_MAP, CHANGELOG.
+- [x] Expired or ≥30m order refused; paid order hides button.
+- [x] Stock count unchanged on retry.
+- [x] Race with expiry still hits webhook refund-required path.
+- [x] Docs: APPLICATION_WORKFLOWS, BUSINESS_LOGIC, FEATURE_MAP, CHANGELOG.
 
 #### Expected behavior (tests)
 

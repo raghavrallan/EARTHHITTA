@@ -6,6 +6,11 @@ import { z } from "zod";
 import { requireProfile } from "@/lib/auth";
 import { dbMessage } from "@/lib/errors";
 import { checkoutChargesCard } from "@/lib/payments/checkout";
+import {
+  evaluatePayAgainEligibility,
+  payAgainRefusalMessage,
+  type PayAgainRefusalReason,
+} from "@/lib/payments/pay-again";
 import { createRazorpayOrder } from "@/lib/payments/razorpay";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
@@ -20,6 +25,31 @@ interface PlacedOrderRow {
   phone: string | null;
   total_cents: number;
   payment_status: string;
+}
+
+interface ResumeOrderRow {
+  id: string;
+  user_id: string;
+  email: string;
+  full_name: string;
+  phone: string | null;
+  total_cents: number;
+  payment_status: string;
+  status: string;
+  created_at: string;
+  expired_at: string | null;
+  razorpay_order_id: string | null;
+}
+
+const resumeOrderSelect =
+  "id, user_id, email, full_name, phone, total_cents, payment_status, status, created_at, expired_at, razorpay_order_id";
+
+function payAgainNotFound(): CheckoutState {
+  return { status: "error", message: "That order was not found." };
+}
+
+function payAgainRefused(reason: PayAgainRefusalReason, orderId?: string): CheckoutState {
+  return { status: "error", message: payAgainRefusalMessage(reason), orderId };
 }
 
 function razorpayStartError(caught: unknown): string {
@@ -149,6 +179,156 @@ export async function placeOrder(_state: CheckoutState, formData: FormData): Pro
       name: row.full_name,
       email: row.email,
       contact: String(row.phone ?? parsed.data.phone).replace(/\D/g, ""),
+    },
+  };
+}
+
+/**
+ * Resume Razorpay Checkout for an own placed unpaid/failed order under the 30-min window.
+ * Never calls place_order or changes stock. Reuses an existing razorpay_order_id when present
+ * (Owner decision 6); otherwise creates and stamps atomically.
+ */
+export async function resumeOrderPayment(orderId: string): Promise<CheckoutState> {
+  const parsedId = z.uuid().safeParse(orderId);
+  if (!parsedId.success) {
+    return payAgainNotFound();
+  }
+
+  const profile = await requireProfile(`/account/orders/${parsedId.data}`);
+
+  let charges = false;
+  try {
+    charges = await checkoutChargesCard();
+  } catch {
+    charges = false;
+  }
+  const keyId = process.env.RAZORPAY_KEY_ID;
+  if (!charges || !keyId) {
+    return { status: "error", message: "Payment could not be prepared." };
+  }
+
+  let service;
+  try {
+    service = createServiceClient();
+  } catch {
+    return { status: "error", message: "Payment could not be prepared." };
+  }
+
+  const { data, error } = await service
+    .from("orders")
+    .select(resumeOrderSelect)
+    .eq("id", parsedId.data)
+    .maybeSingle();
+  const row = data as ResumeOrderRow | null;
+  if (error || !row || row.user_id !== profile.id) {
+    return payAgainNotFound();
+  }
+
+  const eligibility = evaluatePayAgainEligibility(
+    {
+      status: row.status,
+      paymentStatus: row.payment_status,
+      expiredAt: row.expired_at,
+      createdAt: row.created_at,
+    },
+    new Date(),
+  );
+  if (!eligibility.eligible) {
+    return payAgainRefused(eligibility.reason, row.id);
+  }
+
+  if (!Number.isInteger(row.total_cents) || row.total_cents < 100) {
+    return { status: "error", message: "Payment could not be prepared.", orderId: row.id };
+  }
+
+  let razorpayOrderId = row.razorpay_order_id?.trim() || "";
+
+  if (!razorpayOrderId) {
+    try {
+      razorpayOrderId = await createRazorpayOrder(row.total_cents, row.id);
+    } catch (caught) {
+      return {
+        status: "error",
+        message: razorpayStartError(caught),
+        orderId: row.id,
+      };
+    }
+
+    const stamped = await service
+      .from("orders")
+      .update({ razorpay_order_id: razorpayOrderId })
+      .eq("id", row.id)
+      .eq("user_id", profile.id)
+      .is("razorpay_order_id", null)
+      .eq("status", "placed")
+      .in("payment_status", ["unpaid", "failed"])
+      .is("expired_at", null)
+      .select("id")
+      .maybeSingle();
+
+    if (stamped.error) {
+      return { status: "error", message: "Payment could not be prepared.", orderId: row.id };
+    }
+
+    if (!stamped.data) {
+      // Concurrent double-click: another request stamped first — re-read and reuse.
+      const { data: again, error: againError } = await service
+        .from("orders")
+        .select(resumeOrderSelect)
+        .eq("id", parsedId.data)
+        .maybeSingle();
+      const raced = again as ResumeOrderRow | null;
+      if (againError || !raced || raced.user_id !== profile.id) {
+        return payAgainNotFound();
+      }
+      const racedEligibility = evaluatePayAgainEligibility(
+        {
+          status: raced.status,
+          paymentStatus: raced.payment_status,
+          expiredAt: raced.expired_at,
+          createdAt: raced.created_at,
+        },
+        new Date(),
+      );
+      if (!racedEligibility.eligible) {
+        return payAgainRefused(racedEligibility.reason, raced.id);
+      }
+      const existing = raced.razorpay_order_id?.trim() || "";
+      if (!existing) {
+        return { status: "error", message: "Payment could not be prepared.", orderId: raced.id };
+      }
+      razorpayOrderId = existing;
+      return {
+        status: "pay",
+        message: "",
+        orderId: raced.id,
+        payment: {
+          orderId: raced.id,
+          keyId,
+          amount: raced.total_cents,
+          currency: "INR",
+          razorpayOrderId,
+          name: raced.full_name,
+          email: raced.email,
+          contact: String(raced.phone ?? "").replace(/\D/g, ""),
+        },
+      };
+    }
+  }
+
+  return {
+    status: "pay",
+    message: "",
+    orderId: row.id,
+    payment: {
+      orderId: row.id,
+      keyId,
+      amount: row.total_cents,
+      currency: "INR",
+      razorpayOrderId,
+      name: row.full_name,
+      email: row.email,
+      contact: String(row.phone ?? "").replace(/\D/g, ""),
     },
   };
 }

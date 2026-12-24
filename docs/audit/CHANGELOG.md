@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3C.5 — Pay again for unpaid/failed placed orders)
+
+- Pure helpers in `lib/payments/pay-again.ts`: `PAY_AGAIN_WINDOW_MS` (30 minutes), `isOrderPayAgainEligible`, remaining minutes/seconds, refusal reason codes (`paid`, `expired`, `window_elapsed`, `ineligible_status`, `invalid_created_at`).
+- Server Action `resumeOrderPayment` in `app/checkout/actions.ts`: UUID-validated before `requireProfile`, gated by `checkoutChargesCard()` (INR + both Razorpay keys), owner-only (service client + `user_id` check), eligibility re-check, never calls `place_order` / never changes stock; reuses existing `razorpay_order_id` (Owner decision 6) or creates and stamps with a conditional update (concurrent race re-reads stamped id). Shared browser opener `lib/payments/open-checkout.ts` used by checkout and pay-again. Remaining minutes are computed on the server and passed into the Pay again button.
+- Account order detail exposes `expiredAt` / `razorpayOrderId`; **Pay again** control (`components/account/pay-again-button.tsx`) only when eligible, with client double-click guard (pending + in-flight ref).
+- Docs: APPLICATION_WORKFLOWS, BUSINESS_LOGIC, APPLICATION_ARCHITECTURE, PAGE_INVENTORY, API, FEATURE_MAP (`pay-again` as `built`; test monitor owns tests), phase-3 3C.5 acceptance, CHANGELOG.
+- Screenshot: `docs/audit/screenshots/p3-3c5-pay-again.png`.
+- **High** commerce blast radius: double-click guard, reuse of `razorpay_order_id`, zero stock decrement, expiry-race webhook refund-required path unchanged.
+
 ## 2026-12-24 (Phase 3 PR 3C.4 — Customer return-request intake + admin queue)
 
 - New migration `20261224190000_return_requests.sql`: separate `return_requests` table (never on `profiles`/`orders`), reason 1..1000, status `open`/`approved`/`rejected`/`completed`, optional admin note ≤1000, partial unique one open per order, indexes on user/status/order + created_at, owner SELECT + INSERT (INSERT WITH CHECK calls `is_order_return_eligible`: own paid order, `returned_at` null, shipment delivered and `now() <= shipments.updated_at + 7 days`, no open/approved/completed sibling on that order). Admin SELECT via `is_admin()`, no customer UPDATE/DELETE, anon denied. Admin RPCs `approve_return_request` / `reject_return_request` / `complete_return_request` (`SECURITY DEFINER`, `search_path = public, pg_temp`, PUBLIC/anon execute revoked); complete calls `mark_order_returned` once. Owner window RPC `get_own_order_return_window` (status + delivered_at only). `get_own_order_shipment` stays status/courier/awb. Local/CI until the owner applies on hosted.
