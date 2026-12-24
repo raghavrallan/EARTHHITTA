@@ -7,7 +7,12 @@ import {
   bulkSetProductStock,
 } from "@/app/admin/actions";
 import { deskCell, deskHead, DeskTable, LowMark } from "@/app/admin/desk-ui";
-import { FormulationDialog, type FormulationDraft, type FormulationFormDraft } from "@/components/admin/formulation-dialog";
+import {
+  FormulationDialog,
+  FormulationEditTrigger,
+  type FormulationDraft,
+  type FormulationFormDraft,
+} from "@/components/admin/formulation-dialog";
 import { fieldClass, primaryButton, quietButton } from "@/components/ui/forms";
 import {
   BULK_STOCK_MAX,
@@ -49,6 +54,7 @@ export function BulkCatalogPanel({
   const [pending, setPending] = useState<PendingBulk | null>(null);
   const [stockInput, setStockInput] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
+  const [openProduct, setOpenProduct] = useState<BulkCatalogProduct | null>(editingProduct ?? null);
 
   const pageIds = useMemo(() => products.map((product) => product.id), [products]);
   const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
@@ -222,16 +228,27 @@ export function BulkCatalogPanel({
         </section>
       ) : null}
 
+      {openProduct ? (
+        <FormulationDialog
+          product={openProduct}
+          collections={collections}
+          returnTo="/admin/products"
+          hideTrigger
+          open
+          draft={editingProduct?.id === openProduct.id ? draft : null}
+          autoOpen={editingProduct?.id === openProduct.id}
+          onClose={() => setOpenProduct(null)}
+        />
+      ) : null}
+
       <ul className="flex flex-col gap-4 md:hidden">
         {editingOffPage && editingProduct ? (
           <ProductMobileCard
             product={editingProduct}
-            collections={collections}
             selected={selected.has(editingProduct.id)}
             onToggle={() => toggleOne(editingProduct.id)}
             trigger="Editing"
-            draft={draft}
-            autoOpen
+            onEdit={() => setOpenProduct(editingProduct)}
             highlight
           />
         ) : null}
@@ -241,12 +258,10 @@ export function BulkCatalogPanel({
             <ProductMobileCard
               key={product.id}
               product={product}
-              collections={collections}
               selected={selected.has(product.id)}
               onToggle={() => toggleOne(product.id)}
               trigger={openThis ? "Editing" : "Edit"}
-              draft={openThis ? draft : null}
-              autoOpen={openThis}
+              onEdit={() => setOpenProduct(product)}
             />
           );
         })}
@@ -315,13 +330,10 @@ export function BulkCatalogPanel({
                   low={editingProduct.low}
                 />
                 <td className={deskCell}>
-                  <FormulationDialog
-                    product={editingProduct}
-                    collections={collections}
-                    returnTo="/admin/products"
-                    trigger="Editing"
-                    draft={draft}
-                    autoOpen
+                  <FormulationEditTrigger
+                    name={editingProduct.name}
+                    label="Editing"
+                    onOpen={() => setOpenProduct(editingProduct)}
                   />
                 </td>
               </tr>
@@ -348,13 +360,10 @@ export function BulkCatalogPanel({
                     low={product.low}
                   />
                   <td className={deskCell}>
-                    <FormulationDialog
-                      product={product}
-                      collections={collections}
-                      returnTo="/admin/products"
-                      trigger={openThis ? "Editing" : "Edit"}
-                      draft={openThis ? draft : null}
-                      autoOpen={openThis}
+                    <FormulationEditTrigger
+                      name={product.name}
+                      label={openThis ? "Editing" : "Edit"}
+                      onOpen={() => setOpenProduct(product)}
                     />
                   </td>
                 </tr>
@@ -369,21 +378,17 @@ export function BulkCatalogPanel({
 
 function ProductMobileCard({
   product,
-  collections,
   selected,
   onToggle,
   trigger,
-  draft,
-  autoOpen = false,
+  onEdit,
   highlight = false,
 }: {
   product: BulkCatalogProduct;
-  collections: CollectionOption[];
   selected: boolean;
   onToggle: () => void;
   trigger: string;
-  draft?: FormulationFormDraft | null;
-  autoOpen?: boolean;
+  onEdit: () => void;
   highlight?: boolean;
 }) {
   return (
@@ -413,14 +418,7 @@ function ProductMobileCard({
         <p className="font-body text-body text-on-surface-variant">
           {product.published ? "Published" : "Hidden"} · {product.unitsSold} units sold (paid)
         </p>
-        <FormulationDialog
-          product={product}
-          collections={collections}
-          returnTo="/admin/products"
-          trigger={trigger}
-          draft={draft}
-          autoOpen={autoOpen}
-        />
+        <FormulationEditTrigger name={product.name} label={trigger} onOpen={onEdit} />
       </div>
     </li>
   );
