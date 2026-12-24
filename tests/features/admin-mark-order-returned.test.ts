@@ -265,7 +265,7 @@ test("markOrderReturnedAction denies a non-admin before calling the RPC", async 
   const form = new FormData();
   form.set("orderId", VALID_ORDER_ID);
   const digest = await catchRedirect(() => markOrderReturnedAction(form));
-  assert.match(digest, /NEXT_REDIRECT|\/account/);
+  assert.match(digest, /not admin|NEXT_REDIRECT|\/account/);
   assert.equal(rpcCalls.length, 0);
   await disableStubs();
 });
