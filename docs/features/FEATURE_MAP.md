@@ -104,9 +104,9 @@ assertion: Owner can submit one open return request when is_order_return_eligibl
 
 ```feature
 id: pay-again
-status: built
+status: tested
 code: lib/payments/pay-again.ts, lib/payments/open-checkout.ts, lib/payments/razorpay.ts, app/checkout/actions.ts, lib/queries/account.ts, app/account/orders/[id]/page.tsx, components/account/pay-again-button.tsx, components/storefront/checkout-form.tsx
-test:
+test: tests/features/pay-again.test.ts
 assertion: Own placed unpaid/failed orders under 30 minutes with expired_at null show Pay again; resumeOrderPayment reuses razorpay_order_id or stamps one atomically without place_order or stock change; paid expired cancelled and window-elapsed hide the control.
 ```
 
