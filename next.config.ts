@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { nextImageOptimizationConfig } from "./lib/cwv-config";
 import { imageHostsFromEnv, securityHeadersConfig } from "./lib/security-headers";
 
 function getImageRemotePatterns() {
@@ -18,6 +19,7 @@ function getImageRemotePatterns() {
     try {
       const parsed = new URL(supabaseUrl);
       // Add Supabase Storage host (derived from NEXT_PUBLIC_SUPABASE_URL)
+      // Hostname only — no wildcard ** host; pathname scoped to public objects.
       patterns.push({
         protocol: "https",
         hostname: parsed.hostname,
@@ -43,11 +45,15 @@ function getImageRemotePatterns() {
   return patterns;
 }
 
+const imageOptimization = nextImageOptimizationConfig();
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   images: {
     remotePatterns: getImageRemotePatterns(),
+    formats: [...imageOptimization.formats],
+    minimumCacheTTL: imageOptimization.minimumCacheTTL,
   },
   async headers() {
     return securityHeadersConfig({

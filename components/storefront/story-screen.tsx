@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Icon } from "@/components/storefront/icon";
 import { Photo } from "@/components/storefront/photo";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 
 export interface StoryEditorial {
   kicker: string;
@@ -171,7 +172,7 @@ export function StoryScreen({ page }: StoryScreenProps) {
               </div>
             </div>
             <div className="relative h-64 w-full overflow-hidden rounded-2xl bg-surface-container shadow-sm lg:h-80 lg:max-w-md">
-              <Photo src={heroImage} alt={heroAlt} sizes="(min-width: 1024px) 28rem, 100vw" priority />
+              <Photo src={heroImage} alt={heroAlt} sizes={IMAGE_SIZES.storyHero} preload />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -237,7 +238,7 @@ export function StoryScreen({ page }: StoryScreenProps) {
                 <Photo
                   src={KITCHEN_IMAGE}
                   alt="Anita Bhalla, founder, in a courtyard hand grinding saffron in an ancient stone mortar"
-                  sizes="(min-width: 1024px) 40vw, 100vw"
+                  sizes={IMAGE_SIZES.storySecondary}
                 />
               </div>
             </div>
@@ -321,7 +322,7 @@ export function StoryScreen({ page }: StoryScreenProps) {
                 className="flex flex-col overflow-hidden rounded-xl bg-surface shadow-sm transition-shadow hover:shadow-md"
               >
                 <div className="relative h-44 overflow-hidden bg-surface-high">
-                  <Photo src={item.image} alt={item.imageAlt} sizes="(min-width: 1024px) 25vw, 50vw" />
+                  <Photo src={item.image} alt={item.imageAlt} sizes={IMAGE_SIZES.storyTile} />
                 </div>
                 <div className="flex flex-1 flex-col gap-2 p-5">
                   <span className="font-body text-label-sm uppercase text-tertiary-container">{item.meta}</span>

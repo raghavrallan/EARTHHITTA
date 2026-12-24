@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { AddButton } from "@/components/storefront/add-button";
 import { NewsletterForm } from "@/components/storefront/newsletter-form";
 import { Photo } from "@/components/storefront/photo";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { WishlistButton } from "@/components/storefront/wishlist-button";
@@ -303,7 +304,7 @@ async function Shop({
                     aria-label={productCardLinkLabel(product.name)}
                     className="relative block h-72 bg-surface-container"
                   >
-                    <Photo src={product.image} alt={product.imageAlt} sizes="33vw" />
+                    <Photo src={product.image} alt={product.imageAlt} sizes={IMAGE_SIZES.productGrid} />
                   </Link>
                   <div className="absolute top-3 right-3 z-10">
                     <WishlistButton

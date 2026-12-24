@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { AddButton } from "@/components/storefront/add-button";
 import { CollectionView } from "@/components/storefront/collection-view";
 import { Photo } from "@/components/storefront/photo";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { PageIntro } from "@/components/ui/forms";
@@ -85,7 +86,7 @@ async function Collection({ params }: { params: Promise<{ slug: string }> }) {
               aria-label={productCardLinkLabel(product.name)}
               className="relative block h-72 bg-surface-container"
             >
-              <Photo src={product.image} alt={product.imageAlt} sizes="33vw" />
+              <Photo src={product.image} alt={product.imageAlt} sizes={IMAGE_SIZES.productGrid} />
             </Link>
             <div className="flex flex-1 flex-col gap-3 p-4">
               <h2 className="font-display text-headline-sm text-primary">

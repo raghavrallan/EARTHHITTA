@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { CheckoutForm } from "@/components/storefront/checkout-form";
 import { BagTotals, DeliveryMeter } from "@/components/storefront/bag-quote";
 import { Photo } from "@/components/storefront/photo";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { primaryButton } from "@/components/ui/forms";
@@ -51,7 +52,7 @@ function BagRecap({ lines }: { lines: CartLine[] }) {
       {lines.map((line) => (
         <li key={line.id} className="flex flex-col gap-4 rounded-lg bg-surface p-4 shadow-sm sm:flex-row sm:gap-5">
           <div className="relative h-32 w-full shrink-0 overflow-hidden rounded bg-surface-high sm:w-28">
-            {line.image ? <Photo src={line.image} alt={line.imageAlt} sizes="112px" className="object-cover" /> : null}
+            {line.image ? <Photo src={line.image} alt={line.imageAlt} sizes={IMAGE_SIZES.cartThumb} className="object-cover" /> : null}
           </div>
           <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
             <div className="flex items-start justify-between gap-3">

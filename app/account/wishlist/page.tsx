@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { removeWishlistItem } from "@/app/account/wishlist/actions";
 import { AddButton } from "@/components/storefront/add-button";
 import { Photo } from "@/components/storefront/photo";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { quietButton } from "@/components/ui/forms";
 import { requireProfile } from "@/lib/auth";
@@ -76,7 +77,7 @@ async function Wishlist({ searchParams }: { searchParams: Promise<{ notice?: str
                   aria-label={productCardLinkLabel(item.name)}
                   className="relative block h-28 overflow-hidden bg-surface-container sm:h-auto sm:min-h-[112px]"
                 >
-                  <Photo src={item.image} alt={item.imageAlt} sizes="112px" />
+                  <Photo src={item.image} alt={item.imageAlt} sizes={IMAGE_SIZES.cartThumb} />
                 </Link>
                 <div className="flex min-w-0 flex-col gap-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-3">

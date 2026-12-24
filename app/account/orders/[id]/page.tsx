@@ -7,6 +7,7 @@ import { ReturnRequestPanel } from "@/components/account/return-request-panel";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { CancelOrderButton } from "@/components/storefront/cancel-order";
 import { Photo } from "@/components/storefront/photo";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import {
   canCancelAccountOrder,
   orderStatusLabel,
@@ -76,13 +77,13 @@ async function Order({
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)]">
         <div className="flex flex-col gap-5">
           <div className="relative h-80 overflow-hidden bg-surface-container sm:h-[420px]">
-            {lead?.image ? <Photo src={lead.image} alt={lead.imageAlt ?? lead.name} sizes="(min-width: 1024px) 50vw, 100vw" priority /> : null}
+            {lead?.image ? <Photo src={lead.image} alt={lead.imageAlt ?? lead.name} sizes={IMAGE_SIZES.orderLead} preload /> : null}
           </div>
           <ul className="flex flex-col gap-4">
             {order.items.map((item) => (
               <li key={`${item.name}-${item.unitPriceCents}`} className="grid grid-cols-[72px_1fr] gap-4">
                 <div className="relative h-[72px] overflow-hidden bg-surface-container">
-                  {item.image ? <Photo src={item.image} alt={item.imageAlt ?? item.name} sizes="72px" /> : null}
+                  {item.image ? <Photo src={item.image} alt={item.imageAlt ?? item.name} sizes={IMAGE_SIZES.orderThumb} /> : null}
                 </div>
                 <div className="flex flex-col gap-1">
                   <div className="flex items-baseline justify-between gap-4">

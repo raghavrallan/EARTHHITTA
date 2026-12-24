@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Icon } from "@/components/storefront/icon";
 import { Photo } from "@/components/storefront/photo";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import type { HomeContent } from "@/lib/types";
 
 interface CollectionsProps {
@@ -32,7 +33,7 @@ export function Collections({ collections }: CollectionsProps) {
                   src={item.image}
                   alt={item.imageAlt}
                   className="object-cover transition duration-700 group-hover:scale-105"
-                  sizes="(min-width: 768px) 33vw, 100vw"
+                  sizes={IMAGE_SIZES.collectionStrip}
                 />
                 <span className="absolute top-4 left-4 rounded bg-surface/90 px-3 py-1 font-body text-label-sm uppercase tracking-wider text-primary backdrop-blur-md">
                   {item.eyebrow}

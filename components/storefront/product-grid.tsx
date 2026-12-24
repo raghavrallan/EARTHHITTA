@@ -7,6 +7,7 @@ import { addToCart } from "@/app/actions";
 import { Icon } from "@/components/storefront/icon";
 import { Photo } from "@/components/storefront/photo";
 import { formulationsForRitual } from "@/lib/catalog";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import { formatMoney } from "@/lib/money";
 import { addToBagLabel, productCardLinkLabel } from "@/lib/storefront-a11y";
 import type { HomeContent, Product, Ritual } from "@/lib/types";
@@ -112,7 +113,7 @@ export function ProductGrid({ dispensary }: ProductGridProps) {
                     src={product.image}
                     alt={product.imageAlt}
                     className="object-cover transition duration-500 group-hover:scale-105"
-                    sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                    sizes={IMAGE_SIZES.productGrid}
                   />
                   <span
                     className={`absolute top-3 left-3 rounded px-2.5 py-1 font-body text-label-sm ${badgeClass[product.badgeTone]}`}

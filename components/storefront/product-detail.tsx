@@ -4,6 +4,7 @@ import { Icon } from "@/components/storefront/icon";
 import { Photo } from "@/components/storefront/photo";
 import { ReviewForm } from "@/components/storefront/review-form";
 import { WishlistButton } from "@/components/storefront/wishlist-button";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import { formatMoney } from "@/lib/money";
 import type { FormulationNotes } from "@/lib/queries/product-page";
 import { productCardLinkLabel } from "@/lib/storefront-a11y";
@@ -173,7 +174,7 @@ export function ProductDetail({
         <div className={`${wrap} grid items-start gap-8 lg:grid-cols-12 lg:gap-10`}>
           <div className="flex flex-col gap-4 lg:col-span-7">
             <div className="relative aspect-[4/5] overflow-hidden rounded-xl bg-surface-container shadow-sm">
-              <Photo src={product.image} alt={product.imageAlt} priority sizes="(min-width: 1024px) 58vw, 100vw" />
+              <Photo src={product.image} alt={product.imageAlt} preload sizes={IMAGE_SIZES.pdpPrimary} />
               {product.badge ? (
                 <span
                   className={`absolute top-5 left-5 rounded-full px-3 py-1 font-body text-label-sm uppercase ${badgeClass[product.badgeTone]}`}
@@ -398,7 +399,7 @@ export function ProductDetail({
                     aria-label={productCardLinkLabel(item.name)}
                     className="relative block h-64 overflow-hidden bg-surface-high"
                   >
-                    <Photo src={item.image} alt={item.imageAlt} sizes="(min-width: 1024px) 30vw, 100vw" />
+                    <Photo src={item.image} alt={item.imageAlt} sizes={IMAGE_SIZES.companionTile} />
                     {item.badge ? (
                       <span className={`absolute top-3 left-3 rounded px-2.5 py-1 font-body text-label-sm ${badgeClass[item.badgeTone]}`}>
                         {item.badge}
