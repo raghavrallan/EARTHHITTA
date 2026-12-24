@@ -271,6 +271,14 @@ assertion: Operations shows read-only failed/queued/running counts and latest fa
 ```
 
 ```feature
+id: email-outbox-enqueue
+status: built
+code: lib/email/outbox.ts, supabase/migrations/20261224140000_email_outbox.sql
+test:
+assertion: Service-role enqueue_email_outbox inserts a queued email_outbox row or returns the existing id on duplicate idempotency_key; admin can select via is_admin(); anon and customers cannot select or insert; helpers never log recipients or payloads.
+```
+
+```feature
 id: money-inr
 status: tested
 code: lib/money.ts
