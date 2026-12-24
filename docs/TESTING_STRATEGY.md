@@ -50,6 +50,8 @@ This document describes the testing approach for Earthhitta.
 - RLS: a customer cannot insert, update, or delete a product; an admin can
 - RLS: anon can read `product_images` and active `product_variants` for published products and cannot write them; an admin can write them and can read unpublished / inactive rows
 - Seeded Kumkumadi `ritual_steps` and `results_panel` are readable anonymously
+- Phase 3 negative RLS / RPC denials (anon, signed-in non-admin, cross-tenant) for `email_outbox`, `order_refund_notes`, `customer_addresses`, `wishlist_items`, `return_requests`, `stock_ledger`, `discount_codes`, `discount_redemptions`, `inquiries`, `customer_notes`, `mark_order_returned`, and related Phase 3 `SECURITY DEFINER` RPCs — **owned by the test monitor** stacked on the 3G.2 audit PR; expected matrix lives in `docs/SECURITY.md` and `lib/rls-audit.ts`
+- Postgres catalog audit (every `public` table `relrowsecurity = true`; every `SECURITY DEFINER` has pinned `search_path` in `proconfig` and `PUBLIC` lacks `EXECUTE`) — same test-monitor ownership; expectations in `lib/rls-audit.ts` `CATALOG_AUDIT_EXPECTATIONS`
 
 **Environment**: Local Supabase only. `pnpm test:db` reads `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and (in CI) `DB_URL`. A variable already set in the environment wins over `.env.local`, so a hosted project file cannot replace the local stack.
 
@@ -65,7 +67,7 @@ This document describes the testing approach for Earthhitta.
 **Purpose**: Verify all migrations apply cleanly from scratch on the real local Supabase stack
 
 **Coverage**:
-- Every file in `supabase/migrations/` (**40** migrations on `shop-on-supabase`, including Wave 3A `order_refund_notes` + `mark_order_returned`, Wave 3B `email_outbox` + `email_outbox_cron` + `expire_stale_orders_email`, Wave 3C `customer_addresses` + `wishlist_items` + `return_requests`, Wave 3D `verified_buyer_reviews` + `newsletter_unsubscribe` + `inquiries`, and Wave 3E `stock_ledger` + `discount_codes`)
+- Every file in `supabase/migrations/` (**42** migrations on `shop-on-supabase`, including Wave 3A `order_refund_notes` + `mark_order_returned`, Wave 3B `email_outbox` + `email_outbox_cron` + `expire_stale_orders_email`, Wave 3C `customer_addresses` + `wishlist_items` + `return_requests`, Wave 3D `verified_buyer_reviews` + `newsletter_unsubscribe` + `inquiries`, Wave 3E `stock_ledger` + `discount_codes`, Wave 3F `customer_notes`, and Wave 3G `20261225020000_rls_security_definer_hardening.sql`)
 - Schema, functions, RLS, and grants
 - `pg_cron` / `pg_net` jobs from `20261210050000_schedule_ops_crons.sql` and `20261224150000_email_outbox_cron.sql`
 
