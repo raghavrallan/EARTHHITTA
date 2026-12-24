@@ -96,9 +96,9 @@ assertion: Owner can save and remove published products on /account/wishlist wit
 
 ```feature
 id: return-requests
-status: built
+status: tested
 code: supabase/migrations/20261224190000_return_requests.sql, lib/returns.ts, lib/validation.ts, lib/account.ts, lib/queries/account.ts, app/account/orders/actions.ts, app/account/orders/[id]/page.tsx, components/account/return-request-panel.tsx, app/admin/returns/page.tsx, app/admin/returns/actions.ts, app/admin/desk-chrome.tsx
-test:
+test: tests/features/return-requests.test.ts
 assertion: Owner can submit one open return request when is_order_return_eligible is true (paid + delivered within 7 days of shipments.updated_at, no open/approved/completed sibling on that order); intake reads get_own_order_return_window; admin approve/reject/complete on /admin/returns; complete calls mark_order_returned once; stock restore only via that RPC.
 ```
 

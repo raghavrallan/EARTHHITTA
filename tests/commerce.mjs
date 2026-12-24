@@ -4447,6 +4447,606 @@ try {
 
   await admin.from("wishlist_items").delete().in("user_id", [buyerUserId, otherUserId]);
 
+  // Phase 3 PR 3C.4: return_requests schema, eligibility RLS, admin RPCs, mark_order_returned once.
+  const returnRequestsTableExists = pgScalar(`
+    SELECT to_regclass('public.return_requests') IS NOT NULL
+  `);
+  assert(
+    returnRequestsTableExists === "t" || returnRequestsTableExists === "true",
+    "return_requests table must exist.",
+  );
+  const returnRequestsRls = pgScalar(`
+    SELECT relrowsecurity::text
+    FROM pg_class
+    WHERE oid = 'public.return_requests'::regclass
+  `);
+  assert(
+    returnRequestsRls === "t" || returnRequestsRls === "true",
+    `return_requests must enable RLS, saw '${returnRequestsRls}'.`,
+  );
+  const oneOpenIndex = pgScalar(`
+    SELECT indexdef
+    FROM pg_indexes
+    WHERE schemaname = 'public'
+      AND indexname = 'return_requests_one_open_per_order_idx'
+  `);
+  assert(
+    /unique/i.test(oneOpenIndex) && /order_id/i.test(oneOpenIndex) && /status\s*=\s*'open'/i.test(oneOpenIndex),
+    `return_requests_one_open_per_order_idx must be a partial unique index on open order_id, saw '${oneOpenIndex}'.`,
+  );
+  const returnRequestsAnonSelect = pgScalar(`
+    SELECT has_table_privilege('anon', 'public.return_requests', 'SELECT')::text
+  `);
+  assert(
+    returnRequestsAnonSelect === "f" || returnRequestsAnonSelect === "false",
+    `anon must not SELECT return_requests, saw '${returnRequestsAnonSelect}'.`,
+  );
+  const returnRequestsAnonInsert = pgScalar(`
+    SELECT has_table_privilege('anon', 'public.return_requests', 'INSERT')::text
+  `);
+  assert(
+    returnRequestsAnonInsert === "f" || returnRequestsAnonInsert === "false",
+    `anon must not INSERT return_requests, saw '${returnRequestsAnonInsert}'.`,
+  );
+  const returnRequestsUpdatePolicyCount = Number(
+    pgScalar(`
+      SELECT count(*)::text
+      FROM pg_policies
+      WHERE schemaname = 'public'
+        AND tablename = 'return_requests'
+        AND cmd = 'UPDATE'
+    `),
+  );
+  assert(
+    returnRequestsUpdatePolicyCount === 0,
+    `return_requests must have no UPDATE policy, saw ${returnRequestsUpdatePolicyCount}.`,
+  );
+  const returnRequestsDeletePolicyCount = Number(
+    pgScalar(`
+      SELECT count(*)::text
+      FROM pg_policies
+      WHERE schemaname = 'public'
+        AND tablename = 'return_requests'
+        AND cmd = 'DELETE'
+    `),
+  );
+  assert(
+    returnRequestsDeletePolicyCount === 0,
+    `return_requests must have no DELETE policy, saw ${returnRequestsDeletePolicyCount}.`,
+  );
+
+  function assertReturnRpcContract(fnSignature) {
+    const prosecdef = pgScalar(`
+      SELECT prosecdef::text
+      FROM pg_proc
+      WHERE oid = '${fnSignature}'::regprocedure
+    `);
+    assert(
+      prosecdef === "t" || prosecdef === "true",
+      `${fnSignature} must be SECURITY DEFINER, saw '${prosecdef}'.`,
+    );
+    const searchPath = pgScalar(`
+      SELECT coalesce(array_to_string(proconfig, ','), '')
+      FROM pg_proc
+      WHERE oid = '${fnSignature}'::regprocedure
+    `);
+    assert(
+      searchPath.toLowerCase().includes("search_path=public") ||
+        searchPath.toLowerCase().includes("search_path = public"),
+      `${fnSignature} must pin search_path, saw '${searchPath}'.`,
+    );
+    const publicExec = pgScalar(`
+      SELECT has_function_privilege('public', '${fnSignature}', 'EXECUTE')::text
+    `);
+    assert(
+      publicExec === "f" || publicExec === "false",
+      `PUBLIC must not EXECUTE ${fnSignature}, saw '${publicExec}'.`,
+    );
+    const anonExec = pgScalar(`
+      SELECT has_function_privilege('anon', '${fnSignature}', 'EXECUTE')::text
+    `);
+    assert(
+      anonExec === "f" || anonExec === "false",
+      `anon must not EXECUTE ${fnSignature}, saw '${anonExec}'.`,
+    );
+    const authExec = pgScalar(`
+      SELECT has_function_privilege('authenticated', '${fnSignature}', 'EXECUTE')::text
+    `);
+    assert(
+      authExec === "t" || authExec === "true",
+      `authenticated must EXECUTE ${fnSignature}, saw '${authExec}'.`,
+    );
+    const fnName = fnSignature.replace(/^public\./, "").replace(/\(.*$/, "");
+    const namedOverloads = Number(
+      pgScalar(`
+        SELECT count(*)::text
+        FROM pg_proc
+        WHERE pronamespace = 'public'::regnamespace
+          AND proname = '${fnName}'
+      `),
+    );
+    assert(namedOverloads === 1, `${fnName} must have exactly one overload, saw ${namedOverloads}.`);
+  }
+
+  assertReturnRpcContract("public.is_order_return_eligible(uuid)");
+  assertReturnRpcContract("public.get_own_order_return_window(uuid)");
+  assertReturnRpcContract("public.approve_return_request(uuid, text)");
+  assertReturnRpcContract("public.reject_return_request(uuid, text)");
+  assertReturnRpcContract("public.complete_return_request(uuid, text)");
+
+  // get_own_order_shipment remains the Phase 2 status/courier/awb contract (untouched by 3C.4).
+  const ownShipmentCols = pgScalar(`
+    SELECT pg_get_function_result(oid)
+    FROM pg_proc
+    WHERE oid = 'public.get_own_order_shipment(uuid)'::regprocedure
+  `);
+  assert(
+    /status/i.test(ownShipmentCols) && /courier/i.test(ownShipmentCols) && /awb/i.test(ownShipmentCols),
+    `get_own_order_shipment result must stay status/courier/awb, saw '${ownShipmentCols}'.`,
+  );
+  assert(
+    !/delivered_at/i.test(ownShipmentCols) && !/updated_at/i.test(ownShipmentCols),
+    `get_own_order_shipment must not expose delivery timestamps, saw '${ownShipmentCols}'.`,
+  );
+
+  // Enough stock for many paid fixtures (each line is rrQty); restore to startingStock at the end.
+  await admin.from("products").update({ stock: Math.max(startingStock, 500) }).eq("id", productId);
+
+  const rrEmail = `rr.${stamp}@earthhitta.test`;
+  const { data: rrAuth, error: rrAuthError } = await admin.auth.admin.createUser({
+    email: rrEmail,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: "Return Request Fixture" },
+  });
+  assert(!rrAuthError && rrAuth?.user, rrAuthError?.message ?? "Could not create return-request fixture buyer.");
+  created.push(rrAuth.user.id);
+  const rrBuyer = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const rrSignIn = await rrBuyer.auth.signInWithPassword({ email: rrEmail, password });
+  assert(!rrSignIn.error, rrSignIn.error?.message ?? "Return-request fixture buyer could not sign in.");
+  const { data: rrCart, error: rrCartError } = await rrBuyer.from("carts").select("id").single();
+  assert(!rrCartError && rrCart, "Return-request fixture buyer did not receive a bag.");
+  const rrAddress = { ...address, p_full_name: "Return Request Fixture" };
+  const rrUserId = rrAuth.user.id;
+  const strangerUserId = created[2];
+  const rrQty = 7;
+
+  async function placeRrOrder(keySuffix, quantity = rrQty) {
+    await admin.from("order_attempts").delete().eq("user_id", rrUserId);
+    await rrBuyer.from("cart_items").delete().eq("cart_id", rrCart.id);
+    await rrBuyer.from("cart_items").insert({ cart_id: rrCart.id, product_id: productId, quantity });
+    const { data: id, error } = await rrBuyer.rpc("place_order", {
+      ...rrAddress,
+      p_phone: "9000000077",
+      p_idempotency_key: `p3-3c4-${keySuffix}-${stamp}`,
+    });
+    assert(!error && id, error?.message ?? `Could not place return-request fixture ${keySuffix}.`);
+    return id;
+  }
+
+  async function markPaidDelivered(orderId, updatedAtIso = new Date().toISOString()) {
+    await admin.from("orders").update({ payment_status: "paid" }).eq("id", orderId);
+    await admin.from("shipments").upsert({
+      order_id: orderId,
+      provider: "shiprocket",
+      status: "delivered",
+      awb: null,
+      updated_at: updatedAtIso,
+    });
+  }
+
+  // Owner-only get_own_order_return_window; stranger/anon denied or empty.
+  const windowOrderId = await placeRrOrder("window");
+  await markPaidDelivered(windowOrderId, new Date().toISOString());
+  const { data: ownWindow, error: ownWindowError } = await rrBuyer
+    .rpc("get_own_order_return_window", { p_order_id: windowOrderId })
+    .maybeSingle();
+  assert(!ownWindowError, ownWindowError?.message ?? "Owner get_own_order_return_window failed.");
+  assert(ownWindow?.shipment_status === "delivered", `Owner window status should be delivered, saw ${ownWindow?.shipment_status}.`);
+  assert(ownWindow?.delivered_at, "Owner window must include delivered_at when delivered.");
+  const { data: strangerWindow, error: strangerWindowError } = await stranger
+    .rpc("get_own_order_return_window", { p_order_id: windowOrderId })
+    .maybeSingle();
+  assert(
+    !strangerWindowError || strangerWindow == null,
+    strangerWindowError?.message ?? "Non-owner get_own_order_return_window should not error loudly.",
+  );
+  assert(strangerWindow == null, "Non-owner must not receive a return window row.");
+  const anonRrClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const anonWindow = await anonRrClient.rpc("get_own_order_return_window", { p_order_id: windowOrderId });
+  assert(anonWindow.error, "Anonymous get_own_order_return_window must be denied.");
+  const { data: ownShipmentStill, error: ownShipmentStillError } = await rrBuyer
+    .rpc("get_own_order_shipment", { p_order: windowOrderId })
+    .maybeSingle();
+  assert(!ownShipmentStillError, ownShipmentStillError?.message ?? "Owner get_own_order_shipment failed after 3C.4.");
+  assert(ownShipmentStill?.status === "delivered", `get_own_order_shipment status mismatch, saw ${ownShipmentStill?.status}.`);
+  assert(ownShipmentStill?.courier !== undefined, "get_own_order_shipment must still return courier.");
+  assert(ownShipmentStill?.awb !== undefined, "get_own_order_shipment must still return awb.");
+  assert(ownShipmentStill?.delivered_at === undefined, "get_own_order_shipment must not grow a delivered_at column.");
+
+  // Happy-path owner INSERT for paid + delivered (<=7d) + unreturned.
+  const eligibleOrderId = await placeRrOrder("eligible");
+  await markPaidDelivered(eligibleOrderId);
+  const { data: eligibleInsert, error: eligibleInsertError } = await rrBuyer
+    .from("return_requests")
+    .insert({
+      order_id: eligibleOrderId,
+      user_id: rrUserId,
+      reason: "Arrived damaged",
+      status: "open",
+      admin_note: null,
+      resolved_at: null,
+    })
+    .select("id, status, order_id, user_id")
+    .single();
+  assert(!eligibleInsertError && eligibleInsert, eligibleInsertError?.message ?? "Eligible owner insert failed.");
+  assert(eligibleInsert.status === "open", `Eligible insert status should be open, saw ${eligibleInsert.status}.`);
+  assert(eligibleInsert.order_id === eligibleOrderId, "Eligible insert order_id mismatch.");
+  assert(eligibleInsert.user_id === rrUserId, "Eligible insert user_id mismatch.");
+
+  // Duplicate open/active request on the SAME order denied (partial unique + eligibility).
+  const duplicateOpen = await rrBuyer.from("return_requests").insert({
+    order_id: eligibleOrderId,
+    user_id: rrUserId,
+    reason: "Second open attempt",
+    status: "open",
+    admin_note: null,
+    resolved_at: null,
+  });
+  assert(duplicateOpen.error, "Duplicate open return request on the same order must be denied.");
+
+  // Unpaid order denied.
+  const unpaidRrId = await placeRrOrder("unpaid");
+  await admin.from("shipments").upsert({
+    order_id: unpaidRrId,
+    provider: "shiprocket",
+    status: "delivered",
+    awb: null,
+    updated_at: new Date().toISOString(),
+  });
+  const unpaidInsert = await rrBuyer.from("return_requests").insert({
+    order_id: unpaidRrId,
+    user_id: rrUserId,
+    reason: "Unpaid attempt",
+    status: "open",
+    admin_note: null,
+    resolved_at: null,
+  });
+  assert(unpaidInsert.error, "Unpaid order return insert must be denied.");
+  await rrBuyer.rpc("cancel_order", { p_order: unpaidRrId });
+
+  // Undelivered order denied.
+  const undeliveredRrId = await placeRrOrder("undelivered");
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", undeliveredRrId);
+  await admin.from("shipments").upsert({
+    order_id: undeliveredRrId,
+    provider: "shiprocket",
+    status: "in_transit",
+    awb: "AWB-RR-1",
+    updated_at: new Date().toISOString(),
+  });
+  const undeliveredInsert = await rrBuyer.from("return_requests").insert({
+    order_id: undeliveredRrId,
+    user_id: rrUserId,
+    reason: "Undelivered attempt",
+    status: "open",
+    admin_note: null,
+    resolved_at: null,
+  });
+  assert(undeliveredInsert.error, "Undelivered order return insert must be denied.");
+
+  // Delivered >7d ago denied.
+  const staleRrId = await placeRrOrder("stale");
+  const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
+  await markPaidDelivered(staleRrId, eightDaysAgo);
+  const staleInsert = await rrBuyer.from("return_requests").insert({
+    order_id: staleRrId,
+    user_id: rrUserId,
+    reason: "Stale window attempt",
+    status: "open",
+    admin_note: null,
+    resolved_at: null,
+  });
+  assert(staleInsert.error, "Delivered >7d ago return insert must be denied.");
+
+  // Already returned order denied.
+  const alreadyReturnedId = await placeRrOrder("already-returned");
+  await markPaidDelivered(alreadyReturnedId);
+  const { error: markAlreadyReturnedError } = await other.rpc("mark_order_returned", {
+    p_order: alreadyReturnedId,
+  });
+  assert(!markAlreadyReturnedError, markAlreadyReturnedError?.message ?? "Could not mark fixture already returned.");
+  const alreadyReturnedInsert = await rrBuyer.from("return_requests").insert({
+    order_id: alreadyReturnedId,
+    user_id: rrUserId,
+    reason: "Already returned attempt",
+    status: "open",
+    admin_note: null,
+    resolved_at: null,
+  });
+  assert(alreadyReturnedInsert.error, "Already-returned order return insert must be denied.");
+
+  // Another user's order denied.
+  const foreignOrderInsert = await stranger.from("return_requests").insert({
+    order_id: eligibleOrderId,
+    user_id: strangerUserId,
+    reason: "Foreign hijack",
+    status: "open",
+    admin_note: null,
+    resolved_at: null,
+  });
+  assert(foreignOrderInsert.error, "Another user can insert a return request on someone else's order.");
+  const foreignAsOwner = await stranger.from("return_requests").insert({
+    order_id: eligibleOrderId,
+    user_id: rrUserId,
+    reason: "Foreign as owner user_id",
+    status: "open",
+    admin_note: null,
+    resolved_at: null,
+  });
+  assert(foreignAsOwner.error, "Another user can insert with the owner's user_id.");
+
+  // Owner SELECT; stranger + anon denied. Customer UPDATE/DELETE denied.
+  const { data: ownerSeesRr, error: ownerSeesRrError } = await rrBuyer
+    .from("return_requests")
+    .select("id, status")
+    .eq("id", eligibleInsert.id)
+    .maybeSingle();
+  assert(!ownerSeesRrError && ownerSeesRr?.id === eligibleInsert.id, ownerSeesRrError?.message ?? "Owner SELECT failed.");
+  const { data: strangerSeesRr } = await stranger
+    .from("return_requests")
+    .select("id")
+    .eq("id", eligibleInsert.id);
+  assert((strangerSeesRr ?? []).length === 0, "Another authenticated customer can SELECT owner return_requests.");
+  const anonRrSelect = await anonRrClient.from("return_requests").select("id").limit(5);
+  assert(
+    anonRrSelect.error || (anonRrSelect.data ?? []).length === 0,
+    "Anonymous visitors can SELECT return_requests.",
+  );
+  const ownerUpdate = await rrBuyer
+    .from("return_requests")
+    .update({ reason: "Hacked reason" })
+    .eq("id", eligibleInsert.id)
+    .select("id");
+  assert(
+    ownerUpdate.error || (ownerUpdate.data ?? []).length === 0,
+    "Customer UPDATE on return_requests must be denied.",
+  );
+  const { data: reasonAfterUpdate } = await admin
+    .from("return_requests")
+    .select("reason")
+    .eq("id", eligibleInsert.id)
+    .single();
+  assert(reasonAfterUpdate?.reason === "Arrived damaged", "Customer UPDATE must not change reason.");
+  const ownerDelete = await rrBuyer.from("return_requests").delete().eq("id", eligibleInsert.id).select("id");
+  assert(
+    ownerDelete.error || (ownerDelete.data ?? []).length === 0,
+    "Customer DELETE on return_requests must be denied.",
+  );
+  const { data: rrStillThere } = await admin
+    .from("return_requests")
+    .select("id")
+    .eq("id", eligibleInsert.id)
+    .maybeSingle();
+  assert(rrStillThere?.id === eligibleInsert.id, "Customer DELETE must leave the row.");
+
+  // Non-admin denied on admin RPCs.
+  const customerApprove = await rrBuyer.rpc("approve_return_request", {
+    p_request_id: eligibleInsert.id,
+    p_admin_note: null,
+  });
+  assert(customerApprove.error, "Customer must not approve_return_request.");
+  const customerReject = await rrBuyer.rpc("reject_return_request", {
+    p_request_id: eligibleInsert.id,
+    p_admin_note: null,
+  });
+  assert(customerReject.error, "Customer must not reject_return_request.");
+  const customerComplete = await rrBuyer.rpc("complete_return_request", {
+    p_request_id: eligibleInsert.id,
+    p_admin_note: null,
+  });
+  assert(customerComplete.error, "Customer must not complete_return_request.");
+
+  // Admin reject: marks rejected, no stock restore, no returned_at.
+  const rejectOrderId = await placeRrOrder("reject");
+  await markPaidDelivered(rejectOrderId);
+  const { data: rejectReq, error: rejectReqError } = await rrBuyer
+    .from("return_requests")
+    .insert({
+      order_id: rejectOrderId,
+      user_id: rrUserId,
+      reason: "Changed mind",
+      status: "open",
+      admin_note: null,
+      resolved_at: null,
+    })
+    .select("id")
+    .single();
+  assert(!rejectReqError && rejectReq, rejectReqError?.message ?? "Could not create reject fixture request.");
+  const { data: stockBeforeReject } = await admin.from("products").select("stock").eq("id", productId).single();
+  const rejectResult = await other.rpc("reject_return_request", {
+    p_request_id: rejectReq.id,
+    p_admin_note: "Not eligible",
+  });
+  assert(!rejectResult.error, rejectResult.error?.message ?? "Admin reject_return_request failed.");
+  assert(rejectResult.data?.ok === true, `reject should ok=true, saw ${JSON.stringify(rejectResult.data)}`);
+  assert(rejectResult.data?.status === "rejected", `reject status should be rejected, saw ${JSON.stringify(rejectResult.data)}`);
+  const { data: rejectedRow } = await admin
+    .from("return_requests")
+    .select("status, resolved_at, admin_note")
+    .eq("id", rejectReq.id)
+    .single();
+  assert(rejectedRow?.status === "rejected", `Row status should be rejected, saw ${rejectedRow?.status}.`);
+  assert(rejectedRow?.resolved_at, "Reject must set resolved_at.");
+  assert(rejectedRow?.admin_note === "Not eligible", `Reject admin_note mismatch, saw ${rejectedRow?.admin_note}.`);
+  const { data: stockAfterReject } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterReject.stock === stockBeforeReject.stock,
+    "Reject must not restore stock.",
+  );
+  const { data: rejectOrderRow } = await admin
+    .from("orders")
+    .select("returned_at")
+    .eq("id", rejectOrderId)
+    .single();
+  assert(rejectOrderRow?.returned_at == null, "Reject must leave orders.returned_at null.");
+
+  // Sibling isolation: after approved/completed on Order A, same customer can still insert on Order B.
+  const siblingAId = await placeRrOrder("sibling-a");
+  await markPaidDelivered(siblingAId);
+  const { data: siblingAReq, error: siblingAReqError } = await rrBuyer
+    .from("return_requests")
+    .insert({
+      order_id: siblingAId,
+      user_id: rrUserId,
+      reason: "Sibling A",
+      status: "open",
+      admin_note: null,
+      resolved_at: null,
+    })
+    .select("id")
+    .single();
+  assert(!siblingAReqError && siblingAReq, siblingAReqError?.message ?? "Could not create sibling A request.");
+  const approveSibling = await other.rpc("approve_return_request", {
+    p_request_id: siblingAReq.id,
+    p_admin_note: null,
+  });
+  assert(!approveSibling.error, approveSibling.error?.message ?? "Could not approve sibling A.");
+  const siblingBId = await placeRrOrder("sibling-b");
+  await markPaidDelivered(siblingBId);
+  const { data: siblingBReq, error: siblingBReqError } = await rrBuyer
+    .from("return_requests")
+    .insert({
+      order_id: siblingBId,
+      user_id: rrUserId,
+      reason: "Sibling B after A approved",
+      status: "open",
+      admin_note: null,
+      resolved_at: null,
+    })
+    .select("id, order_id, status")
+    .single();
+  assert(
+    !siblingBReqError && siblingBReq,
+    siblingBReqError?.message ?? "Customer must still insert on eligible Order B after Order A is approved.",
+  );
+  assert(siblingBReq.order_id === siblingBId, "Sibling B insert order_id mismatch.");
+
+  // Complete sibling A: mark_order_returned once; stock restore once; revenue exclusion; second complete no double restore.
+  const { data: stockBeforeComplete } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { data: revenueBefore } = await admin
+    .from("orders")
+    .select("id, total_cents, payment_status, status, returned_at")
+    .eq("id", siblingAId)
+    .single();
+  assert(revenueBefore?.payment_status === "paid", "Sibling A must be paid before complete.");
+  assert(revenueBefore?.returned_at == null, "Sibling A returned_at must be null before complete.");
+  const unitsBeforeComplete = await other.rpc("product_units_sold");
+  assert(!unitsBeforeComplete.error, unitsBeforeComplete.error?.message ?? "product_units_sold failed before complete.");
+  const rrTeaUnits = (rows) => {
+    const row = (rows ?? []).find((entry) => entry.product_id === productId);
+    return Number(row?.units ?? 0);
+  };
+  const unitsBaselineComplete = rrTeaUnits(unitsBeforeComplete.data);
+
+  const completeFirst = await other.rpc("complete_return_request", {
+    p_request_id: siblingAReq.id,
+    p_admin_note: "Restocked",
+  });
+  assert(!completeFirst.error, completeFirst.error?.message ?? "Admin complete_return_request failed.");
+  assert(completeFirst.data?.ok === true, `complete should ok=true, saw ${JSON.stringify(completeFirst.data)}`);
+  assert(completeFirst.data?.already === false, `first complete already should be false, saw ${JSON.stringify(completeFirst.data)}`);
+  assert(completeFirst.data?.status === "completed", `complete status should be completed, saw ${JSON.stringify(completeFirst.data)}`);
+  assert(completeFirst.data?.order_id === siblingAId, "complete must return order_id.");
+  assert(
+    completeFirst.data?.mark_order_returned?.ok === true,
+    `complete must call mark_order_returned once, saw ${JSON.stringify(completeFirst.data?.mark_order_returned)}`,
+  );
+
+  const { data: stockAfterComplete } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterComplete.stock === stockBeforeComplete.stock + rrQty,
+    `Complete should restore ${rrQty} units once, was ${stockBeforeComplete.stock}, now ${stockAfterComplete.stock}.`,
+  );
+  const { data: completedOrder } = await admin
+    .from("orders")
+    .select("returned_at, payment_status")
+    .eq("id", siblingAId)
+    .single();
+  assert(completedOrder?.returned_at != null, "Complete must set orders.returned_at.");
+  assert(completedOrder?.payment_status === "paid", "Complete must leave payment_status paid.");
+  const { data: completedReq } = await admin
+    .from("return_requests")
+    .select("status, resolved_at")
+    .eq("id", siblingAReq.id)
+    .single();
+  assert(completedReq?.status === "completed", `Request should be completed, saw ${completedReq?.status}.`);
+  assert(completedReq?.resolved_at, "Complete must set resolved_at.");
+
+  const unitsAfterComplete = await other.rpc("product_units_sold");
+  assert(!unitsAfterComplete.error, unitsAfterComplete.error?.message ?? "product_units_sold failed after complete.");
+  assert(
+    rrTeaUnits(unitsAfterComplete.data) === unitsBaselineComplete - rrQty,
+    `Returned order must drop out of product_units_sold (before ${unitsBaselineComplete}, after ${rrTeaUnits(unitsAfterComplete.data)}).`,
+  );
+
+  const completeSecond = await other.rpc("complete_return_request", {
+    p_request_id: siblingAReq.id,
+    p_admin_note: null,
+  });
+  assert(!completeSecond.error, completeSecond.error?.message ?? "Second complete_return_request failed.");
+  assert(
+    completeSecond.data?.already === true,
+    `Second complete should already=true (no double mark_order_returned), saw ${JSON.stringify(completeSecond.data)}`,
+  );
+  const { data: stockAfterSecondComplete } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterSecondComplete.stock === stockAfterComplete.stock,
+    `Second complete must not double-restore stock (was ${stockAfterComplete.stock}, now ${stockAfterSecondComplete.stock}).`,
+  );
+
+  // After completed on A, sibling B insert already succeeded above; also verify completed sibling still allows a fresh Order C.
+  const siblingCId = await placeRrOrder("sibling-c");
+  await markPaidDelivered(siblingCId);
+  const { data: siblingCReq, error: siblingCReqError } = await rrBuyer
+    .from("return_requests")
+    .insert({
+      order_id: siblingCId,
+      user_id: rrUserId,
+      reason: "Sibling C after A completed",
+      status: "open",
+      admin_note: null,
+      resolved_at: null,
+    })
+    .select("id, order_id")
+    .single();
+  assert(
+    !siblingCReqError && siblingCReq,
+    siblingCReqError?.message ?? "Customer must still insert on eligible Order C after Order A is completed.",
+  );
+  assert(siblingCReq.order_id === siblingCId, "Sibling C insert order_id mismatch.");
+
+  // Blocking active request on same order: approved sibling B cannot get a second open insert.
+  const approveSiblingB = await other.rpc("approve_return_request", {
+    p_request_id: siblingBReq.id,
+    p_admin_note: null,
+  });
+  assert(!approveSiblingB.error, approveSiblingB.error?.message ?? "Could not approve sibling B.");
+  const secondOnApproved = await rrBuyer.from("return_requests").insert({
+    order_id: siblingBId,
+    user_id: rrUserId,
+    reason: "Second on approved B",
+    status: "open",
+    admin_note: null,
+    resolved_at: null,
+  });
+  assert(secondOnApproved.error, "Active approved request must block a new open insert on the same order.");
+
+  await admin.from("return_requests").delete().eq("user_id", rrUserId);
+  await admin.from("orders").delete().eq("user_id", rrUserId);
+  await rrBuyer.from("cart_items").delete().eq("cart_id", rrCart.id);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+
   // Demote the desk account: pack reads of other people's orders must fail again.
   const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
   assert(!demoteError, demoteError?.message ?? "Could not demote the desk role.");
@@ -4465,6 +5065,7 @@ try {
   await admin.from("email_outbox").delete().like("idempotency_key", "order:%:failed");
 
   if (created.length > 0) {
+    await admin.from("return_requests").delete().in("user_id", created);
     await admin.from("wishlist_items").delete().in("user_id", created);
     await admin.from("customer_addresses").delete().in("user_id", created);
   }
