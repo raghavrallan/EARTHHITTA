@@ -137,35 +137,29 @@ export async function POST(request: Request) {
   }
   if (payment?.order_id && event.event === "payment.failed") {
     const supabase = createServiceClient();
-    const { data: failedOrder, error: failedFetchError } = await supabase
+    const { error: failError } = await supabase
+      .from("orders")
+      .update({ payment_status: "failed" })
+      .eq("razorpay_order_id", payment.order_id)
+      .eq("payment_status", "unpaid");
+
+    if (failError) {
+      console.error("[Webhook] Failed to mark payment as failed:", failError.message);
+      return NextResponse.json({ error: "Failed to mark payment as failed" }, { status: 500 });
+    }
+
+    // Best-effort failed mail after the status write. Never send for paid orders.
+    // Duplicate payment.failed webhooks enqueue at most once (order:{id}:failed).
+    const { data: failedOrder, error: failedLoadError } = await supabase
       .from("orders")
       .select("id, email, full_name, id_text, payment_status, status")
       .eq("razorpay_order_id", payment.order_id)
       .maybeSingle();
-
-    if (failedFetchError) {
-      console.error("[Webhook] Failed to fetch order for payment.failed:", failedFetchError.message);
-      return NextResponse.json({ error: "Database error" }, { status: 500 });
-    }
-
-    if (failedOrder) {
+    if (failedLoadError) {
+      console.error("[Webhook] Failed to load order for payment-failed email:", failedLoadError.message);
+    } else if (failedOrder) {
       const row = failedOrder as OrderEmailRow;
-      // Never send payment-failed mail for a paid order.
       if (row.payment_status !== "paid") {
-        if (row.payment_status === "unpaid") {
-          const { error: failError } = await supabase
-            .from("orders")
-            .update({ payment_status: "failed" })
-            .eq("id", row.id)
-            .eq("payment_status", "unpaid");
-
-          if (failError) {
-            console.error("[Webhook] Failed to mark payment as failed:", failError.message);
-            return NextResponse.json({ error: "Failed to mark payment as failed" }, { status: 500 });
-          }
-        }
-
-        // Idempotent key order:{id}:failed — duplicate webhooks enqueue at most once.
         await enqueueOrderPaymentFailedEmail(row);
       }
     }

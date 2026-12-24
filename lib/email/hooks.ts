@@ -4,12 +4,14 @@
  * never fail when the outbox write fails. Never logs recipients, payloads, or secrets.
  */
 
+// Relative import so feature-test stubs for `@/lib/email/outbox` (ops/email route)
+// do not replace this module's enqueue helper when the Razorpay webhook loads hooks.
 import {
   enqueueEmailOutbox,
   sanitizeEmailOutboxError,
   type EnqueueEmailOutboxInput,
   type EnqueueEmailOutboxResult,
-} from "@/lib/email/outbox";
+} from "./outbox.ts";
 
 export type OrderEmailKind = "confirmation" | "failed" | "expired";
 
