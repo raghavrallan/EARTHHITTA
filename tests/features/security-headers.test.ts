@@ -14,6 +14,7 @@ import {
   isSameOriginMutation,
   sanitizeNextPath,
   securityHeadersConfig,
+  supabaseCspSources,
 } from "../../lib/security-headers.ts";
 
 type FeatureStubControl = {
@@ -67,6 +68,14 @@ const envKeys = [
   "VERCEL",
 ] as const;
 
+function setEnv(key: (typeof envKeys)[number], value: string | undefined) {
+  if (value === undefined) {
+    delete process.env[key];
+    return;
+  }
+  process.env[key] = value;
+}
+
 const savedEnv = new Map<string, string | undefined>();
 
 function snapshotEnv() {
@@ -77,12 +86,7 @@ function snapshotEnv() {
 
 function restoreEnv() {
   for (const key of envKeys) {
-    const value = savedEnv.get(key);
-    if (value === undefined) {
-      delete process.env[key];
-    } else {
-      process.env[key] = value;
-    }
+    setEnv(key, savedEnv.get(key));
   }
 }
 
@@ -125,6 +129,20 @@ test("imageHostsFromEnv always includes Google LH3 and a Supabase hostname", () 
     "lh3.googleusercontent.com",
     "yagjnglohlhdazcabxvv.supabase.co",
   ]);
+
+  const fromLocalHttp = imageHostsFromEnv("http://127.0.0.1:54321");
+  assert.deepEqual(fromLocalHttp, ["lh3.googleusercontent.com"]);
+  assert.equal(fromLocalHttp.includes("127.0.0.1"), false);
+});
+
+test("supabaseCspSources adds the exact local HTTP origin and matching ws URL", () => {
+  const sources = supabaseCspSources("http://127.0.0.1:54321");
+  assert.equal(sources.img.includes("http://127.0.0.1:54321"), true);
+  assert.equal(sources.connect.includes("http://127.0.0.1:54321"), true);
+  assert.equal(sources.connect.includes("ws://127.0.0.1:54321"), true);
+  assert.equal(sources.img.includes("https://*.supabase.co"), true);
+  assert.equal(sources.connect.includes("https://*.supabase.co"), true);
+  assert.equal(sources.connect.includes("wss://*.supabase.co"), true);
 });
 
 // --- isSafeRedirectPath / sanitizeNextPath / safeNext ------------------------
@@ -132,6 +150,7 @@ test("imageHostsFromEnv always includes Google LH3 and a Supabase hostname", () 
 test("isSafeRedirectPath accepts in-app relative paths with query and hash", () => {
   assert.equal(isSafeRedirectPath("/account"), true);
   assert.equal(isSafeRedirectPath("/shop?tag=hair&page=2"), true);
+  assert.equal(isSafeRedirectPath("/shop?q=neem%20oil"), true);
   assert.equal(isSafeRedirectPath("/orders/abc#tracking"), true);
   assert.equal(isSafeRedirectPath("/reset-password"), true);
 });
@@ -172,6 +191,8 @@ test("sanitizeNextPath and safeNext return the caller fallback on rejected input
   assert.equal(sanitizeNextPath("//evil.example"), "/account");
   assert.equal(sanitizeNextPath("/%2f%2fevil.example", "/reset-password"), "/reset-password");
   assert.equal(sanitizeNextPath("/shop?tag=hair&page=2"), "/shop?tag=hair&page=2");
+  assert.equal(sanitizeNextPath("/shop?q=neem%20oil"), "/shop?q=neem%20oil");
+  assert.equal(safeNext("/shop?q=neem%20oil"), "/shop?q=neem%20oil");
   assert.equal(safeNext(undefined), "/account");
   assert.equal(safeNext("https://evil.example", "/reset-password"), "/reset-password");
   assert.equal(safeNext("/orders/abc#tracking"), "/orders/abc#tracking");
@@ -343,7 +364,41 @@ test("buildSecurityHeaders includes HSTS and upgrade-insecure-requests only when
   );
 });
 
+test("buildSecurityHeaders defaults HSTS to VERCEL=1 and omits it otherwise", () => {
+  setEnv("VERCEL", undefined);
+  const unset = headerMap(buildSecurityHeaders());
+  assert.equal(unset.has("Strict-Transport-Security"), false);
+  assert.equal(
+    (unset.get("Content-Security-Policy") ?? "").includes(
+      "upgrade-insecure-requests",
+    ),
+    false,
+  );
+
+  setEnv("VERCEL", "0");
+  const notOne = headerMap(buildSecurityHeaders());
+  assert.equal(notOne.has("Strict-Transport-Security"), false);
+  assert.equal(
+    (notOne.get("Content-Security-Policy") ?? "").includes(
+      "upgrade-insecure-requests",
+    ),
+    false,
+  );
+
+  setEnv("VERCEL", "1");
+  const onVercel = headerMap(buildSecurityHeaders());
+  assert.equal(
+    onVercel.get("Strict-Transport-Security"),
+    "max-age=63072000; includeSubDomains",
+  );
+  assert.match(
+    onVercel.get("Content-Security-Policy") ?? "",
+    /upgrade-insecure-requests/,
+  );
+});
+
 test("buildContentSecurityPolicy allows Razorpay, Supabase, fonts, analytics, and locks down object/base/form/frame-ancestors", () => {
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "http://127.0.0.1:54321";
   const csp = buildContentSecurityPolicy({
     includeHsts: false,
     imageHosts: ["lh3.googleusercontent.com", "custom-images.example"],
@@ -357,9 +412,12 @@ test("buildContentSecurityPolicy allows Razorpay, Supabase, fonts, analytics, an
   assert.match(csp, /img-src[^;]*https:\/\/lh3\.googleusercontent\.com/);
   assert.match(csp, /img-src[^;]*https:\/\/custom-images\.example/);
   assert.match(csp, /img-src[^;]*https:\/\/\*\.supabase\.co/);
+  assert.match(csp, /img-src[^;]*http:\/\/127\.0\.0\.1:54321/);
   assert.match(csp, /font-src[^;]*https:\/\/fonts\.gstatic\.com/);
   assert.match(csp, /connect-src[^;]*https:\/\/\*\.supabase\.co/);
   assert.match(csp, /connect-src[^;]*wss:\/\/\*\.supabase\.co/);
+  assert.match(csp, /connect-src[^;]*http:\/\/127\.0\.0\.1:54321/);
+  assert.match(csp, /connect-src[^;]*ws:\/\/127\.0\.0\.1:54321/);
   assert.match(csp, /connect-src[^;]*https:\/\/api\.razorpay\.com/);
   assert.match(csp, /connect-src[^;]*https:\/\/lumberjack\.razorpay\.com/);
   assert.match(csp, /connect-src[^;]*https:\/\/vitals\.vercel-insights\.com/);
