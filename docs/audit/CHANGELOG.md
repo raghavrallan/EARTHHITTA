@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3G.1 — Security headers, CSP, redirect & CSRF audit)
+
+- Pure helpers in `lib/security-headers.ts`: `buildSecurityHeaders` / `buildContentSecurityPolicy` / `buildPermissionsPolicy`, `sanitizeNextPath` / `isSafeRedirectPath`, and `isSameOriginMutation`. Wired via `next.config.ts` `async headers()` for `/(.*)` (Vercel Hobby). `vercel.json` `git.deploymentEnabled` + `ignoreCommand` left intact.
+- Enforceable CSP (not Report-Only) allows Razorpay Checkout.js / API / lumberjack + frames, Supabase `https`/`wss` `*.supabase.co`, allow-listed image hosts from `images.remotePatterns`, Google Material Symbols fonts, Vercel Analytics / Speed Insights, and `'self' 'unsafe-inline'` for Next 16 hydration + Tailwind 4. Also `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`. HSTS `max-age=63072000; includeSubDomains` when `VERCEL=1` or production.
+- Redirect allow-list hardened (protocol-relative, absolute, backslash, scheme, control/CR-LF, encoded `//`). `safeNext` delegates to `sanitizeNextPath`; `proxy.ts` writes `?next=` through the same helper.
+- CSRF / Origin posture: `POST /api/cart` and `POST /api/newsletter` require same-origin Origin or Referer (403). Bearer/HMAC routes (`/api/ops/jobs`, `/api/ops/email`, Razorpay webhook, newsletter unsubscribe) already use `timingSafeEqual` — audited, unchanged. Supabase leaked-password protection skipped (Pro).
+- Docs: `docs/SECURITY.md` (new), README link, FEATURE_MAP (`security-headers` as `built`; test monitor owns tests), APPLICATION_ARCHITECTURE, BUGS, CHANGELOG. No migration. No `tests/` edits.
+
 ## 2026-12-24 (Phase 3 PR 3F.5 — Desk phone layout, a11y labels & orphan product-images cleanup)
 
 - Mobile desk nav wraps (`flex-wrap`) so destinations are not clipped off-screen. `/admin/orders`, `/admin/products`, and `/admin/operations` stack as cards under `md` so Fulfill/Cancel/Edit stay tappable without horizontal clip.

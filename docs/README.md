@@ -16,6 +16,7 @@ Start here, then read the document that matches the question.
 | What is in the database? | [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) |
 | How do I run Supabase? | [SUPABASE_CONFIGURATION.md](SUPABASE_CONFIGURATION.md) |
 | Who can do what? | [AUTHENTICATION_AND_AUTHORIZATION.md](AUTHENTICATION_AND_AUTHORIZATION.md) |
+| Security headers, CSP, redirects, CSRF? | [SECURITY.md](SECURITY.md) |
 | Which server actions exist? | [API_AND_SERVICE_DOCUMENTATION.md](API_AND_SERVICE_DOCUMENTATION.md) |
 | How do I import the HTTP routes into Apidog? | [apidog/earthhitta.openapi.json](apidog/earthhitta.openapi.json) |
 | What are the store rules? | [BUSINESS_LOGIC.md](BUSINESS_LOGIC.md) |

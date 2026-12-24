@@ -10,8 +10,8 @@ Server Actions are not in that file. Next.js posts them as a flight body with an
 | --- | --- | --- |
 | GET | `/api/home` | Published home content from Postgres. |
 | GET | `/api/cart` | The signed-in bag and quote. Empty when signed out. |
-| POST | `/api/cart` | `{ productId, quantity? }`. 401 when signed out. |
-| POST | `/api/newsletter` | `{ email }`. 400 for a bad address. Duplicate returns `{ created: false }`. |
+| POST | `/api/cart` | `{ productId, quantity? }`. Requires same-origin `Origin` or `Referer` (403 otherwise). 401 when signed out. |
+| POST | `/api/newsletter` | `{ email }`. Requires same-origin `Origin` or `Referer` (403 otherwise). 400 for a bad address. Duplicate returns `{ created: false }`. |
 | GET/POST | `/api/newsletter/unsubscribe` | Signed token query/body (`token`). HMAC-SHA256 with env **name** `NEWSLETTER_UNSUBSCRIBE_SECRET`; missing/malformed/tampered → 400 clean HTML (no secrets). Valid token sets `unsubscribed_at` via service-role client (idempotent; unknown email does not leak). |
 | GET | `/admin/newsletter/export` | Admin session required (`requireAdmin()`). CSV of the filtered harvest list (`status`, `q`); formula-risk cells escaped; `text/csv; charset=utf-8`, attachment `newsletter-subscribers.csv`, `Cache-Control: no-store`. |
 | POST | `/api/razorpay/webhook` | Checks `X-Razorpay-Signature`. `payment.captured` sets `payment_status` to `paid`, best-effort enqueues `order_confirmation` (`order:{id}:confirmation`) via `lib/email/hooks.ts`, then queues `book_shipment`. `payment.failed` sets `failed` on an unpaid match, best-effort enqueues `payment_failed` only when the order is still `placed` and `failed`, and does not queue a courier. Enqueue failures never change the webhook `{ ok: true }` ack on those paths. DB failures return a plain error body (no `details` / Postgres message); details are logged server-side. |

@@ -187,7 +187,7 @@ alter table public.orders alter column user_id drop not null;
 
 ### Verified Safe (Not Bugs)
 
-**BUG-001 (CSRF)**: Next.js Server Actions provide Origin validation. No custom tokens needed.
+**BUG-001 (CSRF)**: Next.js Server Actions provide Origin validation. No custom tokens needed. **Follow-up (3G.1):** cookie/public JSON mutations `POST /api/cart` and `POST /api/newsletter` lacked Origin/Referer checks; fixed with `isSameOriginMutation` (403). Cron/webhook/unsubscribe stay on bearer/HMAC.
 
 **BUG-006 (XSS)**: All content rendered via React JSX auto-escaping. No dangerouslySetInnerHTML, no markdown parsers.
 
