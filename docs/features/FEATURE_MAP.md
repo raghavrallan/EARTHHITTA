@@ -368,9 +368,9 @@ assertion: HTML responses send nosniff, Referrer-Policy, Permissions-Policy, X-F
 
 ```feature
 id: rls-audit
-status: built
+status: tested
 code: lib/rls-audit.ts, supabase/migrations/20261225020000_rls_security_definer_hardening.sql, docs/SECURITY.md
-test:
+test: tests/features/rls-audit.test.ts
 assertion: Phase 3 table access matrix and every public SECURITY DEFINER function pin search_path with PUBLIC execute revoked; catalog expectations and hardened set_return_requests_updated_at revoke are exported for the stacked pnpm test:db negative RLS PR.
 ```
 
