@@ -1,7 +1,8 @@
 # Database schema
 
 Migrations live in `supabase/migrations/`. Catalog seed: `supabase/seed.sql`.  
-Newer local-only files (including `20261224000000_journal_posts_author.sql`, `20261224010000_collections_headline.sql`, and `20261224120000_order_refund_notes.sql`) are applied on the hosted database by owner/devops after merge. This repo runs migrations only on the local stack.
+Hosted apply is owner/devops (`npx supabase db push`, or `npx supabase db push --include-all` when pending versions are out of order—see [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md)). Newer files include `20261224000000_journal_posts_author.sql`, `20261224010000_collections_headline.sql`, and `20261224120000_order_refund_notes.sql`. This repo runs migrations only on the local stack from CI.
+
 
 Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. Catalog tables use `uuid` plus a unique `slug`.
 
@@ -11,23 +12,24 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 | --- | --- | --- |
 | `profiles` | One row per `auth.users` id | `role` is `customer` or `admin` |
 | `store_settings` | Single row `id = 1` | Announcement (may include `{{minimum_order}}`), shipping, `minimum_order_cents`, tax, low-stock threshold, currency `INR`, sanctuary and footer copy |
-| `collections` | Tea, face, hair | Public. Optional `headline` is the collection page h1; `name` stays the nav label. |
+| `collections` | Tea, face, hair | Public. Optional `headline` is the collection page h1; `name` stays the nav label (`20261224010000_collections_headline.sql`) |
 | `products` | Formulations | `published`, `stock`, `price_cents`, `weight_grams` (default 250). Nullable `ritual_steps` and `results_panel` jsonb for the PDP |
 | `product_images` | PDP gallery | `product_id`, https `url` (host allow-list: `lh3.googleusercontent.com` or `*.supabase.co`), `alt`, `sort_order`. Read when the parent product is published (or caller is admin); admin write |
 | `product_variants` | PDP vessel / size options | `label`, `price_cents`, `sku`, `sort_order`, `active`. Read when the parent is published and the row is active (or caller is admin). Display-only; cart and stock stay on `products` |
-| `product_reviews` | One review per user per product | Written only by `submit_review` |
+| `product_reviews` | One review per user per product | Written only by `submit_review`. Desk moderation calls `delete_review` |
 | `botanicals` | Ingredient cards | Public seed has six Stitch botanicals including Amla |
 | `craft_steps` | Home method section | Public |
 | `editorial_pages` | Story, policies, home section copy | Ingredients title is the Living Pharmacopoeia line; `extra` jsonb for hero and philosophy fields |
-| `journal_posts` | Essays | `published`; seed `published_at` puts the three flagship home teasers first. Optional `author` byline for article screens. |
+| `journal_posts` | Essays | `published`; seed `published_at` puts the three flagship home teasers first. Optional `author` byline (`20261224000000_journal_posts_author.sql`) |
 | `seo_entries` | Path, title, description | Public read |
 | `carts` | One per profile | Created with the profile |
 | `cart_items` | Product and quantity | Unique per cart and product |
 | `orders` | Address snapshot, phone, and totals | Status `placed`, `fulfilled`, `cancelled`, `expired`. Payment `unpaid`, `paid`, `failed`. `phone` is required on new checkout rows and null on older ones. `razorpay_order_id`, `razorpay_payment_id`, `idempotency_key`, `expired_at`. Generated `id_text` (`id::text`) for admin desk ilike search (`20261210180000_orders_id_text.sql`) |
 | `order_items` | Name and unit price at purchase | Survives later price edits |
+| `order_attempts` | Rate-limit ledger | Internal rows written by `check_order_rate_limit` inside `place_order` (5 attempts per buyer per 10 minutes). No public write policies; accessed via the function (`20261209200000_idempotency_expiry_rate_limit.sql`) |
 | `order_refund_notes` | Manual / out-of-band refund ledger | `amount_paise` (> 0), `note` (trimmed non-empty), optional `created_by` (`on delete set null`), `created_at`. Index `(order_id, created_at desc)`. Admin select + insert only via `is_admin()`; no anon/customer access; no update/delete policies. Does not call Razorpay (`20261224120000_order_refund_notes.sql`) |
 | `newsletter_subscribers` | Email | Unique lowercased email |
-| `shipments` | One courier row per order | Provider `shiprocket`. Status `queued` through `failed` |
+| `shipments` | One courier row per order | Provider `shiprocket`. Status `queued` through `failed` (plus `cancelled` after unpaid cancel hygiene). Customers do not select this table |
 | `ops_jobs` | Background work | `book_shipment` and `sync_tracking`. Claimed with `for update skip locked` |
 | `storage.buckets` / `storage.objects` | Object storage | Bucket `product-images` (`20261216193240_product_images_bucket.sql`): public bucket (HTTPS public URLs), 5 MB, MIME jpeg/png/webp/avif; admin-only insert/update/delete; SELECT dropped (`20261216193245`) then restored admin-only (`20261216193400` via `is_admin()`) |
 
@@ -38,12 +40,13 @@ Money is integer cents. Identifiers on orders, carts, and profiles are `uuid`. C
 | `is_admin()` | Policies | True when the session profile is admin |
 | `handle_new_user()` | Auth trigger | Inserts a customer profile and a cart |
 | `cart_quote()` | Signed-in user | Subtotal, shipping, tax, total |
-| `place_order(text × 7)` | Signed-in user | Address plus a phone with at least 10 digits. Writes the order, the phone, and the price snapshot, moves stock, clears the bag, and leaves `payment_status` `unpaid`. Execute is granted to `authenticated` only. The previous 6-argument function is dropped. |
-| `cancel_order(uuid)` | Owner of a placed unpaid order, or admin | Restores stock; refuses paid; allows only non-blocking pre-booking shipments (`queued`/`failed`, null awb); marks those pre-booking shipment rows `cancelled` |
+| `check_order_rate_limit(uuid)` | Internal (from `place_order`) | Enforces 5 orders per buyer per 10 minutes via `order_attempts`. Execute revoked from PUBLIC / anon / authenticated |
+| `place_order(text × 8)` | Signed-in user | Address (6) + phone + `p_idempotency_key`. Checks rate limit and minimum order, writes the order / phone / price snapshot, moves stock, clears the bag, leaves `payment_status` `unpaid`. Same `(user_id, idempotency_key)` returns the existing order. Execute granted to `authenticated` only (7-arg overload dropped) |
+| `cancel_order(uuid)` | Owner of a placed unpaid order, or admin | Restores stock; refuses paid; allows only non-blocking pre-booking shipments (`queued`/`failed`, null awb); marks those pre-booking shipment rows `cancelled` (`20261210120000_cancel_order_nonblocking_shipment.sql`) |
 | `get_own_order_shipment(uuid)` | Authenticated owner of the order | Returns one row: `status`, `courier`, `awb` for the latest shipment on that order (`created_at` desc). Ownership via `auth.uid()` join—never trusts a caller user id. Does not return `last_error` or `label_url`. `SECURITY DEFINER`, fixed `search_path`, PUBLIC/anon execute revoked (`20261217110000_customer_order_shipment.sql`). No owner select policy on `shipments`. |
 | `fulfill_order(uuid)` | Admin | Moves `placed`+`paid` to `fulfilled` |
 | `submit_review(...)` | Buyer | Inserts one review |
-| `delete_review(uuid)` | Author or admin | Removes a review |
+| `delete_review(uuid)` | Author or admin | Removes a review (hard delete; desk `/admin/reviews` uses this) |
 | `list_reviews(...)` | Public | Review text and display name, not email |
 | `set_customer_role(uuid, text)` | Admin | Changes a role, and refuses to demote the last admin |
 | `product_units_sold()` | Admin | Units sold per product where `payment_status = paid` and `status <> cancelled` (same `isPaidRevenueOrder` rule as desk revenue / spentCents; `SECURITY DEFINER`, fixed `search_path`, PUBLIC execute revoked) |
