@@ -13,7 +13,7 @@ Server Actions are not in that file. Next.js posts them as a flight body with an
 | POST | `/api/cart` | `{ productId, quantity? }`. 401 when signed out. |
 | POST | `/api/newsletter` | `{ email }`. 400 for a bad address. Duplicate returns `{ created: false }`. |
 | POST | `/api/razorpay/webhook` | Checks `X-Razorpay-Signature`. `payment.captured` sets `payment_status` to `paid` and queues `book_shipment`. `payment.failed` sets `failed` on an unpaid match and does not queue a courier. DB failures return a plain error body (no `details` / Postgres message); details are logged server-side. |
-| POST | `/api/ops/jobs` | Bearer `JOBS_SECRET`. Claims up to 10 jobs and runs them. Returns `{ claimed, done, retried }`. |
+| POST | `/api/ops/jobs` | Bearer `CRON_SECRET` or `JOBS_SECRET`. Claims up to 10 jobs and runs them. Returns `{ claimed, done, retried }`. Missing/bad bearer → 401. Unhandled runner failure → 500 with `{ error: "Failed to process ops jobs" }` only (no Postgres/`error.message` leak; logged server-side). |
 | GET | `/auth/callback` | Browser redirect. Exchanges the email `code` and sends the person to `next`. |
 | GET | `/admin/orders/export` | Admin session required (`requireAdmin()`). CSV of the filtered orders desk set (`status`, `q`, `from`, `to`; each blank or invalid date end is open on that side, both blank = no date limit; reversed ends swap). Uses the same `applyOrdersDateWindow` helper as `/admin/orders`. Pack columns include email and address; `fetchAllCsvRows` pages the full filtered set with stable `created_at, id` order past PostgREST max_rows; order-item reads are paged per id chunk; formula-risk cells are escaped. The orders list page itself uses `lib/desk-helpers` (`DESK_PAGE_SIZE` 100), not this CSV pager. |
 

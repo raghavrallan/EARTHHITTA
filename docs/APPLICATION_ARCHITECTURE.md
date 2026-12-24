@@ -5,6 +5,7 @@ Next.js 16 App Router, React Server Components, TypeScript, Tailwind 4, pnpm. Su
 ```
 app/                routes, loading and error UI, route handlers
 components/         storefront and admin presentation
+app/admin/error.tsx desk-scoped error boundary (section name + retry; storefront `app/error.tsx` unchanged)
 app/admin/orders/   orders list + `[id]` pack slip and manual refund notes (`detail.ts` / `refund-notes.ts` loaders; print hides desk chrome and the refund section)
 lib/supabase/       browser, cookie, and public clients
 lib/queries/        server reads
