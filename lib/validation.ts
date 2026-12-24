@@ -42,6 +42,95 @@ export const addressSchema = z.object({
     .refine((value) => value.replace(/\D/g, "").length >= 10, "Enter a phone number with at least 10 digits."),
 });
 
+/** Digits-only length after stripping non-digits (checkout / Shiprocket / customer_addresses). */
+export function customerAddressPhoneDigits(phone: string): number {
+  return phone.replace(/\D/g, "").length;
+}
+
+/** True when the phone has at least 10 digits after stripping non-digits. */
+export function isValidCustomerAddressPhone(phone: string): boolean {
+  return customerAddressPhoneDigits(phone) >= 10;
+}
+
+const customerAddressLabelSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a label.")
+  .max(40, "Keep the label under 40 characters.");
+
+/** Create a saved customer address (Phase 3C.1). */
+export const customerAddressCreateSchema = addressSchema.extend({
+  label: customerAddressLabelSchema.default("Home"),
+  isDefault: z.boolean().optional().default(false),
+});
+
+/** Update a saved customer address. */
+export const customerAddressUpdateSchema = customerAddressCreateSchema.extend({
+  addressId: z.uuid(),
+});
+
+/** Delete a saved customer address. */
+export const customerAddressDeleteSchema = z.object({
+  addressId: z.uuid(),
+});
+
+/** Set a saved customer address as the default. */
+export const customerAddressSetDefaultSchema = z.object({
+  addressId: z.uuid(),
+});
+
+/** Parse create form fields from FormData-like values. */
+export function parseCustomerAddressCreateInput(input: {
+  label?: unknown;
+  fullName?: unknown;
+  line1?: unknown;
+  city?: unknown;
+  region?: unknown;
+  postalCode?: unknown;
+  country?: unknown;
+  phone?: unknown;
+  isDefault?: unknown;
+}) {
+  return customerAddressCreateSchema.safeParse({
+    label: input.label ?? "Home",
+    fullName: input.fullName,
+    line1: input.line1,
+    city: input.city,
+    region: input.region,
+    postalCode: input.postalCode,
+    country: input.country ?? "India",
+    phone: input.phone,
+    isDefault: input.isDefault === true || input.isDefault === "on" || input.isDefault === "true",
+  });
+}
+
+/** Parse update form fields from FormData-like values. */
+export function parseCustomerAddressUpdateInput(input: {
+  addressId?: unknown;
+  label?: unknown;
+  fullName?: unknown;
+  line1?: unknown;
+  city?: unknown;
+  region?: unknown;
+  postalCode?: unknown;
+  country?: unknown;
+  phone?: unknown;
+  isDefault?: unknown;
+}) {
+  return customerAddressUpdateSchema.safeParse({
+    addressId: input.addressId,
+    label: input.label ?? "Home",
+    fullName: input.fullName,
+    line1: input.line1,
+    city: input.city,
+    region: input.region,
+    postalCode: input.postalCode,
+    country: input.country ?? "India",
+    phone: input.phone,
+    isDefault: input.isDefault === true || input.isDefault === "on" || input.isDefault === "true",
+  });
+}
+
 export const reviewSchema = z.object({
   productId: z.uuid(),
   rating: z.coerce.number().int().min(1).max(5),

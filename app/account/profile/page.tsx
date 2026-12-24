@@ -80,7 +80,15 @@ async function Profile({ searchParams }: { searchParams: Promise<{ notice?: stri
 
         <div className="flex flex-col gap-6">
           <section className="border border-outline-variant/80 bg-surface-low p-5">
-            <h2 className="font-display text-headline-sm text-primary">Delivery</h2>
+            <div className="flex items-baseline justify-between gap-4">
+              <h2 className="font-display text-headline-sm text-primary">Delivery</h2>
+              <Link
+                href="/account/addresses"
+                className="font-body text-body text-primary underline-offset-4 hover:underline"
+              >
+                Saved addresses
+              </Link>
+            </div>
             {latest ? (
               <p className="mt-3 font-body text-body text-on-surface">
                 {latest.fullName}
@@ -95,7 +103,7 @@ async function Profile({ searchParams }: { searchParams: Promise<{ notice?: stri
               </p>
             ) : (
               <p className="mt-3 font-body text-body text-on-surface-variant">
-                An address is kept when you place an order.
+                Save addresses for checkout, or an address is kept when you place an order.
               </p>
             )}
           </section>

@@ -3789,6 +3789,396 @@ try {
   await p3b4Buyer.from("cart_items").delete().eq("cart_id", p3b4Cart.id);
   await admin.from("products").update({ stock: startingStock }).eq("id", productId);
 
+  // Phase 3 PR 3C.1: customer_addresses schema, one-default invariant, owner-only RLS, set_default RPC.
+  const setDefaultAddressFn = "public.set_default_customer_address(uuid)";
+  const setDefaultProsecdef = pgScalar(`
+    SELECT prosecdef::text
+    FROM pg_proc
+    WHERE oid = '${setDefaultAddressFn}'::regprocedure
+  `);
+  assert(
+    setDefaultProsecdef === "t" || setDefaultProsecdef === "true",
+    `set_default_customer_address must be SECURITY DEFINER, saw '${setDefaultProsecdef}'.`,
+  );
+  const setDefaultSearchPath = pgScalar(`
+    SELECT coalesce(array_to_string(proconfig, ','), '')
+    FROM pg_proc
+    WHERE oid = '${setDefaultAddressFn}'::regprocedure
+  `);
+  assert(
+    setDefaultSearchPath.toLowerCase().includes("search_path=public") ||
+      setDefaultSearchPath.toLowerCase().includes("search_path = public"),
+    `set_default_customer_address must pin search_path, saw '${setDefaultSearchPath}'.`,
+  );
+  const setDefaultPublicExec = pgScalar(`
+    SELECT has_function_privilege('public', '${setDefaultAddressFn}', 'EXECUTE')::text
+  `);
+  assert(
+    setDefaultPublicExec === "f" || setDefaultPublicExec === "false",
+    `PUBLIC must not EXECUTE set_default_customer_address, saw '${setDefaultPublicExec}'.`,
+  );
+  const setDefaultAnonExec = pgScalar(`
+    SELECT has_function_privilege('anon', '${setDefaultAddressFn}', 'EXECUTE')::text
+  `);
+  assert(
+    setDefaultAnonExec === "f" || setDefaultAnonExec === "false",
+    `anon must not EXECUTE set_default_customer_address, saw '${setDefaultAnonExec}'.`,
+  );
+  const setDefaultAuthExec = pgScalar(`
+    SELECT has_function_privilege('authenticated', '${setDefaultAddressFn}', 'EXECUTE')::text
+  `);
+  assert(
+    setDefaultAuthExec === "t" || setDefaultAuthExec === "true",
+    `authenticated must EXECUTE set_default_customer_address, saw '${setDefaultAuthExec}'.`,
+  );
+
+  const clearDefaultsFn = "public.customer_addresses_clear_other_defaults()";
+  const clearDefaultsPublicExec = pgScalar(`
+    SELECT has_function_privilege('public', '${clearDefaultsFn}', 'EXECUTE')::text
+  `);
+  assert(
+    clearDefaultsPublicExec === "f" || clearDefaultsPublicExec === "false",
+    `PUBLIC must not EXECUTE customer_addresses_clear_other_defaults, saw '${clearDefaultsPublicExec}'.`,
+  );
+  const clearDefaultsAnonExec = pgScalar(`
+    SELECT has_function_privilege('anon', '${clearDefaultsFn}', 'EXECUTE')::text
+  `);
+  assert(
+    clearDefaultsAnonExec === "f" || clearDefaultsAnonExec === "false",
+    `anon must not EXECUTE customer_addresses_clear_other_defaults, saw '${clearDefaultsAnonExec}'.`,
+  );
+  const clearDefaultsAuthExec = pgScalar(`
+    SELECT has_function_privilege('authenticated', '${clearDefaultsFn}', 'EXECUTE')::text
+  `);
+  assert(
+    clearDefaultsAuthExec === "f" || clearDefaultsAuthExec === "false",
+    `authenticated must not EXECUTE customer_addresses_clear_other_defaults, saw '${clearDefaultsAuthExec}'.`,
+  );
+
+  const updatedAtFn = "public.set_customer_addresses_updated_at()";
+  const updatedAtPublicExec = pgScalar(`
+    SELECT has_function_privilege('public', '${updatedAtFn}', 'EXECUTE')::text
+  `);
+  assert(
+    updatedAtPublicExec === "f" || updatedAtPublicExec === "false",
+    `PUBLIC must not EXECUTE set_customer_addresses_updated_at, saw '${updatedAtPublicExec}'.`,
+  );
+
+  const addressTableExists = pgScalar(`
+    SELECT to_regclass('public.customer_addresses') IS NOT NULL
+  `);
+  assert(
+    addressTableExists === "t" || addressTableExists === "true",
+    "customer_addresses table must exist.",
+  );
+  const addressRls = pgScalar(`
+    SELECT relrowsecurity::text
+    FROM pg_class
+    WHERE oid = 'public.customer_addresses'::regclass
+  `);
+  assert(
+    addressRls === "t" || addressRls === "true",
+    `customer_addresses must enable RLS, saw '${addressRls}'.`,
+  );
+  const oneDefaultIndex = pgScalar(`
+    SELECT indexdef
+    FROM pg_indexes
+    WHERE schemaname = 'public'
+      AND indexname = 'customer_addresses_one_default_per_user'
+  `);
+  assert(
+    /unique/i.test(oneDefaultIndex) && /is_default/i.test(oneDefaultIndex),
+    `customer_addresses_one_default_per_user must be a partial unique index on is_default, saw '${oneDefaultIndex}'.`,
+  );
+  const phoneCheck = pgScalar(`
+    SELECT pg_get_constraintdef(oid)
+    FROM pg_constraint
+    WHERE conrelid = 'public.customer_addresses'::regclass
+      AND conname = 'customer_addresses_phone_digits_chk'
+  `);
+  assert(
+    />= 10/.test(phoneCheck),
+    `customer_addresses_phone_digits_chk must require >= 10 digits, saw '${phoneCheck}'.`,
+  );
+
+  const buyerUserId = created[0];
+  const otherUserId = created[1];
+  const addressBase = {
+    label: "Home",
+    full_name: "Buyer Test",
+    line1: "12 Spice Lane",
+    city: "Kochi",
+    region: "Kerala",
+    postal_code: "682001",
+    country: "India",
+    phone: "9000000001",
+    is_default: false,
+  };
+
+  const shortPhoneInsert = await buyer.from("customer_addresses").insert({
+    ...addressBase,
+    user_id: buyerUserId,
+    phone: "123456789",
+  });
+  assert(shortPhoneInsert.error, "Phone with fewer than 10 digits must be rejected.");
+  assert(
+    /phone|check|digits|violates/i.test(String(shortPhoneInsert.error.message)),
+    `Short-phone error should mention the check, got: ${shortPhoneInsert.error.message}`,
+  );
+
+  const blankLabelInsert = await buyer.from("customer_addresses").insert({
+    ...addressBase,
+    user_id: buyerUserId,
+    label: "   ",
+  });
+  assert(blankLabelInsert.error, "Blank label must be rejected.");
+
+  const { data: ownAddress, error: ownAddressError } = await buyer
+    .from("customer_addresses")
+    .insert({
+      ...addressBase,
+      user_id: buyerUserId,
+      label: "Home",
+      is_default: true,
+    })
+    .select("id, user_id, is_default, phone, label")
+    .single();
+  assert(!ownAddressError && ownAddress, ownAddressError?.message ?? "Owner insert of customer_addresses failed.");
+  assert(ownAddress.user_id === buyerUserId, "Inserted address user_id mismatch.");
+  assert(ownAddress.is_default === true, "First owner address should stay default.");
+  assert(ownAddress.phone === "9000000001", `Phone mismatch, saw ${ownAddress.phone}.`);
+
+  const { data: secondAddress, error: secondAddressError } = await buyer
+    .from("customer_addresses")
+    .insert({
+      ...addressBase,
+      user_id: buyerUserId,
+      label: "Studio",
+      phone: "+91 90000 00002",
+      is_default: true,
+    })
+    .select("id, is_default, label")
+    .single();
+  assert(
+    !secondAddressError && secondAddress,
+    secondAddressError?.message ?? "Second owner insert with is_default failed.",
+  );
+  assert(secondAddress.is_default === true, "Newly defaulted address should be default.");
+  const { data: buyerDefaults, error: buyerDefaultsError } = await buyer
+    .from("customer_addresses")
+    .select("id, is_default, label")
+    .eq("user_id", buyerUserId)
+    .eq("is_default", true);
+  assert(!buyerDefaultsError, buyerDefaultsError?.message ?? "Could not list default addresses.");
+  assert(
+    (buyerDefaults ?? []).length === 1,
+    `Owner must have exactly one default, saw ${(buyerDefaults ?? []).length}.`,
+  );
+  assert(
+    buyerDefaults[0].id === secondAddress.id,
+    "Clear-other-defaults trigger must leave only the newest default.",
+  );
+  const { data: firstAfterDefault } = await buyer
+    .from("customer_addresses")
+    .select("id, is_default")
+    .eq("id", ownAddress.id)
+    .single();
+  assert(firstAfterDefault?.is_default === false, "Previous default must be cleared by the trigger.");
+
+  const { data: thirdAddress, error: thirdAddressError } = await buyer
+    .from("customer_addresses")
+    .insert({
+      ...addressBase,
+      user_id: buyerUserId,
+      label: "Warehouse",
+      phone: "9000000003",
+      is_default: false,
+    })
+    .select("id, is_default")
+    .single();
+  assert(!thirdAddressError && thirdAddress, thirdAddressError?.message ?? "Third owner insert failed.");
+
+  const { error: setDefaultError } = await buyer.rpc("set_default_customer_address", {
+    p_address_id: thirdAddress.id,
+  });
+  assert(!setDefaultError, setDefaultError?.message ?? "Owner set_default_customer_address failed.");
+  const { data: afterSetDefault, error: afterSetDefaultError } = await buyer
+    .from("customer_addresses")
+    .select("id, is_default")
+    .eq("user_id", buyerUserId)
+    .order("created_at", { ascending: true });
+  assert(!afterSetDefaultError, afterSetDefaultError?.message ?? "Could not re-list addresses after set-default.");
+  const defaultsAfterRpc = (afterSetDefault ?? []).filter((row) => row.is_default);
+  assert(defaultsAfterRpc.length === 1, `RPC must leave one default, saw ${defaultsAfterRpc.length}.`);
+  assert(defaultsAfterRpc[0].id === thirdAddress.id, "RPC must mark the requested address as default.");
+
+  const { data: updatedOwn, error: updateOwnError } = await buyer
+    .from("customer_addresses")
+    .update({ line1: "99 Garden Road", city: "Alleppey" })
+    .eq("id", ownAddress.id)
+    .select("id, line1, city, updated_at, created_at")
+    .single();
+  assert(!updateOwnError && updatedOwn, updateOwnError?.message ?? "Owner update failed.");
+  assert(updatedOwn.line1 === "99 Garden Road", `line1 not updated, saw ${updatedOwn.line1}.`);
+  assert(updatedOwn.city === "Alleppey", `city not updated, saw ${updatedOwn.city}.`);
+  assert(
+    new Date(updatedOwn.updated_at).getTime() >= new Date(updatedOwn.created_at).getTime(),
+    "updated_at trigger should keep updated_at at or after created_at.",
+  );
+
+  const { data: buyerListed, error: buyerListedError } = await buyer
+    .from("customer_addresses")
+    .select("id")
+    .eq("user_id", buyerUserId);
+  assert(!buyerListedError, buyerListedError?.message ?? "Owner select failed.");
+  assert((buyerListed ?? []).length === 3, `Owner should see 3 rows, saw ${(buyerListed ?? []).length}.`);
+
+  const { data: otherSeesBuyer, error: otherSeesBuyerError } = await other
+    .from("customer_addresses")
+    .select("id, full_name, phone")
+    .eq("user_id", buyerUserId);
+  assert(
+    otherSeesBuyerError || (otherSeesBuyer ?? []).length === 0,
+    "Another signed-in user can read the owner's customer_addresses.",
+  );
+  const otherInsertAsBuyer = await other.from("customer_addresses").insert({
+    ...addressBase,
+    user_id: buyerUserId,
+    label: "Hijack",
+    phone: "9000000099",
+  });
+  assert(otherInsertAsBuyer.error, "Another user can insert a row with the owner's user_id.");
+  const otherUpdateBuyer = await other
+    .from("customer_addresses")
+    .update({ line1: "Hacked Lane" })
+    .eq("id", ownAddress.id)
+    .select("id");
+  assert(
+    otherUpdateBuyer.error || (otherUpdateBuyer.data ?? []).length === 0,
+    "Another user can update the owner's customer_addresses.",
+  );
+  const { data: line1AfterOtherUpdate } = await buyer
+    .from("customer_addresses")
+    .select("line1")
+    .eq("id", ownAddress.id)
+    .single();
+  assert(
+    line1AfterOtherUpdate?.line1 === "99 Garden Road",
+    "Owner line1 changed after a foreign update attempt.",
+  );
+  const otherDeleteBuyer = await other.from("customer_addresses").delete().eq("id", ownAddress.id).select("id");
+  assert(
+    otherDeleteBuyer.error || (otherDeleteBuyer.data ?? []).length === 0,
+    "Another user can delete the owner's customer_addresses.",
+  );
+  const { data: addressStillOwned } = await buyer
+    .from("customer_addresses")
+    .select("id")
+    .eq("id", ownAddress.id)
+    .maybeSingle();
+  assert(addressStillOwned?.id === ownAddress.id, "Owner row was removed by a foreign delete attempt.");
+
+  const otherSetDefault = await other.rpc("set_default_customer_address", {
+    p_address_id: ownAddress.id,
+  });
+  assert(otherSetDefault.error, "Another user can set_default on the owner's address.");
+  assert(
+    /Address not found|not authenticated|permission denied|42501|P0001/i.test(String(otherSetDefault.error.message)),
+    `Foreign set_default error should deny ownership, got: ${otherSetDefault.error.message}`,
+  );
+
+  const strangerInsertAsBuyer = await stranger.from("customer_addresses").insert({
+    ...addressBase,
+    user_id: buyerUserId,
+    label: "Stranger hijack",
+    phone: "9000000088",
+  });
+  assert(strangerInsertAsBuyer.error, "Stranger can insert under the owner's user_id.");
+  const { data: strangerSeesBuyer } = await stranger
+    .from("customer_addresses")
+    .select("id")
+    .eq("user_id", buyerUserId);
+  assert((strangerSeesBuyer ?? []).length === 0, "Stranger can select the owner's addresses.");
+
+  const { data: otherOwnAddress, error: otherOwnAddressError } = await other
+    .from("customer_addresses")
+    .insert({
+      ...addressBase,
+      user_id: otherUserId,
+      label: "Other Home",
+      phone: "9111111111",
+      is_default: true,
+    })
+    .select("id, user_id, is_default")
+    .single();
+  assert(
+    !otherOwnAddressError && otherOwnAddress,
+    otherOwnAddressError?.message ?? "Other user could not insert their own address.",
+  );
+  assert(otherOwnAddress.user_id === otherUserId, "Other address user_id mismatch.");
+  const { data: buyerSeesOther } = await buyer
+    .from("customer_addresses")
+    .select("id")
+    .eq("id", otherOwnAddress.id);
+  assert((buyerSeesOther ?? []).length === 0, "Owner can select another user's address by id.");
+
+  const anonAddressSelect = await anonClient.from("customer_addresses").select("id, phone").limit(5);
+  assert(
+    anonAddressSelect.error || (anonAddressSelect.data ?? []).length === 0,
+    "Anonymous visitors can read customer_addresses.",
+  );
+  const anonAddressInsert = await anonClient.from("customer_addresses").insert({
+    ...addressBase,
+    user_id: buyerUserId,
+    label: "Anon",
+    phone: "9000000077",
+  });
+  assert(anonAddressInsert.error, "Anonymous visitors can insert customer_addresses.");
+  const anonAddressUpdate = await anonClient
+    .from("customer_addresses")
+    .update({ line1: "Anon Lane" })
+    .eq("id", ownAddress.id)
+    .select("id");
+  assert(
+    anonAddressUpdate.error || (anonAddressUpdate.data ?? []).length === 0,
+    "Anonymous visitors can update customer_addresses.",
+  );
+  const anonAddressDelete = await anonClient
+    .from("customer_addresses")
+    .delete()
+    .eq("id", ownAddress.id)
+    .select("id");
+  assert(
+    anonAddressDelete.error || (anonAddressDelete.data ?? []).length === 0,
+    "Anonymous visitors can delete customer_addresses.",
+  );
+  const anonSetDefault = await anonClient.rpc("set_default_customer_address", {
+    p_address_id: ownAddress.id,
+  });
+  assert(anonSetDefault.error, "anon must not call set_default_customer_address.");
+  assert(
+    /permission denied|not granted|403|42501|Not authenticated|JWT/i.test(String(anonSetDefault.error.message)),
+    `anon set_default error should be permission/auth denied, got: ${anonSetDefault.error.message}`,
+  );
+
+  const { data: deletedOwn, error: deleteOwnError } = await buyer
+    .from("customer_addresses")
+    .delete()
+    .eq("id", ownAddress.id)
+    .select("id")
+    .single();
+  assert(!deleteOwnError && deletedOwn?.id === ownAddress.id, deleteOwnError?.message ?? "Owner delete failed.");
+  const { data: afterOwnerDelete } = await buyer
+    .from("customer_addresses")
+    .select("id")
+    .eq("user_id", buyerUserId);
+  assert(
+    (afterOwnerDelete ?? []).length === 2,
+    `Owner should have 2 rows after deleting one, saw ${(afterOwnerDelete ?? []).length}.`,
+  );
+
+  await admin.from("customer_addresses").delete().in("user_id", [buyerUserId, otherUserId]);
+
   // Demote the desk account: pack reads of other people's orders must fail again.
   const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
   assert(!demoteError, demoteError?.message ?? "Could not demote the desk role.");
@@ -3805,6 +4195,10 @@ try {
   await admin.from("email_outbox").delete().like("idempotency_key", "order:%:expired");
   await admin.from("email_outbox").delete().like("idempotency_key", "order:%:confirmation");
   await admin.from("email_outbox").delete().like("idempotency_key", "order:%:failed");
+
+  if (created.length > 0) {
+    await admin.from("customer_addresses").delete().in("user_id", created);
+  }
 
   await admin.from("seo_entries").delete().like("path", `/commerce-seo-${stamp}%`);
   await admin.from("seo_entries").delete().eq("path", `/customer-seo-${stamp}`);

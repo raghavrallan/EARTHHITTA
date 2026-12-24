@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3C.1 — customer_addresses table, RLS & /account CRUD)
+
+- New migration `20261224170000_customer_addresses.sql`: separate `customer_addresses` table (never on `profiles`), phone CHECK ≥10 digits, partial unique one-default-per-user, owner-only CRUD RLS, `updated_at` trigger, clear-other-defaults trigger, and `set_default_customer_address` (`SECURITY DEFINER`, `search_path = public, pg_temp`, PUBLIC/anon execute revoked, authenticated execute). Applied on hosted EARTHHITTA during 3C.1 verification (additive); Wave 3A/3B migrations remain unapplied on hosted.
+- `lib/validation.ts`: create/update/delete/set-default zod schemas plus `parseCustomerAddressCreateInput` / `parseCustomerAddressUpdateInput` and phone digit helpers matching checkout.
+- `/account/addresses` CRUD UI + account nav / header menu link; profile Delivery section links to saved addresses. Actions revalidate account paths.
+- Docs: DATABASE_SCHEMA, PAGE_INVENTORY, APPLICATION_WORKFLOWS, FEATURE_MAP (`built` block; test monitor owns tests).
+- Screenshot: `docs/audit/screenshots/p3-3c1-account-addresses.png`.
+- Review follow-up: migration header comment now matches DATABASE_SCHEMA / CHANGELOG (hosted apply during 3C.1 verification). Automated `test:db` / feature tests and `FEATURE_MAP` `tested` status stay with the test monitor.
+
 ## 2026-12-24 (devops — CI migrations verify Wave 3B.3 email outbox cron)
 
 - `.github/workflows/ci.yml` `jobs.migrations` `verify_database()` now asserts `cron.job` contains all three pg_cron jobs: `earthhitta-email-outbox`, `earthhitta-expire-stale-orders`, and `earthhitta-ops-jobs` (alphabetical `string_agg`). Matches Wave 3B.3 migration `20261224150000_email_outbox_cron.sql`. Docs: `TESTING_STRATEGY.md` verification line updated; cleared the `Migrations CI cron assert` gap row in `docs/phases/phase-3.md`.

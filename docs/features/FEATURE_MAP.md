@@ -71,6 +71,14 @@ assertion: Sign-in stays on an in-app next path, account checkout cart and the d
 ```
 
 ```feature
+id: customer-addresses
+status: tested
+code: supabase/migrations/20261224170000_customer_addresses.sql, app/account/addresses/page.tsx, app/account/addresses/actions.ts, components/account/account-nav.tsx, lib/validation.ts, lib/queries/account.ts
+test: tests/features/customer-addresses.test.ts
+assertion: Owner create/edit/delete/set-default on /account/addresses against customer_addresses with phone ≥10 digits and a single default per user; another signed-in user sees zero rows under owner-only RLS; set_default_customer_address requires auth.uid ownership.
+```
+
+```feature
 id: customer-order-shipment
 status: tested
 code: supabase/migrations/20261217110000_customer_order_shipment.sql, lib/queries/account.ts
