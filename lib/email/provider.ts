@@ -18,6 +18,8 @@ export type EmailEnv = {
 
 export type EmailProviderConfig = {
   provider: EmailProviderName;
+  /** False when EMAIL_PROVIDER is set to a value other than `resend`. */
+  supported: boolean;
   apiKey: string | null;
   from: string | null;
   dryRun: boolean;
@@ -90,12 +92,14 @@ export function isEmailDryRun(env: EmailEnv | NodeJS.ProcessEnv = process.env): 
 export function parseEmailProviderConfig(
   env: EmailEnv | NodeJS.ProcessEnv = process.env,
 ): EmailProviderConfig {
-  const rawProvider = (readEnv(env, "EMAIL_PROVIDER") ?? "resend").trim().toLowerCase();
-  const provider: EmailProviderName = rawProvider === "resend" ? "resend" : "resend";
+  const rawProvider = (readEnv(env, "EMAIL_PROVIDER") ?? "").trim().toLowerCase();
+  const provider: EmailProviderName = "resend";
+  const supported = rawProvider === "" || rawProvider === "resend";
   const apiKey = readEnv(env, "RESEND_API_KEY")?.trim() || null;
   const from = readEnv(env, "EMAIL_FROM")?.trim() || null;
   return {
     provider,
+    supported,
     apiKey,
     from,
     dryRun: isEmailDryRun(env),
@@ -131,6 +135,10 @@ export async function sendEmail(
   const env = deps.env ?? process.env;
   const logger = deps.logger ?? defaultLogger;
   const config = parseEmailProviderConfig(env);
+
+  if (!config.supported) {
+    return { ok: false, dryRun: false, error: "Unsupported email provider." };
+  }
 
   if (config.dryRun) {
     logger.info("email dry-run", {

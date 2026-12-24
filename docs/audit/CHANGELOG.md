@@ -2,8 +2,8 @@
 
 ## 2026-12-24 (Phase 3 PR 3B.2 — Resend provider + dry-run)
 
-- `lib/email/provider.ts`: Resend adapter via native `fetch` to `https://api.resend.com/emails` (Bearer + `Idempotency-Key`). Env **names** `EMAIL_PROVIDER` (default `resend`), `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DRY_RUN`. Dry-run when API key blank, `EMAIL_DRY_RUN=true`, or `VERCEL_ENV=preview` unless `EMAIL_DRY_RUN=false` — zero HTTP, log template + outbox id only (no PII/secrets/bodies). Injectable `fetch` / logger / env for unit tests.
-- `lib/email/templates.ts`: pure renderer for `order_confirmation`, `payment_failed`, `order_expired`, `shipment_booked`, `order_cancelled`, `order_returned` with HTML escaping on all dynamic values.
+- `lib/email/provider.ts`: Resend adapter via native `fetch` to `https://api.resend.com/emails` (Bearer + `Idempotency-Key`). Env **names** `EMAIL_PROVIDER` (default `resend`; other non-empty values fail closed), `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DRY_RUN`. Dry-run when API key blank, `EMAIL_DRY_RUN=true`, or `VERCEL_ENV=preview` unless `EMAIL_DRY_RUN=false` — zero HTTP, log template + outbox id only (no PII/secrets/bodies). Injectable `fetch` / logger / env for unit tests.
+- `lib/email/templates.ts`: pure renderer for `order_confirmation`, `payment_failed`, `order_expired`, `shipment_booked`, `order_cancelled`, `order_returned` with HTML escaping on all dynamic values and CR/LF stripped from payload strings used in subjects.
 - `lib/email/outbox.ts`: `sendOutboxRow` plus pure helpers (`sanitizeEmailOutboxError`, `nextEmailOutboxAfterFailure`, attempt cap 5 / 60s backoff matching `ops_jobs`). Enqueue exports unchanged. No migration; cron runner and order hooks remain 3B.3–3B.5.
 
 ## 2026-12-24 (Phase 3 PR 3B.1 — email_outbox schema & enqueue)
