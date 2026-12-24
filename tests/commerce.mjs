@@ -5323,6 +5323,150 @@ try {
   await rrBuyer.from("cart_items").delete().eq("cart_id", rrCart.id);
   await admin.from("products").update({ stock: startingStock }).eq("id", productId);
 
+  // Phase 3 PR 3D.4: newsletter_subscribers unsubscribed_at + select/update RLS stay admin/service-only.
+  const newsletterCol = pgScalar(`
+    SELECT is_nullable
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'newsletter_subscribers'
+      AND column_name = 'unsubscribed_at'
+  `);
+  assert(
+    newsletterCol === "YES",
+    `newsletter_subscribers.unsubscribed_at must exist and be nullable, saw '${newsletterCol}'.`,
+  );
+  const newsletterRls = pgScalar(`
+    SELECT relrowsecurity::text
+    FROM pg_class
+    WHERE oid = 'public.newsletter_subscribers'::regclass
+  `);
+  assert(
+    newsletterRls === "t" || newsletterRls === "true",
+    `newsletter_subscribers must enable RLS, saw '${newsletterRls}'.`,
+  );
+  const newsletterUpdatePolicies = pgScalar(`
+    SELECT count(*)::text
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'newsletter_subscribers'
+      AND cmd = 'UPDATE'
+  `);
+  assert(
+    newsletterUpdatePolicies === "0",
+    `newsletter_subscribers must have no UPDATE policies, saw ${newsletterUpdatePolicies}.`,
+  );
+
+  const newsletterFresh = `nl.fresh.${stamp}@earthhitta.test`;
+  const newsletterDup = `nl.dup.${stamp}@earthhitta.test`;
+  const newsletterAnonClient = createClient(url, anon, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  // Plain insert (no RETURNING): anon has insert RLS but no select policy.
+  const { error: newsletterInsertError } = await newsletterAnonClient
+    .from("newsletter_subscribers")
+    .insert({ email: newsletterFresh });
+  assert(!newsletterInsertError, newsletterInsertError?.message ?? "Anon insert of a fresh newsletter email should succeed.");
+  const { data: newsletterInserted, error: newsletterReadError } = await admin
+    .from("newsletter_subscribers")
+    .select("email, unsubscribed_at")
+    .eq("email", newsletterFresh)
+    .single();
+  assert(
+    !newsletterReadError && newsletterInserted,
+    newsletterReadError?.message ?? "Service-role could not read back the fresh newsletter insert.",
+  );
+  assert(newsletterInserted.email === newsletterFresh, "Inserted newsletter email mismatch.");
+  assert(
+    newsletterInserted.unsubscribed_at == null,
+    "Fresh newsletter subscriber must start with null unsubscribed_at.",
+  );
+
+  const { error: newsletterDupInsertError } = await newsletterAnonClient
+    .from("newsletter_subscribers")
+    .insert({ email: newsletterDup });
+  assert(
+    !newsletterDupInsertError,
+    newsletterDupInsertError?.message ?? "First insert of duplicate-probe email should succeed.",
+  );
+  const newsletterDupAgain = await newsletterAnonClient
+    .from("newsletter_subscribers")
+    .insert({ email: newsletterDup });
+  assert(newsletterDupAgain.error, "Duplicate newsletter insert must be rejected.");
+  assert(
+    newsletterDupAgain.error.code === "23505" || /duplicate|unique/i.test(String(newsletterDupAgain.error.message)),
+    `Duplicate newsletter insert should hit unique constraint, got: ${newsletterDupAgain.error.message}`,
+  );
+
+  const { data: anonNewsletterSelect, error: anonNewsletterSelectError } = await newsletterAnonClient
+    .from("newsletter_subscribers")
+    .select("email, unsubscribed_at")
+    .eq("email", newsletterFresh);
+  assert(
+    anonNewsletterSelectError || (anonNewsletterSelect ?? []).length === 0,
+    "Anonymous visitors can SELECT newsletter_subscribers.",
+  );
+
+  const { data: buyerNewsletterSelect, error: buyerNewsletterSelectError } = await buyer
+    .from("newsletter_subscribers")
+    .select("email, unsubscribed_at")
+    .eq("email", newsletterFresh);
+  assert(
+    buyerNewsletterSelectError || (buyerNewsletterSelect ?? []).length === 0,
+    "Authenticated non-admin customers can SELECT newsletter_subscribers.",
+  );
+
+  const anonNewsletterUpdate = await newsletterAnonClient
+    .from("newsletter_subscribers")
+    .update({ unsubscribed_at: new Date().toISOString() })
+    .eq("email", newsletterFresh)
+    .select("email");
+  assert(
+    anonNewsletterUpdate.error || (anonNewsletterUpdate.data ?? []).length === 0,
+    "Anonymous visitors can UPDATE newsletter_subscribers.unsubscribed_at.",
+  );
+
+  const buyerNewsletterUpdate = await buyer
+    .from("newsletter_subscribers")
+    .update({ unsubscribed_at: new Date().toISOString() })
+    .eq("email", newsletterFresh)
+    .select("email");
+  assert(
+    buyerNewsletterUpdate.error || (buyerNewsletterUpdate.data ?? []).length === 0,
+    "Authenticated non-admin customers can UPDATE newsletter_subscribers.",
+  );
+
+  const { data: afterDeniedUpdates, error: afterDeniedUpdatesError } = await admin
+    .from("newsletter_subscribers")
+    .select("email, unsubscribed_at")
+    .eq("email", newsletterFresh)
+    .single();
+  assert(!afterDeniedUpdatesError && afterDeniedUpdates, afterDeniedUpdatesError?.message ?? "Could not re-read newsletter fixture.");
+  assert(
+    afterDeniedUpdates.unsubscribed_at == null,
+    "Denied UPDATE paths must leave unsubscribed_at null.",
+  );
+
+  const unsubscribeAt = new Date(Date.now() - 5_000).toISOString();
+  const { data: serviceUnsubscribed, error: serviceUnsubscribeError } = await admin
+    .from("newsletter_subscribers")
+    .update({ unsubscribed_at: unsubscribeAt })
+    .eq("email", newsletterFresh)
+    .select("email, unsubscribed_at")
+    .single();
+  assert(
+    !serviceUnsubscribeError && serviceUnsubscribed,
+    serviceUnsubscribeError?.message ?? "Service-role update of unsubscribed_at failed.",
+  );
+  assert(
+    serviceUnsubscribed.unsubscribed_at != null,
+    "Service-role unsubscribe must persist a non-null unsubscribed_at.",
+  );
+  assert(
+    new Date(serviceUnsubscribed.unsubscribed_at).getTime() === new Date(unsubscribeAt).getTime(),
+    `Service-role unsubscribed_at mismatch, saw ${serviceUnsubscribed.unsubscribed_at}.`,
+  );
+
   // Demote the desk account: pack reads of other people's orders must fail again.
   const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
   assert(!demoteError, demoteError?.message ?? "Could not demote the desk role.");
@@ -5339,6 +5483,8 @@ try {
   await admin.from("email_outbox").delete().like("idempotency_key", "order:%:expired");
   await admin.from("email_outbox").delete().like("idempotency_key", "order:%:confirmation");
   await admin.from("email_outbox").delete().like("idempotency_key", "order:%:failed");
+
+  await admin.from("newsletter_subscribers").delete().like("email", `nl.%.${stamp}@earthhitta.test`);
 
   if (created.length > 0) {
     await admin.from("return_requests").delete().in("user_id", created);
