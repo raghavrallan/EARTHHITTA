@@ -69,7 +69,7 @@ The script creates that account if needed and sets `profiles.role` to `admin`. `
 
 Hosted mail for Auth (password reset and signup confirmation) is Supabase's own mailer. The local mail catcher at http://127.0.0.1:54324 only sees mail from `npx supabase start`.
 
-Transactional shop mail (order confirmation, payment failed, expiry, shipment, cancel, return) uses the `email_outbox` table and the Resend adapter in `lib/email/` (Phase 3B.2). Configure env **names** `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM`, and `EMAIL_DRY_RUN` on the app host — never put values in this doc. Dry-run performs no HTTP and never logs recipients or bodies. The cron runner and order hooks land in later 3B PRs. See [OPERATIONS.md](OPERATIONS.md).
+Transactional shop mail (order confirmation, payment failed, expiry, shipment, cancel, return) uses the `email_outbox` table and the Resend adapter in `lib/email/` (Phase 3B.2–3B.3). Configure env **names** `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DRY_RUN`, and `CRON_SECRET` on the app host — never put values in this doc. Dry-run performs no HTTP and never logs recipients or bodies. pg_cron job `earthhitta-email-outbox` posts `/api/ops/email` each minute using vault secret **names** `earthhitta_site_url` and `earthhitta_cron_secret` (must match `CRON_SECRET`). Order hooks land in later 3B PRs. See [OPERATIONS.md](OPERATIONS.md).
 
 ## Studio
 
