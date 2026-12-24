@@ -1,6 +1,6 @@
 # Admin desk roadmap
 
-**Date:** 2026-12-09 (walk). **Status update:** 2026-12-24 on `shop-on-supabase` (Waves 3A–3D complete; tip `de036589`; Phase 3 **20/35**).
+**Date:** 2026-12-09 (walk). **Status update:** 2026-12-24 on `shop-on-supabase` (Waves 3A–3F complete; tip `b0c278ae`; Phase 3 **30/36**).
 **Branch reviewed:** `shop-on-supabase`
 **Scope:** product and UX of the admin desk. Catalog prices are seeded placeholders. This review does not propose price changes.
 
@@ -60,7 +60,17 @@ Phase 3 Wave **3E** shipped 5/5 into `shop-on-supabase` (inventory ledger, promo
 | Admin promo desk `/admin/promos` | [#129](https://github.com/raghavrallan/EARTHHITTA/pull/129) (3E.4) |
 | Cart & checkout stock/promo UX guardrails | [#131](https://github.com/raghavrallan/EARTHHITTA/pull/131) (3E.5) |
 
-**Still open from this roadmap:** remaining §2 / §3 items not covered by Waves 3A–3F (security/a11y/CWV → Phase 3 wave 3G). Settings copy (§2.3), home CMS (§3.12), customer detail/notes (§2.4 / §3.7), IST reporting (§1.14), and desk phone/a11y (§1.12–1.13) shipped in 3F.1–3F.5.
+Phase 3 Wave **3F** shipped 5/5 into `shop-on-supabase` (admin CMS, settings, customer desk, reporting; see [phase-3.md](../phases/phase-3.md#wave-3f-shipped-55)):
+
+| Item | Shipped |
+| --- | --- |
+| 2.3 Settings sanctuary/footer/newsletter copy editors | [#134](https://github.com/raghavrallan/EARTHHITTA/pull/134) (3F.1) |
+| 3.12 Home botanicals / craft steps / editorial CMS (`/admin/content`) | [#136](https://github.com/raghavrallan/EARTHHITTA/pull/136) (3F.2) |
+| 2.4 / 3.7 Customer detail + admin-only `customer_notes` | [#138](https://github.com/raghavrallan/EARTHHITTA/pull/138) (3F.3) |
+| 1.14 Asia/Kolkata IST reporting window | [#140](https://github.com/raghavrallan/EARTHHITTA/pull/140) (3F.4) |
+| 1.12–1.13 Desk phone layout, a11y labels & orphan `product-images` cleanup | [#142](https://github.com/raghavrallan/EARTHHITTA/pull/142) (3F.5) |
+
+**Still open from this roadmap:** remaining items not covered by Waves 3A–3F (security headers, RLS audit, storefront a11y, CWV/favicon, OAuth consent, release docs parity → Phase 3 wave **3G**).
 
 Security findings that are already fixed (payment check on fulfill, self-role and last-admin guards, minimum order on the settings form, image host checks, `enqueue_ops_job` limited to the service role) stay in [ADMIN_AUDIT.md](ADMIN_AUDIT.md). Sections below keep the original walk wording as the historical record.
 
@@ -68,7 +78,7 @@ Security findings that are already fixed (payment check on fulfill, self-role an
 
 The desk was walked in a browser against the local Supabase stack and `next dev` on `localhost:3000`. No hosted project keys were used. Screenshots are in [admin-screens/](admin-screens/). The red **N** mark in some shots is the local Next.js dev indicator.
 
-Routes that existed and were opened on the walk: `/admin`, `/admin/products` (new, edit, validation, slug clash, stock), `/admin/orders` (list, search, fulfill, cancel), `/admin/operations` (weights, queue shipment, jobs), `/admin/customers` (role change), `/admin/settings`, `/admin/journal`, `/admin/seo`, plus the same desk at 390px wide. At walk time there was no `/admin/orders/[id]`, no reviews screen, and no sign-out control in the desk chrome. **Today on `shop-on-supabase`:** reviews (verified-buyer context #111), sign-out, `/admin/orders/[id]` pack slip + print (#58), expired filter + query preserve (#75), refund notes (#73), return confirm (#78), ops Retry/Run now + diagnostics (#72 / #80), desk `error.tsx` (#80), `/admin/email` outbox (#93), `/admin/returns` queue (#103), `/admin/newsletter` + CSV (#115), `/admin/inquiries` (#118), formulations bulk actions (#125), and `/admin/promos` (#129) shipped.
+Routes that existed and were opened on the walk: `/admin`, `/admin/products` (new, edit, validation, slug clash, stock), `/admin/orders` (list, search, fulfill, cancel), `/admin/operations` (weights, queue shipment, jobs), `/admin/customers` (role change), `/admin/settings`, `/admin/journal`, `/admin/seo`, plus the same desk at 390px wide. At walk time there was no `/admin/orders/[id]`, no reviews screen, and no sign-out control in the desk chrome. **Today on `shop-on-supabase`:** reviews (verified-buyer context #111), sign-out, `/admin/orders/[id]` pack slip + print (#58), expired filter + query preserve (#75), refund notes (#73), return confirm (#78), ops Retry/Run now + diagnostics (#72 / #80), desk `error.tsx` (#80), `/admin/email` outbox (#93), `/admin/returns` queue (#103), `/admin/newsletter` + CSV (#115), `/admin/inquiries` (#118), formulations bulk actions (#125), `/admin/promos` (#129), settings sanctuary/footer/newsletter copy (#134), `/admin/content` CMS (#136), `/admin/customers/[id]` + notes (#138), IST reporting (#140), and desk phone/a11y + orphan media cleanup (#142) shipped.
 
 Effort: **S** is one screen, a label, or a query filter, with no migration. **M** is a new screen or a careful change to an existing RPC. **L** is a new table, a checkout change, or new RLS.
 
