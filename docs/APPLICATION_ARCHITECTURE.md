@@ -5,7 +5,7 @@ Next.js 16 App Router, React Server Components, TypeScript, Tailwind 4, pnpm. Su
 ```
 app/                routes, loading and error UI, route handlers
 components/         storefront and admin presentation
-app/admin/orders/   orders list + read-only `[id]` pack slip (`detail.ts` loaders; print hides desk chrome)
+app/admin/orders/   orders list + `[id]` pack slip and manual refund notes (`detail.ts` / `refund-notes.ts` loaders; print hides desk chrome and the refund section)
 lib/supabase/       browser, cookie, and public clients
 lib/queries/        server reads
 lib/desk-helpers.ts desk list paging (DESK_PAGE_SIZE 100), search or-filters, draft cookies

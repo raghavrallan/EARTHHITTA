@@ -69,6 +69,7 @@ Before deployment, ensure the hosted Supabase project has the migrations under `
 - `20261217100000_expire_failed_payment_orders.sql` — Expire failed as well as unpaid
 - `20261217110000_customer_order_shipment.sql` — `get_own_order_shipment`
 - `20261224000000_journal_posts_author.sql` / `20261224010000_collections_headline.sql` — Journal author + collection headline
+- `20261224120000_order_refund_notes.sql` — Admin-only `order_refund_notes` ledger for manual / out-of-band refund notes
 
 ### Applying pending hosted migrations
 
