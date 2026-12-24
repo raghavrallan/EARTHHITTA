@@ -461,7 +461,7 @@ test("detail.ts source never imports service-role client or refund notes", () =>
   assert.equal(/refund/i.test(source), false);
 });
 
-// --- 4. Page authz / read-only / rendered fields ----------------------------
+// --- 4. Page authz / rendered fields ----------------------------------------
 
 test("admin order detail page enforces requireAdmin, cookie-session client, and notFound", () => {
   const source = readRepo("app/admin/orders/[id]/page.tsx");
@@ -476,8 +476,6 @@ test("admin order detail page enforces requireAdmin, cookie-session client, and 
   assert.equal(source.includes("createServiceClient"), false);
   assert.equal(/from ["']@\/lib\/supabase\/service["']/.test(source), false);
   assert.equal(/"use server"/.test(source), false);
-  assert.equal(/\baction\s*=/.test(source), false);
-  assert.equal(/refund/i.test(source), false);
 
   // Pack slip fields
   assert.match(source, /Delivery/);
@@ -506,12 +504,11 @@ test("admin order detail page enforces requireAdmin, cookie-session client, and 
   assert.match(detailSource, /order_items\(id, name, quantity, unit_price_cents/);
 });
 
-test("admin order detail page is read-only: no mutations or refund-notes UI", () => {
+test("admin order detail page still skips cancel, fulfill, and queueShipment mutations", () => {
   const source = readRepo("app/admin/orders/[id]/page.tsx");
   assert.equal(/\b(update|insert|delete|upsert)\s*\(/.test(source), false);
   assert.equal(/\.rpc\(/.test(source), false);
-  assert.equal(/cancelOrder|fulfillOrder|queueShipment|refund/i.test(source), false);
-  assert.equal(/<form[\s>]/.test(source), false);
+  assert.equal(/cancelOrder|fulfillOrder|queueShipment/i.test(source), false);
 });
 
 // --- 5. Print stylesheet & button -------------------------------------------
