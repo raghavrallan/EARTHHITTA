@@ -368,13 +368,15 @@ export function ProductDetail({
       ) : null}
 
       {companions.length > 0 ? (
-        <section className={`bg-surface-container ${band} ${sectionPad}`}>
+        <section aria-labelledby="ritual-pairing-heading" className={`bg-surface-container ${band} ${sectionPad}`}>
           <div className={`${wrap} flex flex-col gap-6`}>
             <div>
-              <p className="font-body text-label uppercase text-tertiary">Layered Synergy</p>
-              <h2 className="mt-1 font-display text-headline-lg tracking-tight text-primary">Designed to Pair in Synergy</h2>
+              <p className="font-body text-label uppercase text-tertiary">Ritual pairing</p>
+              <h2 id="ritual-pairing-heading" className="mt-1 font-display text-headline-lg tracking-tight text-primary">
+                Designed to Pair
+              </h2>
               <p className="mt-1 font-body text-body-lg text-on-surface-variant">
-                Enhance clinical absorption and energetic resonance by layering complementary botanical formulations.
+                Same-ritual formulations first, then companions from this collection—up to three published pairings.
               </p>
             </div>
             <div
@@ -394,7 +396,10 @@ export function ProductDetail({
                   </Link>
                   <div className="flex flex-1 flex-col gap-3 p-5">
                     <div>
-                      <p className="font-body text-label-sm uppercase text-secondary">{item.latin}</p>
+                      <p className="font-body text-label-sm uppercase text-secondary">
+                        {item.ritual === "teas" ? "Tea ritual" : "Skincare ritual"}
+                        {item.latin ? ` · ${item.latin}` : null}
+                      </p>
                       <h3 className="mt-1 font-display text-headline-sm text-primary">
                         <Link href={`/products/${item.slug}`} className="hover:text-tertiary">
                           {item.name}
