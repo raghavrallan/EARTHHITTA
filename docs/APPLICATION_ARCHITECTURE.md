@@ -17,6 +17,7 @@ lib/bulk-catalog.ts Wave 3E.2: strict bulk id/action/stock validation + deltas; 
 lib/discounts.ts    Wave 3E.3: normalize/compute/map discount helpers for checkout quote & place
 lib/promo-desk.ts   Wave 3E.4: promo form validation (no z.coerce.number), IST datetime-local, error mapping; desk `/admin/promos`
 lib/checkout-ux.ts  Wave 3E.5: shared cart/checkout stock + ₹199 / post-discount gate (no silent qty truncation)
+lib/content-cms.ts  Wave 3F.2: botanicals / craft_steps / editorial_pages validation (no z.coerce.number), error mapping; desk `/admin/content`
 lib/desk-helpers.ts desk list paging (DESK_PAGE_SIZE 100), search or-filters, draft cookies
 lib/commerce.ts     cart and order actions shared by the UI
 lib/validation.ts   Zod schemas

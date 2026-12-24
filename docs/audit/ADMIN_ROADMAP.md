@@ -602,9 +602,9 @@ Included only where the schema or the desk already has a place to hang the work.
 
 **Priority:** P2.
 
-### 3.12 Editors for the home content the database already has — P2 — M
+### 3.12 Editors for the home content the database already has — P2 — M — **shipped (Phase 3 PR 3F.2)**
 
-**Exists:** admin write policies on `collections`, `botanicals`, `craft_steps`, and `editorial_pages`. The shop renders them. The desk edits journal posts and SEO paths only.
+**Exists:** admin write policies on `collections`, `botanicals`, `craft_steps`, and `editorial_pages`. The shop renders them. Collections already have `/admin/collections`. Botanicals, craft steps, and editorial pages now have `/admin/content` (tabs + CRUD) behind `requireAdmin()` with `lib/content-cms.ts` validation; anon stays read-only.
 
 **What:** The same dialog pattern as formulations, for those four tables.
 

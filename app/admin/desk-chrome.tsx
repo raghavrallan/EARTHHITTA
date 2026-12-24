@@ -59,7 +59,6 @@ const searchPlaceholders: Record<string, string> = {
   "/admin/newsletter": "Search email",
   "/admin/inquiries": "Search name, email, order, or message",
   "/admin/reviews": "Search reviews",
-  "/admin/content": "Search content",
   "/admin/collections": "Search collections",
   "/admin/journal": "Search essays",
   "/admin/seo": "Search paths",

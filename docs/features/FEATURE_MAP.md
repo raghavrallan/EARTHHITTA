@@ -327,6 +327,14 @@ assertion: Admin settings edits sanctuary, footer, and newsletter store_settings
 ```
 
 ```feature
+id: home-cms
+status: built
+code: lib/content-cms.ts, app/admin/content/page.tsx, app/admin/content/actions.ts, components/admin/content-forms.tsx, app/admin/desk-chrome.tsx
+test:
+assertion: Admin /admin/content edits botanicals, craft_steps, and editorial_pages behind requireAdmin with strict slug and sort-order validation, maps duplicate slug 23505 to a clean notice, revalidates home and editorial storefront routes, and keeps anon read-only RLS unchanged.
+```
+
+```feature
 id: announcement
 status: tested
 code: lib/announcement.ts, lib/queries/frame.ts, lib/queries/home.ts, app/admin/settings/page.tsx
