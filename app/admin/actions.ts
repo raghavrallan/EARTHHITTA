@@ -25,6 +25,7 @@ import { supabaseUrl } from "@/lib/env";
 import { formulationRemoval, formulationReturn, publishedFlag } from "@/lib/errors";
 import { parseMoneyCents, rupeesToPaise } from "@/lib/money";
 import { assignedRole } from "@/lib/navigation";
+import { shouldRecordStockDelta } from "@/lib/stock-ledger";
 import {
   PRODUCT_IMAGES_BUCKET,
   type CatalogImageFolder,
@@ -276,6 +277,7 @@ export async function saveProduct(formData: FormData): Promise<void> {
     notice(back, draftNotice(cleanupError ?? "Enter a price above zero.", stored), { edit });
   }
 
+  const nextStock = parsed.data.stock;
   const row = {
     collection_id: parsed.data.collectionId,
     slug: parsed.data.slug,
@@ -285,7 +287,7 @@ export async function saveProduct(formData: FormData): Promise<void> {
     badge: parsed.data.badge,
     badge_tone: parsed.data.badgeTone,
     price_cents: price,
-    stock: parsed.data.stock,
+    stock: nextStock,
     summary: parsed.data.summary,
     description: parsed.data.description,
     image_url: parsed.data.imageUrl,
@@ -296,17 +298,91 @@ export async function saveProduct(formData: FormData): Promise<void> {
   };
 
   const supabase = await createClient();
-  const write = parsed.data.id
-    ? await supabase.from("products").update(row).eq("id", parsed.data.id)
-    : await supabase.from("products").insert(row);
+  const imageStoragePath = image.storagePath;
 
-  if (write.error) {
-    const cleanupError = await removeValidatedCatalogImage("products", image.storagePath);
+  async function failFormulationSave(
+    error: { message?: string; code?: string } | string | null | undefined,
+    options?: { keepUploadedImage?: boolean },
+  ): Promise<never> {
+    const cleanupError = options?.keepUploadedImage
+      ? null
+      : await removeValidatedCatalogImage("products", imageStoragePath);
     const stored = await storeDraft(
       PRODUCT_DRAFT_COOKIE,
-      productDraftPayload(formData, { clearImageUrl: Boolean(image.storagePath) }),
+      productDraftPayload(formData, {
+        clearImageUrl: Boolean(imageStoragePath) && !options?.keepUploadedImage,
+      }),
     );
-    notice(back, draftNotice(cleanupError ?? formulationSaveMessage(write.error), stored), { edit });
+    const message =
+      typeof error === "string"
+        ? error
+        : formulationSaveMessage(error ?? { code: undefined });
+    notice(back, draftNotice(cleanupError ?? message, stored), { edit });
+  }
+
+  if (parsed.data.id) {
+    const existing = await supabase
+      .from("products")
+      .select("stock")
+      .eq("id", parsed.data.id)
+      .maybeSingle();
+    const existingRow = existing.data;
+    if (existing.error || existingRow == null) {
+      await failFormulationSave(existing.error ?? "The formulation could not be saved.");
+    } else {
+      const previousStock = existingRow.stock;
+      const fieldsWithoutStock = {
+        collection_id: row.collection_id,
+        slug: row.slug,
+        name: row.name,
+        ritual: row.ritual,
+        latin: row.latin,
+        badge: row.badge,
+        badge_tone: row.badge_tone,
+        price_cents: row.price_cents,
+        summary: row.summary,
+        description: row.description,
+        image_url: row.image_url,
+        image_alt: row.image_alt,
+        published: row.published,
+        sort_order: row.sort_order,
+        weight_grams: row.weight_grams,
+      };
+      const write = await supabase.from("products").update(fieldsWithoutStock).eq("id", parsed.data.id);
+      if (write.error) {
+        await failFormulationSave(write.error);
+      }
+
+      if (shouldRecordStockDelta(previousStock, nextStock)) {
+        const { error: adjustError } = await supabase.rpc("admin_adjust_product_stock", {
+          p_product_id: parsed.data.id,
+          p_new_stock: nextStock,
+          p_reason: "adjust",
+        });
+        if (adjustError) {
+          // Product row already committed and points at the uploaded image.
+          await failFormulationSave(adjustError, { keepUploadedImage: true });
+        }
+      }
+    }
+  } else {
+    // Insert at stock 0, then adjust so the initial +stock ledger row is atomic with the stock set.
+    const createRow = nextStock > 0 ? { ...row, stock: 0 } : row;
+    const created = await supabase.from("products").insert(createRow).select("id").single();
+    const createdId = created.data?.id;
+    if (created.error || !createdId) {
+      await failFormulationSave(created.error ?? "The formulation could not be saved.");
+    } else if (nextStock > 0) {
+      const { error: adjustError } = await supabase.rpc("admin_adjust_product_stock", {
+        p_product_id: createdId,
+        p_new_stock: nextStock,
+        p_reason: "adjust",
+      });
+      if (adjustError) {
+        // Product row already committed and points at the uploaded image.
+        await failFormulationSave(adjustError, { keepUploadedImage: true });
+      }
+    }
   }
 
   const jar = await cookies();
