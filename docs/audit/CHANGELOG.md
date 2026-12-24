@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-24 (devops — Vercel branch allowlist)
+
+- `scripts/vercel-ignore.sh` skips preview builds unless `VERCEL_GIT_COMMIT_REF` is `main`, `shop-on-supabase`, or `release/*` (PR/feature branches rely on GitHub Actions CI). Allowlisted previews still skip docs/markdown/tests-only ranges since `VERCEL_GIT_PREVIOUS_SHA`. Production always builds; empty `VERCEL_GIT_COMMIT_REF` fails open to a build. Documented in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`.
+
 ## 2026-12-10 (Shop dispensary layout)
 
 - `/shop` matches the Stitch Shop All Catalog composition: dispensary h1, left Dispensary Filters column, ritual chip row, Batch 04 featured card, pagination when results exist (`1 of 1` with disabled prev/next when a single page; hidden when there are no results), micro-brew pull quote, and inbox newsletter via existing `NewsletterForm` banner / `subscribeToSanctuary`.

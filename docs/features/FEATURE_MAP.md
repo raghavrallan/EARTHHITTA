@@ -267,7 +267,7 @@ id: vercel-ignore-script
 status: tested
 code: scripts/vercel-ignore.sh, vercel.json
 test: tests/features/vercel-ignore-script.test.ts
-assertion: Preview builds skip when the range since VERCEL_GIT_PREVIOUS_SHA is only docs, markdown, or tests; app or mixed ranges, missing or unknown previous SHA, and production always build.
+assertion: Preview builds only for main, shop-on-supabase, and release/*; other branches skip; allowlisted docs/markdown/tests-only ranges skip; app or mixed ranges, missing ref or previous SHA, and production always build.
 ```
 
 ```feature
