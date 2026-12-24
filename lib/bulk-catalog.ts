@@ -18,7 +18,7 @@ export type BulkCatalogAction = (typeof BULK_CATALOG_ACTIONS)[number];
 
 export const bulkCatalogActionSchema = z.enum(BULK_CATALOG_ACTIONS);
 
-export const bulkStockValueSchema = z.coerce
+export const bulkStockValueSchema = z
   .number()
   .int("Stock must be a whole number.")
   .min(0, "Stock cannot be negative.")
@@ -108,38 +108,56 @@ export function validateBulkCatalogAction(raw: unknown):
   return { ok: true, action: parsed.data };
 }
 
+function rejectInvalidBulkStock(n: number): { ok: false; error: string } | null {
+  if (!Number.isSafeInteger(n)) {
+    return { ok: false, error: "Stock must be a whole number." };
+  }
+  if (n < 0) {
+    return { ok: false, error: "Stock cannot be negative." };
+  }
+  if (n > BULK_STOCK_MAX) {
+    return { ok: false, error: `Stock cannot exceed ${BULK_STOCK_MAX}.` };
+  }
+  return null;
+}
+
 /**
- * Validate a bulk stock target. Rejects negative, NaN, float, and out-of-range values.
- * Accepts number or numeric string (desk form fields).
+ * Validate a bulk stock target. Rejects missing values, non-number/non-string
+ * inputs, hex/scientific strings, negative, NaN, float, and out-of-range values.
+ * Accepts a safe integer number or a base-10 digit string (desk form fields).
+ * Does not coerce `null` / booleans / arrays via `Number()`.
  */
 export function validateBulkStockValue(raw: unknown):
   | { ok: true; stock: number }
   | { ok: false; error: string } {
-  if (typeof raw === "string" && raw.trim() === "") {
+  if (raw == null) {
     return { ok: false, error: "Enter a stock amount." };
   }
-  if (typeof raw === "number" && !Number.isFinite(raw)) {
+  if (typeof raw !== "number" && typeof raw !== "string") {
     return { ok: false, error: "Stock must be a whole number." };
-  }
-  // Reject explicit floats before coerce (e.g. 1.5).
-  if (typeof raw === "number" && !Number.isInteger(raw)) {
-    return { ok: false, error: "Stock must be a whole number." };
-  }
-  if (typeof raw === "string" && /[eE.]/.test(raw.trim())) {
-    // Allow "10" but reject "10.5", "1e2".
-    if (!/^\s*-?\d+\s*$/.test(raw)) {
-      return { ok: false, error: "Stock must be a whole number." };
-    }
   }
 
-  const parsed = bulkStockValueSchema.safeParse(raw);
-  if (!parsed.success) {
-    return {
-      ok: false,
-      error: parsed.error.issues[0]?.message ?? "Stock must be a whole number.",
-    };
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (trimmed === "") {
+      return { ok: false, error: "Enter a stock amount." };
+    }
+    if (!/^-?\d+$/.test(trimmed)) {
+      return { ok: false, error: "Stock must be a whole number." };
+    }
+    const n = Number.parseInt(trimmed, 10);
+    const rejected = rejectInvalidBulkStock(n);
+    if (rejected) {
+      return rejected;
+    }
+    return { ok: true, stock: n };
   }
-  return { ok: true, stock: parsed.data };
+
+  const rejected = rejectInvalidBulkStock(raw);
+  if (rejected) {
+    return rejected;
+  }
+  return { ok: true, stock: raw };
 }
 
 /**

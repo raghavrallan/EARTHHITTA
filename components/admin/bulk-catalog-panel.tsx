@@ -53,10 +53,27 @@ export function BulkCatalogPanel({
   const pageIds = useMemo(() => products.map((product) => product.id), [products]);
   const allSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
   const selectedCount = selected.size;
-  const selectedProducts = useMemo(
-    () => products.filter((product) => selected.has(product.id)),
-    [products, selected],
-  );
+  const selectedProducts = useMemo(() => {
+    const onPage = products.filter((product) => selected.has(product.id));
+    if (
+      editingOffPage &&
+      editingProduct &&
+      selected.has(editingProduct.id) &&
+      !onPage.some((product) => product.id === editingProduct.id)
+    ) {
+      return [
+        {
+          ...editingProduct,
+          collectionName:
+            collections.find((collection) => collection.id === editingProduct.collection_id)?.name ?? "—",
+          unitsSold: 0,
+          low: false,
+        },
+        ...onPage,
+      ];
+    }
+    return onPage;
+  }, [products, selected, editingOffPage, editingProduct, collections]);
 
   function toggleOne(id: string) {
     setPending(null);
