@@ -68,7 +68,7 @@ Skipped: Supabase **Pro** feature. Not enabled for this Hobby / current plan. Do
 
 ## Phase 3 RLS & `SECURITY DEFINER` audit (PR 3G.2)
 
-Static audit of every file in `supabase/migrations/` (41 files through `20261225020000_rls_security_definer_hardening.sql`) on `shop-on-supabase`. Pure inventory for the stacked test monitor PR: `lib/rls-audit.ts` (`PHASE3_TABLE_AUDIT`, `SECURITY_DEFINER_AUDIT`, `CATALOG_AUDIT_EXPECTATIONS`). Never weaken RLS. Env **names** only — no secrets.
+Static audit of every file in `supabase/migrations/` (42 files through `20261225020000_rls_security_definer_hardening.sql`) on this branch. Pure inventory for the stacked test monitor PR: `lib/rls-audit.ts` (`PHASE3_TABLE_AUDIT`, `SECURITY_DEFINER_AUDIT`, `CATALOG_AUDIT_EXPECTATIONS`). Never weaken RLS. Env **names** only — no secrets.
 
 ### Catalog posture (all `public`)
 
