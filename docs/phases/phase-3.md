@@ -1,8 +1,8 @@
 # Phase 3 — Major release (ops, email, accounts, discovery, ledger, CMS, readiness)
 
-**Status:** Approved (owner sign-off 2026-12-24) for all thirty-five PRs across seven waves. Spec (docs only). Dev builds each PR against this document. The auditor reviews each PR against it. The test monitor turns the expected-behavior lists into tests. Auditor approval of the spec text is separate from this owner sign-off.
+**Status:** Approved (owner sign-off 2026-12-24) for all thirty-six PRs across seven waves. Spec (docs only). Dev builds each PR against this document. The auditor reviews each PR against it. The test monitor turns the expected-behavior lists into tests. Auditor approval of the spec text is separate from this owner sign-off.
 
-**Wave progress:** **3A complete (5/5)**, **3B complete (5/5)**, **3C complete (5/5)**, and **3D complete (5/5)** — merged into `shop-on-supabase` through tip `de036589` (2026-12-24; Wave 3D feature PRs through `de036589`). Phase 3 is now **20/35** PRs merged. Waves **3E–3G** are not started. See [Wave 3A shipped](#wave-3a-shipped-55), [Wave 3B shipped](#wave-3b-shipped-55), [Wave 3C shipped](#wave-3c-shipped-55), and [Wave 3D shipped](#wave-3d-shipped-55).
+**Wave progress:** **3A complete (5/5)**, **3B complete (5/5)**, **3C complete (5/5)**, and **3D complete (5/5)** — merged into `shop-on-supabase` through tip `de036589` (2026-12-24; Wave 3D feature PRs through `de036589`). Phase 3 is now **20/36** PRs merged. Waves **3E–3G** are not started. See [Wave 3A shipped](#wave-3a-shipped-55), [Wave 3B shipped](#wave-3b-shipped-55), [Wave 3C shipped](#wave-3c-shipped-55), and [Wave 3D shipped](#wave-3d-shipped-55).
 
 **Base branch:** `shop-on-supabase`
 
@@ -10,7 +10,7 @@
 
 **Source of scope:** Deferred Phase 2 / [ADMIN_ROADMAP.md](../audit/ADMIN_ROADMAP.md) items (jobs retry 1.16, expired filter + filter retention 1.11, refund notes 3.3, returns 3.9, transactional email, customer addresses/wishlist/pay-again, shop facets, reviews tighten, newsletter desk, inquiries, stock ledger 3.8, bulk catalog 3.10, discount codes 3.11, settings/CMS editors 2.3 / 3.12, customer detail + notes 2.4 / 3.7, Asia/Kolkata window 1.14, desk phone/a11y 1.12–1.13, security headers, RLS audit, CWV, FEATURE_MAP parity). Current behavior was confirmed against `app/admin/**`, `app/account/**`, `app/api/**`, `lib/**`, `components/storefront/**`, and `supabase/migrations/**` on `shop-on-supabase`.
 
-**Owner ask:** Docs writes `phase-3.md`. Owner signed off 2026-12-24 for all thirty-five PRs, the [Owner decisions](#owner-decisions), and the wave gating below. Each Dev PR branches off `shop-on-supabase` as `dev/p3-<wave><n>-...` (example: `dev/p3-3a1-ops-jobs-retry`).
+**Owner ask:** Docs writes `phase-3.md`. Owner signed off 2026-12-24 for all thirty-six PRs, the [Owner decisions](#owner-decisions), and the wave gating below. Each Dev PR branches off `shop-on-supabase` as `dev/p3-<wave><n>-...` (example: `dev/p3-3a1-ops-jobs-retry`).
 
 **Prerequisite:** Phase 2 PR4 ([#58](https://github.com/raghavrallan/EARTHHITTA/pull/58) — `/admin/orders/[id]` pack slip) must land before **3A.1**, **3A.3**, and **3A.4** start (those PRs extend the order-detail page that #58 introduces).
 
@@ -18,7 +18,7 @@
 
 ## Scope
 
-Phase 3 is exactly **thirty-five** PRs into `shop-on-supabase`, shipped in **seven waves** (`3A`–`3G`, five PRs each) so Dev, auditor, and test monitor work in 5-PR batches:
+Phase 3 is exactly **thirty-six** PRs into `shop-on-supabase`, shipped in **seven waves** (`3A`–`3G`; waves `3A`–`3F` five PRs each, wave `3G` six PRs) so Dev, auditor, and test monitor work in wave batches:
 
 | Wave | Focus | PRs |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ Phase 3 is exactly **thirty-five** PRs into `shop-on-supabase`, shipped in **sev
 | **3D** | Storefront discovery, search, engagement | 3D.1–3D.5 |
 | **3E** | Inventory ledger, promotions, checkout guardrails | 3E.1–3E.5 |
 | **3F** | Admin CMS, settings, customer desk, reporting | 3F.1–3F.5 |
-| **3G** | Security, performance, a11y, release readiness | 3G.1–3G.5 |
+| **3G** | Security, performance, a11y, release readiness | 3G.1–3G.6 |
 
 | PR | Branch prefix | Priority | Title |
 | --- | --- | --- | --- |
@@ -66,7 +66,8 @@ Phase 3 is exactly **thirty-five** PRs into `shop-on-supabase`, shipped in **sev
 | 3G.2 | `dev/p3-3g2-rls-audit` | P0 | Full RLS & `SECURITY DEFINER` audit + negative DB tests |
 | 3G.3 | `dev/p3-3g3-storefront-a11y` | P1 | Storefront mobile, keyboard & a11y audit |
 | 3G.4 | `dev/p3-3g4-cwv-caching` | P1 | Core Web Vitals, brand icons/favicon, image sizing & caching on Vercel Hobby |
-| 3G.5 | `dev/p3-3g5-docs-parity` | P0 | `FEATURE_MAP.md` & docs/changelog parity for release tag |
+| 3G.5 | `dev/p3-3g5-oauth-consent` | P1 | Supabase OAuth 2.1 Server consent flow (`/oauth/consent`) |
+| 3G.6 | `dev/p3-3g6-docs-parity` | P0 | `FEATURE_MAP.md` & docs/changelog parity for release tag |
 
 Hard constraints for every PR in this phase:
 
@@ -90,7 +91,7 @@ Hard constraints for every PR in this phase:
 - No Razorpay Refund API integration.
 - Do not stack discount codes; single code per order only.
 
-## Out of scope (not in the 35 PRs)
+## Out of scope (not in the 36 PRs)
 
 Anything not listed in the wave tables above stays out of Phase 3, including future pricing redesign, multi-warehouse inventory, and marketplace connectors.
 
@@ -1806,7 +1807,7 @@ Desk nav/tables clip on phones, repeated “Edit” buttons lack accessible name
 
 ---
 
-## Wave 3G — Security, performance, a11y & release readiness (PRs 31–35)
+## Wave 3G — Security, performance, a11y & release readiness (PRs 31–36)
 
 ### PR 3G.1 — Security headers, CSP, redirect & CSRF audit
 
@@ -2008,9 +2009,80 @@ Botanical imagery drives LCP and Hobby function/bandwidth quotas need protection
 
 ---
 
-### PR 3G.5 — `FEATURE_MAP.md` & docs/changelog parity for release tag
+### PR 3G.5 — Supabase OAuth 2.1 Server consent flow (`/oauth/consent`)
 
-**Branch:** `dev/p3-3g5-docs-parity`
+**Branch:** `dev/p3-3g5-oauth-consent`
+
+**Priority:** P1
+
+#### Problem and value
+
+Hosted Supabase Auth OAuth 2.1 Server exposes `/auth/v1/oauth/authorize`, `/auth/v1/oauth/token`, `/auth/v1/.well-known/jwks.json`, and `/auth/v1/.well-known/openid-configuration`, but Earthhitta has no `/oauth/consent` route to approve/deny `authorization_id` requests for third-party apps.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `app/oauth/consent/page.tsx` | **(new)** Server Component: read `authorization_id`; redirect unauthenticated users to `/login?next=<encoded /oauth/consent?authorization_id=...>`; call `supabase.auth.oauth.getAuthorizationDetails(authorizationId)` via `lib/supabase/server.ts` (already-installed `@supabase/supabase-js` ^2.120.0 + `@supabase/ssr` ^0.12.7); auto-redirect if `data.redirect_url` is returned (pre-approved); else render client app name/URI, requested scopes, and Approve/Deny inside `StoreFrame` + `AuthPanel` |
+| `app/oauth/consent/actions.ts` | **(new)** Server Actions `approveOAuthConsent` / `denyOAuthConsent`: validate `authorization_id` with `zod`; require authenticated session; call `approveAuthorization` / `denyAuthorization`; redirect **only** to Supabase-returned `data.redirect_url`; generic error copy on failure |
+| `lib/oauth.ts` | **(new)** Pure helpers: `authorization_id` validation, login `next` path building, OIDC scope label formatting, `isValidOAuthRedirectUrl` (`https:` or local `http://localhost` / `http://127.0.0.1`) |
+| `lib/navigation.ts` | Ensure `safeNext` preserves `/oauth/consent?authorization_id=...` while still blocking `//`, `\`, and non-`/` values (verified: today allows `/…?query` when the value starts with `/` and is not `//` / `\`) |
+| `lib/seo.ts` | Add `/oauth` to `privatePrefixes` so `/oauth/consent` is disallowed in `robots.txt` (`buildRobots()` / `robotsDisallowPaths()`) and always `noindex, nofollow` (`privatePageMetadata` / `privatePath`) |
+| `components/auth/auth-panel.tsx` | Reused as-is for consent chrome |
+| `app/login/page.tsx` | Reused as-is for the unauthenticated → login → return path |
+| `lib/supabase/server.ts` | Session-scoped Supabase client for Auth OAuth consent APIs |
+
+Docs to update **when PR 3G.5 ships** (real paths on this branch): [FEATURE_MAP.md](../features/FEATURE_MAP.md), [DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md), [OPERATIONS.md](../OPERATIONS.md), [audit/CHANGELOG.md](../audit/CHANGELOG.md), [PAGE_INVENTORY.md](../PAGE_INVENTORY.md). Also [AUTHENTICATION_AND_AUTHORIZATION.md](../AUTHENTICATION_AND_AUTHORIZATION.md) if the auth surface section is touched.
+
+#### Scope
+
+- Add `/oauth/consent` as a dynamic, uncached auth route that completes Supabase OAuth 2.1 Server consent for a given `authorization_id`.
+- Unauthenticated visitors redirect through existing `/login?next=…` (`safeNext` + `loginPath`) and return to consent after sign-in.
+- Approve/Deny server actions call Supabase Auth APIs only; never trust a client-supplied redirect URL.
+- SEO: `/oauth` in `privatePrefixes`; consent page always `noindex, nofollow`.
+- Zero RLS changes, zero migrations, zero new packages, zero new env vars, zero secrets.
+
+#### Acceptance criteria
+
+- [ ] Unauthenticated `/oauth/consent?authorization_id=...` redirects to `/login?next=...` and returns to consent after sign-in.
+- [ ] Missing/malformed `authorization_id` shows clean generic error UI (no 500 / stack trace).
+- [ ] Valid `authorization_id` auto-redirects when `data.redirect_url` is present, or renders client name/URI/scopes + Approve/Deny.
+- [ ] Approve/Deny redirect strictly to Supabase-returned `redirect_url` (never client-supplied); `isValidOAuthRedirectUrl` rejects unsafe schemes.
+- [ ] Route stays dynamic + `noindex, nofollow`; `/oauth` appears in `robots.txt` disallow.
+- [ ] Zero RLS changes, zero migrations, zero secrets.
+- [ ] Docs (when shipping): FEATURE_MAP `oauth-consent` block, PAGE_INVENTORY, DEPLOYMENT_GUIDE / OPERATIONS (hosted Auth Authorization Path note), CHANGELOG; AUTH as touched.
+
+#### Expected behavior (tests)
+
+`tests/features/oauth-consent.test.ts` covering:
+
+- `authorization_id` validation (accept valid; reject missing/malformed).
+- `safeNext` round-trip with `/oauth/consent?authorization_id=...` plus open-redirect rejection (`https://`, `//`, `/\`).
+- OIDC scope label mapping.
+- `isValidOAuthRedirectUrl` (accept `https:` and local `http://localhost` / `http://127.0.0.1`; reject `javascript:`, `data:`, relative).
+- `privatePath("/oauth/consent") === true`.
+- `robotsDisallowPaths()` contains `/oauth`.
+
+`docs/features/FEATURE_MAP.md` gains an `oauth-consent` block (edited only when the feature PR ships—not in this docs-spec PR).
+
+#### Business rules touched
+
+- Redirect safety (`safeNext`); no service-role key on client/consent path; generic user-facing errors; dynamic/uncached auth routes; RLS untouched.
+
+#### Infra needed
+
+- No migrations, no new env vars, no new packages (reuse `@supabase/supabase-js` ^2.120.0 + `@supabase/ssr` ^0.12.7).
+- Hosted Supabase Auth setting (**with owner approval at Phase 3 prod cutover**): set OAuth Server Authorization Path to `/oauth/consent` (`https://www.earthhitta.com/oauth/consent`). Env **names** only in cutover docs—never values.
+
+#### Risk / blast radius
+
+- **Medium** (auth + redirect surface; isolated to `/oauth/consent` and `lib/seo.ts`; zero cart/checkout/RLS impact).
+
+---
+
+### PR 3G.6 — `FEATURE_MAP.md` & docs/changelog parity for release tag
+
+**Branch:** `dev/p3-3g6-docs-parity`
 
 **Priority:** P0
 
@@ -2033,7 +2105,7 @@ Every new Phase 3 feature must have a verified `FEATURE_MAP.md` block + release 
 
 #### Scope
 
-- Sync all docs to the 35 shipped PRs; record final owner decisions; verify `tests/check-feature-map.mjs` passes with zero drift; draft release notes (**no secrets**).
+- Sync all docs to the 36 shipped PRs; record final owner decisions; verify `tests/check-feature-map.mjs` passes with zero drift; draft release notes (**no secrets**).
 - Docs reflect shipped code only.
 
 #### Acceptance criteria
@@ -2070,7 +2142,7 @@ Build (and merge into `shop-on-supabase`) wave-by-wave. Within a wave, prefer P0
 4. **Wave 3D** — coordinate Stitch [#17](https://github.com/raghavrallan/EARTHHITTA/pull/17), [#19](https://github.com/raghavrallan/EARTHHITTA/pull/19)–[#22](https://github.com/raghavrallan/EARTHHITTA/pull/22) as they merge (Owner decision 2); reuse current storefront styling until those land.
 5. **Wave 3E** — ledger before bulk; discount SQL before desk/checkout UX.
 6. **Wave 3F** — mostly independent of 3E; IST reporting documents CHANGELOG bar shift when it ships.
-7. **Wave 3G** — headers/CSP early enough to catch regressions; **3G.2 last**; **3G.5** after all feature PRs for the release tag.
+7. **Wave 3G** — headers/CSP early enough to catch regressions; **3G.2 last** across new tables/RPCs; **3G.5** (OAuth consent) before release-tag docs; **3G.6** after all feature PRs for the release tag.
 
 Each Phase 3 PR branches off `shop-on-supabase` as `dev/p3-<wave><n>-...`. Do not open parallel merges that edit the same RPC without rebasing onto the previous merged PR.
 
@@ -2088,7 +2160,7 @@ Phase 3 does **not** merge to `main` / cut `release/v2.0.0` (or owner-relabeled 
 
 | Gate | Requirement |
 | --- | --- |
-| Owner approval | Status is **Approved (owner sign-off 2026-12-24)** for all 35 PRs; Owner decisions below are locked. Auditor sign-off on the spec text is separate. |
+| Owner approval | Status is **Approved (owner sign-off 2026-12-24)** for all 36 PRs; Owner decisions below are locked. Auditor sign-off on the spec text is separate. |
 | Hosted migrations | Every Phase 3 migration is applied on **hosted** Supabase; **devops confirms**. |
 | Owner yes for prod | Owner explicitly yes’s production cutover / `main` merge / release tag. |
 | CI green per PR | Per [TESTING_STRATEGY.md](../TESTING_STRATEGY.md) / `.github/workflows/ci.yml`: `lint`, `typecheck`, `build`, `test-features`, `migrations`, `test-db` (aggregate `status-check`). |
@@ -2098,7 +2170,7 @@ Phase 3 does **not** merge to `main` / cut `release/v2.0.0` (or owner-relabeled 
 | Business rules | 19900 paise minimum (post-discount inclusive); paid cancel refusal; stock restore exactly once on return; dummy/seed prices unchanged; single discount code; manual refunds only. |
 | Release docs | [DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md) / [OPERATIONS.md](../OPERATIONS.md) release-tagging workflow followed by devops. |
 
-Each of the 35 PRs is also blocked on merge into `shop-on-supabase` until CI is green and the auditor signs off against this spec.
+Each of the 36 PRs is also blocked on merge into `shop-on-supabase` until CI is green and the auditor signs off against this spec.
 
 ---
 
