@@ -641,13 +641,17 @@ export async function cancelOrderAction(formData: FormData): Promise<void> {
     notice("/admin/orders", mapOrderActionError(error.message), returnQuery);
   }
   // Best-effort cancel mail after cancel_order succeeds — never fails the desk action.
-  const { data: cancelled } = await supabase
-    .from("orders")
-    .select("id, email, full_name, id_text")
-    .eq("id", parsed.data.orderId)
-    .maybeSingle();
-  if (cancelled?.email) {
-    await enqueueOrderCancelledEmail(cancelled);
+  try {
+    const { data: cancelled } = await supabase
+      .from("orders")
+      .select("id, email, full_name, id_text")
+      .eq("id", parsed.data.orderId)
+      .maybeSingle();
+    if (cancelled?.email) {
+      await enqueueOrderCancelledEmail(cancelled);
+    }
+  } catch {
+    // Swallow — cancel already succeeded.
   }
   revalidatePath("/admin/orders");
   revalidatePath("/admin");

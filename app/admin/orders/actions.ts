@@ -99,14 +99,18 @@ export async function markOrderReturnedAction(formData: FormData): Promise<void>
     (data as { already_returned?: unknown }).already_returned === true;
 
   // Return notice only after mark_order_returned succeeds (including idempotent no-op).
-  // Best-effort: enqueue failure must not fail the desk action.
-  const { data: returnedOrder } = await supabase
-    .from("orders")
-    .select("id, email, full_name, id_text")
-    .eq("id", parsed.data.orderId)
-    .maybeSingle();
-  if (returnedOrder?.email) {
-    await enqueueOrderReturnedEmail(returnedOrder);
+  // Best-effort: load/enqueue failures must not fail the desk action.
+  try {
+    const { data: returnedOrder } = await supabase
+      .from("orders")
+      .select("id, email, full_name, id_text")
+      .eq("id", parsed.data.orderId)
+      .maybeSingle();
+    if (returnedOrder?.email) {
+      await enqueueOrderReturnedEmail(returnedOrder);
+    }
+  } catch {
+    // Swallow — return confirm already succeeded.
   }
 
   revalidatePath(`/admin/orders/${parsed.data.orderId}`);

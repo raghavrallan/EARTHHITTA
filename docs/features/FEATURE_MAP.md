@@ -283,15 +283,15 @@ id: email-hook-shipment-booked
 status: built
 code: lib/email/hooks.ts, lib/ops/jobs.ts
 test:
-assertion: bookShipment best-effort enqueues shipment_booked via order:{id}:shipment after an AWB is persisted (and on AWB short-circuit for recovery); payload may include awb and courier; enqueue failure never rolls back booking or fails the ops job.
+assertion: bookShipment best-effort enqueues shipment_booked via order:{id}:shipment after a new AWB is persisted; payload may include awb and courier; AWB short-circuit stays free of extra order reads; enqueue failure never rolls back booking or fails the ops job.
 ```
 
 ```feature
 id: email-hook-order-cancelled
 status: built
-code: lib/email/hooks.ts, app/admin/actions.ts, app/checkout/actions.ts
+code: lib/email/hooks.ts, app/admin/actions.ts, app/account/actions.ts, components/storefront/cancel-order.tsx
 test:
-assertion: After cancel_order succeeds on desk or account paths, best-effort enqueues order_cancelled via order:{id}:cancelled; enqueue failure never fails the cancel action; cancel_order RPC failure does not enqueue.
+assertion: After cancel_order succeeds on desk or account paths, best-effort enqueues order_cancelled via order:{id}:cancelled; enqueue failure never fails the cancel action; cancel_order RPC failure does not enqueue; unpaid place_order in checkout/actions stays free of email hook imports.
 ```
 
 ```feature
