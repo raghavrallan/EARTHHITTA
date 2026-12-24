@@ -130,7 +130,7 @@ Owner decision **2026-12-24:** defer until Phase 3 completes. Same checklist as 
 
 1. **Vault (pending owner confirmation in 1:1 with `@earthhitta supabase`):** update hosted secret **name** `earthhitta_site_url` (read by `earthhitta-ops-jobs` and `earthhitta-email-outbox` pg_cron) from `https://earthhitta.vercel.app` to `https://www.earthhitta.com`.
 2. **Auth (pending owner confirmation in 1:1 with `@earthhitta supabase`):** Site URL + redirect URLs → `https://www.earthhitta.com` (include `/auth/callback`).
-3. **Hosted Phase 3 migrations (pending owner + `@earthhitta supabase`):** hosted has **28** rows (27 `main` + out-of-band `20261224132042` for `customer_addresses`). Reconcile that version vs repo `20261224170000_customer_addresses.sql`, then apply the remaining queued Phase 3 migrations through `20261224190000_return_requests.sql`.
+3. **Hosted Phase 3 migrations (pending owner + `@earthhitta supabase`):** hosted has **28** rows (27 `main` + out-of-band `20261224132042` for `customer_addresses`). Reconcile that version vs repo `20261224170000_customer_addresses.sql`, then apply the remaining queued Phase 3 migrations through `20261224230000_stock_ledger.sql` (**12** files on `shop-on-supabase`).
 4. **Vercel prod bake (done):** `NEXT_PUBLIC_SITE_URL=https://www.earthhitta.com` is already live on `main` (`f0c558ce`, [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)).
 5. **Optional DNS:** GoDaddy `www` CNAME from `earthhitta.com.` → `f7a8aad3f118220a.vercel-dns-017.com.`.
 
