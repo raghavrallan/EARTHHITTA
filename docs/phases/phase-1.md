@@ -1,12 +1,22 @@
 # Phase 1 — Admin desk enhancements
 
-**Status:** Spec (docs only). Dev builds five PRs against this document. The auditor reviews each PR against it. The test monitor turns the expected-behavior lists into tests.
+**Status:** **Shipped** into `shop-on-supabase`. Spec remains the acceptance record. Dev built five PRs against this document; the auditor reviewed each PR against it.
+
+| PR | Merged as |
+| --- | --- |
+| 1 — P0 B1–B5 | [#30](https://github.com/raghavrallan/EARTHHITTA/pull/30) |
+| 2 — P1 B6–B10 | [#32](https://github.com/raghavrallan/EARTHHITTA/pull/32) |
+| 3 — Low-stock + order search + CSV | [#23](https://github.com/raghavrallan/EARTHHITTA/pull/23) |
+| 4 — Review moderation | [#24](https://github.com/raghavrallan/EARTHHITTA/pull/24) |
+| 5 — Product image upload | [#25](https://github.com/raghavrallan/EARTHHITTA/pull/25) |
+
+Related data (journal `author`, collection `headline`): [#29](https://github.com/raghavrallan/EARTHHITTA/pull/29).
 
 **Base branch:** `shop-on-supabase`
 
-**Source of scope:** [docs/audit/ADMIN_ROADMAP.md](../audit/ADMIN_ROADMAP.md) (bugs B1–B10 and enhancements 3.1, 3.2, 3.4, 3.13). Current behavior was confirmed against `app/admin/**`, `lib/**`, and `supabase/migrations/**` on `shop-on-supabase`.
+**Source of scope:** [docs/audit/ADMIN_ROADMAP.md](../audit/ADMIN_ROADMAP.md) (bugs B1–B10 and enhancements 3.1, 3.2, 3.4, 3.13). Behavior below under “Current behavior anchors” is the **pre-ship** snapshot the PRs were written against; live code on `shop-on-supabase` is the post-merge state described in APPLICATION_WORKFLOWS / DATABASE_SCHEMA / PAGE_INVENTORY.
 
-**Owner ask (approved):** Docs writes `phase-1.md`, then Dev builds the five PRs listed below.
+**Owner ask (approved):** Docs wrote `phase-1.md`, then Dev built the five PRs listed below.
 
 ---
 
@@ -473,16 +483,16 @@ Schema shape and visual design direction for new screens (reviews table, upload 
 
 Do **not** resolve these in this docs-only PR beyond listing them. Dev/docs follow-up must reconcile deliberately.
 
-| Topic | Code today | Docs today |
+| Topic | Live code (after Phase 1) | Docs |
 | --- | --- | --- |
-| Cancel a `placed` order | After PR1: `cancel_order` refuses paid orders and blocking shipments; unpaid + queued/failed null awb may cancel (`20261210120000_cancel_order_nonblocking_shipment.sql`) | Docs updated in PR1 to match |
-| Fulfill a `placed` order | `fulfill_order` requires `payment_status = 'paid'` (`20261210020000_admin_security_fixes.sql`) | Docs updated in PR1 to require paid |
-| Dashboard revenue definition | After PR1: money/`unitsSold`/`spentCents` are paid-only; counts stay non-cancelled | Docs and FEATURE_MAP updated in PR1 |
-| Storage bucket | No bucket created in `supabase/migrations/**`; `supabase/config.jsonc` sample `buckets` commented; yet `next.config.ts` and `validateImageUrl` already allow the Supabase storage host path | [APPLICATION_ARCHITECTURE.md](../APPLICATION_ARCHITECTURE.md): “No storage bucket.” [DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md) documents serving `/storage/v1/object/public/**` — resolved in PR5 per decided bucket `product-images` |
-| Minimum order in settings narrative | `saveSettings` writes `minimum_order_cents` (`app/admin/actions.ts`, `lib/validation.ts`) | APPLICATION_WORKFLOWS / BUSINESS_LOGIC / PAGE_INVENTORY settings blurbs often omit minimum order; API_AND_SERVICE_DOCUMENTATION `saveSettings` row also omits it |
-| Unpaid stock hold decision | `expire_stale_orders` + `pg_cron` job `earthhitta-expire-stale-orders` exist | [OWNER_DECISIONS.md](../OWNER_DECISIONS.md) marked resolved in PR1 |
+| Cancel a `placed` order | `cancel_order` refuses paid; unpaid + queued/failed null awb may cancel (`20261210120000`) | Matched in BUSINESS_LOGIC / WORKFLOWS |
+| Fulfill a `placed` order | `fulfill_order` requires `payment_status = 'paid'` | Matched |
+| Dashboard revenue definition | Money/`unitsSold`/`spentCents` paid-only; counts stay non-cancelled | Matched + FEATURE_MAP |
+| Storage bucket | Bucket `product-images` + policies (`93240` / `93245` / `93400`) | Matched in APPLICATION_ARCHITECTURE / SUPABASE_CONFIGURATION |
+| Minimum order in settings | `saveSettings` writes `minimum_order_cents` | PAGE_INVENTORY / BUSINESS_LOGIC / API docs include it |
+| Unpaid stock hold decision | `expire_stale_orders` + `pg_cron` (later also failed via Phase 2 PR3) | [OWNER_DECISIONS.md](../OWNER_DECISIONS.md) resolved |
 
-PR1 updates BUSINESS_LOGIC, APPLICATION_WORKFLOWS, FEATURE_MAP, PAGE_INVENTORY, BUGS, ISSUES_AND_RESOLUTIONS, CHANGELOG, and `tests/features/admin-desk.test.ts` for the paid-only revenue and cancel/fulfill UI rules.
+Phase 1 PRs updated BUSINESS_LOGIC, APPLICATION_WORKFLOWS, FEATURE_MAP, PAGE_INVENTORY, BUGS, ISSUES_AND_RESOLUTIONS, CHANGELOG, and `tests/features/admin-desk.test.ts` for the paid-only revenue and cancel/fulfill UI rules.
 
 ---
 
