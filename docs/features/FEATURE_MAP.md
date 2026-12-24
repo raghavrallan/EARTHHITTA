@@ -88,9 +88,9 @@ assertion: Checkout and bag delivery forms load owner customer_addresses (defaul
 
 ```feature
 id: wishlist
-status: built
+status: tested
 code: supabase/migrations/20261224180000_wishlist_items.sql, app/account/wishlist/page.tsx, app/account/wishlist/actions.ts, components/storefront/wishlist-button.tsx, components/storefront/product-detail.tsx, app/shop/page.tsx, components/account/account-nav.tsx, lib/queries/account.ts, lib/validation.ts
-test:
+test: tests/features/wishlist.test.ts
 assertion: Owner can save and remove published products on /account/wishlist with heart toggles on PDP and shop cards; owner-only RLS; unpublished products excluded on read; wishlist never reserves stock.
 ```
 
