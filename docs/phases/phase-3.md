@@ -2,7 +2,7 @@
 
 **Status:** Approved (owner sign-off 2026-12-24) for all thirty-six PRs across seven waves. Spec (docs only). Dev builds each PR against this document. The auditor reviews each PR against it. The test monitor turns the expected-behavior lists into tests. Auditor approval of the spec text is separate from this owner sign-off.
 
-**Wave progress:** **3A complete (5/5)**, **3B complete (5/5)**, **3C complete (5/5)**, and **3D complete (5/5)** — merged into `shop-on-supabase` through tip `de036589` (2026-12-24; Wave 3D feature PRs through `de036589`). Phase 3 is now **20/36** PRs merged. Waves **3E–3G** are not started. See [Wave 3A shipped](#wave-3a-shipped-55), [Wave 3B shipped](#wave-3b-shipped-55), [Wave 3C shipped](#wave-3c-shipped-55), and [Wave 3D shipped](#wave-3d-shipped-55).
+**Wave progress:** **3A complete (5/5)**, **3B complete (5/5)**, **3C complete (5/5)**, **3D complete (5/5)**, and **3E complete (5/5)** — merged into `shop-on-supabase` through tip `d1304008` (2026-12-24; Wave 3E feature PRs through `d1304008`). Phase 3 is now **25/36** PRs merged. Wave **3F** is next (waves **3F–3G** not started). See [Wave 3A shipped](#wave-3a-shipped-55), [Wave 3B shipped](#wave-3b-shipped-55), [Wave 3C shipped](#wave-3c-shipped-55), [Wave 3D shipped](#wave-3d-shipped-55), and [Wave 3E shipped](#wave-3e-shipped-55).
 
 **Base branch:** `shop-on-supabase`
 
@@ -99,7 +99,7 @@ Anything not listed in the wave tables above stays out of Phase 3, including fut
 
 ## Current behavior anchors (do not guess)
 
-Verified on `shop-on-supabase` after Wave 3D merged (`de036589`). Paths marked **(new)** for later waves do not exist yet. Wave 3A / 3B / 3C / 3D rows below reflect **shipped** code (not the pre-wave snapshot from the original spec draft).
+Verified on `shop-on-supabase` after Wave 3E merged (`d1304008`). Paths marked **(new)** for later waves do not exist yet. Wave 3A / 3B / 3C / 3D / 3E rows below reflect **shipped** code (not the pre-wave snapshot from the original spec draft).
 
 | Concern | Code today |
 | --- | --- |
@@ -115,7 +115,7 @@ Verified on `shop-on-supabase` after Wave 3D merged (`de036589`). Paths marked *
 | Admin errors | `app/admin/error.tsx` desk boundary (**3A.5**); storefront `app/error.tsx` unchanged. |
 | Transactional email | `email_outbox` + `enqueue_email_outbox` / `claim_email_outbox` (`20261224140000_*`, `20261224150000_*`); `lib/email/{outbox,provider,templates,hooks,admin-outbox}.ts`; `GET/POST /api/ops/email` (`CRON_SECRET` only); pg_cron `earthhitta-email-outbox`; `/admin/email` outbox desk. Hooks: confirmation / payment-failed / expired / shipment / cancel / return. **Local/CI migrations until owner applies on hosted.** |
 | Expiry cron pattern | `supabase/migrations/20261210050000_schedule_ops_crons.sql`: vault secrets `earthhitta_site_url`, `earthhitta_cron_secret`; jobs hit `/api/ops/jobs`. Email outbox cron uses the same vault secret **names** (`20261224150000_email_outbox_cron.sql`). |
-| Checkout / place | `app/checkout/actions.ts` calls `place_order` RPC then `createRazorpayOrder` (`lib/payments/razorpay.ts`). **No** `lib/commerce/orders.ts`. **No** `app/api/razorpay/order/route.ts`. |
+| Checkout / place | `app/checkout/actions.ts` calls 9-arg `place_order` (optional `p_discount_code`) then `createRazorpayOrder` (`lib/payments/razorpay.ts` charges SQL `orders.total_cents`). `previewCheckoutQuote` runs 4-arg `quote_amounts` via the service client. Cart/checkout gate via `lib/checkout-ux.ts`. **No** `lib/commerce/orders.ts`. **No** `app/api/razorpay/order/route.ts`. |
 | Account address | `customer_addresses` + `/account/addresses` CRUD + `set_default_customer_address` (**3C.1**). Hosted has out-of-band version `20261224132042` (reconcile vs repo `20261224170000_customer_addresses.sql` at Phase 3 cutover). Profile still shows latest order address snapshot. |
 | Checkout address picker | `/checkout` + `/cart` load owner addresses into `CheckoutForm`; picker prefills / edit-before-submit; still plain-text snapshot into `place_order` (no FK) (**3C.2**). |
 | Wishlist | `wishlist_items` + `/account/wishlist` + PDP/shop hearts (**3C.3**). Local/CI migration until owner applies on hosted. Never reserves stock. |
@@ -126,8 +126,8 @@ Verified on `shop-on-supabase` after Wave 3D merged (`de036589`). Paths marked *
 | Reviews | `submit_review` tightened in `20261224200000_verified_buyer_reviews.sql` to `payment_status = 'paid'` and `status <> 'cancelled'`; `list_reviews` returns `verified_buyer`; `delete_review` hard-deletes; desk at `app/admin/reviews/page.tsx` shows order/payment context; PDP verified-buyer badge (**3D.2**). |
 | Newsletter | `newsletter_subscribers` + nullable `unsubscribed_at` (`20261224210000_newsletter_unsubscribe.sql`); public insert via `app/api/newsletter/route.ts` / `app/actions.ts`; `/admin/newsletter` + `/admin/newsletter/export`; signed-token `GET`/`POST /api/newsletter/unsubscribe` (`NEWSLETTER_UNSUBSCRIBE_SECRET` env **name**); no public UPDATE policy (**3D.4**). |
 | Inquiries | `inquiries` + `inquiry_attempts` + `submit_inquiry` / `check_inquiry_rate_limit` / `inquiry_client_ip_from_headers` (`20261224220000_inquiries.sql`); public `/contact`; `/admin/inquiries` inbox (**3D.5**). |
-| Stock | `products.stock` overwritten in place by RPCs / desk saves—no `stock_ledger`. Formulations desk is **`/admin/products`** (`app/admin/products/page.tsx` + `saveProduct` in `app/admin/actions.ts`), not `/admin/catalog`. |
-| Discounts | No `discount_codes` / `discount_redemptions`. `quote_amounts(p_subtotal)` in SQL (`20261206180000_*`, hardened in `20261209180000_*`)—no promo arg. |
+| Stock | Append-only `stock_ledger` (`20261224230000_stock_ledger.sql`) written same-txn by `place_order` / `cancel_order` / `expire_stale_orders` / `mark_order_returned` and `admin_adjust_product_stock` (`adjust` / `bulk`). Admin SELECT via `is_admin()`; BEFORE UPDATE rejects mutation except orders `ON DELETE SET NULL` of `order_id`. Formulations desk is **`/admin/products`** (`saveProduct` + bulk actions in `app/admin/actions.ts`; `lib/bulk-catalog.ts`), not `/admin/catalog`. |
+| Discounts | `discount_codes` + `discount_redemptions` + `orders.discount_code` / `discount_cents` (`20261225000000_discount_codes.sql`). 4-arg `quote_amounts` + 9-arg `place_order` (optional `p_discount_code` default null; zero overloads). Admin-only RLS; `REVOKE ALL FROM anon`. Desk `/admin/promos` (`lib/promo-desk.ts`). Post-discount total ≥ `minimum_order_cents` (19900). |
 | Settings copy | DB has `sanctuary_*`, `footer_*`, `newsletter_*` on `store_settings` (read by `lib/queries/home.ts` / `lib/queries/frame.ts`). `settingsFormSchema` / `saveSettings` in `lib/validation.ts` + `app/admin/actions.ts` omit those fields; `currency` must stay non-writable. |
 | Home CMS | `botanicals`, `craft_steps`, `editorial_pages` have admin write RLS; no desk UI under `app/admin/content`. |
 | Customers | `app/admin/customers/page.tsx` list only—no `[id]` detail, no `customer_notes`. |
@@ -167,7 +167,7 @@ Merged into `shop-on-supabase` (newest first on the branch tip `4b27abc7`):
 
 **Hosted Supabase (`yagjnglohlhdazcabxvv`) today:** **28** `schema_migrations` rows = the **27** `main` migrations **plus** out-of-band `20261224132042` (`customer_addresses`, applied during 3C.1 verification; additive table + owner-only RLS + `set_default_customer_address(uuid)`; 0 health lints; no prod impact). That hosted version **differs** from repo file `20261224170000_customer_addresses.sql` and uses non-idempotent `create table` / `create policy`, so Phase 3 hosted cutover must **reconcile `20261224132042` vs `20261224170000_customer_addresses.sql`** with owner approval + `@earthhitta supabase` alongside the other queued Phase 3 migrations.
 
-**Queued Phase 3 migrations on `shop-on-supabase` (11 files through `20261224220000_inquiries.sql`; local/CI-only until Phase 3 finishes and the owner explicitly approves hosted apply):**
+**Queued Phase 3 migrations on `shop-on-supabase` (13 files through `20261225000000_discount_codes.sql`; local/CI-only until Phase 3 finishes and the owner explicitly approves hosted apply):**
 
 | Migration | Wave | Hosted note |
 | --- | --- | --- |
@@ -182,14 +182,16 @@ Merged into `shop-on-supabase` (newest first on the branch tip `4b27abc7`):
 | `20261224200000_verified_buyer_reviews.sql` | 3D.2 | Not on hosted |
 | `20261224210000_newsletter_unsubscribe.sql` | 3D.4 | Not on hosted |
 | `20261224220000_inquiries.sql` | 3D.5 | Not on hosted |
+| `20261224230000_stock_ledger.sql` | 3E.1 | Not on hosted |
+| `20261225000000_discount_codes.sql` | 3E.3 | Not on hosted |
 
-Do not `db push` these to hosted as part of Wave 3A / 3B / 3C / 3D merge.
+Do not `db push` these to hosted as part of Wave 3A / 3B / 3C / 3D / 3E merge.
 
 **Production cutover (`www.earthhitta.com`):** Deferred until Phase 3 completes (owner decision 2026-12-24). Checklist lives in [DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md#wwwearthhittacom-production-cutover-deferred) and [OPERATIONS.md](../OPERATIONS.md#wwwearthhittacom-production-cutover-deferred). Summary:
 
 1. Hosted Supabase Vault (**pending** owner confirmation in 1:1 chat with `@earthhitta supabase`): switch `earthhitta_site_url` (used by `earthhitta-ops-jobs` / `earthhitta-email-outbox` pg_cron) from `https://earthhitta.vercel.app` to `https://www.earthhitta.com`.
 2. Hosted Supabase Auth (**pending** owner confirmation in 1:1 chat with `@earthhitta supabase`): update Site URL and redirect URLs to `https://www.earthhitta.com`.
-3. Hosted migration reconcile (**pending** owner + `@earthhitta supabase`): `20261224132042` vs repo `20261224170000_customer_addresses.sql`, then apply the remaining Phase 3 migrations above (through `20261224220000_inquiries.sql`).
+3. Hosted migration reconcile (**pending** owner + `@earthhitta supabase`): `20261224132042` vs repo `20261224170000_customer_addresses.sql`, then apply the remaining Phase 3 migrations above (through `20261225000000_discount_codes.sql` — **13** files).
 4. Vercel production bake (**done** on `main` at `f0c558ce`, [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)): `NEXT_PUBLIC_SITE_URL=https://www.earthhitta.com` is already live in the prod build.
 5. Optional DNS cleanup: GoDaddy `www` CNAME can be pointed from `earthhitta.com.` to Vercel’s rank-1 target `f7a8aad3f118220a.vercel-dns-017.com.`.
 
@@ -276,6 +278,34 @@ Merged into `shop-on-supabase` (newest first on the branch tip `de036589`). Feat
 **Env var names (never values):** `NEWSLETTER_UNSUBSCRIBE_SECRET` (plus existing `NEXT_PUBLIC_SITE_URL` for absolute unsubscribe URLs). Missing/blank secret fails closed (HTTP 400) on the unsubscribe route.
 
 **FEATURE_MAP (test monitor):** `shop-facets`, `reviews` (verified-buyer), `ritual-companions`, `newsletter-admin`, and `inquiries` are `tested` (do not edit `FEATURE_MAP.md` from docs-only syncs).
+
+---
+
+## Wave 3E shipped (5/5)
+
+Merged into `shop-on-supabase` (newest first on the branch tip `d1304008`). Feature PRs and their test-monitor companions:
+
+| PR id | Feature PR | Tests PR | Merge SHA | Title | Migration |
+| --- | --- | --- | --- | --- | --- |
+| **3E.1** | [#121](https://github.com/raghavrallan/EARTHHITTA/pull/121) | [#123](https://github.com/raghavrallan/EARTHHITTA/pull/123) | `5142ab22` | Immutable `stock_ledger` wired into all stock movers | `20261224230000_stock_ledger.sql` |
+| **3E.2** | [#125](https://github.com/raghavrallan/EARTHHITTA/pull/125) | [#126](https://github.com/raghavrallan/EARTHHITTA/pull/126) | `d23d4ee2` | Bulk publish & stock adjust on `/admin/products` | None (uses 3E.1 RPC) |
+| **3E.3** | [#127](https://github.com/raghavrallan/EARTHHITTA/pull/127) | [#128](https://github.com/raghavrallan/EARTHHITTA/pull/128) | `93b7fef6` | `discount_codes` in `quote_amounts` & `place_order` (respect ₹199 min) | `20261225000000_discount_codes.sql` |
+| **3E.4** | [#129](https://github.com/raghavrallan/EARTHHITTA/pull/129) | [#130](https://github.com/raghavrallan/EARTHHITTA/pull/130) | `a30b7dde` | Admin promo CRUD + usage limits (`/admin/promos`) | None (uses 3E.3 tables) |
+| **3E.5** | [#131](https://github.com/raghavrallan/EARTHHITTA/pull/131) | [#132](https://github.com/raghavrallan/EARTHHITTA/pull/132) | `d1304008` | Cart & checkout stock/promo UX guardrails | None (uses 3E.3 RPCs) |
+
+**Shipped symbols / paths (verified on tip `d1304008`):**
+
+| Area | Paths / symbols |
+| --- | --- |
+| Stock ledger | `stock_ledger`; `reject_stock_ledger_mutation` (BEFORE UPDATE; `ON DELETE SET NULL` carve-out); `admin_adjust_product_stock(uuid, integer, text, text)`; same-txn wires in `place_order` / `cancel_order` / `expire_stale_orders` / `mark_order_returned`; `lib/stock-ledger.ts`; `saveProduct` → `adjust` |
+| Bulk catalog | `lib/bulk-catalog.ts` (`validateBulkStockValue`, UUID dedupe, `computeBulkStockDeltas`); `bulkPublishProducts` / `bulkArchiveProducts` / `bulkSetProductStock` (`p_reason: "bulk"` on non-zero deltas only); `components/admin/bulk-catalog-panel.tsx`; `/admin/products` |
+| Discount SQL | `discount_codes` (`discount_codes_code_charset_chk`); `discount_redemptions`; `orders.discount_code` / `discount_cents`; 4-arg `quote_amounts` + 9-arg `place_order` (`p_discount_code` default null; zero overloads); `FOR UPDATE` + atomic `used_count`; post-discount total ≥ `minimum_order_cents`; `REVOKE ALL FROM anon`; `lib/discounts.ts` (`mapDiscountError`) |
+| Promo desk | `/admin/promos`; `lib/promo-desk.ts` (IST `Asia/Kolkata` / `+05:30` datetime-local; int4 max `2147483647`; `mapPromoDeskError` `23505`; `parsePromoId`); `createPromoCode` / `updatePromoCode` / `togglePromoCodeActive`; Promos nav in `desk-chrome.tsx` |
+| Checkout UX | `lib/checkout-ux.ts` (`evaluateCartLineIssues` — no silent qty truncation, qty 1–10; `evaluateCheckoutGate` — subtotal &lt; 19900 first, then post-discount total when a code is active); `getCart` exposes `published` + live `stock`; `previewCheckoutQuote`; `cartSnapshotKey` promo invalidation on bag edits |
+
+**Also on tip (non-Wave-3E):** [#122](https://github.com/raghavrallan/EARTHHITTA/pull/122) Vercel Speed Insights (`@vercel/speed-insights` + `<SpeedInsights />` in `app/layout.tsx`); [#124](https://github.com/raghavrallan/EARTHHITTA/pull/124) Phase 3 locked at **36** PRs (`3G.5` OAuth consent + `3G.6` release-parity).
+
+**FEATURE_MAP (test monitor):** `stock-ledger`, `bulk-catalog`, `discount-codes`, `promo-desk`, and `checkout-promo-ux` are `tested` (do not edit `FEATURE_MAP.md` from docs-only syncs).
 
 ---
 
@@ -1319,6 +1349,8 @@ No structured customer support/inquiry intake.
 
 ## Wave 3E — Inventory ledger, promotions & checkout guardrails (PRs 21–25)
 
+**Status:** Shipped (see [Wave 3E shipped](#wave-3e-shipped-55)). Spec text below is retained as the acceptance record.
+
 ### PR 3E.1 — Immutable `stock_ledger` wired into all stock movers
 
 **Branch:** `dev/p3-3e1-stock-ledger`
@@ -1333,7 +1365,8 @@ No structured customer support/inquiry intake.
 
 | Path | Role |
 | --- | --- |
-| New migration | `stock_ledger` + updates to `place_order`, `cancel_order`, `expire_stale_orders`, `mark_order_returned` **(new)** |
+| `supabase/migrations/20261224230000_stock_ledger.sql` | `stock_ledger` + mover wires + `admin_adjust_product_stock` (shipped) |
+| `lib/stock-ledger.ts` | Pure helpers (shipped) |
 | `app/admin/actions.ts` (`saveProduct`) | Admin stock save → ledger `adjust` |
 | `app/admin/products/page.tsx` | Formulations desk (roadmap “catalog”) |
 
@@ -1346,13 +1379,13 @@ No structured customer support/inquiry intake.
 
 #### Acceptance criteria
 
-- [ ] Every place/cancel/expire/return/adjust inserts exact delta row in same txn.
-- [ ] Direct client insert/update/delete denied.
-- [ ] Docs: DATABASE_SCHEMA, BUSINESS_LOGIC, OPERATIONS, FEATURE_MAP, CHANGELOG.
+- [x] Every place/cancel/expire/return/adjust inserts exact delta row in same txn.
+- [x] Direct client insert/update/delete denied.
+- [x] Docs: DATABASE_SCHEMA, BUSINESS_LOGIC, OPERATIONS, FEATURE_MAP, CHANGELOG.
 
 #### Expected behavior (tests)
 
-**test:db (`pnpm test:db`):** each mover writes exact delta; client writes denied.
+**test:db (`pnpm test:db`):** each mover writes exact delta; client writes denied. (`stock-ledger` is `tested` via [#123](https://github.com/raghavrallan/EARTHHITTA/pull/123).)
 
 #### Business rules touched
 
@@ -1360,7 +1393,7 @@ No structured customer support/inquiry intake.
 
 #### Infra needed
 
-- **1 new migration** + updated RPCs (new file; never edit old migrations).
+- **1 new migration** + updated RPCs (new file; never edit old migrations). Local/CI until owner applies on hosted.
 
 #### Risk / blast radius
 
@@ -1383,23 +1416,25 @@ Formulations desk only edits one product at a time (ADMIN_ROADMAP 3.10).
 | Path | Role |
 | --- | --- |
 | `app/admin/products/page.tsx` | Multi-select UI (not `app/admin/catalog/`) |
-| `app/admin/actions.ts` | Bulk actions + existing zod validation |
+| `components/admin/bulk-catalog-panel.tsx` | Confirmation + actions (shipped) |
+| `lib/bulk-catalog.ts` | Strict stock/id validation (shipped) |
+| `app/admin/actions.ts` | `bulkPublishProducts` / `bulkArchiveProducts` / `bulkSetProductStock` |
 
 #### Scope
 
 - Multi-select publish/archive and bulk stock set with confirmation listing affected product names.
-- Every stock delta writes `stock_ledger` with `reason = 'bulk'`.
+- Every stock delta writes `stock_ledger` with `reason = 'bulk'` (via `admin_adjust_product_stock`; zero-delta skips ledger).
 - Stock ≥0; FK archive-on-delete preserved.
 
 #### Acceptance criteria
 
-- [ ] Bulk archive/publish updates selected rows only.
-- [ ] Negative stock rejected; ledger rows written; non-admin denied.
-- [ ] Docs: PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
+- [x] Bulk archive/publish updates selected rows only.
+- [x] Negative stock rejected; ledger rows written; non-admin denied.
+- [x] Docs: PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
 
 #### Expected behavior (tests)
 
-- Bulk update selected only; negative rejected; ledger rows; non-admin denied.
+- Bulk update selected only; negative rejected; ledger rows; non-admin denied. (`bulk-catalog` is `tested` via [#126](https://github.com/raghavrallan/EARTHHITTA/pull/126).)
 
 #### Business rules touched
 
@@ -1429,7 +1464,8 @@ No coupon/promo support, and any discount must be computed in SQL so totals matc
 
 | Path | Role |
 | --- | --- |
-| New migration | `discount_codes`, `discount_redemptions`, updated `quote_amounts` & `place_order` **(new)** |
+| `supabase/migrations/20261225000000_discount_codes.sql` | `discount_codes`, `discount_redemptions`, 4-arg `quote_amounts`, 9-arg `place_order` (shipped) |
+| `lib/discounts.ts` | Normalize / compute / `mapDiscountError` (shipped) |
 | `app/checkout/actions.ts` | Pass code into RPC / surface errors |
 | `lib/payments/razorpay.ts` | Amount must match SQL total |
 
@@ -1440,18 +1476,18 @@ No coupon/promo support, and any discount must be computed in SQL so totals matc
 - Atomic usage increment inside `place_order`.
 - Post-discount order total must remain ≥ **19900** paise (Owner decision 4).
 - Never edit catalog dummy prices.
-- RLS: admin write; no public listing of codes.
+- RLS: admin write; no public listing of codes; `REVOKE ALL FROM anon`.
 
 #### Acceptance criteria
 
-- [ ] Invalid/expired/exhausted/per-user-exceeded code rejected.
-- [ ] Discount applied server-side matches Razorpay amount.
-- [ ] Post-discount total &lt; `19900` rejected; client cannot forge discount.
-- [ ] Docs: BUSINESS_LOGIC, DATABASE_SCHEMA, FEATURE_MAP, CHANGELOG.
+- [x] Invalid/expired/exhausted/per-user-exceeded code rejected.
+- [x] Discount applied server-side matches Razorpay amount.
+- [x] Post-discount total &lt; `19900` rejected; client cannot forge discount.
+- [x] Docs: BUSINESS_LOGIC, DATABASE_SCHEMA, FEATURE_MAP, CHANGELOG.
 
 #### Expected behavior (tests)
 
-**test:db:** rejection matrix; SQL total = Razorpay amount; forge attempts fail; min total enforced.
+**test:db:** rejection matrix; SQL total = Razorpay amount; forge attempts fail; min total enforced. (`discount-codes` is `tested` via [#128](https://github.com/raghavrallan/EARTHHITTA/pull/128).)
 
 #### Business rules touched
 
@@ -1459,7 +1495,7 @@ No coupon/promo support, and any discount must be computed in SQL so totals matc
 
 #### Infra needed
 
-- **1 new migration** + RLS.
+- **1 new migration** + RLS. Local/CI until owner applies on hosted.
 
 #### Risk / blast radius
 
@@ -1481,9 +1517,10 @@ Operators need to create/disable promo codes without SQL.
 
 | Path | Role |
 | --- | --- |
-| `app/admin/promos/page.tsx` | **(new)** |
-| `app/admin/promos/actions.ts` | **(new)** (or `app/admin/actions.ts` if desk pattern prefers a single actions module) |
-| `app/admin/desk-chrome.tsx` | Nav |
+| `app/admin/promos/page.tsx` | Desk list + create/edit (shipped) |
+| `app/admin/promos/actions.ts` | `createPromoCode` / `updatePromoCode` / `togglePromoCodeActive` (shipped) |
+| `lib/promo-desk.ts` | Strict form validation + IST datetime-local (shipped) |
+| `app/admin/desk-chrome.tsx` | Promos nav |
 
 #### Scope
 
@@ -1491,12 +1528,12 @@ Operators need to create/disable promo codes without SQL.
 
 #### Acceptance criteria
 
-- [ ] Admin CRUD works; duplicate code rejected cleanly; non-admin denied.
-- [ ] Docs: PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
+- [x] Admin CRUD works; duplicate code rejected cleanly; non-admin denied.
+- [x] Docs: PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
 
 #### Expected behavior (tests)
 
-- Admin CRUD; duplicate rejected; non-admin denied.
+- Admin CRUD; duplicate rejected; non-admin denied. (`promo-desk` is `tested` via [#130](https://github.com/raghavrallan/EARTHHITTA/pull/130).)
 
 #### Business rules touched
 
@@ -1526,9 +1563,11 @@ Cart/checkout can surprise buyers at submit when stock, min-order, or promo vali
 
 | Path | Role |
 | --- | --- |
-| `components/storefront/checkout-form.tsx` | Promo input + submit gate |
-| `app/cart/page.tsx` / `components/storefront/cart-editor.tsx` | Stock / qty surfacing |
-| `lib/validation.ts` | Client messages aligned with SQL |
+| `lib/checkout-ux.ts` | `evaluateCartLineIssues` / `evaluateCheckoutGate` (shipped) |
+| `components/storefront/checkout-form.tsx` | Promo input + submit gate + `cartSnapshotKey` |
+| `app/cart/page.tsx` / `components/storefront/cart-editor.tsx` / `bag-quote.tsx` | Stock / qty surfacing |
+| `lib/queries/commerce.ts` (`getCart`) | `published` + live `stock` |
+| `app/checkout/actions.ts` (`previewCheckoutQuote`) | Live 4-arg `quote_amounts` |
 | `quote_amounts` / `place_order` | Live quote (from **3E.3**) |
 
 #### Scope
@@ -1540,14 +1579,14 @@ Cart/checkout can surprise buyers at submit when stock, min-order, or promo vali
 
 #### Acceptance criteria
 
-- [ ] Below-min disables submit; valid code updates live quote.
-- [ ] Bad code shows inline error without losing form state.
-- [ ] Out-of-stock line blocks Razorpay init.
-- [ ] Docs: APPLICATION_WORKFLOWS, FEATURE_MAP, CHANGELOG.
+- [x] Below-min disables submit; valid code updates live quote.
+- [x] Bad code shows inline error without losing form state.
+- [x] Out-of-stock line blocks Razorpay init.
+- [x] Docs: APPLICATION_WORKFLOWS, FEATURE_MAP, CHANGELOG.
 
 #### Expected behavior (tests)
 
-- Below-min disable; live quote; bad code inline; OOS blocks Razorpay.
+- Below-min disable; live quote; bad code inline; OOS blocks Razorpay. (`checkout-promo-ux` is `tested` via [#132](https://github.com/raghavrallan/EARTHHITTA/pull/132).)
 
 #### Business rules touched
 
@@ -2189,20 +2228,21 @@ Owner sign-off **2026-12-24**. Each call below is **approved by owner 2026-12-24
 
 ## Code vs docs conflicts
 
-Wave **3A**, **3B**, **3C**, and **3D** conflicts from the original draft are **resolved** in code (and mirrored in OPERATIONS / BUSINESS_LOGIC / DATABASE_SCHEMA / PAGE_INVENTORY / APPLICATION_WORKFLOWS / SUPABASE_CONFIGURATION / DEPLOYMENT_GUIDE), except the hosted `customer_addresses` version skew below. Remaining open conflicts for later waves:
+Wave **3A**, **3B**, **3C**, **3D**, and **3E** conflicts from the original draft are **resolved** in code (and mirrored in OPERATIONS / BUSINESS_LOGIC / DATABASE_SCHEMA / PAGE_INVENTORY / APPLICATION_WORKFLOWS / SUPABASE_CONFIGURATION / DEPLOYMENT_GUIDE), except the hosted `customer_addresses` version skew below. Remaining open conflicts for later waves:
 
 | Topic | Code today | Docs / roadmap wording |
 | --- | --- | --- |
-| Formulations desk path | `/admin/products` (`app/admin/products/page.tsx`, `saveProduct` in `app/admin/actions.ts`) | Older notes say “catalog” |
+| Formulations desk path | `/admin/products` (`app/admin/products/page.tsx`, `saveProduct` + bulk actions in `app/admin/actions.ts`) | Older notes say “catalog” |
 | Order fulfill/cancel vs refund/return actions | Fulfill/cancel: `app/admin/actions.ts`. Refund notes + `markOrderReturnedAction`: `app/admin/orders/actions.ts` (exists after 3A.3 / 3A.4) | Older drafts assumed one actions module or none |
 | Commerce helpers | `app/checkout/actions.ts`, `lib/queries/commerce.ts`, SQL RPCs—**no** `lib/commerce/orders.ts` | Some drafts assumed that module |
 | Razorpay create / pay-again | No `app/api/razorpay/order/route.ts`; create + `resumeOrderPayment` live in checkout actions + `lib/payments/{razorpay,pay-again,open-checkout}.ts` (**3C.5**) | Draft allowed a dedicated route; shipped path extends checkout |
 | `submit_review` | Paid non-cancelled only (`payment_status = 'paid'` AND `status <> 'cancelled'`) via `20261224200000_verified_buyer_reviews.sql` (**3D.2**) | Resolved — docs match Owner decision 6 |
+| Stock ledger / discounts | `stock_ledger` + `admin_adjust_product_stock`; 4-arg `quote_amounts` + 9-arg `place_order`; `/admin/promos`; checkout UX gate (**3E.1–3E.5**) | Resolved — docs match Owner decision 4 |
 | Settings copy columns | Present in DB; omitted from `settingsFormSchema` / settings form | 3F.1 |
 | Reporting TZ | UTC `Z` day bounds | Open BUGS (1.14) → 3F.4 |
 | Security headers | None in `next.config.ts` / `vercel.json` | 3G.1 |
 | Favicon | `app/favicon.ico` is the default Next.js “N” | 3G.4 replaces with Earthhitta brand icons |
-| Hosted Phase 3 migrations | Hosted has **28** rows (27 `main` + out-of-band `20261224132042` for addresses). Repo has **11** Phase 3 migration files through `20261224220000_inquiries.sql`; `20261224170000` must be reconciled with hosted `20261224132042` before blind push | Owner + `@earthhitta supabase` must approve hosted apply / reconcile after Phase 3 finishes |
+| Hosted Phase 3 migrations | Hosted has **28** rows (27 `main` + out-of-band `20261224132042` for addresses). Repo has **13** Phase 3 migration files through `20261225000000_discount_codes.sql`; `20261224170000` must be reconciled with hosted `20261224132042` before blind push | Owner + `@earthhitta supabase` must approve hosted apply / reconcile after Phase 3 finishes |
 | Account cancel action path | `cancelOrder` lives in `app/account/actions.ts` (storefront cancel); desk uses `cancelOrderAction` in `app/admin/actions.ts` | Older API docs incorrectly listed `cancelOrder` under `app/checkout/actions.ts` (corrected in Wave 3B docs sync) |
 | Inquiry ack email | No inquiry template in the 3B outbox set; `/contact` success is confirmation-only | Draft allowed optional outbox ack — **not shipped** in 3D.5 |
 
@@ -2231,6 +2271,11 @@ Use these real paths on `shop-on-supabase` when implementing. **(new)** = create
 | `shopQuery` / facets | `lib/catalog.ts` (`shopFacetsQuery`, `shopPageHref`, `shopClearHref`) — shipped 3D.1 |
 | Newsletter desk / unsubscribe | `/admin/newsletter`, `/admin/newsletter/export`, `/api/newsletter/unsubscribe`, `lib/newsletter.ts` — shipped 3D.4 |
 | Contact / inquiries | `/contact`, `/admin/inquiries`, `lib/inquiries.ts`, `submit_inquiry` — shipped 3D.5 |
+| Stock ledger | `stock_ledger`, `admin_adjust_product_stock`, `lib/stock-ledger.ts` — shipped 3E.1 |
+| Bulk catalog | `lib/bulk-catalog.ts`, `bulk-catalog-panel.tsx`, bulk actions in `app/admin/actions.ts` — shipped 3E.2 |
+| Discount codes | `discount_codes` / `discount_redemptions`, 4-arg `quote_amounts`, 9-arg `place_order`, `lib/discounts.ts` — shipped 3E.3 |
+| Promo desk | `/admin/promos`, `lib/promo-desk.ts`, `app/admin/promos/actions.ts` — shipped 3E.4 |
+| Checkout promo UX | `lib/checkout-ux.ts`, `previewCheckoutQuote`, checkout-form promo gate — shipped 3E.5 |
 
 ---
 
