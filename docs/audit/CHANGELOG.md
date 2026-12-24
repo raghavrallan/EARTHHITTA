@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3F.1 — store_settings sanctuary/footer/newsletter copy editors)
+
+- `/admin/settings` adds Sanctuary, Newsletter, and Footer copy sections for every `sanctuary_*`, `newsletter_*`, and `footer_*` column already on `store_settings` (read by `lib/queries/home.ts` / `lib/queries/frame.ts`). Currency stays read-only; announcement keeps the `{{minimum_order}}` hint.
+- `settingsFormSchema` / `settingsWrite` in `lib/validation.ts` accept optional trimmed length-bounded copy fields and only emit those columns when provided (existing callers that omit them keep the same write keys). `saveSettings` persists them behind `requireAdmin()` and revalidates `/` layout plus `/admin/settings`.
+- Docs: PAGE_INVENTORY, FEATURE_MAP (`settings-copy` as `built`; test monitor owns tests), ADMIN_ROADMAP §2.3, CHANGELOG. Screenshot: `docs/audit/screenshots/p3-3f1-settings-copy.png`. No migration.
+
 ## 2026-12-24 (docs — Phase 3 Wave 3E sync)
 
 - Docs only on `shop-on-supabase` tip `d1304008`: mark Wave **3E complete (5/5)** — [#121](https://github.com/raghavrallan/EARTHHITTA/pull/121)/[#123](https://github.com/raghavrallan/EARTHHITTA/pull/123) (`5142ab22`), [#125](https://github.com/raghavrallan/EARTHHITTA/pull/125)/[#126](https://github.com/raghavrallan/EARTHHITTA/pull/126) (`d23d4ee2`), [#127](https://github.com/raghavrallan/EARTHHITTA/pull/127)/[#128](https://github.com/raghavrallan/EARTHHITTA/pull/128) (`93b7fef6`), [#129](https://github.com/raghavrallan/EARTHHITTA/pull/129)/[#130](https://github.com/raghavrallan/EARTHHITTA/pull/130) (`a30b7dde`), [#131](https://github.com/raghavrallan/EARTHHITTA/pull/131)/[#132](https://github.com/raghavrallan/EARTHHITTA/pull/132) (`d1304008`). Phase 3 now **25/36** PRs merged. Wave **3F** next.

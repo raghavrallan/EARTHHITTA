@@ -60,7 +60,7 @@ Phase 3 Wave **3E** shipped 5/5 into `shop-on-supabase` (inventory ledger, promo
 | Admin promo desk `/admin/promos` | [#129](https://github.com/raghavrallan/EARTHHITTA/pull/129) (3E.4) |
 | Cart & checkout stock/promo UX guardrails | [#131](https://github.com/raghavrallan/EARTHHITTA/pull/131) (3E.5) |
 
-**Still open from this roadmap:** §1.12–1.14 (phone layout, a11y names, IST reporting) and remaining §2 / §3 items not covered by Waves 3A–3E (settings copy, customer detail/notes, home CMS, security/a11y/CWV → Phase 3 waves 3F–3G).
+**Still open from this roadmap:** §1.12–1.14 (phone layout, a11y names, IST reporting) and remaining §2 / §3 items not covered by Waves 3A–3E / 3F.1 (customer detail/notes, home CMS, security/a11y/CWV → Phase 3 waves 3F–3G). Settings copy (§2.3) ships in 3F.1.
 
 Security findings that are already fixed (payment check on fulfill, self-role and last-admin guards, minimum order on the settings form, image host checks, `enqueue_ops_job` limited to the service role) stay in [ADMIN_AUDIT.md](ADMIN_AUDIT.md). Sections below keep the original walk wording as the historical record.
 
@@ -370,13 +370,13 @@ These improve screens that already work. The flow fixes above come first.
 
 **Priority:** P2.
 
-### 2.3 Settings can edit the copy the shop already stores — P2 — S
+### 2.3 Settings can edit the copy the shop already stores — P2 — S — **Shipped** (3F.1 / `dev/p3-3f1-settings-copy`)
 
-**Where:** [`app/admin/settings/page.tsx`](../../app/admin/settings/page.tsx). The form writes announcement, free-shipping threshold, shipping, minimum order, tax basis points, and low-stock threshold. Currency is displayed and correctly omitted from the update. `store_settings` also has `sanctuary_eyebrow`, `sanctuary_title`, `sanctuary_body`, `sanctuary_note`, `footer_blurb`, `newsletter_title`, and `newsletter_body`, which the storefront reads (`lib/queries/frame.ts`, `lib/queries/home.ts`).
+**Where:** [`app/admin/settings/page.tsx`](../../app/admin/settings/page.tsx). The form writes announcement, free-shipping threshold, shipping, minimum order, tax basis points, low-stock threshold, and sanctuary / newsletter / footer copy (`sanctuary_*`, `newsletter_*`, `footer_*` including origin label/origin). Currency is displayed and correctly omitted from the update. Storefront readers stay `lib/queries/frame.ts` and `lib/queries/home.ts`.
 
-**What:** Add those text fields to the same form. Keep currency read-only. The tax field should keep saying basis points.
+**What:** Those text fields are on the same form. Currency stays read-only. The tax field still says basis points. Announcement keeps the `{{minimum_order}}` token hint.
 
-**Why:** Changing the footer or the newsletter intro is a database edit today.
+**Why:** Changing the footer or the newsletter intro no longer needs a database edit.
 
 **Effort:** S.
 
