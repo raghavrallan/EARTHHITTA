@@ -123,7 +123,6 @@ npx supabase db push --include-all
 ### Git deployment allowlist (`git.deploymentEnabled`)
 
 On the Vercel Hobby plan, every deployment record counts toward the 100 deployments / 24h cap — including builds that later become `CANCELED` via `ignoreCommand`. `vercel.json` therefore sets `git.deploymentEnabled` with minimatch rules so Vercel evaluates the branch allowlist at the Git webhook **before** creating any deployment:
-
 | Rule | Effect |
 | --- | --- |
 | `"*": false` and `"**/*": false` | Default: no Vercel deployment for any branch |

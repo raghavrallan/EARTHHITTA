@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24 (release — `v2.0.0` merge of `origin/main` into `release/v2.0.0`)
+
+- Merged `origin/main` into `release/v2.0.0` for production PR #158. Kept Phase 3 code, migrations, tests, and docs; conflict resolutions favored release (`DEPLOYMENT_GUIDE`, `OPERATIONS`, `CHANGELOG`, `FEATURE_MAP`, `vercel-ignore-script` test).
+- `package.json` `"version"` bumped `1.0.0` → `2.0.0`.
+- `vercel.json` unchanged: `git.deploymentEnabled` (`"*": false`, `"**/*": false`, `"main": true`, `"shop-on-supabase": true`, `"release/*": true`) and `ignoreCommand: "bash scripts/vercel-ignore.sh"`.
+
 ## 2026-12-24 (Phase 3 PR 3G.6 — Release-parity docs sweep for `v2.0.0`)
 
 - Docs-only on `shop-on-supabase` tip `5996ac9e`: mark Wave **3G complete (6/6)** and Phase 3 **36/36** — [#145](https://github.com/raghavrallan/EARTHHITTA/pull/145)/[#146](https://github.com/raghavrallan/EARTHHITTA/pull/146) (`2a812d7d`), [#148](https://github.com/raghavrallan/EARTHHITTA/pull/148)/[#149](https://github.com/raghavrallan/EARTHHITTA/pull/149) (`9a8f4994`), [#150](https://github.com/raghavrallan/EARTHHITTA/pull/150)/[#151](https://github.com/raghavrallan/EARTHHITTA/pull/151) (`5abc1fb0`), [#152](https://github.com/raghavrallan/EARTHHITTA/pull/152)/[#153](https://github.com/raghavrallan/EARTHHITTA/pull/153) (`4dfe357a`), [#154](https://github.com/raghavrallan/EARTHHITTA/pull/154)/[#155](https://github.com/raghavrallan/EARTHHITTA/pull/155) (`5996ac9e`), plus **3G.6** [#156](https://github.com/raghavrallan/EARTHHITTA/pull/156) (`06c2f809`).
