@@ -161,7 +161,11 @@ Configure these environment variables in Vercel for each environment (Production
 | `JOBS_SECRET` | Authorization for ops jobs endpoint (backward compat) | Optional | For POST callers |
 | `JOBS_URL` | Base URL for `scripts/run-jobs.mjs` | Optional | Defaults to `http://localhost:3000` |
 | `CRON_SECRET` | Authorization for ops jobs HTTP endpoint | Yes | Must match Vault secret `earthhitta_cron_secret` |
-| `VERCEL_ENV` / `VERCEL_URL` | Platform SEO / ignore-build inputs | Platform | Set by Vercel; not configured by hand |
+| `EMAIL_PROVIDER` | Transactional email provider | No | Defaults to `resend` |
+| `RESEND_API_KEY` | Resend API key for live sends | No | Blank → dry-run (no HTTP) |
+| `EMAIL_FROM` | From address for transactional mail | No | Required for live Resend sends |
+| `EMAIL_DRY_RUN` | Force dry-run (`true`) or allow live on preview (`false`) | No | Preview defaults to dry-run unless `false` |
+| `VERCEL_ENV` / `VERCEL_URL` | Platform SEO / ignore-build / email dry-run inputs | Platform | Set by Vercel; not configured by hand |
 | `VERCEL_GIT_PREVIOUS_SHA` | Last successful deploy SHA for ignore-build | Platform | Used by `scripts/vercel-ignore.sh` |
 
 **Security Note:** Never commit secret values to git. Never put service role keys in public client code.

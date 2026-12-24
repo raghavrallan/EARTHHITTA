@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3B.2 — Resend provider + dry-run)
+
+- `lib/email/provider.ts`: Resend adapter via native `fetch` to `https://api.resend.com/emails` (Bearer + `Idempotency-Key`). Env **names** `EMAIL_PROVIDER` (default `resend`; other non-empty values fail closed), `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DRY_RUN`. Dry-run when API key blank, `EMAIL_DRY_RUN=true`, or `VERCEL_ENV=preview` unless `EMAIL_DRY_RUN=false` — zero HTTP, log template + outbox id only (no PII/secrets/bodies). Injectable `fetch` / logger / env for unit tests.
+- `lib/email/templates.ts`: pure renderer for `order_confirmation`, `payment_failed`, `order_expired`, `shipment_booked`, `order_cancelled`, `order_returned` with HTML escaping on all dynamic values and CR/LF stripped from payload strings used in subjects.
+- `lib/email/outbox.ts`: `sendOutboxRow` plus pure helpers (`sanitizeEmailOutboxError`, `nextEmailOutboxAfterFailure`, attempt cap 5 / 60s backoff matching `ops_jobs`). Enqueue exports unchanged. No migration; cron runner and order hooks remain 3B.3–3B.5.
+
 ## 2026-12-24 (Phase 3 PR 3B.1 — email_outbox schema & enqueue)
 
 - New migration `20261224140000_email_outbox.sql`: `email_outbox` table (`template`, `to_email`, nullable `order_id` on delete set null, `payload`, `status` queued/processing/sent/failed, `attempts`, unique `idempotency_key`, `last_error`, `run_after`, `created_at`) with claim index on `(status, run_after)` where queued. Admin-select RLS via `is_admin()`; no anon/customer select/insert/update/delete. Service-role-only `SECURITY DEFINER` `enqueue_email_outbox` (`search_path = public, pg_temp`, PUBLIC/anon/authenticated execute revoked) returns existing id on duplicate `idempotency_key`. Local/CI only until owner applies on hosted. No provider, cron, or order/payment hooks yet (3B.2–3B.5).

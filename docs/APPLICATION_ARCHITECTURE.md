@@ -9,6 +9,7 @@ app/admin/error.tsx desk-scoped error boundary (section name + retry; storefront
 app/admin/orders/   orders list + `[id]` pack slip, return confirm, and manual refund notes (`detail.ts` / `refund-notes.ts` loaders; print hides desk chrome and the refund/return sections)
 lib/supabase/       browser, cookie, and public clients
 lib/queries/        server reads
+lib/email/          transactional outbox enqueue, Resend provider, templates (Wave 3B)
 lib/desk-helpers.ts desk list paging (DESK_PAGE_SIZE 100), search or-filters, draft cookies
 lib/commerce.ts     cart and order actions shared by the UI
 lib/validation.ts   Zod schemas
