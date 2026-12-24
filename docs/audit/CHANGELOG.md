@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3D.3 — ritual-pairing companions on PDP)
+
+- Pure helper `rankCompanionProducts` in `lib/catalog.ts`: excludes self and unpublished (`published === false`), ranks same-`ritual` ahead of same-collection fallback (by `collectionId` or `collectionSlug`), dedupes with the ritual tier winning, preserves input order within each tier, caps at 3 (or `limit`).
+- `listCompanionProducts` fetches published candidates matching the current product's ritual **or** collection (excludes self, `.eq("published", true)` + RLS), then ranks via `rankCompanionProducts`. PDP caller passes `{ id, ritual, collectionId }`.
+- PDP section eyebrow **Ritual pairing** / heading **Designed to Pair**; companion cards show ritual context; section stays hidden when there are 0 companions. Wishlist, review, and variant PDP props unchanged.
+- Docs: FEATURE_MAP (`ritual-companions` as `built`; test monitor owns tests), PAGE_INVENTORY, APPLICATION_WORKFLOWS, APPLICATION_ARCHITECTURE, phase-3 3D.3 acceptance, CHANGELOG. No migration.
+- Screenshot: `docs/audit/screenshots/p3-3d3-ritual-companions.png`.
+
 ## 2026-12-24 (Phase 3 PR 3D.2 — verified-buyer reviews)
 
 - New migration `20261224200000_verified_buyer_reviews.sql`: `submit_review` requires `payment_status = 'paid'` and `status <> 'cancelled'` (clear exception for unpaid/expired); `list_reviews` return signature adds `verified_buyer`; both `SECURITY DEFINER` with `search_path = public, pg_temp`, PUBLIC revoke, grants unchanged (`authenticated` submit; `anon, authenticated` list). `delete_review` hard-delete left unchanged. Local/CI only until owner applies on hosted.

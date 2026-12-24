@@ -121,7 +121,7 @@ Verified on `shop-on-supabase` after Wave 3C merged (`f4f21a68`). Paths marked *
 | Return requests | `return_requests` + `/admin/returns` + account intake on `/account/orders/[id]` (**3C.4**). Eligibility via `is_order_return_eligible` / window via `get_own_order_return_window`; `get_own_order_shipment` untouched. Local/CI until owner applies on hosted. |
 | Pay-again | Own `placed` + `unpaid`/`failed` with `expired_at` null and age &lt;30m show **Pay again** on `app/account/orders/[id]/page.tsx` via `resumeOrderPayment` / `lib/payments/pay-again.ts` (reuses `razorpay_order_id`, zero stock change). Shipped in **3C.5**. |
 | Shop facets | `shopFacetsQuery` / `shopPageHref` / `shopClearHref` in `lib/catalog.ts` (`q`, `ritual`, `collection`, `in_stock`, `sort`, `page`); `listCatalog` filters by `collectionSlug` and optional `inStock` (`products.stock > 0`). `/shop` has collection facet chips/select + in-stock toggle (shipped in **3D.1**). |
-| Companions | `listCompanionProducts` in `lib/queries/catalog.ts` ranks same-`collection_id` first, capped at 3—not ritual-first. |
+| Companions | `listCompanionProducts` in `lib/queries/catalog.ts` ranks same-`ritual` first via `rankCompanionProducts` (`lib/catalog.ts`), then same-collection fallback, capped at 3 (PR **3D.3**). |
 | Reviews | `submit_review` tightened in `20261224200000_verified_buyer_reviews.sql` to `payment_status = 'paid'` and `status <> 'cancelled'`; `list_reviews` returns `verified_buyer`; `delete_review` hard-deletes; desk at `app/admin/reviews/page.tsx` shows order/payment context (**3D.2** on branch when merged). |
 | Newsletter | `newsletter_subscribers` + admin select RLS exist (`20261206180000_earthhitta.sql`); public insert via `app/api/newsletter/route.ts` / `app/actions.ts`. No desk list, no `unsubscribed_at`, no unsubscribe route. |
 | Inquiries | No `inquiries` table / contact form / admin inbox. |
@@ -1156,13 +1156,13 @@ Failed payments stay `placed` for 30 min with no way for the customer to retry p
 
 #### Acceptance criteria
 
-- [ ] Always ≤3 published items; never includes current product.
-- [ ] Ritual matches rank ahead of fallback collection items.
-- [ ] Docs: FEATURE_MAP, CHANGELOG.
+- [x] Always ≤3 published items; never includes current product.
+- [x] Ritual matches rank ahead of fallback collection items.
+- [x] Docs: FEATURE_MAP, CHANGELOG.
 
 #### Expected behavior (tests)
 
-- Cap 3; exclude self; ritual-before-collection ordering.
+- Cap 3; exclude self; ritual-before-collection ordering. (Test monitor owns `tests/` — `ritual-companions` stays `built` until companion coverage lands.)
 
 #### Business rules touched
 

@@ -1,3 +1,5 @@
+import type { Ritual } from "@/lib/types";
+
 export type ShopRitual = "" | "skincare" | "teas";
 
 export type ShopSort = "featured" | "price-asc" | "price-desc" | "name";
@@ -10,6 +12,78 @@ export type ShopQuery = {
   collection: string;
   inStock: boolean;
 };
+
+/** Current PDP product context for ritual-pairing companions. */
+export type CompanionCurrent = {
+  id: string;
+  ritual: Ritual;
+  collectionId?: string;
+  collectionSlug?: string;
+};
+
+/** Candidate row shape for {@link rankCompanionProducts}. */
+export type CompanionCandidate = {
+  id: string;
+  ritual: Ritual;
+  collectionId?: string;
+  collectionSlug?: string;
+  /** When present, `false` excludes the row. Missing or `true` keeps it. */
+  published?: boolean;
+};
+
+function sameCompanionCollection(current: CompanionCurrent, candidate: CompanionCandidate): boolean {
+  if (current.collectionId && candidate.collectionId) {
+    return current.collectionId === candidate.collectionId;
+  }
+  if (current.collectionSlug && candidate.collectionSlug) {
+    return current.collectionSlug === candidate.collectionSlug;
+  }
+  return false;
+}
+
+/**
+ * Rank ritual-pairing companions for the PDP.
+ * Excludes self and unpublished (`published === false`), ranks same-`ritual`
+ * ahead of same-collection fallback, dedupes with the ritual tier winning,
+ * preserves input order within each tier, and caps at `limit` (default 3).
+ */
+export function rankCompanionProducts<T extends CompanionCandidate>(
+  current: CompanionCurrent,
+  candidates: readonly T[],
+  limit = 3,
+): T[] {
+  const capped = Math.max(0, Math.floor(limit));
+  if (capped === 0) {
+    return [];
+  }
+
+  const eligible = candidates.filter((candidate) => candidate.id !== current.id && candidate.published !== false);
+
+  const seen = new Set<string>();
+  const ritualTier: T[] = [];
+  for (const candidate of eligible) {
+    if (seen.has(candidate.id)) {
+      continue;
+    }
+    if (candidate.ritual === current.ritual) {
+      seen.add(candidate.id);
+      ritualTier.push(candidate);
+    }
+  }
+
+  const collectionTier: T[] = [];
+  for (const candidate of eligible) {
+    if (seen.has(candidate.id)) {
+      continue;
+    }
+    if (sameCompanionCollection(current, candidate)) {
+      seen.add(candidate.id);
+      collectionTier.push(candidate);
+    }
+  }
+
+  return [...ritualTier, ...collectionTier].slice(0, capped);
+}
 
 export function averageRating(ratings: { rating: number }[]): number | null {
   if (ratings.length === 0) {

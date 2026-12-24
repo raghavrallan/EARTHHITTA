@@ -1,4 +1,4 @@
-import { averageRating, catalogPage, catalogSearchTerm } from "@/lib/catalog";
+import { averageRating, catalogPage, catalogSearchTerm, rankCompanionProducts } from "@/lib/catalog";
 import { createPublicClient } from "@/lib/supabase/public";
 import type {
   BadgeTone,
@@ -281,7 +281,16 @@ export async function listPublishedProducts(limit = 3): Promise<Product[]> {
   return rows.map((row) => mapProduct(row, ratings.get(row.id) ?? []));
 }
 
-export async function listCompanionProducts(currentId: string, collectionId: string): Promise<Product[]> {
+/**
+ * Published companions for the PDP: same-ritual first, then same-collection
+ * fallback, capped at 3, excluding the current product. Ranking is pure via
+ * {@link rankCompanionProducts}; the query keeps `.eq("published", true)` + RLS.
+ */
+export async function listCompanionProducts(current: {
+  id: string;
+  ritual: Ritual;
+  collectionId: string;
+}): Promise<Product[]> {
   const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("products")
@@ -289,18 +298,28 @@ export async function listCompanionProducts(currentId: string, collectionId: str
       "id, slug, name, ritual, latin, badge, badge_tone, price_cents, stock, summary, description, image_url, image_alt, collection_id",
     )
     .eq("published", true)
-    .neq("id", currentId)
+    .neq("id", current.id)
+    .or(`ritual.eq.${current.ritual},collection_id.eq.${current.collectionId}`)
     .order("sort_order");
   if (error) {
     throw new Error(error.message);
   }
 
-  const rows = [...((data ?? []) as (ProductRow & { collection_id: string })[])].sort((a, b) => {
-    const aSame = a.collection_id === collectionId ? 0 : 1;
-    const bSame = b.collection_id === collectionId ? 0 : 1;
-    return aSame - bSame;
-  });
-  const picked = rows.slice(0, 3);
+  const rows = (data ?? []) as (ProductRow & { collection_id: string })[];
+  const candidates = rows.map((row) => ({
+    ...row,
+    collectionId: row.collection_id,
+    published: true as const,
+  }));
+  const picked = rankCompanionProducts(
+    {
+      id: current.id,
+      ritual: current.ritual,
+      collectionId: current.collectionId,
+    },
+    candidates,
+    3,
+  );
   const ratings = await ratingsFor(picked.map((row) => row.id));
   return picked.map((row) => ({
     ...mapProduct(row, ratings.get(row.id) ?? []),
