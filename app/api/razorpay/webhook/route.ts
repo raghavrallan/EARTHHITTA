@@ -159,7 +159,9 @@ export async function POST(request: Request) {
       console.error("[Webhook] Failed to load order for payment-failed email:", failedLoadError.message);
     } else if (failedOrder) {
       const row = failedOrder as OrderEmailRow;
-      if (row.payment_status !== "paid") {
+      // Only a still-open placed+failed order gets payment-failed mail.
+      // Delayed webhooks on cancelled/expired/paid rows stay silent.
+      if (row.payment_status === "failed" && row.status === "placed") {
         await enqueueOrderPaymentFailedEmail(row);
       }
     }

@@ -267,7 +267,7 @@ id: email-hook-payment-failed
 status: built
 code: lib/email/hooks.ts, app/api/razorpay/webhook/route.ts
 test:
-assertion: Razorpay payment.failed flips unpaid to failed and enqueues at most one payment_failed via order:{id}:failed best-effort; paid orders never receive payment-failed mail; enqueue failure never prevents the webhook 200 ack.
+assertion: Razorpay payment.failed flips unpaid to failed and enqueues at most one payment_failed via order:{id}:failed best-effort when the order is still placed+failed; paid cancelled or expired orders never receive payment-failed mail; enqueue failure never prevents the webhook 200 ack.
 ```
 
 ```feature
