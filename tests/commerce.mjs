@@ -7206,6 +7206,38 @@ try {
       assert(String(error.message).toLowerCase().includes("higher subtotal"), `Min subtotal message: ${error.message}`);
     }
 
+    // per_user_limit: first redemption succeeds; later quote/place for this customer reject.
+    const perUserCode = await insertDiscountCode({
+      code: `PUL${discountStamp}`,
+      discount_type: "fixed",
+      discount_value: 100,
+      active: true,
+      per_user_limit: 1,
+    });
+    const perUserQuoteBefore = await quoteViaSql(
+      bagSubtotal,
+      perUserCode.code,
+      discountBuyerUserId,
+      discountBuyerEmail,
+    );
+    assert(perUserQuoteBefore.discount_cents === 100, `per_user first quote discount should be 100, saw ${perUserQuoteBefore.discount_cents}.`);
+    const { data: perUserOrderId, error: perUserOrderError } = await placeDiscountOrder("peruser1", perUserCode.code);
+    assert(!perUserOrderError && perUserOrderId, perUserOrderError?.message ?? "First per_user_limit order failed.");
+    pgMustFail(
+      `SELECT * FROM public.quote_amounts(${bagSubtotal}, '${perUserCode.code}', '${discountBuyerUserId}'::uuid, '${discountBuyerEmail}')`,
+      "limit for this customer",
+    );
+    {
+      const { error } = await placeDiscountOrder("peruser2", perUserCode.code);
+      assert(error, "place_order should reject per_user_limit reuse.");
+      assert(
+        String(error.message).toLowerCase().includes("limit for this customer"),
+        `Per-user limit message: ${error.message}`,
+      );
+    }
+    const { data: perUserUsed } = await admin.from("discount_codes").select("used_count").eq("id", perUserCode.id).single();
+    assert(perUserUsed?.used_count === 1, `per_user_limit reuse must not increment used_count, saw ${perUserUsed?.used_count}.`);
+
     // Pre-discount total >= 19900 but post-discount total < 19900 must reject.
     const floorCode = await insertDiscountCode({
       code: `FLR${discountStamp}`,
