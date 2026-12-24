@@ -559,6 +559,7 @@ test("desk-chrome mobile nav wraps with flex-wrap and does not use overflow-x-au
 test("orders, formulations, and operations wire unique aria-labels and confirmed orphan delete", () => {
   const orders = readRepo("app/admin/orders/page.tsx");
   const operations = readRepo("app/admin/operations/page.tsx");
+  const inventory = readRepo("components/admin/operations-inventory.tsx");
   const bulk = readRepo("components/admin/bulk-catalog-panel.tsx");
   const dialog = readRepo("components/admin/formulation-dialog.tsx");
   const confirm = readRepo("components/ui/confirm-submit.tsx");
@@ -572,26 +573,82 @@ test("orders, formulations, and operations wire unique aria-labels and confirmed
 
   assert.match(operations, /orderRowActionLabel/);
   assert.match(operations, /orderRowActionLabel\(["']Queue shipment for["']/);
+  assert.match(operations, /OperationsInventory/);
   assert.match(operations, /action=\{deleteOrphanMedia\}/);
   assert.match(operations, /ConfirmSubmit/);
   assert.match(operations, /Delete selected orphans/);
   assert.match(operations, /aria-label=\{`Select orphan \$\{row\.path\}`\}/);
   assert.match(operations, /md:hidden/);
 
+  assert.match(dialog, /from ["']@\/lib\/orphan-media["']/);
+  assert.match(dialog, /productRowActionLabel/);
+  assert.match(dialog, /export function FormulationEditTrigger/);
+  assert.match(dialog, /aria-label=\{productRowActionLabel\(label, name\)\}/);
+  assert.match(dialog, /productRowActionLabel\(typeof trigger === ["']string["'] \? trigger : ["']Edit["'], product\.name\)/);
+  assert.match(dialog, /ariaLabel=\{productRowActionLabel\(["']Archive["'], product\.name\)\}/);
+  assert.match(dialog, /aria-label=\{productRowActionLabel\(["']Put back["'], product\.name\)\}/);
+  assert.match(dialog, /ariaLabel=\{productRowActionLabel\(["']Delete["'], product\.name\)\}/);
+  assert.match(dialog, /ConfirmSubmit/);
+  assert.match(dialog, /useId\(/);
+  assert.match(dialog, /const headingId = useId\(\)/);
+  assert.match(dialog, /aria-labelledby=\{headingId\}/);
+  assert.match(dialog, /<h2 id=\{headingId\}/);
+  assert.equal(dialog.includes('id={`formulation-${product.id}`}'), false);
+  assert.equal(dialog.includes('id="formulation-new"'), false);
+
+  const bulkDialogMounts = bulk.match(/<FormulationDialog\b/g) ?? [];
+  assert.equal(bulkDialogMounts.length, 1, "bulk catalog mounts a single FormulationDialog");
+  assert.match(bulk, /\{openProduct \? \(\s*<FormulationDialog\b/);
+  assert.match(bulk, /FormulationEditTrigger/);
+  assert.match(bulk, /hideTrigger/);
+  assert.match(bulk, /setOpenProduct/);
   assert.match(bulk, /aria-label=\{`Select \$\{product\.name\}`\}/);
   assert.match(bulk, /aria-label=\{`Select \$\{editingProduct\.name\}`\}/);
   assert.match(bulk, /md:hidden/);
   assert.match(bulk, /ProductMobileCard/);
-
-  assert.match(dialog, /ConfirmSubmit/);
-  assert.match(dialog, /ariaLabel=\{`Archive \$\{product\.name\}`\}/);
-  assert.match(dialog, /ariaLabel=\{`Delete \$\{product\.name\}`\}/);
   assert.equal(
-    productRowActionLabel("Archive", "Kumkumadi"),
-    "Archive Kumkumadi",
+    /function ProductMobileCard[\s\S]*?<FormulationDialog\b/.test(bulk),
+    false,
+    "FormulationDialog must not sit inside ProductMobileCard",
   );
+  const bulkTable = bulk.match(/<DeskTable[\s\S]*?<\/DeskTable>/);
+  assert.ok(bulkTable, "expected bulk catalog DeskTable");
+  assert.equal(
+    bulkTable[0].includes("<FormulationDialog"),
+    false,
+    "desktop bulk rows must not mount FormulationDialog",
+  );
+  assert.match(bulkTable[0], /FormulationEditTrigger/);
+
+  const inventoryDialogMounts = inventory.match(/<FormulationDialog\b/g) ?? [];
+  assert.equal(
+    inventoryDialogMounts.length,
+    1,
+    "operations inventory mounts a single FormulationDialog",
+  );
+  assert.match(inventory, /\{openProduct \? \(\s*<FormulationDialog\b/);
+  assert.match(inventory, /FormulationEditTrigger/);
+  assert.match(inventory, /hideTrigger/);
+  assert.match(inventory, /setOpenProduct/);
+  assert.match(inventory, /md:hidden/);
+  const inventoryTable = inventory.match(/<DeskTable[\s\S]*?<\/DeskTable>/);
+  assert.ok(inventoryTable, "expected operations inventory DeskTable");
+  assert.equal(
+    inventoryTable[0].includes("<FormulationDialog"),
+    false,
+    "desktop inventory rows must not mount FormulationDialog",
+  );
+  assert.match(inventoryTable[0], /FormulationEditTrigger/);
+  assert.equal(
+    /inventory\.map\([\s\S]*?<FormulationDialog\b/.test(inventory),
+    false,
+    "FormulationDialog must not sit inside inventory.map loops",
+  );
+
+  assert.equal(productRowActionLabel("Edit", "Kumkumadi"), "Edit Kumkumadi");
+  assert.equal(productRowActionLabel("Archive", "Kumkumadi"), "Archive Kumkumadi");
   assert.equal(productRowActionLabel("Delete", "Kumkumadi"), "Delete Kumkumadi");
-  assert.equal(productRowActionLabel("Select", "Night Oil"), "Select Night Oil");
+  assert.equal(productRowActionLabel("Put back", "Night Oil"), "Put back Night Oil");
 
   assert.match(confirm, /aria-label=\{ariaLabel\}/);
   assert.match(actions, /export async function deleteOrphanMedia/);
