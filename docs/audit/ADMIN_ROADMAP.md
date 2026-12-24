@@ -50,7 +50,17 @@ Phase 3 Wave **3D** shipped 5/5 into `shop-on-supabase` (storefront discovery + 
 | 3.6 Newsletter desk + CSV export + signed unsubscribe | [#115](https://github.com/raghavrallan/EARTHHITTA/pull/115) (3D.4) |
 | Contact inquiries + `/admin/inquiries` inbox | [#118](https://github.com/raghavrallan/EARTHHITTA/pull/118) (3D.5) |
 
-**Still open from this roadmap:** §1.12–1.14 (phone layout, a11y names, IST reporting) and remaining §2 / §3 items not covered by Waves 3A–3E / 3F.1 (customer detail/notes, home CMS, etc. → Phase 3 waves 3F–3G). Settings copy (§2.3) ships in 3F.1.
+Phase 3 Wave **3E** shipped 5/5 into `shop-on-supabase` (inventory ledger, promos, checkout guardrails; see [phase-3.md](../phases/phase-3.md#wave-3e-shipped-55)):
+
+| Item | Shipped |
+| --- | --- |
+| 3.8 Immutable `stock_ledger` + `admin_adjust_product_stock` | [#121](https://github.com/raghavrallan/EARTHHITTA/pull/121) (3E.1) |
+| 3.10 Bulk publish & stock adjust on `/admin/products` | [#125](https://github.com/raghavrallan/EARTHHITTA/pull/125) (3E.2) |
+| 3.11 `discount_codes` in `quote_amounts` & `place_order` (₹199 floor) | [#127](https://github.com/raghavrallan/EARTHHITTA/pull/127) (3E.3) |
+| Admin promo desk `/admin/promos` | [#129](https://github.com/raghavrallan/EARTHHITTA/pull/129) (3E.4) |
+| Cart & checkout stock/promo UX guardrails | [#131](https://github.com/raghavrallan/EARTHHITTA/pull/131) (3E.5) |
+
+**Still open from this roadmap:** §1.12–1.14 (phone layout, a11y names, IST reporting) and remaining §2 / §3 items not covered by Waves 3A–3E / 3F.1 (customer detail/notes, home CMS, security/a11y/CWV → Phase 3 waves 3F–3G). Settings copy (§2.3) ships in 3F.1.
 
 Security findings that are already fixed (payment check on fulfill, self-role and last-admin guards, minimum order on the settings form, image host checks, `enqueue_ops_job` limited to the service role) stay in [ADMIN_AUDIT.md](ADMIN_AUDIT.md). Sections below keep the original walk wording as the historical record.
 
@@ -58,7 +68,7 @@ Security findings that are already fixed (payment check on fulfill, self-role an
 
 The desk was walked in a browser against the local Supabase stack and `next dev` on `localhost:3000`. No hosted project keys were used. Screenshots are in [admin-screens/](admin-screens/). The red **N** mark in some shots is the local Next.js dev indicator.
 
-Routes that existed and were opened on the walk: `/admin`, `/admin/products` (new, edit, validation, slug clash, stock), `/admin/orders` (list, search, fulfill, cancel), `/admin/operations` (weights, queue shipment, jobs), `/admin/customers` (role change), `/admin/settings`, `/admin/journal`, `/admin/seo`, plus the same desk at 390px wide. At walk time there was no `/admin/orders/[id]`, no reviews screen, and no sign-out control in the desk chrome. **Today on `shop-on-supabase`:** reviews (verified-buyer context #111), sign-out, `/admin/orders/[id]` pack slip + print (#58), expired filter + query preserve (#75), refund notes (#73), return confirm (#78), ops Retry/Run now + diagnostics (#72 / #80), desk `error.tsx` (#80), `/admin/email` outbox (#93), `/admin/returns` queue (#103), `/admin/newsletter` + CSV (#115), and `/admin/inquiries` (#118) shipped.
+Routes that existed and were opened on the walk: `/admin`, `/admin/products` (new, edit, validation, slug clash, stock), `/admin/orders` (list, search, fulfill, cancel), `/admin/operations` (weights, queue shipment, jobs), `/admin/customers` (role change), `/admin/settings`, `/admin/journal`, `/admin/seo`, plus the same desk at 390px wide. At walk time there was no `/admin/orders/[id]`, no reviews screen, and no sign-out control in the desk chrome. **Today on `shop-on-supabase`:** reviews (verified-buyer context #111), sign-out, `/admin/orders/[id]` pack slip + print (#58), expired filter + query preserve (#75), refund notes (#73), return confirm (#78), ops Retry/Run now + diagnostics (#72 / #80), desk `error.tsx` (#80), `/admin/email` outbox (#93), `/admin/returns` queue (#103), `/admin/newsletter` + CSV (#115), `/admin/inquiries` (#118), formulations bulk actions (#125), and `/admin/promos` (#129) shipped.
 
 Effort: **S** is one screen, a label, or a query filter, with no migration. **M** is a new screen or a careful change to an existing RPC. **L** is a new table, a checkout change, or new RLS.
 
@@ -536,7 +546,7 @@ Included only where the schema or the desk already has a place to hang the work.
 
 **Priority:** P2.
 
-### 3.8 Stock history — P2 — L
+### 3.8 Stock history — P2 — L — **Shipped** ([#121](https://github.com/raghavrallan/EARTHHITTA/pull/121) / 3E.1)
 
 **Exists:** stock is a single integer, overwritten by the formulation dialog, by `place_order`, by `cancel_order`, and by `expire_stale_orders`. There is no ledger.
 
@@ -564,7 +574,7 @@ Included only where the schema or the desk already has a place to hang the work.
 
 **Priority:** P2.
 
-### 3.10 Bulk edit of published and stock — P2 — M
+### 3.10 Bulk edit of published and stock — P2 — M — **Shipped** ([#125](https://github.com/raghavrallan/EARTHHITTA/pull/125) / 3E.2)
 
 **Exists:** one dialog per formulation, plus a weight field per row on Delivery. Archive is per row and has no confirm (1.7).
 
@@ -578,7 +588,7 @@ Included only where the schema or the desk already has a place to hang the work.
 
 **Priority:** P2.
 
-### 3.11 Discount codes — P2 — L
+### 3.11 Discount codes — P2 — L — **Shipped** ([#127](https://github.com/raghavrallan/EARTHHITTA/pull/127) / 3E.3; desk [#129](https://github.com/raghavrallan/EARTHHITTA/pull/129) / 3E.4; UX [#131](https://github.com/raghavrallan/EARTHHITTA/pull/131) / 3E.5)
 
 **Exists:** nothing. Checkout totals come from `place_order` and `store_settings` (shipping, tax, minimum). No coupon table.
 
