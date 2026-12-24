@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-24 (Vercel git.deploymentEnabled Hobby gate)
+
+- `vercel.json` adds `git.deploymentEnabled` minimatch rules so only `main`, `shop-on-supabase`, and `release/*` create Vercel deployments; all other branches (`dev/*`, `tests/*`, `cursor/*`, …) create 0 deployment records and use 0 of the Hobby 100/24h cap. `ignoreCommand` → `scripts/vercel-ignore.sh` stays as defense-in-depth on allowlisted branches (docs/tests-only skips still yield `CANCELED`, which previously still counted toward quota when used alone). Documented in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`.
+
 ## 2026-12-23 (Vercel Web Analytics)
 
 - Root `app/layout.tsx` renders `<Analytics />` from `@vercel/analytics/next` so page views are collected on Vercel deployments. No CSP/header changes (`next.config.ts` does not set a Content-Security-Policy). Enable Web Analytics for the project in the Vercel dashboard if it is not already on.

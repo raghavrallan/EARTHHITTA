@@ -73,12 +73,26 @@ npx supabase db push
 3. Framework preset: Next.js (auto-detected)
 4. Build command: `pnpm build` (auto-detected)
 5. Output directory: `.next` (auto-detected)
-6. Ignored Build Step: `bash scripts/vercel-ignore.sh` (set in `vercel.json` as `ignoreCommand`)
-7. Web Analytics: root layout includes `@vercel/analytics/next`; turn on **Web Analytics** for the project in the Vercel dashboard (no extra env vars; no CSP allowlist needed in this repo)
+6. Git deployment allowlist: `vercel.json` → `git.deploymentEnabled` (only `main`, `shop-on-supabase`, and `release/*` create deployments)
+7. Ignored Build Step: `bash scripts/vercel-ignore.sh` (set in `vercel.json` as `ignoreCommand`; defense-in-depth on allowlisted branches)
+8. Web Analytics: root layout includes `@vercel/analytics/next`; turn on **Web Analytics** for the project in the Vercel dashboard (no extra env vars; no CSP allowlist needed in this repo)
+
+### Git deployment allowlist (`git.deploymentEnabled`)
+
+On the Vercel Hobby plan, every deployment record counts toward the 100 deployments / 24h cap — including builds that later become `CANCELED` via `ignoreCommand`. `vercel.json` therefore sets `git.deploymentEnabled` with minimatch rules so Vercel evaluates the branch allowlist at the Git webhook **before** creating any deployment:
+
+| Rule | Effect |
+| --- | --- |
+| `"*": false` and `"**/*": false` | Default: no Vercel deployment for any branch |
+| `"main": true` | Production / mainline deploys |
+| `"shop-on-supabase": true` | Integration / production branch deploys |
+| `"release/*": true` | Release-line deploys |
+
+Branches such as `dev/*`, `tests/*`, and `cursor/*` create **0** Vercel deployments and use **0** Hobby quota. GitHub Actions CI still runs on PRs independently of this allowlist.
 
 ### Ignored Build Step (docs/tests)
 
-On the Vercel Hobby plan, every preview deployment counts toward the daily deployment limit. To avoid spending that quota on documentation or test-only pushes, `vercel.json` sets `ignoreCommand` to `bash scripts/vercel-ignore.sh`.
+On allowlisted branches only, `ignoreCommand` remains as defense-in-depth: `vercel.json` sets it to `bash scripts/vercel-ignore.sh` so preview pushes that only touch docs or tests can still skip the build after a deployment record exists.
 
 The script diffs `$VERCEL_GIT_PREVIOUS_SHA..HEAD` (the last successfully deployed commit on the branch), not only `HEAD^`. That way a multi-commit push whose tip is docs-only still builds if an earlier commit in the range touched app code.
 
@@ -89,7 +103,7 @@ The script diffs `$VERCEL_GIT_PREVIOUS_SHA..HEAD` (the last successfully deploye
 | Skip (exit 0) | Preview only, and nothing outside `docs/**`, `**/*.md` via `:(exclude,glob)**/*.md` (including root `README.md`), and `tests/**` changed since `VERCEL_GIT_PREVIOUS_SHA` |
 | Build (exit 1) | Preview with changes under `app/`, `lib/`, `supabase/`, config, `package.json`, `pnpm-lock.yaml`, or any other non-excluded path since that previous SHA |
 
-Skipped builds do not produce a new preview URL. On GitHub, the Vercel check for that commit shows as skipped (Vercel deployment state `CANCELED`; GitHub commit status indicates a skipped deployment; repository_dispatch type `vercel.deployment.ignored`). Redeploy from the Vercel dashboard with “Use project's Ignore Build Step” unchecked if you need a build of a skipped commit.
+Skipped builds do not produce a new preview URL. On GitHub, the Vercel check for that commit shows as skipped (Vercel deployment state `CANCELED`; GitHub commit status indicates a skipped deployment; repository_dispatch type `vercel.deployment.ignored`). Redeploy from the Vercel dashboard with “Use project's Ignore Build Step” unchecked if you need a build of a skipped commit. Note: a `CANCELED` deployment still counted toward the Hobby cap before `git.deploymentEnabled` gated non-allowlisted branches at the webhook.
 
 ### Environment Variables
 
