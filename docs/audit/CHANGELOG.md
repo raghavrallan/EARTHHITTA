@@ -2,7 +2,7 @@
 
 ## 2026-12-24 (Phase 3 PR 3D.5 — contact / apothecary inquiry form + rate limit + admin inbox)
 
-- New migration `20261224220000_inquiries.sql`: `inquiries` + `inquiry_attempts`; RLS admin SELECT/UPDATE via `is_admin()`; no public INSERT/SELECT/UPDATE/DELETE on `inquiries`. Public inserts only via `submit_inquiry` (`SECURITY DEFINER`, `search_path = public, pg_temp`, PUBLIC revoke, execute granted to anon/authenticated/service_role) with internal `check_inquiry_rate_limit` (5 / 10 min per rate key). Local/CI only until the owner applies on hosted.
+- New migration `20261224220000_inquiries.sql`: `inquiries` + `inquiry_attempts`; RLS admin SELECT/UPDATE via `is_admin()`; no public INSERT/SELECT/UPDATE/DELETE on `inquiries`. Public inserts only via `submit_inquiry` (`SECURITY DEFINER`, `search_path = public, pg_temp`, PUBLIC revoke, execute granted to anon/authenticated/service_role) with internal `check_inquiry_rate_limit` (5 / 10 min). SQL derives throttle keys from PostgREST request IP and submitted email; caller-supplied `p_rate_key` is ignored. Local/CI only until the owner applies on hosted.
 - Pure helpers in `lib/inquiries.ts`: `inquiryInputSchema`, status filter/label helpers, `buildInquiryRateKey`, `isInquiryRateLimitError`, UUID order-ref helper (for test monitor unit tests; no `tests/` edits in this PR).
 - Public `/contact` form + `submitInquiryAction` (clean confirmation / rate-limit / validation errors; no ack email — no inquiry template in the 3B outbox set). Store nav Contact → `/contact`; footer wisdom column adds Contact. Sitemap includes `/contact`.
 - `/admin/inquiries` desk (counts, status filter, search, full message, order link, Mark resolved / Reopen) behind `requireAdmin()`; Inquiries nav + search placeholder in desk chrome.

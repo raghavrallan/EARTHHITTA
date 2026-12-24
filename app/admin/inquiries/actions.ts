@@ -53,15 +53,20 @@ export async function resolveInquiryAction(formData: FormData): Promise<void> {
   await requireAdmin();
   const { inquiryId, statusFilter, query } = await parseInquiryAction(formData);
   const supabase = await createClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("inquiries")
     .update({ status: "resolved", resolved_at: new Date().toISOString() })
     .eq("id", inquiryId)
-    .eq("status", "open");
+    .eq("status", "open")
+    .select("id")
+    .maybeSingle();
 
   if (error) {
     console.error("[admin/inquiries] resolve failed");
     back("That inquiry could not be marked resolved.", statusFilter, query);
+  }
+  if (!data) {
+    back("That inquiry was not found or already updated.", statusFilter, query);
   }
 
   revalidatePath("/admin/inquiries");
@@ -73,15 +78,20 @@ export async function reopenInquiryAction(formData: FormData): Promise<void> {
   await requireAdmin();
   const { inquiryId, statusFilter, query } = await parseInquiryAction(formData);
   const supabase = await createClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("inquiries")
     .update({ status: "open", resolved_at: null })
     .eq("id", inquiryId)
-    .eq("status", "resolved");
+    .eq("status", "resolved")
+    .select("id")
+    .maybeSingle();
 
   if (error) {
     console.error("[admin/inquiries] reopen failed");
     back("That inquiry could not be reopened.", statusFilter, query);
+  }
+  if (!data) {
+    back("That inquiry was not found or already updated.", statusFilter, query);
   }
 
   revalidatePath("/admin/inquiries");
