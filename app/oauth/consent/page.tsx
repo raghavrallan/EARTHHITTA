@@ -43,7 +43,7 @@ function ConsentShell({
 }: {
   title: string;
   lede?: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <StoreFrame>
@@ -65,7 +65,7 @@ async function OAuthConsent({
   if (!authorizationId) {
     return (
       <ConsentShell title="Authorization unavailable" lede={GENERIC_REQUEST_ERROR}>
-        <Notice tone="error">{GENERIC_REQUEST_ERROR}</Notice>
+        {null}
       </ConsentShell>
     );
   }
@@ -83,7 +83,7 @@ async function OAuthConsent({
   if (error || !data) {
     return (
       <ConsentShell title="Authorization unavailable" lede={GENERIC_REQUEST_ERROR}>
-        <Notice tone="error">{GENERIC_REQUEST_ERROR}</Notice>
+        {null}
       </ConsentShell>
     );
   }
@@ -94,7 +94,7 @@ async function OAuthConsent({
     }
     return (
       <ConsentShell title="Authorization unavailable" lede={GENERIC_REQUEST_ERROR}>
-        <Notice tone="error">{GENERIC_REQUEST_ERROR}</Notice>
+        {null}
       </ConsentShell>
     );
   }
@@ -102,7 +102,7 @@ async function OAuthConsent({
   if (!("authorization_id" in data) || !("client" in data)) {
     return (
       <ConsentShell title="Authorization unavailable" lede={GENERIC_REQUEST_ERROR}>
-        <Notice tone="error">{GENERIC_REQUEST_ERROR}</Notice>
+        {null}
       </ConsentShell>
     );
   }
