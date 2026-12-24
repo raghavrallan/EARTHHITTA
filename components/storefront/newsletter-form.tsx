@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useId } from "react";
 import { subscribeToSanctuary } from "@/app/actions";
 import type { SubscribeState } from "@/lib/types";
 
@@ -13,24 +13,28 @@ interface NewsletterFormProps {
 
 export function NewsletterForm({ variant, submitLabel }: NewsletterFormProps) {
   const [state, action, pending] = useActionState(subscribeToSanctuary, initialState);
+  const emailId = useId();
+  const statusId = useId();
   const banner = variant === "banner";
 
   return (
     <form action={action} className={banner ? "mt-2 w-full max-w-md" : "mt-1 w-full"}>
       <div className={`flex gap-2 ${banner ? "flex-col sm:flex-row" : "flex-col sm:flex-row"}`}>
-        <label className="sr-only" htmlFor={banner ? "sanctuary-email" : "footer-email"}>
+        <label className="sr-only" htmlFor={emailId}>
           Email address
         </label>
         <input
-          id={banner ? "sanctuary-email" : "footer-email"}
+          id={emailId}
           name="email"
           type="email"
           required
+          aria-invalid={state.status === "error" ? true : undefined}
+          aria-describedby={state.message ? statusId : undefined}
           placeholder={banner ? "Enter your email address" : "Your email address"}
           className={
             banner
-              ? "flex-1 rounded-[0.125rem] bg-surface px-5 py-3 font-body text-body text-on-surface placeholder:text-outline focus:outline-none"
-              : "flex-1 rounded-[0.125rem] bg-surface-container px-4 py-2 font-body text-body text-on-surface placeholder:text-outline focus:outline-none"
+              ? "flex-1 rounded-[0.125rem] bg-surface px-5 py-3 font-body text-body text-on-surface placeholder:text-outline"
+              : "flex-1 rounded-[0.125rem] bg-surface-container px-4 py-2 font-body text-body text-on-surface placeholder:text-outline"
           }
         />
         <button
@@ -47,7 +51,9 @@ export function NewsletterForm({ variant, submitLabel }: NewsletterFormProps) {
       </div>
       {state.message ? (
         <p
-          role="status"
+          id={statusId}
+          role={state.status === "error" ? "alert" : "status"}
+          aria-live={state.status === "error" ? undefined : "polite"}
           className={`mt-2 font-body text-label-sm ${
             state.status === "error"
               ? "text-tertiary"

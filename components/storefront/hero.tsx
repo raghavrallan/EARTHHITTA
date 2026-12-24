@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Icon } from "@/components/storefront/icon";
 import { Photo } from "@/components/storefront/photo";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import type { HomeContent } from "@/lib/types";
 
 interface HeroProps {
@@ -14,8 +15,8 @@ export function Hero({ hero }: HeroProps) {
         <Photo
           src={hero.image}
           alt={hero.imageAlt}
-          priority
-          sizes="100vw"
+          preload
+          sizes={IMAGE_SIZES.heroFullBleed}
           className="scale-105 object-cover brightness-[0.92] saturate-[0.88]"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-surface/95 via-surface/75 to-transparent lg:w-3/4" />

@@ -1,4 +1,5 @@
 import { createShiprocketOrder, shiprocketConfigured, shiprocketTrack } from "@/lib/delivery/shiprocket";
+import { enqueueShipmentBookedEmail } from "@/lib/email/hooks";
 import { createServiceClient } from "@/lib/supabase/service";
 
 interface OpsJob {
@@ -22,8 +23,21 @@ function shipmentStatus(raw: string): "in_transit" | "delivered" | "returned" | 
   return "booked";
 }
 
+async function existingShipmentAwb(orderId: string): Promise<string | null> {
+  const supabase = createServiceClient();
+  const { data, error } = await supabase.from("shipments").select("awb").eq("order_id", orderId).maybeSingle();
+  if (error) throw new Error(error.message);
+  const awb = data?.awb;
+  return typeof awb === "string" && awb.trim() ? awb : null;
+}
+
 async function bookShipment(orderId: string): Promise<void> {
   const supabase = createServiceClient();
+  // Idempotency: never re-book Shiprocket when an airway bill already exists.
+  // Do not touch orders/settings here — short-circuit must stay free of extra reads.
+  if (await existingShipmentAwb(orderId)) {
+    return;
+  }
   const { data: settings, error: settingsError } = await supabase
     .from("store_settings")
     .select("currency")
@@ -39,7 +53,7 @@ async function bookShipment(orderId: string): Promise<void> {
 
   const { data: order, error } = await supabase
     .from("orders")
-    .select("id, email, full_name, line1, city, region, postal_code, country, phone, payment_status, status, subtotal_cents, created_at, order_items(name, quantity, unit_price_cents, product_id, products(weight_grams))")
+    .select("id, email, full_name, id_text, line1, city, region, postal_code, country, phone, payment_status, status, subtotal_cents, created_at, order_items(name, quantity, unit_price_cents, product_id, products(weight_grams))")
     .eq("id", orderId)
     .single();
   if (error || !order) throw new Error(error?.message ?? "Order not found.");
@@ -108,6 +122,15 @@ async function bookShipment(orderId: string): Promise<void> {
       p_kind: "sync_tracking",
       p_payload: { orderId: order.id },
       p_run_after: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+    });
+    // After AWB is persisted — never roll back booking if outbox enqueue fails.
+    await enqueueShipmentBookedEmail({
+      id: order.id,
+      email: order.email,
+      full_name: order.full_name,
+      id_text: order.id_text,
+      awb: booked.awb,
+      courier: booked.courier,
     });
   }
 }
@@ -190,4 +213,66 @@ export async function enqueueShipment(orderId: string): Promise<void> {
     p_payload: { orderId },
   });
   if (error) throw new Error(error.message);
+}
+
+export type RetryFailedJobResult =
+  | { outcome: "requeued" }
+  | { outcome: "skipped_awb" }
+  | { outcome: "not_found" }
+  | { outcome: "not_failed" };
+
+/**
+ * Re-queue a failed ops job into the claimable set (status queued, attempts reset,
+ * run_after now). If this is book_shipment and a shipment awb already exists,
+ * mark the job done and do not re-queue — never re-book Shiprocket.
+ */
+export async function retryFailedOpsJob(jobId: string): Promise<RetryFailedJobResult> {
+  const supabase = createServiceClient();
+  const { data: job, error } = await supabase
+    .from("ops_jobs")
+    .select("id, kind, status, payload")
+    .eq("id", jobId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!job) return { outcome: "not_found" };
+  if (job.status !== "failed") return { outcome: "not_failed" };
+
+  const payload = (job.payload ?? {}) as { orderId?: string };
+  const orderId = typeof payload.orderId === "string" ? payload.orderId : undefined;
+
+  if (job.kind === "book_shipment" && orderId && (await existingShipmentAwb(orderId))) {
+    const { data: doneRow, error: doneError } = await supabase
+      .from("ops_jobs")
+      .update({
+        status: "done",
+        last_error: null,
+        locked_at: null,
+        run_after: new Date().toISOString(),
+      })
+      .eq("id", jobId)
+      .eq("status", "failed")
+      .select("id")
+      .maybeSingle();
+    if (doneError) throw new Error(doneError.message);
+    if (!doneRow) return { outcome: "not_failed" };
+    return { outcome: "skipped_awb" };
+  }
+
+  // claim_ops_jobs only picks attempts < 5; failed rows usually sit at 5.
+  const { data: requeued, error: updateError } = await supabase
+    .from("ops_jobs")
+    .update({
+      status: "queued",
+      attempts: 0,
+      last_error: null,
+      locked_at: null,
+      run_after: new Date().toISOString(),
+    })
+    .eq("id", jobId)
+    .eq("status", "failed")
+    .select("id")
+    .maybeSingle();
+  if (updateError) throw new Error(updateError.message);
+  if (!requeued) return { outcome: "not_failed" };
+  return { outcome: "requeued" };
 }

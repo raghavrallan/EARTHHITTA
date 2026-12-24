@@ -1,10 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { AccountMenu, type AccountMenuIdentity } from "@/components/storefront/account-menu";
 import { Icon } from "@/components/storefront/icon";
 import { Wordmark } from "@/components/storefront/wordmark";
+import {
+  closeNavMenuLabel,
+  MAIN_CONTENT_ID,
+  openNavMenuLabel,
+  skipToContentLabel,
+} from "@/lib/storefront-a11y";
 import type { NavLink } from "@/lib/types";
 
 interface SiteChromeProps {
@@ -13,6 +19,14 @@ interface SiteChromeProps {
   bag: ReactNode;
   account: AccountMenuIdentity | null;
   children: ReactNode;
+}
+
+function focusableElements(root: HTMLElement): HTMLElement[] {
+  return Array.from(
+    root.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ),
+  ).filter((el) => !el.hasAttribute("disabled") && el.getAttribute("aria-hidden") !== "true");
 }
 
 export function SiteChrome({
@@ -24,6 +38,9 @@ export function SiteChrome({
 }: SiteChromeProps) {
   const [open, setOpen] = useState(false);
   const titleId = useId();
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const primaryLinks = navigation.filter((link) => link.tone === "display");
   const quietLinks = navigation.filter((link) => link.tone === "quiet");
 
@@ -34,10 +51,35 @@ export function SiteChrome({
 
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    const drawer = drawerRef.current;
+    const menuButton = menuButtonRef.current;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+
+    queueMicrotask(() => {
+      closeButtonRef.current?.focus();
+    });
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        event.preventDefault();
         setOpen(false);
+        return;
+      }
+      if (event.key !== "Tab" || !drawer) {
+        return;
+      }
+      const nodes = focusableElements(drawer);
+      if (nodes.length === 0) {
+        return;
+      }
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
       }
     }
 
@@ -45,11 +87,16 @@ export function SiteChrome({
     return () => {
       document.body.style.overflow = previous;
       document.removeEventListener("keydown", onKeyDown);
+      const restore = menuButton ?? previouslyFocused;
+      restore?.focus?.();
     };
   }, [open]);
 
   return (
     <>
+      <a href={`#${MAIN_CONTENT_ID}`} className="storefront-skip-link">
+        {skipToContentLabel()}
+      </a>
       <header className="fixed inset-x-0 top-0 z-40 bg-surface-low/90 shadow-[0_1px_8px_rgba(0,0,0,0.03)] backdrop-blur-xl">
         <div className="bg-primary-container px-5 py-2 text-center text-on-primary">
           <p className="font-body text-label-sm uppercase text-on-primary">{announcement}</p>
@@ -57,13 +104,15 @@ export function SiteChrome({
         <div className="grid h-20 grid-cols-[1fr_auto_1fr] items-center gap-4 px-5 md:px-10 lg:px-16">
           <div>
             <button
+              ref={menuButtonRef}
               type="button"
               className="group flex items-center gap-2.5 px-1 py-2 text-primary"
+              aria-label={openNavMenuLabel()}
               aria-expanded={open}
               aria-controls="store-navigation"
               onClick={() => setOpen(true)}
             >
-              <span className="flex h-5 w-6 flex-col items-start justify-center gap-1.5">
+              <span className="flex h-5 w-6 flex-col items-start justify-center gap-1.5" aria-hidden="true">
                 <span className="h-[1.5px] w-6 bg-primary transition-colors group-hover:bg-primary-container" />
                 <span className="h-[1.5px] w-4 bg-primary transition-all group-hover:w-6 group-hover:bg-primary-container" />
                 <span className="h-[1.5px] w-5 bg-primary transition-colors group-hover:bg-primary-container" />
@@ -97,6 +146,7 @@ export function SiteChrome({
         aria-hidden={!open}
       />
       <aside
+        ref={drawerRef}
         id="store-navigation"
         role="dialog"
         aria-modal={open}
@@ -113,8 +163,9 @@ export function SiteChrome({
               <Wordmark compact />
             </div>
             <button
+              ref={closeButtonRef}
               type="button"
-              aria-label="Close navigation menu"
+              aria-label={closeNavMenuLabel()}
               className="flex h-9 w-9 items-center justify-center rounded-full bg-surface-container text-primary hover:bg-primary hover:text-on-primary"
               onClick={() => setOpen(false)}
             >
@@ -122,7 +173,7 @@ export function SiteChrome({
             </button>
           </div>
           <div className="inline-flex w-fit items-center gap-2 rounded-full bg-surface-container px-3 py-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-secondary" />
+            <span className="h-1.5 w-1.5 rounded-full bg-secondary" aria-hidden="true" />
             <span className="font-body text-label-sm uppercase text-primary">
               Apothecary Dispensary
             </span>
@@ -138,7 +189,7 @@ export function SiteChrome({
                 {link.label}
               </Link>
             ))}
-            <div className="my-1 h-px bg-primary/10" />
+            <div className="my-1 h-px bg-primary/10" aria-hidden="true" />
             {quietLinks.map((link) => (
               <Link
                 key={link.label}

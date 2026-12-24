@@ -34,6 +34,7 @@ export interface AdminOrderDetail {
   shippingCents: number;
   taxCents: number;
   createdAt: string;
+  returnedAt: string | null;
   email: string;
   fullName: string;
   line1: string;
@@ -78,6 +79,7 @@ interface RawOrder {
   shipping_cents: number;
   tax_cents: number;
   created_at: string;
+  returned_at: string | null;
   email: string;
   full_name: string;
   line1: string;
@@ -94,7 +96,7 @@ interface RawOrder {
 }
 
 const orderSelect =
-  "id, status, total_cents, subtotal_cents, shipping_cents, tax_cents, created_at, email, full_name, line1, city, region, postal_code, country, phone, payment_status, razorpay_order_id, razorpay_payment_id, order_items(id, name, quantity, unit_price_cents, products(slug, image_url, image_alt, summary)), shipments(status, awb, courier, created_at)";
+  "id, status, total_cents, subtotal_cents, shipping_cents, tax_cents, created_at, returned_at, email, full_name, line1, city, region, postal_code, country, phone, payment_status, razorpay_order_id, razorpay_payment_id, order_items(id, name, quantity, unit_price_cents, products(slug, image_url, image_alt, summary)), shipments(status, awb, courier, created_at)";
 
 const statusLabelMap: Record<string, string> = {
   placed: "Placed",
@@ -164,6 +166,7 @@ function mapOrder(row: RawOrder): AdminOrderDetail {
     shippingCents: row.shipping_cents,
     taxCents: row.tax_cents,
     createdAt: row.created_at,
+    returnedAt: row.returned_at,
     email: row.email,
     fullName: row.full_name,
     line1: row.line1,

@@ -26,6 +26,7 @@ interface CustomerOrder {
   status: string;
   payment_status: string;
   total_cents: number;
+  returned_at: string | null;
 }
 
 export default function CustomersPage({
@@ -63,7 +64,9 @@ async function Customers({
     peopleRequest,
     supabase
       .from("orders")
-      .select("user_id, phone, created_at, status, total_cents, payment_status", { count: "exact" })
+      .select("user_id, phone, created_at, status, total_cents, payment_status, returned_at", {
+        count: "exact",
+      })
       .order("created_at", { ascending: false })
       .range(0, DESK_PAGE_SIZE - 1),
   ]);
@@ -123,7 +126,14 @@ async function Customers({
               const row = stats.get(person.id);
               return (
                 <tr key={person.id}>
-                  <td className={deskCell}>{person.full_name || "Unnamed"}</td>
+                  <td className={deskCell}>
+                    <Link
+                      href={`/admin/customers/${person.id}`}
+                      className="text-primary underline-offset-2 hover:underline"
+                    >
+                      {person.full_name || "Unnamed"}
+                    </Link>
+                  </td>
                   <td className={deskCell}>{person.email}</td>
                   <td className={deskCell}>{customerPhoneLabel(row)}</td>
                   <td className={`${deskCell} tabular-nums`}>{row?.orderCount ?? 0}</td>

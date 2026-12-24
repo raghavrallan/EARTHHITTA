@@ -6,21 +6,51 @@ import { useRouter } from "next/navigation";
 import { removeCartItem, setCartQuantity } from "@/app/actions";
 import { Icon } from "@/components/storefront/icon";
 import { Photo } from "@/components/storefront/photo";
+import {
+  CART_QTY_MAX,
+  evaluateCartLineIssues,
+  type CartLineIssue,
+} from "@/lib/checkout-ux";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import { formatMoney } from "@/lib/money";
 import type { CartLine } from "@/lib/queries/commerce";
+import {
+  cartQtyDecrementLabel,
+  cartQtyIncrementLabel,
+  cartRemoveItemLabel,
+  productCardLinkLabel,
+} from "@/lib/storefront-a11y";
 
 interface CartEditorProps {
   lines: CartLine[];
+  /** Optional precomputed issues from the server; recomputed client-side when omitted. */
+  lineIssues?: CartLineIssue[];
 }
 
 function quantityCap(line: CartLine): number {
-  return Math.min(10, Math.max(line.stock, 0));
+  if (!line.published) return 0;
+  return Math.min(CART_QTY_MAX, Math.max(line.stock, 0));
 }
 
-export function CartEditor({ lines }: CartEditorProps) {
+function issueForLine(issues: CartLineIssue[], lineId: string): CartLineIssue | undefined {
+  return issues.find((issue) => issue.lineId === lineId);
+}
+
+export function CartEditor({ lines, lineIssues }: CartEditorProps) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const issues =
+    lineIssues ??
+    evaluateCartLineIssues(
+      lines.map((line) => ({
+        id: line.id,
+        name: line.name,
+        quantity: line.quantity,
+        stock: line.stock,
+        published: line.published,
+      })),
+    );
 
   function update(itemId: string, quantity: number) {
     setError(null);
@@ -59,12 +89,20 @@ export function CartEditor({ lines }: CartEditorProps) {
       {lines.map((line) => {
         const cap = quantityCap(line);
         const lineCents = line.priceCents * line.quantity;
-        const isUnavailable = cap === 0;
+        const issue = issueForLine(issues, line.id);
+        const isUnavailable =
+          issue?.kind === "unpublished" || issue?.kind === "out_of_stock" || cap === 0;
+        const isLowStock = issue?.kind === "insufficient_stock";
         return (
-          <article key={line.id} className={`flex flex-col gap-4 rounded-lg bg-surface p-4 shadow-sm sm:flex-row sm:gap-5 ${isUnavailable ? "opacity-60" : ""}`}>
+          <article
+            key={line.id}
+            className={`flex flex-col gap-4 rounded-lg bg-surface p-4 shadow-sm sm:flex-row sm:gap-5 ${
+              isUnavailable ? "opacity-60" : ""
+            }`}
+          >
             <div className="relative h-32 w-full shrink-0 overflow-hidden rounded bg-surface-high sm:w-28">
               {line.image ? (
-                <Photo src={line.image} alt={line.imageAlt} sizes="112px" className="object-cover" />
+                <Photo src={line.image} alt={line.imageAlt} sizes={IMAGE_SIZES.cartThumb} className="object-cover" />
               ) : null}
               {isUnavailable ? (
                 <div className="absolute inset-0 flex items-center justify-center bg-surface/80">
@@ -77,7 +115,11 @@ export function CartEditor({ lines }: CartEditorProps) {
                 <div className="min-w-0">
                   <h2 className="font-display text-headline-sm text-primary">
                     {line.slug ? (
-                      <Link href={`/products/${line.slug}`} className="hover:text-tertiary-container">
+                      <Link
+                        href={`/products/${line.slug}`}
+                        aria-label={productCardLinkLabel(line.name)}
+                        className="hover:text-tertiary-container"
+                      >
                         {line.name}
                       </Link>
                     ) : (
@@ -85,8 +127,10 @@ export function CartEditor({ lines }: CartEditorProps) {
                     )}
                   </h2>
                   <p className="mt-1 font-body text-xs text-on-surface-variant">
-                    {isUnavailable ? (
+                    {issue?.kind === "unpublished" ? (
                       "This formulation is no longer available"
+                    ) : issue?.kind === "out_of_stock" ? (
+                      "This formulation is out of stock"
                     ) : (
                       <>
                         {line.stock} left in this batch
@@ -94,6 +138,17 @@ export function CartEditor({ lines }: CartEditorProps) {
                       </>
                     )}
                   </p>
+                  {isLowStock && issue ? (
+                    <p role="alert" className="mt-1 font-body text-xs text-tertiary">
+                      {issue.message}. Lower the quantity or remove this line to continue — the
+                      quantity was not changed automatically.
+                    </p>
+                  ) : null}
+                  {isUnavailable && issue ? (
+                    <p role="alert" className="mt-1 font-body text-xs text-tertiary">
+                      {issue.message}. Remove this item to continue checkout.
+                    </p>
+                  ) : null}
                 </div>
                 <p className="shrink-0 font-body text-title font-semibold tabular-nums text-primary">
                   {formatMoney(lineCents)}
@@ -108,17 +163,22 @@ export function CartEditor({ lines }: CartEditorProps) {
                   <div className="flex items-center gap-3 rounded bg-surface-container px-2 py-1">
                     <button
                       type="button"
-                      aria-label={`Decrease quantity of ${line.name}`}
+                      aria-label={cartQtyDecrementLabel(line.name)}
                       disabled={pending || line.quantity <= 1}
                       onClick={() => update(line.id, line.quantity - 1)}
                       className="px-1 font-body text-sm text-on-surface hover:text-primary disabled:opacity-40"
                     >
                       −
                     </button>
-                    <span className="min-w-4 text-center font-body text-label tabular-nums text-primary">{line.quantity}</span>
+                    <span
+                      className="min-w-4 text-center font-body text-label tabular-nums text-primary"
+                      aria-live="polite"
+                    >
+                      {line.quantity}
+                    </span>
                     <button
                       type="button"
-                      aria-label={`Increase quantity of ${line.name}`}
+                      aria-label={cartQtyIncrementLabel(line.name)}
                       disabled={pending || line.quantity >= cap}
                       onClick={() => update(line.id, line.quantity + 1)}
                       className="px-1 font-body text-sm text-on-surface hover:text-primary disabled:opacity-40"
@@ -129,6 +189,7 @@ export function CartEditor({ lines }: CartEditorProps) {
                 )}
                 <button
                   type="button"
+                  aria-label={cartRemoveItemLabel(line.name)}
                   disabled={pending}
                   onClick={() => remove(line.id)}
                   className="inline-flex items-center gap-1 font-body text-label-sm uppercase text-on-surface-variant hover:text-tertiary disabled:opacity-40"

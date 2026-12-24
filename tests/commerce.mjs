@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 
@@ -53,6 +53,24 @@ function pgScalar(sql) {
     encoding: "utf8",
   });
   return out.trim();
+}
+
+function pgMustFail(sql, needle) {
+  let failed = false;
+  let message = "";
+  try {
+    execFileSync("psql", [resolveDbUrl(), "-v", "ON_ERROR_STOP=1", "-c", sql], {
+      encoding: "utf8",
+    });
+  } catch (err) {
+    failed = true;
+    message = `${err.stderr ?? ""}${err.stdout ?? ""}${err.message ?? ""}`;
+  }
+  assert(failed, `Expected SQL to fail: ${sql}`);
+  assert(
+    message.toLowerCase().includes(String(needle).toLowerCase()),
+    `Expected error containing '${needle}', saw: ${message}`,
+  );
 }
 
 
@@ -414,6 +432,101 @@ try {
   const { error: adminShipError } = await other.from("shipments").select("order_id, awb").limit(1);
   assert(!adminShipError, adminShipError?.message ?? "Admin cannot read shipments for CSV airway bill.");
 
+  // Phase 3 PR 3A.3: order_refund_notes is admin select/insert only and append-only.
+  const refundNotePaise = 3200;
+  const refundNoteText = "Out-of-band bank transfer recorded after late capture.";
+  const { data: adminRefundNote, error: adminRefundInsertError } = await other
+    .from("order_refund_notes")
+    .insert({
+      order_id: packOrderId,
+      amount_paise: refundNotePaise,
+      note: refundNoteText,
+      created_by: created[1],
+    })
+    .select("id, order_id, amount_paise, note, created_by")
+    .single();
+  assert(
+    !adminRefundInsertError && adminRefundNote?.id,
+    adminRefundInsertError?.message ?? "Admin could not insert a refund note.",
+  );
+  assert(adminRefundNote.order_id === packOrderId, "Admin refund note stored the wrong order.");
+  assert(adminRefundNote.amount_paise === refundNotePaise, `Admin refund note stored ${adminRefundNote.amount_paise} paise.`);
+  assert(adminRefundNote.note === refundNoteText, "Admin refund note stored the wrong note.");
+  const { data: adminRefundNotes, error: adminRefundSelectError } = await other
+    .from("order_refund_notes")
+    .select("id, order_id, amount_paise, note")
+    .eq("order_id", packOrderId);
+  assert(
+    !adminRefundSelectError && (adminRefundNotes ?? []).some((row) => row.id === adminRefundNote.id),
+    adminRefundSelectError?.message ?? "Admin could not select refund notes.",
+  );
+
+  const { data: anonRefundNotes, error: anonRefundSelectError } = await anonClient
+    .from("order_refund_notes")
+    .select("id, note");
+  assert(
+    anonRefundSelectError || (anonRefundNotes ?? []).length === 0,
+    "Anonymous visitors can read refund notes.",
+  );
+  const anonRefundInsert = await anonClient.from("order_refund_notes").insert({
+    order_id: packOrderId,
+    amount_paise: refundNotePaise,
+    note: "Anonymous refund note must be refused.",
+  });
+  assert(anonRefundInsert.error, "Anonymous visitors can insert refund notes.");
+
+  const { data: buyerRefundNotes, error: buyerRefundSelectError } = await buyer
+    .from("order_refund_notes")
+    .select("id, note")
+    .eq("order_id", packOrderId);
+  assert(
+    buyerRefundSelectError || (buyerRefundNotes ?? []).length === 0,
+    "A non-admin customer can read refund notes.",
+  );
+  const buyerRefundInsert = await buyer.from("order_refund_notes").insert({
+    order_id: packOrderId,
+    amount_paise: refundNotePaise,
+    note: "Customer refund note must be refused.",
+    created_by: created[0],
+  });
+  assert(buyerRefundInsert.error, "A non-admin customer can insert refund notes.");
+  const { data: notesAfterBuyerInsert } = await admin
+    .from("order_refund_notes")
+    .select("id")
+    .eq("order_id", packOrderId);
+  assert(
+    (notesAfterBuyerInsert ?? []).length === 1 && notesAfterBuyerInsert[0].id === adminRefundNote.id,
+    "A denied customer insert created a refund note.",
+  );
+
+  const adminRefundUpdate = await other
+    .from("order_refund_notes")
+    .update({ note: "Tampered refund note." })
+    .eq("id", adminRefundNote.id)
+    .select("id");
+  assert(
+    adminRefundUpdate.error || (adminRefundUpdate.data ?? []).length === 0,
+    "Admin update of a refund note should be denied.",
+  );
+  const { data: noteAfterUpdate } = await admin
+    .from("order_refund_notes")
+    .select("note")
+    .eq("id", adminRefundNote.id)
+    .single();
+  assert(noteAfterUpdate?.note === refundNoteText, "Admin update changed a refund note.");
+
+  const adminRefundDelete = await other.from("order_refund_notes").delete().eq("id", adminRefundNote.id).select("id");
+  assert(
+    adminRefundDelete.error || (adminRefundDelete.data ?? []).length === 0,
+    "Admin delete of a refund note should be denied.",
+  );
+  const { data: noteAfterDelete } = await admin
+    .from("order_refund_notes")
+    .select("id")
+    .eq("id", adminRefundNote.id)
+    .maybeSingle();
+  assert(noteAfterDelete?.id === adminRefundNote.id, "Admin delete removed a refund note.");
+
   const { data: ownPack } = await buyer.from("orders").select(packSelect).eq("id", packOrderId).maybeSingle();
   assert(ownPack?.id === packOrderId, "Owner lost read access to their own order.");
   const { data: otherUsersOrders } = await buyer.from("orders").select(packSelect).neq("user_id", created[0]);
@@ -569,6 +682,126 @@ try {
   assert(!adminBotanicalDelete.error, `Admin should be able to delete botanicals: ${adminBotanicalDelete.error?.message}`);
   const { data: deletedBotanical } = await admin.from("botanicals").select("id").eq("id", adminBotanical.id).maybeSingle();
   assert(!deletedBotanical, "Admin delete left the botanical probe in place.");
+
+  // Craft steps: anon read, anon / non-admin cannot write, admin can CRUD.
+  const { data: craftRows, error: craftReadError } = await anonCatalog
+    .from("craft_steps")
+    .select("id, title, sort_order")
+    .order("sort_order");
+  assert(!craftReadError, craftReadError?.message ?? "Anon could not read craft_steps.");
+  assert((craftRows ?? []).length >= 1, `Expected at least 1 seeded craft step, saw ${(craftRows ?? []).length}.`);
+
+  const guestCraftInsert = await anonCatalog.from("craft_steps").insert({
+    step_number: "99",
+    title: "RLS Craft Probe",
+    body: "Should be rejected for anonymous writers.",
+    icon: "spa",
+    label: "Probe",
+    sort_order: 999,
+  });
+  assert(guestCraftInsert.error, "Anonymous visitors should not insert craft_steps.");
+
+  const customerCraftInsert = await buyer.from("craft_steps").insert({
+    step_number: "98",
+    title: "Customer Craft Probe",
+    body: "Should be rejected for non-admin customers.",
+    icon: "spa",
+    label: "Probe",
+    sort_order: 998,
+  });
+  assert(customerCraftInsert.error, "Non-admin customers should not insert craft_steps.");
+
+  const craftProbe = {
+    step_number: "97",
+    title: "Admin Craft Probe",
+    body: "Admin write probe for craft_steps RLS.",
+    icon: "forest",
+    label: "Admin",
+    sort_order: 997,
+  };
+  const { data: adminCraft, error: adminCraftInsertError } = await other
+    .from("craft_steps")
+    .insert(craftProbe)
+    .select("id")
+    .single();
+  assert(!adminCraftInsertError && adminCraft?.id, adminCraftInsertError?.message ?? "Admin could not insert a craft step.");
+
+  const adminCraftUpdate = await other
+    .from("craft_steps")
+    .update({ body: "Admin updated craft probe." })
+    .eq("id", adminCraft.id);
+  assert(!adminCraftUpdate.error, `Admin should be able to update craft_steps: ${adminCraftUpdate.error?.message}`);
+
+  const adminCraftDelete = await other.from("craft_steps").delete().eq("id", adminCraft.id);
+  assert(!adminCraftDelete.error, `Admin should be able to delete craft_steps: ${adminCraftDelete.error?.message}`);
+  const { data: deletedCraft } = await admin.from("craft_steps").select("id").eq("id", adminCraft.id).maybeSingle();
+  assert(!deletedCraft, "Admin delete left the craft_steps probe in place.");
+
+  // Editorial pages: anon read (covered below for ingredients), anon / non-admin cannot write, admin can CRUD.
+  const guestEditorialInsert = await anonCatalog.from("editorial_pages").insert({
+    slug: "rls-editorial-probe",
+    kicker: "Probe",
+    title: "RLS Editorial Probe",
+    subtitle: "",
+    body: "Should be rejected for anonymous writers.",
+    image_url: null,
+    image_alt: "",
+    extra: {},
+  });
+  assert(guestEditorialInsert.error, "Anonymous visitors should not insert editorial_pages.");
+
+  const customerEditorialInsert = await buyer.from("editorial_pages").insert({
+    slug: "customer-editorial-probe",
+    kicker: "Probe",
+    title: "Customer Editorial Probe",
+    subtitle: "",
+    body: "Should be rejected for non-admin customers.",
+    image_url: null,
+    image_alt: "",
+    extra: {},
+  });
+  assert(customerEditorialInsert.error, "Non-admin customers should not insert editorial_pages.");
+
+  const editorialProbe = {
+    slug: "admin-editorial-probe",
+    kicker: "Admin",
+    title: "Admin Editorial Probe",
+    subtitle: "RLS",
+    body: "Admin write probe for editorial_pages RLS.",
+    image_url: null,
+    image_alt: "",
+    extra: { probe: true },
+  };
+  const { data: adminEditorial, error: adminEditorialInsertError } = await other
+    .from("editorial_pages")
+    .insert(editorialProbe)
+    .select("slug")
+    .single();
+  assert(
+    !adminEditorialInsertError && adminEditorial?.slug === "admin-editorial-probe",
+    adminEditorialInsertError?.message ?? "Admin could not insert an editorial page.",
+  );
+
+  const adminEditorialUpdate = await other
+    .from("editorial_pages")
+    .update({ body: "Admin updated editorial probe." })
+    .eq("slug", "admin-editorial-probe");
+  assert(
+    !adminEditorialUpdate.error,
+    `Admin should be able to update editorial_pages: ${adminEditorialUpdate.error?.message}`,
+  );
+
+  const adminEditorialDelete = await other.from("editorial_pages").delete().eq("slug", "admin-editorial-probe");
+  assert(
+    !adminEditorialDelete.error,
+    `Admin should be able to delete editorial_pages: ${adminEditorialDelete.error?.message}`,
+  );
+  const { data: deletedEditorial } = await admin
+    .from("editorial_pages")
+    .select("slug")
+    .eq("slug", "admin-editorial-probe")
+    .maybeSingle();
+  assert(!deletedEditorial, "Admin delete left the editorial_pages probe in place.");
 
   const { data: settingsRow, error: settingsReadError } = await anonCatalog
     .from("store_settings")
@@ -2069,21 +2302,21 @@ try {
   assert(!serviceExpire.error, serviceExpire.error?.message ?? "service_role expire_stale_orders failed.");
 
   // Cleanup p2 expiry fixtures (orders cascade; restore stock to starting baseline later in finally).
+  // 3B.4 expire_stale_orders may have enqueued order:{id}:expired rows for these fixtures.
+  const p2ExpiryOrderIds = [
+    failedOldId,
+    failedYoungId,
+    unpaidOldId,
+    paidOldId,
+    sharedFailedId,
+    sharedUnpaidId,
+    retryId,
+    raceId,
+  ];
+  await admin.from("email_outbox").delete().in("order_id", p2ExpiryOrderIds);
   await admin.from("ops_jobs").delete().contains("payload", { orderId: retryId });
   await admin.from("shipments").delete().eq("order_id", retryId);
-  await admin
-    .from("orders")
-    .delete()
-    .in("id", [
-      failedOldId,
-      failedYoungId,
-      unpaidOldId,
-      paidOldId,
-      sharedFailedId,
-      sharedUnpaidId,
-      retryId,
-      raceId,
-    ]);
+  await admin.from("orders").delete().in("id", p2ExpiryOrderIds);
   await p2ExpiryBuyer.from("cart_items").delete().eq("cart_id", p2ExpiryCart.id);
   await admin.from("products").update({ stock: startingStock }).eq("id", productId);
 
@@ -2270,62 +2503,323 @@ try {
   }
 
 
-  // delete_review: one SECURITY DEFINER overload, fixed search_path, execute revoked from PUBLIC/anon.
-  assert(pgScalar(`
-    SELECT COUNT(*)::text
-    FROM pg_proc
-    WHERE proname = 'delete_review'
-      AND pronamespace = 'public'::regnamespace
-  `) === "1", "Expected exactly one public.delete_review overload.");
-  // psql -tAc prints bare booleans as t/f; boolean::text is true/false.
-  assert(pgScalar(`
-    SELECT prosecdef
-    FROM pg_proc
-    WHERE proname = 'delete_review'
-      AND pronamespace = 'public'::regnamespace
-  `) === "t", "delete_review must be SECURITY DEFINER.");
-  assert(pgScalar(`
-    SELECT COALESCE(array_to_string(proconfig, ','), '')
-    FROM pg_proc
-    WHERE proname = 'delete_review'
-      AND pronamespace = 'public'::regnamespace
-  `).includes("search_path=public"), "delete_review must fix search_path to public.");
+  // Phase 3 PR 3D.2: verified-buyer reviews — submit_review / list_reviews / delete_review.
+  // Match functions via regprocedure so timestamptz args never compare as identity text.
+  const submitReviewFn = "public.submit_review(uuid, integer, text, text)";
+  const listReviewsFn = "public.list_reviews(uuid, integer)";
+  const deleteReviewFn = "public.delete_review(uuid)";
+
   assert(
-    pgScalar(`SELECT has_function_privilege('public', 'public.delete_review(uuid)', 'EXECUTE')`) === "f",
-    "PUBLIC must not execute delete_review.",
+    pgScalar(`
+      SELECT COUNT(*)::text
+      FROM pg_proc
+      WHERE proname = 'submit_review'
+        AND pronamespace = 'public'::regnamespace
+    `) === "1",
+    "Expected exactly one public.submit_review overload.",
   );
   assert(
-    pgScalar(`SELECT has_function_privilege('anon', 'public.delete_review(uuid)', 'EXECUTE')`) === "f",
-    "anon must not execute delete_review.",
+    pgScalar(`
+      SELECT COUNT(*)::text
+      FROM pg_proc
+      WHERE proname = 'list_reviews'
+        AND pronamespace = 'public'::regnamespace
+    `) === "1",
+    "Expected exactly one public.list_reviews overload.",
   );
   assert(
-    pgScalar(`SELECT has_function_privilege('authenticated', 'public.delete_review(uuid)', 'EXECUTE')`) === "t",
-    "authenticated must execute delete_review.",
+    pgScalar(`
+      SELECT COUNT(*)::text
+      FROM pg_proc
+      WHERE proname = 'delete_review'
+        AND pronamespace = 'public'::regnamespace
+    `) === "1",
+    "Expected exactly one public.delete_review overload.",
   );
 
-  // Review moderation: admin may delete via delete_review; another customer may not.
-  // submit_review accepts any non-cancelled order (including the earlier expired one).
-  const { data: eligibleOrder } = await buyer
+  for (const [label, fnSignature] of [
+    ["submit_review", submitReviewFn],
+    ["list_reviews", listReviewsFn],
+    ["delete_review", deleteReviewFn],
+  ]) {
+    const prosecdef = pgScalar(`
+      SELECT prosecdef::text
+      FROM pg_proc
+      WHERE oid = '${fnSignature}'::regprocedure
+    `);
+    assert(
+      prosecdef === "t" || prosecdef === "true",
+      `${label} must be SECURITY DEFINER, saw '${prosecdef}'.`,
+    );
+    const searchPath = pgScalar(`
+      SELECT coalesce(array_to_string(proconfig, ','), '')
+      FROM pg_proc
+      WHERE oid = '${fnSignature}'::regprocedure
+    `);
+    assert(
+      searchPath.toLowerCase().includes("search_path=public") ||
+        searchPath.toLowerCase().includes("search_path = public"),
+      `${label} must pin search_path, saw '${searchPath}'.`,
+    );
+    const publicExec = pgScalar(`
+      SELECT has_function_privilege('public', '${fnSignature}', 'EXECUTE')::text
+    `);
+    assert(
+      publicExec === "f" || publicExec === "false",
+      `PUBLIC must not EXECUTE ${label}, saw '${publicExec}'.`,
+    );
+  }
+
+  const submitAnonExec = pgScalar(`SELECT has_function_privilege('anon', '${submitReviewFn}', 'EXECUTE')::text`);
+  assert(
+    submitAnonExec === "f" || submitAnonExec === "false",
+    `anon must not EXECUTE submit_review, saw '${submitAnonExec}'.`,
+  );
+  const submitAuthExec = pgScalar(`SELECT has_function_privilege('authenticated', '${submitReviewFn}', 'EXECUTE')::text`);
+  assert(
+    submitAuthExec === "t" || submitAuthExec === "true",
+    `authenticated must EXECUTE submit_review, saw '${submitAuthExec}'.`,
+  );
+  const listAnonExec = pgScalar(`SELECT has_function_privilege('anon', '${listReviewsFn}', 'EXECUTE')::text`);
+  assert(
+    listAnonExec === "t" || listAnonExec === "true",
+    `anon must EXECUTE list_reviews, saw '${listAnonExec}'.`,
+  );
+  const listAuthExec = pgScalar(`SELECT has_function_privilege('authenticated', '${listReviewsFn}', 'EXECUTE')::text`);
+  assert(
+    listAuthExec === "t" || listAuthExec === "true",
+    `authenticated must EXECUTE list_reviews, saw '${listAuthExec}'.`,
+  );
+  const deleteAnonExec = pgScalar(`SELECT has_function_privilege('anon', '${deleteReviewFn}', 'EXECUTE')::text`);
+  assert(
+    deleteAnonExec === "f" || deleteAnonExec === "false",
+    `anon must not EXECUTE delete_review, saw '${deleteAnonExec}'.`,
+  );
+  const deleteAuthExec = pgScalar(`SELECT has_function_privilege('authenticated', '${deleteReviewFn}', 'EXECUTE')::text`);
+  assert(
+    deleteAuthExec === "t" || deleteAuthExec === "true",
+    `authenticated must EXECUTE delete_review, saw '${deleteAuthExec}'.`,
+  );
+
+  // Fresh buyer with no prior paid non-cancelled order so unpaid/expired/cancelled checks are not masked.
+  const reviewEmail = `review.${stamp}@earthhitta.test`;
+  const { data: reviewAuth, error: reviewAuthError } = await admin.auth.admin.createUser({
+    email: reviewEmail,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: "Review Fixture" },
+  });
+  assert(!reviewAuthError && reviewAuth?.user, reviewAuthError?.message ?? "Could not create review fixture buyer.");
+  created.push(reviewAuth.user.id);
+  const reviewBuyer = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const reviewSignIn = await reviewBuyer.auth.signInWithPassword({ email: reviewEmail, password });
+  assert(!reviewSignIn.error, reviewSignIn.error?.message ?? "Review fixture buyer could not sign in.");
+  const { data: reviewCart, error: reviewCartError } = await reviewBuyer.from("carts").select("id").single();
+  assert(!reviewCartError && reviewCart, "Review fixture buyer did not receive a bag.");
+  const reviewAddress = { ...address, p_full_name: "Review Fixture" };
+  const reviewRejectBody = "This note should never land without a paid non-cancelled order for the tin.";
+
+  async function placeReviewFixtureOrder(keySuffix, phoneTail) {
+    await admin.from("order_attempts").delete().eq("user_id", reviewAuth.user.id);
+    await admin.from("products").update({ stock: Math.max(startingStock, 40) }).eq("id", productId);
+    await reviewBuyer.from("cart_items").delete().eq("cart_id", reviewCart.id);
+    await reviewBuyer.from("cart_items").insert({
+      cart_id: reviewCart.id,
+      product_id: productId,
+      quantity: 7,
+    });
+    const { data: id, error } = await reviewBuyer.rpc("place_order", {
+      ...reviewAddress,
+      p_phone: `9000000${phoneTail}`,
+      p_idempotency_key: `review-3d2-${stamp}-${keySuffix}`,
+    });
+    assert(!error && id, error?.message ?? `Could not place review fixture order ${keySuffix}.`);
+    return id;
+  }
+
+  const unpaidReviewOrderId = await placeReviewFixtureOrder("unpaid", "201");
+  const unpaidReject = await reviewBuyer.rpc("submit_review", {
+    p_product: productId,
+    p_rating: 5,
+    p_body: reviewRejectBody,
+    p_location: "Kochi",
+  });
+  assert(unpaidReject.error, "submit_review accepted an unpaid order.");
+  assert(
+    String(unpaidReject.error.message).includes("paid"),
+    `Unpaid reject should mention paid, got: ${unpaidReject.error.message}`,
+  );
+
+  await admin
     .from("orders")
-    .select("id, status")
-    .eq("status", "expired")
-    .limit(1)
-    .maybeSingle();
-  assert(eligibleOrder?.id, "Need a non-cancelled order before submitting a review.");
+    .update({ created_at: minutesAgoIso(35) })
+    .eq("id", unpaidReviewOrderId);
+  const { data: expiredReviewCount, error: expireReviewError } = await admin.rpc("expire_stale_orders");
+  assert(!expireReviewError, expireReviewError?.message ?? "expire_stale_orders failed for review fixture.");
+  void expiredReviewCount;
+  const { data: expiredReviewOrder } = await admin
+    .from("orders")
+    .select("status, payment_status")
+    .eq("id", unpaidReviewOrderId)
+    .single();
+  assert(expiredReviewOrder?.status === "expired", `Review unpaid fixture should expire, got ${expiredReviewOrder?.status}.`);
+  assert(
+    expiredReviewOrder?.payment_status === "unpaid",
+    `Expired review fixture payment should stay unpaid, got ${expiredReviewOrder?.payment_status}.`,
+  );
+  const expiredReject = await reviewBuyer.rpc("submit_review", {
+    p_product: productId,
+    p_rating: 5,
+    p_body: reviewRejectBody,
+    p_location: "Kochi",
+  });
+  assert(expiredReject.error, "submit_review accepted an expired unpaid order.");
+  assert(
+    String(expiredReject.error.message).includes("paid"),
+    `Expired reject should mention paid, got: ${expiredReject.error.message}`,
+  );
+
+  const cancelledReviewOrderId = await placeReviewFixtureOrder("cancelled", "202");
+  const { error: cancelReviewOrderError } = await reviewBuyer.rpc("cancel_order", {
+    p_order: cancelledReviewOrderId,
+  });
+  assert(!cancelReviewOrderError, cancelReviewOrderError?.message ?? "Could not cancel review fixture order.");
+  const { data: cancelledReviewOrder } = await admin
+    .from("orders")
+    .select("status, payment_status")
+    .eq("id", cancelledReviewOrderId)
+    .single();
+  assert(cancelledReviewOrder?.status === "cancelled", `Cancel left status ${cancelledReviewOrder?.status}.`);
+  const cancelledReject = await reviewBuyer.rpc("submit_review", {
+    p_product: productId,
+    p_rating: 5,
+    p_body: reviewRejectBody,
+    p_location: "Kochi",
+  });
+  assert(cancelledReject.error, "submit_review accepted a cancelled order.");
+  assert(
+    String(cancelledReject.error.message).includes("paid"),
+    `Cancelled reject should mention paid, got: ${cancelledReject.error.message}`,
+  );
+
+  // Paid + cancelled must also be refused (payment_status paid alone is not enough).
+  const paidCancelledReviewOrderId = await placeReviewFixtureOrder("paid-cancelled", "203");
+  await admin
+    .from("orders")
+    .update({ payment_status: "paid", status: "cancelled" })
+    .eq("id", paidCancelledReviewOrderId);
+  const paidCancelledReject = await reviewBuyer.rpc("submit_review", {
+    p_product: productId,
+    p_rating: 5,
+    p_body: reviewRejectBody,
+    p_location: "Kochi",
+  });
+  assert(paidCancelledReject.error, "submit_review accepted a paid cancelled order.");
+  assert(
+    String(paidCancelledReject.error.message).includes("paid"),
+    `Paid-cancelled reject should mention paid, got: ${paidCancelledReject.error.message}`,
+  );
+
+  const { data: paidEligibilityCheck } = await admin
+    .from("orders")
+    .select("id, status, payment_status")
+    .eq("user_id", reviewAuth.user.id)
+    .eq("payment_status", "paid")
+    .neq("status", "cancelled");
+  assert(
+    (paidEligibilityCheck ?? []).length === 0,
+    "Review fixture buyer unexpectedly has a paid non-cancelled order before the success path.",
+  );
+
+  const paidReviewOrderId = await placeReviewFixtureOrder("paid", "204");
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", paidReviewOrderId);
+  const { data: paidReviewOrder } = await admin
+    .from("orders")
+    .select("status, payment_status")
+    .eq("id", paidReviewOrderId)
+    .single();
+  assert(
+    paidReviewOrder?.status === "placed" && paidReviewOrder?.payment_status === "paid",
+    `Paid review fixture must stay placed/paid, saw ${paidReviewOrder?.status}/${paidReviewOrder?.payment_status}.`,
+  );
 
   const reviewBody = "The tea settled the evening and the tin arrived warm from the kitchen.";
-  const { data: reviewId, error: submitReviewError } = await buyer.rpc("submit_review", {
+  const { data: reviewId, error: submitReviewError } = await reviewBuyer.rpc("submit_review", {
     p_product: productId,
     p_rating: 5,
     p_body: reviewBody,
     p_location: "Kochi",
   });
-  assert(!submitReviewError && reviewId, submitReviewError?.message ?? "Review was not submitted.");
+  assert(!submitReviewError && reviewId, submitReviewError?.message ?? "Paid buyer review was not submitted.");
 
-  const { data: ratingsBefore, error: ratingsBeforeError } = await buyer.rpc("review_rating_rows");
+  const duplicateReview = await reviewBuyer.rpc("submit_review", {
+    p_product: productId,
+    p_rating: 4,
+    p_body: "A second review for the same tin must be refused by the one-review uniqueness rule.",
+    p_location: "Kochi",
+  });
+  assert(duplicateReview.error, "submit_review allowed a second review for the same user and product.");
+  assert(
+    /unique|duplicate|already|product_reviews/i.test(String(duplicateReview.error.message)),
+    `Duplicate review should cite uniqueness, got: ${duplicateReview.error.message}`,
+  );
+
+  const { data: ratingsBefore, error: ratingsBeforeError } = await reviewBuyer.rpc("review_rating_rows");
   assert(!ratingsBeforeError, ratingsBeforeError?.message ?? "review_rating_rows failed before delete.");
   const ratingCountBefore = (ratingsBefore ?? []).filter((row) => row.product_id === productId).length;
   assert(ratingCountBefore >= 1, "Storefront rating rows missed the new review.");
+
+  const { data: listedVerified, error: listedVerifiedError } = await reviewBuyer.rpc("list_reviews", {
+    p_product: productId,
+    p_limit: 50,
+  });
+  assert(!listedVerifiedError, listedVerifiedError?.message ?? "list_reviews failed for verified buyer.");
+  const verifiedListed = (listedVerified ?? []).find((row) => row.id === reviewId);
+  assert(verifiedListed, "list_reviews did not include the paid buyer's review.");
+  assert(
+    verifiedListed.verified_buyer === true,
+    `list_reviews verified_buyer should be true for a paid non-cancelled order, saw ${verifiedListed.verified_buyer}.`,
+  );
+
+  // Unverified path: service-role insert with no paid order → verified_buyer false.
+  const unverifiedEmail = `review.unverified.${stamp}@earthhitta.test`;
+  const { data: unverifiedAuth, error: unverifiedAuthError } = await admin.auth.admin.createUser({
+    email: unverifiedEmail,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: "Unverified Reviewer" },
+  });
+  assert(
+    !unverifiedAuthError && unverifiedAuth?.user,
+    unverifiedAuthError?.message ?? "Could not create unverified review fixture.",
+  );
+  created.push(unverifiedAuth.user.id);
+  const { data: unverifiedReviewRow, error: unverifiedInsertError } = await admin
+    .from("product_reviews")
+    .insert({
+      product_id: productId,
+      user_id: unverifiedAuth.user.id,
+      rating: 3,
+      body: "Seeded desk row without a paid order so list_reviews can expose verified_buyer false.",
+      location: "Goa",
+    })
+    .select("id")
+    .single();
+  assert(
+    !unverifiedInsertError && unverifiedReviewRow?.id,
+    unverifiedInsertError?.message ?? "Could not insert unverified review row.",
+  );
+  const { data: listedUnverified } = await reviewBuyer.rpc("list_reviews", {
+    p_product: productId,
+    p_limit: 50,
+  });
+  const unverifiedListed = (listedUnverified ?? []).find((row) => row.id === unverifiedReviewRow.id);
+  assert(unverifiedListed, "list_reviews missed the unverified seeded review.");
+  assert(
+    unverifiedListed.verified_buyer === false,
+    `list_reviews verified_buyer should be false without a paid order, saw ${unverifiedListed.verified_buyer}.`,
+  );
+  await admin.from("product_reviews").delete().eq("id", unverifiedReviewRow.id);
 
   // Reuse the suite-level stranger customer (already signed in); do not recreate.
   const forbiddenDelete = await stranger.rpc("delete_review", { p_review: reviewId });
@@ -2342,15 +2836,18 @@ try {
     .from("product_reviews")
     .select("id, rating, body, user_id")
     .eq("id", reviewId);
-  assert(!adminDeskError && (adminDeskList ?? []).some((row) => row.id === reviewId), adminDeskError?.message ?? "Admin could not list the review for the desk.");
-  const { data: ownerSeesOwn } = await buyer.from("product_reviews").select("id").eq("id", reviewId);
+  assert(
+    !adminDeskError && (adminDeskList ?? []).some((row) => row.id === reviewId),
+    adminDeskError?.message ?? "Admin could not list the review for the desk.",
+  );
+  const { data: ownerSeesOwn } = await reviewBuyer.from("product_reviews").select("id").eq("id", reviewId);
   assert((ownerSeesOwn ?? []).some((row) => row.id === reviewId), "Author lost select on their own review.");
   const { data: strangerHidden } = await stranger.from("product_reviews").select("id").eq("id", reviewId);
   assert((strangerHidden ?? []).length === 0, "RLS let a non-owner customer read another person's review.");
   const { data: anonReviews, error: anonReviewsError } = await guest.from("product_reviews").select("id");
   assert(anonReviewsError || (anonReviews ?? []).length === 0, "Anonymous visitors can select product_reviews.");
 
-  const { data: listedBefore } = await buyer.rpc("list_reviews", { p_product: productId, p_limit: 50 });
+  const { data: listedBefore } = await reviewBuyer.rpc("list_reviews", { p_product: productId, p_limit: 50 });
   assert(
     (listedBefore ?? []).some((row) => row.id === reviewId),
     "list_reviews did not include the new review.",
@@ -2358,15 +2855,15 @@ try {
 
   const adminReviewDelete = await other.rpc("delete_review", { p_review: reviewId });
   assert(!adminReviewDelete.error, adminReviewDelete.error?.message ?? "Admin delete_review failed.");
-  const { data: listedAfter } = await buyer.rpc("list_reviews", { p_product: productId, p_limit: 50 });
+  const { data: listedAfter } = await reviewBuyer.rpc("list_reviews", { p_product: productId, p_limit: 50 });
   assert(
     !(listedAfter ?? []).some((row) => row.id === reviewId),
     "list_reviews still returned the deleted review.",
   );
   const { data: reviewRow } = await admin.from("product_reviews").select("id").eq("id", reviewId).maybeSingle();
-  assert(!reviewRow, "delete_review left the review row in place.");
+  assert(!reviewRow, "delete_review left the review row in place (hard delete required).");
 
-  const { data: ratingsAfter, error: ratingsAfterError } = await buyer.rpc("review_rating_rows");
+  const { data: ratingsAfter, error: ratingsAfterError } = await reviewBuyer.rpc("review_rating_rows");
   assert(!ratingsAfterError, ratingsAfterError?.message ?? "review_rating_rows failed after delete.");
   const ratingCountAfter = (ratingsAfter ?? []).filter((row) => row.product_id === productId).length;
   assert(
@@ -2374,16 +2871,5424 @@ try {
     `Storefront rating aggregate did not drop after delete (before ${ratingCountBefore}, after ${ratingCountAfter}).`,
   );
 
-  // Author path unchanged: after moderation, the buyer can submit again and delete their own review.
-  const { data: ownReviewId, error: ownSubmitError } = await buyer.rpc("submit_review", {
+  // Author path unchanged: after moderation, the paid buyer can submit again and delete their own review.
+  const { data: ownReviewId, error: ownSubmitError } = await reviewBuyer.rpc("submit_review", {
     p_product: productId,
     p_rating: 4,
     p_body: "A second note after moderation cleared the first review from the shelf.",
     p_location: "Kochi",
   });
   assert(!ownSubmitError && ownReviewId, ownSubmitError?.message ?? "Author could not submit again.");
-  const ownDelete = await buyer.rpc("delete_review", { p_review: ownReviewId });
+  const ownDelete = await reviewBuyer.rpc("delete_review", { p_review: ownReviewId });
   assert(!ownDelete.error, ownDelete.error?.message ?? "Author could not delete own review.");
+  const { data: listedAfterOwnDelete } = await reviewBuyer.rpc("list_reviews", {
+    p_product: productId,
+    p_limit: 50,
+  });
+  assert(
+    !(listedAfterOwnDelete ?? []).some((row) => row.id === ownReviewId),
+    "list_reviews still returned the author-deleted review.",
+  );
+  const { data: ownReviewRow } = await admin.from("product_reviews").select("id").eq("id", ownReviewId).maybeSingle();
+  assert(!ownReviewRow, "Author delete_review left the review row in place.");
+
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+
+  // Phase 3 PR 3A.4: mark_order_returned — idempotent stock restore + revenue exclusion.
+  // Fresh fixture buyer so place_order rate limits on earlier accounts are not hit.
+  const returnEmail = `return.${stamp}@earthhitta.test`;
+  const { data: returnAuth, error: returnAuthError } = await admin.auth.admin.createUser({
+    email: returnEmail,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: "Return Fixture" },
+  });
+  assert(!returnAuthError && returnAuth?.user, returnAuthError?.message ?? "Could not create return fixture buyer.");
+  created.push(returnAuth.user.id);
+  const returnBuyer = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const returnSignIn = await returnBuyer.auth.signInWithPassword({ email: returnEmail, password });
+  assert(!returnSignIn.error, returnSignIn.error?.message ?? "Return fixture buyer could not sign in.");
+  const { data: returnCart, error: returnCartError } = await returnBuyer.from("carts").select("id").single();
+  assert(!returnCartError && returnCart, "Return fixture buyer did not receive a bag.");
+  const returnAddress = { ...address, p_full_name: "Return Fixture" };
+
+  const markReturnProsecdef = pgScalar(`
+    SELECT prosecdef::text
+    FROM pg_proc
+    WHERE proname = 'mark_order_returned'
+      AND pronamespace = 'public'::regnamespace
+      AND pg_get_function_identity_arguments(oid) = 'p_order uuid'
+  `);
+  assert(
+    markReturnProsecdef === "t" || markReturnProsecdef === "true",
+    `mark_order_returned must be SECURITY DEFINER, saw '${markReturnProsecdef}'.`,
+  );
+  const markReturnSearchPath = pgScalar(`
+    SELECT coalesce(array_to_string(proconfig, ','), '')
+    FROM pg_proc
+    WHERE proname = 'mark_order_returned'
+      AND pronamespace = 'public'::regnamespace
+      AND pg_get_function_identity_arguments(oid) = 'p_order uuid'
+  `);
+  assert(
+    markReturnSearchPath.toLowerCase().includes("search_path=public") ||
+      markReturnSearchPath.toLowerCase().includes("search_path = public"),
+    `mark_order_returned must pin search_path, saw '${markReturnSearchPath}'.`,
+  );
+  const markReturnAnonExec = pgScalar(`
+    SELECT has_function_privilege('anon', 'public.mark_order_returned(uuid)', 'EXECUTE')::text
+  `);
+  assert(
+    markReturnAnonExec === "f" || markReturnAnonExec === "false",
+    `anon must not EXECUTE mark_order_returned, saw '${markReturnAnonExec}'.`,
+  );
+  const markReturnPublicExec = pgScalar(`
+    SELECT has_function_privilege('public', 'public.mark_order_returned(uuid)', 'EXECUTE')::text
+  `);
+  assert(
+    markReturnPublicExec === "f" || markReturnPublicExec === "false",
+    `PUBLIC must not EXECUTE mark_order_returned, saw '${markReturnPublicExec}'.`,
+  );
+
+  await admin.from("order_attempts").delete().eq("user_id", returnAuth.user.id);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+
+  async function placeReturnFixtureOrder(keySuffix, quantity = 7) {
+    await admin.from("order_attempts").delete().eq("user_id", returnAuth.user.id);
+    await returnBuyer.from("cart_items").delete().eq("cart_id", returnCart.id);
+    await returnBuyer.from("cart_items").insert({ cart_id: returnCart.id, product_id: productId, quantity });
+    const { data: id, error } = await returnBuyer.rpc("place_order", {
+      ...returnAddress,
+      p_phone: "9000000088",
+      p_idempotency_key: `p3-3a4-${keySuffix}-${stamp}`,
+    });
+    assert(!error && id, error?.message ?? `Could not place return fixture ${keySuffix}.`);
+    return id;
+  }
+
+  // Unpaid order rejected (even with eligible shipment).
+  const unpaidReturnId = await placeReturnFixtureOrder("unpaid");
+  await admin.from("shipments").upsert({
+    order_id: unpaidReturnId,
+    provider: "shiprocket",
+    status: "booked",
+    awb: null,
+    updated_at: new Date().toISOString(),
+  });
+  const unpaidReturn = await other.rpc("mark_order_returned", { p_order: unpaidReturnId });
+  assert(unpaidReturn.error, "Unpaid order must not be marked returned.");
+  assert(
+    String(unpaidReturn.error.message).includes("paid"),
+    `Unpaid return message unexpected: ${unpaidReturn.error.message}`,
+  );
+  const { data: unpaidReturnRow } = await admin
+    .from("orders")
+    .select("returned_at, payment_status")
+    .eq("id", unpaidReturnId)
+    .single();
+  assert(unpaidReturnRow?.returned_at == null, "Unpaid reject must leave returned_at null.");
+  assert(unpaidReturnRow?.payment_status === "unpaid", "Unpaid reject must leave payment unpaid.");
+  await returnBuyer.rpc("cancel_order", { p_order: unpaidReturnId });
+
+  // Paid but unshipped / non-eligible shipment (queued) rejected.
+  const queuedReturnId = await placeReturnFixtureOrder("queued");
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", queuedReturnId);
+  await admin.from("shipments").upsert({
+    order_id: queuedReturnId,
+    provider: "shiprocket",
+    status: "queued",
+    awb: null,
+    updated_at: new Date().toISOString(),
+  });
+  const { data: stockBeforeQueuedReturn } = await admin.from("products").select("stock").eq("id", productId).single();
+  const queuedReturn = await other.rpc("mark_order_returned", { p_order: queuedReturnId });
+  assert(queuedReturn.error, "Paid queued (unshipped) order must not be marked returned.");
+  assert(
+    String(queuedReturn.error.message).includes("shipped"),
+    `Unshipped return message unexpected: ${queuedReturn.error.message}`,
+  );
+  const { data: stockAfterQueuedReturn } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterQueuedReturn.stock === stockBeforeQueuedReturn.stock,
+    "Unshipped return reject must not change stock.",
+  );
+  const { data: queuedReturnRow } = await admin.from("orders").select("returned_at").eq("id", queuedReturnId).single();
+  assert(queuedReturnRow?.returned_at == null, "Unshipped reject must leave returned_at null.");
+  await admin.from("orders").delete().eq("id", queuedReturnId);
+
+  // Customer / non-admin denied; anon execute denied at privilege + RPC layer.
+  const denyReturnId = await placeReturnFixtureOrder("deny");
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", denyReturnId);
+  await admin.from("shipments").upsert({
+    order_id: denyReturnId,
+    provider: "shiprocket",
+    status: "delivered",
+    awb: null,
+    updated_at: new Date().toISOString(),
+  });
+  const customerReturn = await returnBuyer.rpc("mark_order_returned", { p_order: denyReturnId });
+  assert(customerReturn.error, "Customer must not mark an order returned.");
+  assert(
+    String(customerReturn.error.message).includes("administrator") ||
+      String(customerReturn.error.message).toLowerCase().includes("permission"),
+    `Customer return message unexpected: ${customerReturn.error.message}`,
+  );
+  const anonReturnClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const anonReturn = await anonReturnClient.rpc("mark_order_returned", { p_order: denyReturnId });
+  assert(anonReturn.error, "Anon must not call mark_order_returned.");
+  assert(
+    /permission denied|not granted|403|42501|administrator/i.test(String(anonReturn.error.message)),
+    `Anon return error unexpected: ${anonReturn.error.message}`,
+  );
+  const { data: denyReturnRow } = await admin.from("orders").select("returned_at").eq("id", denyReturnId).single();
+  assert(denyReturnRow?.returned_at == null, "Denied return must leave returned_at null.");
+  await admin.from("orders").delete().eq("id", denyReturnId);
+
+  // Idempotent stock restore: first call restores once; second call is a clean no-op.
+  const returnQty = 7;
+  const idempotentReturnId = await placeReturnFixtureOrder("idempotent", returnQty);
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", idempotentReturnId);
+  await admin.from("shipments").upsert({
+    order_id: idempotentReturnId,
+    provider: "shiprocket",
+    status: "in_transit",
+    awb: "RTO-TEST-1",
+    updated_at: new Date().toISOString(),
+  });
+  const { data: stockBeforeReturn } = await admin.from("products").select("stock").eq("id", productId).single();
+  const firstReturn = await other.rpc("mark_order_returned", { p_order: idempotentReturnId });
+  assert(!firstReturn.error, firstReturn.error?.message ?? "Admin mark_order_returned failed.");
+  assert(firstReturn.data?.ok === true, `First return should ok=true, saw ${JSON.stringify(firstReturn.data)}`);
+  assert(
+    firstReturn.data?.already_returned === false,
+    `First return should already_returned=false, saw ${JSON.stringify(firstReturn.data)}`,
+  );
+  assert(firstReturn.data?.returned_at, "First return must include returned_at.");
+  const { data: stockAfterFirstReturn } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterFirstReturn.stock === stockBeforeReturn.stock + returnQty,
+    `First return should restore ${returnQty} units, was ${stockBeforeReturn.stock}, now ${stockAfterFirstReturn.stock}.`,
+  );
+  const { data: returnedOrder } = await admin
+    .from("orders")
+    .select("returned_at, payment_status, status")
+    .eq("id", idempotentReturnId)
+    .single();
+  assert(returnedOrder?.returned_at != null, "First return must set returned_at.");
+  assert(returnedOrder?.payment_status === "paid", "Return must leave payment_status paid.");
+  const { data: returnedShipment } = await admin
+    .from("shipments")
+    .select("status")
+    .eq("order_id", idempotentReturnId)
+    .single();
+  assert(returnedShipment?.status === "returned", `Shipment should be returned, saw ${returnedShipment?.status}.`);
+
+  const secondReturn = await other.rpc("mark_order_returned", { p_order: idempotentReturnId });
+  assert(!secondReturn.error, secondReturn.error?.message ?? "Second mark_order_returned failed.");
+  assert(secondReturn.data?.ok === true, `Second return should ok=true, saw ${JSON.stringify(secondReturn.data)}`);
+  assert(
+    secondReturn.data?.already_returned === true,
+    `Second return should already_returned=true, saw ${JSON.stringify(secondReturn.data)}`,
+  );
+  const { data: stockAfterSecondReturn } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterSecondReturn.stock === stockAfterFirstReturn.stock,
+    `Second return must not double-restore stock (was ${stockAfterFirstReturn.stock}, now ${stockAfterSecondReturn.stock}).`,
+  );
+  const { data: returnedOrderAgain } = await admin.from("orders").select("returned_at").eq("id", idempotentReturnId).single();
+  assert(
+    returnedOrderAgain?.returned_at === returnedOrder?.returned_at,
+    "Second return must keep the original returned_at.",
+  );
+
+  // product_units_sold excludes returned orders (returned_at IS NOT NULL).
+  const unitsWithReturned = await other.rpc("product_units_sold");
+  assert(!unitsWithReturned.error, unitsWithReturned.error?.message ?? "product_units_sold failed with returned fixture.");
+  const teaUnitsReturned = (rows) => {
+    const row = (rows ?? []).find((entry) => entry.product_id === productId);
+    return Number(row?.units ?? 0);
+  };
+  const unitsBeforeDeleteReturned = teaUnitsReturned(unitsWithReturned.data);
+  await admin.from("orders").delete().eq("id", idempotentReturnId);
+  const unitsAfterDeleteReturned = await other.rpc("product_units_sold");
+  assert(
+    !unitsAfterDeleteReturned.error,
+    unitsAfterDeleteReturned.error?.message ?? "product_units_sold failed after deleting returned fixture.",
+  );
+  assert(
+    teaUnitsReturned(unitsAfterDeleteReturned.data) === unitsBeforeDeleteReturned,
+    `Returned order must not contribute to product_units_sold (before delete ${unitsBeforeDeleteReturned}, after ${teaUnitsReturned(unitsAfterDeleteReturned.data)}).`,
+  );
+
+  // Also verify a fresh paid+shipped order counts, then drops out after return.
+  const unitsBaseline = teaUnitsReturned((await other.rpc("product_units_sold")).data);
+  const countReturnId = await placeReturnFixtureOrder("units-count", returnQty);
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", countReturnId);
+  await admin.from("shipments").upsert({
+    order_id: countReturnId,
+    provider: "shiprocket",
+    status: "delivered",
+    awb: null,
+    updated_at: new Date().toISOString(),
+  });
+  const unitsPaidShipped = await other.rpc("product_units_sold");
+  assert(!unitsPaidShipped.error, unitsPaidShipped.error?.message ?? "product_units_sold failed for paid+shipped.");
+  assert(
+    teaUnitsReturned(unitsPaidShipped.data) === unitsBaseline + returnQty,
+    `Paid shipped order should add ${returnQty} units, baseline ${unitsBaseline}, saw ${teaUnitsReturned(unitsPaidShipped.data)}.`,
+  );
+  const countMark = await other.rpc("mark_order_returned", { p_order: countReturnId });
+  assert(!countMark.error, countMark.error?.message ?? "mark_order_returned failed for units-count fixture.");
+  const unitsAfterMark = await other.rpc("product_units_sold");
+  assert(!unitsAfterMark.error, unitsAfterMark.error?.message ?? "product_units_sold failed after mark returned.");
+  assert(
+    teaUnitsReturned(unitsAfterMark.data) === unitsBaseline,
+    `After return, units should return to ${unitsBaseline}, saw ${teaUnitsReturned(unitsAfterMark.data)}.`,
+  );
+  await admin.from("orders").delete().eq("id", countReturnId);
+
+  // Paid-cancel regression: cancel_order still refuses a paid order (3A.4 must not weaken this).
+  const paidCancelRegId = await placeReturnFixtureOrder("paid-cancel-reg");
+  const { data: stockBeforePaidCancelReg } = await admin.from("products").select("stock").eq("id", productId).single();
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", paidCancelRegId);
+  const paidCancelReg = await returnBuyer.rpc("cancel_order", { p_order: paidCancelRegId });
+  assert(paidCancelReg.error, "Paid order cancel must still be refused after 3A.4.");
+  assert(String(paidCancelReg.error.message).includes("paid"), paidCancelReg.error.message);
+  const { data: paidCancelRegOrder } = await admin
+    .from("orders")
+    .select("status, payment_status, returned_at")
+    .eq("id", paidCancelRegId)
+    .single();
+  assert(paidCancelRegOrder?.status === "placed", `Paid cancel refuse left status ${paidCancelRegOrder?.status}.`);
+  assert(paidCancelRegOrder?.payment_status === "paid", `Paid cancel refuse left payment ${paidCancelRegOrder?.payment_status}.`);
+  assert(paidCancelRegOrder?.returned_at == null, "Paid cancel refuse must not set returned_at.");
+  const { data: stockAfterPaidCancelReg } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterPaidCancelReg.stock === stockBeforePaidCancelReg.stock,
+    "Paid cancel refuse must not change stock.",
+  );
+  await admin.from("orders").delete().eq("id", paidCancelRegId);
+  await returnBuyer.from("cart_items").delete().eq("cart_id", returnCart.id);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+
+  // Phase 3 PR 3B.1: email_outbox RLS, grants, and idempotent enqueue_email_outbox.
+  const emailOutboxFn = "public.enqueue_email_outbox(text, text, text, uuid, jsonb, timestamptz)";
+  const emailOutboxProsecdef = pgScalar(`
+    SELECT prosecdef::text
+    FROM pg_proc
+    WHERE oid = '${emailOutboxFn}'::regprocedure
+  `);
+  assert(
+    emailOutboxProsecdef === "t" || emailOutboxProsecdef === "true",
+    `enqueue_email_outbox must be SECURITY DEFINER, saw '${emailOutboxProsecdef}'.`,
+  );
+  const emailOutboxSearchPath = pgScalar(`
+    SELECT coalesce(array_to_string(proconfig, ','), '')
+    FROM pg_proc
+    WHERE oid = '${emailOutboxFn}'::regprocedure
+  `);
+  assert(
+    emailOutboxSearchPath.toLowerCase().includes("search_path=public") ||
+      emailOutboxSearchPath.toLowerCase().includes("search_path = public"),
+    `enqueue_email_outbox must pin search_path, saw '${emailOutboxSearchPath}'.`,
+  );
+  const emailOutboxPublicExec = pgScalar(`
+    SELECT has_function_privilege('public', '${emailOutboxFn}', 'EXECUTE')::text
+  `);
+  assert(
+    emailOutboxPublicExec === "f" || emailOutboxPublicExec === "false",
+    `PUBLIC must not EXECUTE enqueue_email_outbox, saw '${emailOutboxPublicExec}'.`,
+  );
+  const emailOutboxAnonExec = pgScalar(`
+    SELECT has_function_privilege('anon', '${emailOutboxFn}', 'EXECUTE')::text
+  `);
+  assert(
+    emailOutboxAnonExec === "f" || emailOutboxAnonExec === "false",
+    `anon must not EXECUTE enqueue_email_outbox, saw '${emailOutboxAnonExec}'.`,
+  );
+  const emailOutboxAuthExec = pgScalar(`
+    SELECT has_function_privilege('authenticated', '${emailOutboxFn}', 'EXECUTE')::text
+  `);
+  assert(
+    emailOutboxAuthExec === "f" || emailOutboxAuthExec === "false",
+    `authenticated must not EXECUTE enqueue_email_outbox, saw '${emailOutboxAuthExec}'.`,
+  );
+  const emailOutboxServiceExec = pgScalar(`
+    SELECT has_function_privilege('service_role', '${emailOutboxFn}', 'EXECUTE')::text
+  `);
+  assert(
+    emailOutboxServiceExec === "t" || emailOutboxServiceExec === "true",
+    `service_role must EXECUTE enqueue_email_outbox, saw '${emailOutboxServiceExec}'.`,
+  );
+
+  const outboxKeyA = `commerce-outbox-${stamp}-a`;
+  const outboxKeyB = `commerce-outbox-${stamp}-b`;
+  const outboxKeyOrder = `commerce-outbox-${stamp}-order`;
+  const outboxEmail = `outbox.${stamp}@earthhitta.test`;
+  const outboxPayload = { kind: "commerce-test", stamp };
+
+  const { data: outboxIdA, error: outboxEnqueueError } = await admin.rpc("enqueue_email_outbox", {
+    p_template: "order-confirmation",
+    p_to_email: outboxEmail,
+    p_idempotency_key: outboxKeyA,
+    p_order_id: null,
+    p_payload: outboxPayload,
+  });
+  assert(!outboxEnqueueError && outboxIdA, outboxEnqueueError?.message ?? "service_role enqueue_email_outbox failed.");
+
+  const { data: outboxDupId, error: outboxDupError } = await admin.rpc("enqueue_email_outbox", {
+    p_template: "order-confirmation",
+    p_to_email: outboxEmail,
+    p_idempotency_key: outboxKeyA,
+    p_order_id: null,
+    p_payload: { kind: "should-not-replace" },
+  });
+  assert(!outboxDupError && outboxDupId, outboxDupError?.message ?? "duplicate enqueue_email_outbox failed.");
+  assert(outboxDupId === outboxIdA, `duplicate idempotency_key should return the same id, saw ${outboxDupId} vs ${outboxIdA}.`);
+
+  const { data: outboxRowsA, error: outboxRowsAError } = await admin
+    .from("email_outbox")
+    .select("id, template, to_email, order_id, payload, status, attempts, idempotency_key")
+    .eq("idempotency_key", outboxKeyA);
+  assert(!outboxRowsAError, outboxRowsAError?.message ?? "service_role could not read email_outbox.");
+  assert((outboxRowsA ?? []).length === 1, `duplicate enqueue left ${(outboxRowsA ?? []).length} rows for one key.`);
+  assert(outboxRowsA[0].id === outboxIdA, "email_outbox row id mismatch after duplicate enqueue.");
+  assert(outboxRowsA[0].status === "queued", `default status should be queued, saw ${outboxRowsA[0].status}.`);
+  assert(outboxRowsA[0].attempts === 0, `default attempts should be 0, saw ${outboxRowsA[0].attempts}.`);
+  assert(outboxRowsA[0].order_id == null, "null order_id enqueue stored a non-null order_id.");
+  assert(outboxRowsA[0].to_email === outboxEmail, `to_email mismatch, saw ${outboxRowsA[0].to_email}.`);
+  assert(outboxRowsA[0].template === "order-confirmation", `template mismatch, saw ${outboxRowsA[0].template}.`);
+  assert(outboxRowsA[0].payload?.kind === "commerce-test", "payload was not stored on first enqueue.");
+
+  const { data: outboxIdB, error: outboxEnqueueBError } = await admin.rpc("enqueue_email_outbox", {
+    p_template: "payment-failed",
+    p_to_email: outboxEmail,
+    p_idempotency_key: outboxKeyB,
+    p_order_id: null,
+    p_payload: { kind: "second-row" },
+  });
+  assert(!outboxEnqueueBError && outboxIdB, outboxEnqueueBError?.message ?? "second enqueue_email_outbox failed.");
+  assert(outboxIdB !== outboxIdA, "a new idempotency_key must create a different outbox id.");
+
+  const { data: outboxIdWithOrder, error: outboxOrderError } = await admin.rpc("enqueue_email_outbox", {
+    p_template: "order-confirmation",
+    p_to_email: outboxEmail,
+    p_idempotency_key: outboxKeyOrder,
+    p_order_id: packOrderId,
+    p_payload: { orderId: packOrderId },
+  });
+  assert(
+    !outboxOrderError && outboxIdWithOrder,
+    outboxOrderError?.message ?? "enqueue_email_outbox with order_id failed.",
+  );
+  const { data: outboxOrderRow, error: outboxOrderRowError } = await admin
+    .from("email_outbox")
+    .select("id, order_id, status, attempts")
+    .eq("id", outboxIdWithOrder)
+    .single();
+  assert(!outboxOrderRowError && outboxOrderRow, outboxOrderRowError?.message ?? "Could not read order-linked outbox row.");
+  assert(outboxOrderRow.order_id === packOrderId, `order_id mismatch, saw ${outboxOrderRow.order_id}.`);
+  assert(outboxOrderRow.status === "queued", `order-linked status should be queued, saw ${outboxOrderRow.status}.`);
+  assert(outboxOrderRow.attempts === 0, `order-linked attempts should be 0, saw ${outboxOrderRow.attempts}.`);
+
+  const { data: adminOutboxRows, error: adminOutboxSelectError } = await other
+    .from("email_outbox")
+    .select("id, template, status, idempotency_key")
+    .in("idempotency_key", [outboxKeyA, outboxKeyB, outboxKeyOrder]);
+  assert(
+    !adminOutboxSelectError && (adminOutboxRows ?? []).length === 3,
+    adminOutboxSelectError?.message ?? "Admin could not select email_outbox rows.",
+  );
+  assert(
+    (adminOutboxRows ?? []).some((row) => row.id === outboxIdA),
+    "Admin select missed the first outbox row.",
+  );
+
+  const { data: anonOutboxRows, error: anonOutboxSelectError } = await anonClient
+    .from("email_outbox")
+    .select("id, to_email")
+    .eq("idempotency_key", outboxKeyA);
+  assert(
+    anonOutboxSelectError || (anonOutboxRows ?? []).length === 0,
+    "Anonymous visitors can read email_outbox.",
+  );
+  const anonOutboxInsert = await anonClient.from("email_outbox").insert({
+    template: "order-confirmation",
+    to_email: outboxEmail,
+    idempotency_key: `commerce-outbox-${stamp}-anon-insert`,
+    payload: {},
+  });
+  assert(anonOutboxInsert.error, "Anonymous visitors can insert email_outbox.");
+  const anonOutboxUpdate = await anonClient
+    .from("email_outbox")
+    .update({ status: "sent" })
+    .eq("id", outboxIdA)
+    .select("id");
+  assert(
+    anonOutboxUpdate.error || (anonOutboxUpdate.data ?? []).length === 0,
+    "Anonymous visitors can update email_outbox.",
+  );
+  const anonOutboxDelete = await anonClient.from("email_outbox").delete().eq("id", outboxIdA).select("id");
+  assert(
+    anonOutboxDelete.error || (anonOutboxDelete.data ?? []).length === 0,
+    "Anonymous visitors can delete email_outbox.",
+  );
+
+  const { data: buyerOutboxRows, error: buyerOutboxSelectError } = await buyer
+    .from("email_outbox")
+    .select("id, to_email")
+    .eq("idempotency_key", outboxKeyA);
+  assert(
+    buyerOutboxSelectError || (buyerOutboxRows ?? []).length === 0,
+    "A non-admin customer can read email_outbox.",
+  );
+  const buyerOutboxInsert = await buyer.from("email_outbox").insert({
+    template: "order-confirmation",
+    to_email: outboxEmail,
+    idempotency_key: `commerce-outbox-${stamp}-buyer-insert`,
+    payload: {},
+  });
+  assert(buyerOutboxInsert.error, "A non-admin customer can insert email_outbox.");
+  const buyerOutboxUpdate = await buyer
+    .from("email_outbox")
+    .update({ status: "sent" })
+    .eq("id", outboxIdA)
+    .select("id");
+  assert(
+    buyerOutboxUpdate.error || (buyerOutboxUpdate.data ?? []).length === 0,
+    "A non-admin customer can update email_outbox.",
+  );
+  const buyerOutboxDelete = await buyer.from("email_outbox").delete().eq("id", outboxIdA).select("id");
+  assert(
+    buyerOutboxDelete.error || (buyerOutboxDelete.data ?? []).length === 0,
+    "A non-admin customer can delete email_outbox.",
+  );
+
+  const adminOutboxInsert = await other.from("email_outbox").insert({
+    template: "order-confirmation",
+    to_email: outboxEmail,
+    idempotency_key: `commerce-outbox-${stamp}-admin-insert`,
+    payload: {},
+  });
+  assert(adminOutboxInsert.error, "Authenticated admin can directly insert email_outbox.");
+  const adminOutboxUpdate = await other
+    .from("email_outbox")
+    .update({ status: "sent" })
+    .eq("id", outboxIdA)
+    .select("id");
+  assert(
+    adminOutboxUpdate.error || (adminOutboxUpdate.data ?? []).length === 0,
+    "Authenticated admin can directly update email_outbox.",
+  );
+  const { data: outboxAfterAdminUpdate } = await admin
+    .from("email_outbox")
+    .select("status")
+    .eq("id", outboxIdA)
+    .single();
+  assert(outboxAfterAdminUpdate?.status === "queued", "Admin update changed email_outbox status.");
+  const adminOutboxDelete = await other.from("email_outbox").delete().eq("id", outboxIdA).select("id");
+  assert(
+    adminOutboxDelete.error || (adminOutboxDelete.data ?? []).length === 0,
+    "Authenticated admin can directly delete email_outbox.",
+  );
+  const { data: outboxAfterAdminDelete } = await admin
+    .from("email_outbox")
+    .select("id")
+    .eq("id", outboxIdA)
+    .maybeSingle();
+  assert(outboxAfterAdminDelete?.id === outboxIdA, "Admin delete removed an email_outbox row.");
+
+  const anonEnqueue = await anonClient.rpc("enqueue_email_outbox", {
+    p_template: "order-confirmation",
+    p_to_email: outboxEmail,
+    p_idempotency_key: `commerce-outbox-${stamp}-anon-rpc`,
+  });
+  assert(anonEnqueue.error, "anon must not call enqueue_email_outbox.");
+  assert(
+    /permission denied|not granted|403|42501/i.test(String(anonEnqueue.error.message)),
+    `anon enqueue error should be permission denied, got: ${anonEnqueue.error.message}`,
+  );
+
+  const buyerEnqueue = await buyer.rpc("enqueue_email_outbox", {
+    p_template: "order-confirmation",
+    p_to_email: outboxEmail,
+    p_idempotency_key: `commerce-outbox-${stamp}-buyer-rpc`,
+  });
+  assert(buyerEnqueue.error, "authenticated customer must not call enqueue_email_outbox.");
+  assert(
+    /permission denied|not granted|403|42501/i.test(String(buyerEnqueue.error.message)),
+    `authenticated enqueue error should be permission denied, got: ${buyerEnqueue.error.message}`,
+  );
+
+  const adminEnqueue = await other.rpc("enqueue_email_outbox", {
+    p_template: "order-confirmation",
+    p_to_email: outboxEmail,
+    p_idempotency_key: `commerce-outbox-${stamp}-admin-rpc`,
+  });
+  assert(adminEnqueue.error, "authenticated admin must not call enqueue_email_outbox.");
+  assert(
+    /permission denied|not granted|403|42501/i.test(String(adminEnqueue.error.message)),
+    `admin enqueue error should be permission denied, got: ${adminEnqueue.error.message}`,
+  );
+
+  const { data: outboxAfterDenied, error: outboxAfterDeniedError } = await admin
+    .from("email_outbox")
+    .select("id")
+    .like("idempotency_key", `commerce-outbox-${stamp}%`);
+  assert(!outboxAfterDeniedError, outboxAfterDeniedError?.message ?? "Could not recount email_outbox fixtures.");
+  assert(
+    (outboxAfterDenied ?? []).length === 3,
+    `denied enqueue paths should leave exactly 3 fixture rows, saw ${(outboxAfterDenied ?? []).length}.`,
+  );
+
+  // Phase 3 PR 3B.3: claim_email_outbox security, behavior, SKIP LOCKED, and pg_cron job.
+  // Park every currently due queued outbox row (3B.1 enqueue fixtures + leftover
+  // 3B.4 order:{id}:expired rows from earlier expire_stale_orders) so claim asserts
+  // only see the claim-* fixtures inserted below. Do not weaken claim counts.
+  const { error: parkEnqueueError } = await admin
+    .from("email_outbox")
+    .update({ status: "sent" })
+    .eq("status", "queued")
+    .lte("run_after", new Date().toISOString());
+  assert(!parkEnqueueError, parkEnqueueError?.message ?? "Could not park due outbox rows before claim tests.");
+  const { count: dueQueuedAfterPark, error: dueQueuedAfterParkError } = await admin
+    .from("email_outbox")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "queued")
+    .lte("run_after", new Date().toISOString());
+  assert(!dueQueuedAfterParkError, dueQueuedAfterParkError?.message ?? "Could not count due queued rows after park.");
+  assert(
+    (dueQueuedAfterPark ?? 0) === 0,
+    `expected 0 due queued outbox rows after park, saw ${dueQueuedAfterPark}.`,
+  );
+
+  const claimEmailOutboxFn = "public.claim_email_outbox(integer)";
+  const claimEmailProsecdef = pgScalar(`
+    SELECT prosecdef::text
+    FROM pg_proc
+    WHERE oid = '${claimEmailOutboxFn}'::regprocedure
+  `);
+  assert(
+    claimEmailProsecdef === "t" || claimEmailProsecdef === "true",
+    `claim_email_outbox must be SECURITY DEFINER, saw '${claimEmailProsecdef}'.`,
+  );
+  const claimEmailSearchPath = pgScalar(`
+    SELECT coalesce(array_to_string(proconfig, ','), '')
+    FROM pg_proc
+    WHERE oid = '${claimEmailOutboxFn}'::regprocedure
+  `);
+  assert(
+    claimEmailSearchPath.toLowerCase().includes("search_path=public") ||
+      claimEmailSearchPath.toLowerCase().includes("search_path = public"),
+    `claim_email_outbox must pin search_path, saw '${claimEmailSearchPath}'.`,
+  );
+  const claimEmailPublicExec = pgScalar(`
+    SELECT has_function_privilege('public', '${claimEmailOutboxFn}', 'EXECUTE')::text
+  `);
+  assert(
+    claimEmailPublicExec === "f" || claimEmailPublicExec === "false",
+    `PUBLIC must not EXECUTE claim_email_outbox, saw '${claimEmailPublicExec}'.`,
+  );
+  const claimEmailAnonExec = pgScalar(`
+    SELECT has_function_privilege('anon', '${claimEmailOutboxFn}', 'EXECUTE')::text
+  `);
+  assert(
+    claimEmailAnonExec === "f" || claimEmailAnonExec === "false",
+    `anon must not EXECUTE claim_email_outbox, saw '${claimEmailAnonExec}'.`,
+  );
+  const claimEmailAuthExec = pgScalar(`
+    SELECT has_function_privilege('authenticated', '${claimEmailOutboxFn}', 'EXECUTE')::text
+  `);
+  assert(
+    claimEmailAuthExec === "f" || claimEmailAuthExec === "false",
+    `authenticated must not EXECUTE claim_email_outbox, saw '${claimEmailAuthExec}'.`,
+  );
+  const claimEmailServiceExec = pgScalar(`
+    SELECT has_function_privilege('service_role', '${claimEmailOutboxFn}', 'EXECUTE')::text
+  `);
+  assert(
+    claimEmailServiceExec === "t" || claimEmailServiceExec === "true",
+    `service_role must EXECUTE claim_email_outbox, saw '${claimEmailServiceExec}'.`,
+  );
+
+  const claimCronJob = pgScalar(`
+    SELECT coalesce(string_agg(jobname || ':' || schedule, ',' ORDER BY jobname), '')
+    FROM cron.job
+    WHERE jobname = 'earthhitta-email-outbox'
+  `);
+  assert(
+    claimCronJob === "earthhitta-email-outbox:* * * * *",
+    `expected pg_cron job earthhitta-email-outbox every minute, saw '${claimCronJob}'.`,
+  );
+  const claimCronCommand = pgScalar(`
+    SELECT coalesce(command, '')
+    FROM cron.job
+    WHERE jobname = 'earthhitta-email-outbox'
+  `);
+  assert(
+    claimCronCommand.includes("/api/ops/email"),
+    `earthhitta-email-outbox command must POST /api/ops/email, saw '${claimCronCommand.slice(0, 120)}'.`,
+  );
+  assert(
+    claimCronCommand.includes("earthhitta_site_url") &&
+      claimCronCommand.includes("earthhitta_cron_secret"),
+    "earthhitta-email-outbox must reference vault secret names only.",
+  );
+  assert(
+    !/Bearer\s+[A-Za-z0-9_\-]{8,}/.test(claimCronCommand),
+    "earthhitta-email-outbox must not hardcode a bearer token value.",
+  );
+
+  const claimPrefix = `commerce-claim-${stamp}`;
+  const claimEmail = `claim.${stamp}@earthhitta.test`;
+  const claimFixtures = [
+    {
+      key: `${claimPrefix}-due-a`,
+      status: "queued",
+      attempts: 0,
+      run_after: new Date(Date.now() - 60_000).toISOString(),
+    },
+    {
+      key: `${claimPrefix}-due-b`,
+      status: "queued",
+      attempts: 1,
+      run_after: new Date(Date.now() - 30_000).toISOString(),
+    },
+    {
+      key: `${claimPrefix}-due-c`,
+      status: "queued",
+      attempts: 2,
+      run_after: new Date(Date.now() - 10_000).toISOString(),
+    },
+    {
+      key: `${claimPrefix}-future`,
+      status: "queued",
+      attempts: 0,
+      run_after: new Date(Date.now() + 3_600_000).toISOString(),
+    },
+    {
+      key: `${claimPrefix}-processing`,
+      status: "processing",
+      attempts: 1,
+      run_after: new Date(Date.now() - 60_000).toISOString(),
+    },
+    {
+      key: `${claimPrefix}-sent`,
+      status: "sent",
+      attempts: 1,
+      run_after: new Date(Date.now() - 60_000).toISOString(),
+    },
+    {
+      key: `${claimPrefix}-failed`,
+      status: "failed",
+      attempts: 5,
+      run_after: new Date(Date.now() - 60_000).toISOString(),
+    },
+    {
+      key: `${claimPrefix}-attempts-max`,
+      status: "queued",
+      attempts: 5,
+      run_after: new Date(Date.now() - 60_000).toISOString(),
+    },
+  ];
+
+  for (const fixture of claimFixtures) {
+    const { error: claimInsertError } = await admin.from("email_outbox").insert({
+      template: "order-confirmation",
+      to_email: claimEmail,
+      idempotency_key: fixture.key,
+      payload: { kind: "claim-fixture", key: fixture.key },
+      status: fixture.status,
+      attempts: fixture.attempts,
+      run_after: fixture.run_after,
+    });
+    assert(!claimInsertError, claimInsertError?.message ?? `Could not insert claim fixture ${fixture.key}.`);
+  }
+
+  const { data: claimDueIds, error: claimDueIdsError } = await admin
+    .from("email_outbox")
+    .select("id, idempotency_key, status, attempts")
+    .in("idempotency_key", [`${claimPrefix}-due-a`, `${claimPrefix}-due-b`, `${claimPrefix}-due-c`])
+    .order("idempotency_key");
+  assert(!claimDueIdsError && (claimDueIds ?? []).length === 3, claimDueIdsError?.message ?? "Could not load due claim fixtures.");
+
+  const anonClaim = await anonClient.rpc("claim_email_outbox", { p_batch_size: 5 });
+  assert(anonClaim.error, "anon must not call claim_email_outbox.");
+  assert(
+    /permission denied|not granted|403|42501/i.test(String(anonClaim.error.message)),
+    `anon claim error should be permission denied, got: ${anonClaim.error.message}`,
+  );
+
+  const buyerClaim = await buyer.rpc("claim_email_outbox", { p_batch_size: 5 });
+  assert(buyerClaim.error, "authenticated customer must not call claim_email_outbox.");
+  assert(
+    /permission denied|not granted|403|42501/i.test(String(buyerClaim.error.message)),
+    `buyer claim error should be permission denied, got: ${buyerClaim.error.message}`,
+  );
+
+  const adminClaim = await other.rpc("claim_email_outbox", { p_batch_size: 5 });
+  assert(adminClaim.error, "authenticated admin must not call claim_email_outbox.");
+  assert(
+    /permission denied|not granted|403|42501/i.test(String(adminClaim.error.message)),
+    `admin claim error should be permission denied, got: ${adminClaim.error.message}`,
+  );
+
+  const { data: claimedOne, error: claimedOneError } = await admin.rpc("claim_email_outbox", {
+    p_batch_size: 1,
+  });
+  assert(!claimedOneError, claimedOneError?.message ?? "service_role claim_email_outbox(1) failed.");
+  assert(Array.isArray(claimedOne) && claimedOne.length === 1, `claim batch 1 should return 1 row, saw ${claimedOne?.length ?? 0}.`);
+  assert(claimedOne[0].status === "processing", `claimed row status should be processing, saw ${claimedOne[0].status}.`);
+  assert(
+    claimedOne[0].idempotency_key === `${claimPrefix}-due-a`,
+    `claim should take earliest due row, saw ${claimedOne[0].idempotency_key}.`,
+  );
+  assert(
+    claimedOne[0].attempts === 1,
+    `claim must increment attempts once (0→1), saw ${claimedOne[0].attempts}.`,
+  );
+
+  const { data: claimedClamp, error: claimedClampError } = await admin.rpc("claim_email_outbox", {
+    p_batch_size: 100,
+  });
+  assert(!claimedClampError, claimedClampError?.message ?? "service_role claim_email_outbox(100) failed.");
+  assert(
+    Array.isArray(claimedClamp) && claimedClamp.length === 2,
+    `claim clamp 100 should take remaining 2 due rows, saw ${claimedClamp?.length ?? 0}.`,
+  );
+  const claimedClampKeys = new Set((claimedClamp ?? []).map((row) => row.idempotency_key));
+  assert(claimedClampKeys.has(`${claimPrefix}-due-b`), "claim missed due-b.");
+  assert(claimedClampKeys.has(`${claimPrefix}-due-c`), "claim missed due-c.");
+  for (const row of claimedClamp ?? []) {
+    assert(row.status === "processing", `clamped claim status should be processing, saw ${row.status}.`);
+    assert(
+      row.attempts === (row.idempotency_key === `${claimPrefix}-due-b` ? 2 : 3),
+      `clamped claim attempts mismatch for ${row.idempotency_key}: ${row.attempts}.`,
+    );
+  }
+
+  const { data: claimedEmpty, error: claimedEmptyError } = await admin.rpc("claim_email_outbox", {
+    p_batch_size: 10,
+  });
+  assert(!claimedEmptyError, claimedEmptyError?.message ?? "empty claim_email_outbox failed.");
+  assert(
+    Array.isArray(claimedEmpty) && claimedEmpty.length === 0,
+    `no due queued rows should remain, saw ${claimedEmpty?.length ?? 0}.`,
+  );
+
+  const { data: skippedRows, error: skippedRowsError } = await admin
+    .from("email_outbox")
+    .select("idempotency_key, status, attempts")
+    .in("idempotency_key", [
+      `${claimPrefix}-future`,
+      `${claimPrefix}-processing`,
+      `${claimPrefix}-sent`,
+      `${claimPrefix}-failed`,
+      `${claimPrefix}-attempts-max`,
+    ]);
+  assert(!skippedRowsError && (skippedRows ?? []).length === 5, skippedRowsError?.message ?? "Could not reload skipped claim fixtures.");
+  for (const row of skippedRows ?? []) {
+    const expected = claimFixtures.find((f) => f.key === row.idempotency_key);
+    assert(expected, `unexpected skipped row ${row.idempotency_key}.`);
+    assert(
+      row.status === expected.status,
+      `skipped fixture ${row.idempotency_key} status changed to ${row.status}.`,
+    );
+    assert(
+      row.attempts === expected.attempts,
+      `skipped fixture ${row.idempotency_key} attempts changed to ${row.attempts}.`,
+    );
+  }
+
+  // Batch-size clamp edges via SQL (0 → 1, null default → 10, negatives → 1).
+  const { error: claimEdgeInsertError } = await admin.from("email_outbox").insert([
+    {
+      template: "order-confirmation",
+      to_email: claimEmail,
+      idempotency_key: `${claimPrefix}-edge-a`,
+      payload: {},
+      status: "queued",
+      attempts: 0,
+      run_after: new Date(Date.now() - 5_000).toISOString(),
+    },
+    {
+      template: "order-confirmation",
+      to_email: claimEmail,
+      idempotency_key: `${claimPrefix}-edge-b`,
+      payload: {},
+      status: "queued",
+      attempts: 0,
+      run_after: new Date(Date.now() - 4_000).toISOString(),
+    },
+  ]);
+  assert(!claimEdgeInsertError, claimEdgeInsertError?.message ?? "Could not insert claim edge fixtures.");
+
+  const { data: claimedZero, error: claimedZeroError } = await admin.rpc("claim_email_outbox", {
+    p_batch_size: 0,
+  });
+  assert(!claimedZeroError, claimedZeroError?.message ?? "claim_email_outbox(0) failed.");
+  assert(
+    Array.isArray(claimedZero) && claimedZero.length === 1,
+    `p_batch_size 0 must clamp to 1, saw ${claimedZero?.length ?? 0}.`,
+  );
+
+  const { data: claimedNeg, error: claimedNegError } = await admin.rpc("claim_email_outbox", {
+    p_batch_size: -5,
+  });
+  assert(!claimedNegError, claimedNegError?.message ?? "claim_email_outbox(-5) failed.");
+  assert(
+    Array.isArray(claimedNeg) && claimedNeg.length === 1,
+    `p_batch_size -5 must clamp to 1, saw ${claimedNeg?.length ?? 0}.`,
+  );
+
+  // Concurrent SKIP LOCKED: hold FOR UPDATE on one due row; claim must skip it.
+  const { error: skipLockInsertError } = await admin.from("email_outbox").insert([
+    {
+      template: "order-confirmation",
+      to_email: claimEmail,
+      idempotency_key: `${claimPrefix}-lock-a`,
+      payload: {},
+      status: "queued",
+      attempts: 0,
+      run_after: new Date(Date.now() - 3_000).toISOString(),
+    },
+    {
+      template: "order-confirmation",
+      to_email: claimEmail,
+      idempotency_key: `${claimPrefix}-lock-b`,
+      payload: {},
+      status: "queued",
+      attempts: 0,
+      run_after: new Date(Date.now() - 2_000).toISOString(),
+    },
+  ]);
+  assert(!skipLockInsertError, skipLockInsertError?.message ?? "Could not insert SKIP LOCKED fixtures.");
+
+  const { data: lockRows, error: lockRowsError } = await admin
+    .from("email_outbox")
+    .select("id, idempotency_key")
+    .in("idempotency_key", [`${claimPrefix}-lock-a`, `${claimPrefix}-lock-b`]);
+  assert(!lockRowsError && (lockRows ?? []).length === 2, lockRowsError?.message ?? "Could not load SKIP LOCKED fixtures.");
+  const lockA = (lockRows ?? []).find((row) => row.idempotency_key === `${claimPrefix}-lock-a`);
+  const lockB = (lockRows ?? []).find((row) => row.idempotency_key === `${claimPrefix}-lock-b`);
+  assert(lockA?.id && lockB?.id, "SKIP LOCKED fixture ids missing.");
+
+  const lockHolder = spawn(
+    "psql",
+    [dbUrl, "-v", "ON_ERROR_STOP=1", "-q"],
+    { stdio: ["pipe", "pipe", "pipe"] },
+  );
+  let lockHolderReady = false;
+  const lockHolderOut = [];
+  lockHolder.stdout.on("data", (chunk) => {
+    const text = String(chunk);
+    lockHolderOut.push(text);
+    if (text.includes("LOCK_READY")) {
+      lockHolderReady = true;
+    }
+  });
+  lockHolder.stderr.on("data", (chunk) => {
+    lockHolderOut.push(String(chunk));
+  });
+
+  try {
+    lockHolder.stdin.write("BEGIN;\n");
+    lockHolder.stdin.write(
+      `SELECT id FROM public.email_outbox WHERE id = '${lockA.id}' FOR UPDATE;\n`,
+    );
+    lockHolder.stdin.write("SELECT 'LOCK_READY' AS ready;\n");
+
+    const lockWaitStarted = Date.now();
+    while (!lockHolderReady && Date.now() - lockWaitStarted < 10_000) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert(lockHolderReady, `Could not acquire FOR UPDATE lock for SKIP LOCKED test: ${lockHolderOut.join("")}`);
+
+    const { data: claimedWhileLocked, error: claimedWhileLockedError } = await admin.rpc(
+      "claim_email_outbox",
+      { p_batch_size: 10 },
+    );
+    assert(
+      !claimedWhileLockedError,
+      claimedWhileLockedError?.message ?? "claim_email_outbox during SKIP LOCKED failed.",
+    );
+    const claimedWhileLockedIds = new Set((claimedWhileLocked ?? []).map((row) => row.id));
+    assert(
+      !claimedWhileLockedIds.has(lockA.id),
+      "claim_email_outbox claimed a row held by FOR UPDATE (SKIP LOCKED failed).",
+    );
+    assert(
+      claimedWhileLockedIds.has(lockB.id),
+      "claim_email_outbox should claim the unlocked due row.",
+    );
+    assert(
+      (claimedWhileLocked ?? []).length === 1,
+      `expected exactly 1 unlocked claim while lock held, saw ${(claimedWhileLocked ?? []).length}.`,
+    );
+  } finally {
+    try {
+      lockHolder.stdin.write("ROLLBACK;\n");
+      lockHolder.stdin.write("\\q\n");
+    } catch {
+      // stdin may already be closed if psql exited early.
+    }
+    let lockHolderClosed = false;
+    await new Promise((resolve) => {
+      lockHolder.on("close", () => {
+        lockHolderClosed = true;
+        resolve();
+      });
+      setTimeout(resolve, 5_000);
+    });
+    if (!lockHolderClosed) {
+      lockHolder.kill("SIGKILL");
+    }
+  }
+
+  const { data: claimedAfterUnlock, error: claimedAfterUnlockError } = await admin.rpc(
+    "claim_email_outbox",
+    { p_batch_size: 10 },
+  );
+  assert(!claimedAfterUnlockError, claimedAfterUnlockError?.message ?? "claim after unlock failed.");
+  assert(
+    Array.isArray(claimedAfterUnlock) &&
+      claimedAfterUnlock.length === 1 &&
+      claimedAfterUnlock[0].id === lockA.id,
+    `after unlock, claim should take lock-a, saw ${JSON.stringify(claimedAfterUnlock)}.`,
+  );
+  assert(
+    claimedAfterUnlock[0].status === "processing" && claimedAfterUnlock[0].attempts === 1,
+    "unlocked claim must set processing and increment attempts.",
+  );
+
+  // Phase 3 PR 3B.4: expire_stale_orders email enqueue + grants via regprocedure.
+  const expireFn = "public.expire_stale_orders()";
+  const expireProsecdef = pgScalar(`
+    SELECT prosecdef::text
+    FROM pg_proc
+    WHERE oid = '${expireFn}'::regprocedure
+  `);
+  assert(
+    expireProsecdef === "t" || expireProsecdef === "true",
+    `expire_stale_orders must be SECURITY DEFINER, saw '${expireProsecdef}'.`,
+  );
+  const expireSearchPath = pgScalar(`
+    SELECT coalesce(array_to_string(proconfig, ','), '')
+    FROM pg_proc
+    WHERE oid = '${expireFn}'::regprocedure
+  `);
+  assert(
+    expireSearchPath.toLowerCase().includes("search_path=public") ||
+      expireSearchPath.toLowerCase().includes("search_path = public"),
+    `expire_stale_orders must pin search_path, saw '${expireSearchPath}'.`,
+  );
+  const expirePublicExec = pgScalar(`
+    SELECT has_function_privilege('public', '${expireFn}', 'EXECUTE')::text
+  `);
+  assert(
+    expirePublicExec === "f" || expirePublicExec === "false",
+    `PUBLIC must not EXECUTE expire_stale_orders, saw '${expirePublicExec}'.`,
+  );
+  const expireAnonExec = pgScalar(`
+    SELECT has_function_privilege('anon', '${expireFn}', 'EXECUTE')::text
+  `);
+  assert(
+    expireAnonExec === "f" || expireAnonExec === "false",
+    `anon must not EXECUTE expire_stale_orders, saw '${expireAnonExec}'.`,
+  );
+  const expireAuthExec = pgScalar(`
+    SELECT has_function_privilege('authenticated', '${expireFn}', 'EXECUTE')::text
+  `);
+  assert(
+    expireAuthExec === "f" || expireAuthExec === "false",
+    `authenticated must not EXECUTE expire_stale_orders, saw '${expireAuthExec}'.`,
+  );
+  const expireServiceExec = pgScalar(`
+    SELECT has_function_privilege('service_role', '${expireFn}', 'EXECUTE')::text
+  `);
+  assert(
+    expireServiceExec === "t" || expireServiceExec === "true",
+    `service_role must EXECUTE expire_stale_orders, saw '${expireServiceExec}'.`,
+  );
+  const expireOverloads = pgScalar(`
+    SELECT COUNT(*)::text
+    FROM pg_proc
+    WHERE proname = 'expire_stale_orders'
+      AND pronamespace = 'public'::regnamespace
+  `);
+  assert(expireOverloads === "1", `Expected exactly one expire_stale_orders overload, saw ${expireOverloads}.`);
+
+  const p3b4Email = `p3b4expiry.${stamp}@earthhitta.test`;
+  const p3b4Password = "ritual-test-pass";
+  const { data: p3b4Auth, error: p3b4AuthError } = await admin.auth.admin.createUser({
+    email: p3b4Email,
+    password: p3b4Password,
+    email_confirm: true,
+    user_metadata: { full_name: "P3B4 Expiry Fixture" },
+  });
+  assert(!p3b4AuthError && p3b4Auth.user, p3b4AuthError?.message ?? "Could not create 3B.4 expiry fixture user.");
+  created.push(p3b4Auth.user.id);
+
+  const p3b4Buyer = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { error: p3b4SignInError } = await p3b4Buyer.auth.signInWithPassword({
+    email: p3b4Email,
+    password: p3b4Password,
+  });
+  assert(!p3b4SignInError, p3b4SignInError?.message ?? "3B.4 expiry fixture sign-in failed.");
+  const { data: p3b4Cart, error: p3b4CartError } = await p3b4Buyer
+    .from("carts")
+    .select("id")
+    .eq("user_id", p3b4Auth.user.id)
+    .single();
+  assert(!p3b4CartError && p3b4Cart, p3b4CartError?.message ?? "3B.4 expiry fixture cart missing.");
+
+  const p3b4LineQty = 7;
+  await admin.from("products").update({ stock: Math.max(startingStock, 80) }).eq("id", productId);
+
+  async function placeP3b4Order(keySuffix, quantity = p3b4LineQty) {
+    assert(
+      quantity * 3200 >= 19900,
+      `3B.4 expiry fixture qty ${quantity} is below the ₹199 minimum for Mindful Herbal Tea.`,
+    );
+    await admin.from("order_attempts").delete().eq("user_id", p3b4Auth.user.id);
+    await p3b4Buyer.from("cart_items").delete().eq("cart_id", p3b4Cart.id);
+    await p3b4Buyer.from("cart_items").insert({
+      cart_id: p3b4Cart.id,
+      product_id: productId,
+      quantity,
+    });
+    const { data: id, error } = await p3b4Buyer.rpc("place_order", {
+      ...address,
+      p_phone: "9000000094",
+      p_idempotency_key: `p3-3b4-${stamp}-${keySuffix}`,
+    });
+    assert(!error && id, error?.message ?? `Could not place 3B.4 expiry order ${keySuffix}.`);
+    return id;
+  }
+
+  function p3b4MinutesAgoIso(minutes) {
+    return new Date(Date.now() - minutes * 60 * 1000).toISOString();
+  }
+
+  // Unpaid place_order enqueues nothing (confirmation/failed/expired).
+  const unpaidPlaceId = await placeP3b4Order("unpaid-place");
+  const { data: unpaidPlaceMail, error: unpaidPlaceMailError } = await admin
+    .from("email_outbox")
+    .select("id, template, idempotency_key")
+    .eq("order_id", unpaidPlaceId);
+  assert(!unpaidPlaceMailError, unpaidPlaceMailError?.message ?? "Could not read outbox after unpaid place_order.");
+  assert(
+    (unpaidPlaceMail ?? []).length === 0,
+    `unpaid place_order must enqueue no mail, saw ${JSON.stringify(unpaidPlaceMail)}.`,
+  );
+
+  // Stale unpaid → expired enqueues order_expired once; second run is idempotent.
+  const staleUnpaidId = await placeP3b4Order("stale-unpaid");
+  await admin.from("orders").update({ created_at: p3b4MinutesAgoIso(31) }).eq("id", staleUnpaidId);
+  const { data: stockBeforeStaleUnpaid } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { data: expireStaleUnpaid, error: expireStaleUnpaidError } = await admin.rpc("expire_stale_orders");
+  assert(!expireStaleUnpaidError, expireStaleUnpaidError?.message ?? "expire_stale_orders failed for stale-unpaid.");
+  assert(
+    (expireStaleUnpaid?.[0]?.expired_count ?? 0) >= 1,
+    `stale-unpaid expired_count should be >= 1, saw ${expireStaleUnpaid?.[0]?.expired_count}.`,
+  );
+  const { data: staleUnpaidRow } = await admin
+    .from("orders")
+    .select("status, payment_status")
+    .eq("id", staleUnpaidId)
+    .single();
+  assert(staleUnpaidRow?.status === "expired", `stale-unpaid should be expired, got ${staleUnpaidRow?.status}.`);
+  const { data: stockAfterStaleUnpaid } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterStaleUnpaid.stock === stockBeforeStaleUnpaid.stock + p3b4LineQty,
+    `stale-unpaid stock should rise by ${p3b4LineQty}, was ${stockBeforeStaleUnpaid.stock}, now ${stockAfterStaleUnpaid.stock}.`,
+  );
+  const staleUnpaidKey = `order:${staleUnpaidId}:expired`;
+  const { data: staleUnpaidMail, error: staleUnpaidMailError } = await admin
+    .from("email_outbox")
+    .select("id, template, idempotency_key, to_email, payload")
+    .eq("idempotency_key", staleUnpaidKey);
+  assert(!staleUnpaidMailError, staleUnpaidMailError?.message ?? "Could not read stale-unpaid outbox.");
+  assert(
+    (staleUnpaidMail ?? []).length === 1,
+    `stale-unpaid must enqueue exactly 1 order_expired row, saw ${(staleUnpaidMail ?? []).length}.`,
+  );
+  assert(staleUnpaidMail[0].template === "order_expired", `stale-unpaid template ${staleUnpaidMail[0].template}.`);
+  assert(
+    staleUnpaidMail[0].to_email === p3b4Email,
+    `stale-unpaid to_email should be fixture email, saw ${staleUnpaidMail[0].to_email}.`,
+  );
+
+  const { data: expireStaleUnpaidAgain, error: expireStaleUnpaidAgainError } = await admin.rpc("expire_stale_orders");
+  assert(
+    !expireStaleUnpaidAgainError,
+    expireStaleUnpaidAgainError?.message ?? "Second expire_stale_orders failed for stale-unpaid.",
+  );
+  assert(
+    (expireStaleUnpaidAgain?.[0]?.expired_count ?? 0) === 0,
+    `second expire for stale-unpaid should return 0, saw ${expireStaleUnpaidAgain?.[0]?.expired_count}.`,
+  );
+  const { data: staleUnpaidMailAgain, error: staleUnpaidMailAgainError } = await admin
+    .from("email_outbox")
+    .select("id")
+    .eq("idempotency_key", staleUnpaidKey);
+  assert(!staleUnpaidMailAgainError, staleUnpaidMailAgainError?.message ?? "Could not re-read stale-unpaid outbox.");
+  assert(
+    (staleUnpaidMailAgain ?? []).length === 1,
+    `second expire must not insert another expired mail, saw ${(staleUnpaidMailAgain ?? []).length}.`,
+  );
+  const { data: stockAfterStaleUnpaidAgain } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterStaleUnpaidAgain.stock === stockAfterStaleUnpaid.stock,
+    `second expire must not restore stock again, was ${stockAfterStaleUnpaid.stock}, now ${stockAfterStaleUnpaidAgain.stock}.`,
+  );
+
+  // Stale failed → expired also enqueues order_expired.
+  const staleFailedId = await placeP3b4Order("stale-failed");
+  await admin
+    .from("orders")
+    .update({ payment_status: "failed", created_at: p3b4MinutesAgoIso(35) })
+    .eq("id", staleFailedId);
+  const { error: expireStaleFailedError } = await admin.rpc("expire_stale_orders");
+  assert(!expireStaleFailedError, expireStaleFailedError?.message ?? "expire_stale_orders failed for stale-failed.");
+  const { data: staleFailedMail, error: staleFailedMailError } = await admin
+    .from("email_outbox")
+    .select("id, template")
+    .eq("idempotency_key", `order:${staleFailedId}:expired`);
+  assert(!staleFailedMailError, staleFailedMailError?.message ?? "Could not read stale-failed outbox.");
+  assert(
+    (staleFailedMail ?? []).length === 1 && staleFailedMail[0].template === "order_expired",
+    `stale-failed must enqueue order_expired once, saw ${JSON.stringify(staleFailedMail)}.`,
+  );
+
+  // Paid / cancelled / non-stale never get expired mail.
+  const paidOldMailId = await placeP3b4Order("paid-old-mail");
+  await admin
+    .from("orders")
+    .update({ payment_status: "paid", created_at: p3b4MinutesAgoIso(45) })
+    .eq("id", paidOldMailId);
+  const cancelledOldId = await placeP3b4Order("cancelled-old");
+  await admin
+    .from("orders")
+    .update({ status: "cancelled", created_at: p3b4MinutesAgoIso(45) })
+    .eq("id", cancelledOldId);
+  const youngUnpaidId = await placeP3b4Order("young-unpaid");
+  await admin.from("orders").update({ created_at: p3b4MinutesAgoIso(10) }).eq("id", youngUnpaidId);
+
+  const { data: stockBeforeNonExpire } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { error: expireNonTargetsError } = await admin.rpc("expire_stale_orders");
+  assert(!expireNonTargetsError, expireNonTargetsError?.message ?? "expire_stale_orders failed for non-targets.");
+  const { data: stockAfterNonExpire } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterNonExpire.stock === stockBeforeNonExpire.stock,
+    `paid/cancelled/young expire must not change stock, was ${stockBeforeNonExpire.stock}, now ${stockAfterNonExpire.stock}.`,
+  );
+
+  for (const [label, id] of [
+    ["paid-old-mail", paidOldMailId],
+    ["cancelled-old", cancelledOldId],
+    ["young-unpaid", youngUnpaidId],
+  ]) {
+    const { data: rows, error } = await admin
+      .from("email_outbox")
+      .select("id")
+      .eq("idempotency_key", `order:${id}:expired`);
+    assert(!error, error?.message ?? `Could not read outbox for ${label}.`);
+    assert((rows ?? []).length === 0, `${label} must not receive order_expired mail.`);
+  }
+  const { data: paidOldMailRow } = await admin
+    .from("orders")
+    .select("status, payment_status, expired_at")
+    .eq("id", paidOldMailId)
+    .single();
+  assert(paidOldMailRow?.status === "placed", `paid-old-mail should stay placed, got ${paidOldMailRow?.status}.`);
+  assert(paidOldMailRow?.payment_status === "paid", `paid-old-mail payment ${paidOldMailRow?.payment_status}.`);
+  assert(!paidOldMailRow?.expired_at, "paid-old-mail must not set expired_at.");
+
+  // Enqueue conflict (pre-seeded idempotency key) still expires + restores stock once.
+  const conflictId = await placeP3b4Order("enqueue-conflict");
+  await admin.from("orders").update({ created_at: p3b4MinutesAgoIso(40) }).eq("id", conflictId);
+  const conflictKey = `order:${conflictId}:expired`;
+  const { error: conflictSeedError } = await admin.from("email_outbox").insert({
+    template: "order_expired",
+    to_email: p3b4Email,
+    order_id: conflictId,
+    idempotency_key: conflictKey,
+    payload: { orderId: conflictId, seeded: true },
+    status: "queued",
+    attempts: 0,
+  });
+  assert(!conflictSeedError, conflictSeedError?.message ?? "Could not seed conflicting expired outbox row.");
+  const { data: stockBeforeConflict } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { data: expireConflict, error: expireConflictError } = await admin.rpc("expire_stale_orders");
+  assert(!expireConflictError, expireConflictError?.message ?? "expire_stale_orders failed for enqueue-conflict.");
+  assert(
+    (expireConflict?.[0]?.expired_count ?? 0) >= 1,
+    `enqueue-conflict expired_count should be >= 1, saw ${expireConflict?.[0]?.expired_count}.`,
+  );
+  const { data: conflictRow } = await admin.from("orders").select("status").eq("id", conflictId).single();
+  assert(conflictRow?.status === "expired", `enqueue-conflict should be expired, got ${conflictRow?.status}.`);
+  const { data: stockAfterConflict } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterConflict.stock === stockBeforeConflict.stock + p3b4LineQty,
+    `enqueue-conflict stock should rise by ${p3b4LineQty}, was ${stockBeforeConflict.stock}, now ${stockAfterConflict.stock}.`,
+  );
+  const { data: conflictMail, error: conflictMailError } = await admin
+    .from("email_outbox")
+    .select("id")
+    .eq("idempotency_key", conflictKey);
+  assert(!conflictMailError, conflictMailError?.message ?? "Could not read conflict outbox.");
+  assert(
+    (conflictMail ?? []).length === 1,
+    `enqueue conflict must keep exactly 1 outbox row, saw ${(conflictMail ?? []).length}.`,
+  );
+
+  // Enqueue failure (blank email → to_email required) must not abort stock restore.
+  const failEnqueueId = await placeP3b4Order("enqueue-fail");
+  await admin
+    .from("orders")
+    .update({ email: " ", created_at: p3b4MinutesAgoIso(40) })
+    .eq("id", failEnqueueId);
+  const { data: stockBeforeFailEnqueue } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { data: expireFailEnqueue, error: expireFailEnqueueError } = await admin.rpc("expire_stale_orders");
+  assert(
+    !expireFailEnqueueError,
+    expireFailEnqueueError?.message ?? "expire_stale_orders failed for enqueue-fail.",
+  );
+  assert(
+    (expireFailEnqueue?.[0]?.expired_count ?? 0) >= 1,
+    `enqueue-fail expired_count should be >= 1, saw ${expireFailEnqueue?.[0]?.expired_count}.`,
+  );
+  const { data: failEnqueueRow } = await admin
+    .from("orders")
+    .select("status, expired_at")
+    .eq("id", failEnqueueId)
+    .single();
+  assert(failEnqueueRow?.status === "expired", `enqueue-fail should be expired, got ${failEnqueueRow?.status}.`);
+  assert(failEnqueueRow?.expired_at, "enqueue-fail should set expired_at.");
+  const { data: stockAfterFailEnqueue } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterFailEnqueue.stock === stockBeforeFailEnqueue.stock + p3b4LineQty,
+    `enqueue-fail stock should rise by ${p3b4LineQty}, was ${stockBeforeFailEnqueue.stock}, now ${stockAfterFailEnqueue.stock}.`,
+  );
+  const { data: failEnqueueMail, error: failEnqueueMailError } = await admin
+    .from("email_outbox")
+    .select("id")
+    .eq("idempotency_key", `order:${failEnqueueId}:expired`);
+  assert(!failEnqueueMailError, failEnqueueMailError?.message ?? "Could not read enqueue-fail outbox.");
+  assert(
+    (failEnqueueMail ?? []).length === 0,
+    `enqueue-fail must not leave an outbox row, saw ${(failEnqueueMail ?? []).length}.`,
+  );
+
+  const p3b4OrderIds = [
+    unpaidPlaceId,
+    staleUnpaidId,
+    staleFailedId,
+    paidOldMailId,
+    cancelledOldId,
+    youngUnpaidId,
+    conflictId,
+    failEnqueueId,
+  ];
+  await admin.from("email_outbox").delete().in("order_id", p3b4OrderIds);
+  await admin
+    .from("email_outbox")
+    .delete()
+    .in(
+      "idempotency_key",
+      p3b4OrderIds.map((id) => `order:${id}:expired`),
+    );
+  await admin.from("orders").delete().in("id", p3b4OrderIds);
+  await p3b4Buyer.from("cart_items").delete().eq("cart_id", p3b4Cart.id);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+
+  // Phase 3 PR 3C.1: customer_addresses schema, one-default invariant, owner-only RLS, set_default RPC.
+  const setDefaultAddressFn = "public.set_default_customer_address(uuid)";
+  const setDefaultProsecdef = pgScalar(`
+    SELECT prosecdef::text
+    FROM pg_proc
+    WHERE oid = '${setDefaultAddressFn}'::regprocedure
+  `);
+  assert(
+    setDefaultProsecdef === "t" || setDefaultProsecdef === "true",
+    `set_default_customer_address must be SECURITY DEFINER, saw '${setDefaultProsecdef}'.`,
+  );
+  const setDefaultSearchPath = pgScalar(`
+    SELECT coalesce(array_to_string(proconfig, ','), '')
+    FROM pg_proc
+    WHERE oid = '${setDefaultAddressFn}'::regprocedure
+  `);
+  assert(
+    setDefaultSearchPath.toLowerCase().includes("search_path=public") ||
+      setDefaultSearchPath.toLowerCase().includes("search_path = public"),
+    `set_default_customer_address must pin search_path, saw '${setDefaultSearchPath}'.`,
+  );
+  const setDefaultPublicExec = pgScalar(`
+    SELECT has_function_privilege('public', '${setDefaultAddressFn}', 'EXECUTE')::text
+  `);
+  assert(
+    setDefaultPublicExec === "f" || setDefaultPublicExec === "false",
+    `PUBLIC must not EXECUTE set_default_customer_address, saw '${setDefaultPublicExec}'.`,
+  );
+  const setDefaultAnonExec = pgScalar(`
+    SELECT has_function_privilege('anon', '${setDefaultAddressFn}', 'EXECUTE')::text
+  `);
+  assert(
+    setDefaultAnonExec === "f" || setDefaultAnonExec === "false",
+    `anon must not EXECUTE set_default_customer_address, saw '${setDefaultAnonExec}'.`,
+  );
+  const setDefaultAuthExec = pgScalar(`
+    SELECT has_function_privilege('authenticated', '${setDefaultAddressFn}', 'EXECUTE')::text
+  `);
+  assert(
+    setDefaultAuthExec === "t" || setDefaultAuthExec === "true",
+    `authenticated must EXECUTE set_default_customer_address, saw '${setDefaultAuthExec}'.`,
+  );
+
+  const clearDefaultsFn = "public.customer_addresses_clear_other_defaults()";
+  const clearDefaultsPublicExec = pgScalar(`
+    SELECT has_function_privilege('public', '${clearDefaultsFn}', 'EXECUTE')::text
+  `);
+  assert(
+    clearDefaultsPublicExec === "f" || clearDefaultsPublicExec === "false",
+    `PUBLIC must not EXECUTE customer_addresses_clear_other_defaults, saw '${clearDefaultsPublicExec}'.`,
+  );
+  const clearDefaultsAnonExec = pgScalar(`
+    SELECT has_function_privilege('anon', '${clearDefaultsFn}', 'EXECUTE')::text
+  `);
+  assert(
+    clearDefaultsAnonExec === "f" || clearDefaultsAnonExec === "false",
+    `anon must not EXECUTE customer_addresses_clear_other_defaults, saw '${clearDefaultsAnonExec}'.`,
+  );
+  const clearDefaultsAuthExec = pgScalar(`
+    SELECT has_function_privilege('authenticated', '${clearDefaultsFn}', 'EXECUTE')::text
+  `);
+  assert(
+    clearDefaultsAuthExec === "f" || clearDefaultsAuthExec === "false",
+    `authenticated must not EXECUTE customer_addresses_clear_other_defaults, saw '${clearDefaultsAuthExec}'.`,
+  );
+
+  const updatedAtFn = "public.set_customer_addresses_updated_at()";
+  const updatedAtPublicExec = pgScalar(`
+    SELECT has_function_privilege('public', '${updatedAtFn}', 'EXECUTE')::text
+  `);
+  assert(
+    updatedAtPublicExec === "f" || updatedAtPublicExec === "false",
+    `PUBLIC must not EXECUTE set_customer_addresses_updated_at, saw '${updatedAtPublicExec}'.`,
+  );
+
+  const addressTableExists = pgScalar(`
+    SELECT to_regclass('public.customer_addresses') IS NOT NULL
+  `);
+  assert(
+    addressTableExists === "t" || addressTableExists === "true",
+    "customer_addresses table must exist.",
+  );
+  const addressRls = pgScalar(`
+    SELECT relrowsecurity::text
+    FROM pg_class
+    WHERE oid = 'public.customer_addresses'::regclass
+  `);
+  assert(
+    addressRls === "t" || addressRls === "true",
+    `customer_addresses must enable RLS, saw '${addressRls}'.`,
+  );
+  const oneDefaultIndex = pgScalar(`
+    SELECT indexdef
+    FROM pg_indexes
+    WHERE schemaname = 'public'
+      AND indexname = 'customer_addresses_one_default_per_user'
+  `);
+  assert(
+    /unique/i.test(oneDefaultIndex) && /is_default/i.test(oneDefaultIndex),
+    `customer_addresses_one_default_per_user must be a partial unique index on is_default, saw '${oneDefaultIndex}'.`,
+  );
+  const phoneCheck = pgScalar(`
+    SELECT pg_get_constraintdef(oid)
+    FROM pg_constraint
+    WHERE conrelid = 'public.customer_addresses'::regclass
+      AND conname = 'customer_addresses_phone_digits_chk'
+  `);
+  assert(
+    />= 10/.test(phoneCheck),
+    `customer_addresses_phone_digits_chk must require >= 10 digits, saw '${phoneCheck}'.`,
+  );
+
+  const buyerUserId = created[0];
+  const otherUserId = created[1];
+  const addressBase = {
+    label: "Home",
+    full_name: "Buyer Test",
+    line1: "12 Spice Lane",
+    city: "Kochi",
+    region: "Kerala",
+    postal_code: "682001",
+    country: "India",
+    phone: "9000000001",
+    is_default: false,
+  };
+
+  const shortPhoneInsert = await buyer.from("customer_addresses").insert({
+    ...addressBase,
+    user_id: buyerUserId,
+    phone: "123456789",
+  });
+  assert(shortPhoneInsert.error, "Phone with fewer than 10 digits must be rejected.");
+  assert(
+    /phone|check|digits|violates/i.test(String(shortPhoneInsert.error.message)),
+    `Short-phone error should mention the check, got: ${shortPhoneInsert.error.message}`,
+  );
+
+  const blankLabelInsert = await buyer.from("customer_addresses").insert({
+    ...addressBase,
+    user_id: buyerUserId,
+    label: "   ",
+  });
+  assert(blankLabelInsert.error, "Blank label must be rejected.");
+
+  const { data: ownAddress, error: ownAddressError } = await buyer
+    .from("customer_addresses")
+    .insert({
+      ...addressBase,
+      user_id: buyerUserId,
+      label: "Home",
+      is_default: true,
+    })
+    .select("id, user_id, is_default, phone, label")
+    .single();
+  assert(!ownAddressError && ownAddress, ownAddressError?.message ?? "Owner insert of customer_addresses failed.");
+  assert(ownAddress.user_id === buyerUserId, "Inserted address user_id mismatch.");
+  assert(ownAddress.is_default === true, "First owner address should stay default.");
+  assert(ownAddress.phone === "9000000001", `Phone mismatch, saw ${ownAddress.phone}.`);
+
+  const { data: secondAddress, error: secondAddressError } = await buyer
+    .from("customer_addresses")
+    .insert({
+      ...addressBase,
+      user_id: buyerUserId,
+      label: "Studio",
+      phone: "+91 90000 00002",
+      is_default: true,
+    })
+    .select("id, is_default, label")
+    .single();
+  assert(
+    !secondAddressError && secondAddress,
+    secondAddressError?.message ?? "Second owner insert with is_default failed.",
+  );
+  assert(secondAddress.is_default === true, "Newly defaulted address should be default.");
+  const { data: buyerDefaults, error: buyerDefaultsError } = await buyer
+    .from("customer_addresses")
+    .select("id, is_default, label")
+    .eq("user_id", buyerUserId)
+    .eq("is_default", true);
+  assert(!buyerDefaultsError, buyerDefaultsError?.message ?? "Could not list default addresses.");
+  assert(
+    (buyerDefaults ?? []).length === 1,
+    `Owner must have exactly one default, saw ${(buyerDefaults ?? []).length}.`,
+  );
+  assert(
+    buyerDefaults[0].id === secondAddress.id,
+    "Clear-other-defaults trigger must leave only the newest default.",
+  );
+  const { data: firstAfterDefault } = await buyer
+    .from("customer_addresses")
+    .select("id, is_default")
+    .eq("id", ownAddress.id)
+    .single();
+  assert(firstAfterDefault?.is_default === false, "Previous default must be cleared by the trigger.");
+
+  const { data: thirdAddress, error: thirdAddressError } = await buyer
+    .from("customer_addresses")
+    .insert({
+      ...addressBase,
+      user_id: buyerUserId,
+      label: "Warehouse",
+      phone: "9000000003",
+      is_default: false,
+    })
+    .select("id, is_default")
+    .single();
+  assert(!thirdAddressError && thirdAddress, thirdAddressError?.message ?? "Third owner insert failed.");
+
+  const { error: setDefaultError } = await buyer.rpc("set_default_customer_address", {
+    p_address_id: thirdAddress.id,
+  });
+  assert(!setDefaultError, setDefaultError?.message ?? "Owner set_default_customer_address failed.");
+  const { data: afterSetDefault, error: afterSetDefaultError } = await buyer
+    .from("customer_addresses")
+    .select("id, is_default")
+    .eq("user_id", buyerUserId)
+    .order("created_at", { ascending: true });
+  assert(!afterSetDefaultError, afterSetDefaultError?.message ?? "Could not re-list addresses after set-default.");
+  const defaultsAfterRpc = (afterSetDefault ?? []).filter((row) => row.is_default);
+  assert(defaultsAfterRpc.length === 1, `RPC must leave one default, saw ${defaultsAfterRpc.length}.`);
+  assert(defaultsAfterRpc[0].id === thirdAddress.id, "RPC must mark the requested address as default.");
+
+  const { data: updatedOwn, error: updateOwnError } = await buyer
+    .from("customer_addresses")
+    .update({ line1: "99 Garden Road", city: "Alleppey" })
+    .eq("id", ownAddress.id)
+    .select("id, line1, city, updated_at, created_at")
+    .single();
+  assert(!updateOwnError && updatedOwn, updateOwnError?.message ?? "Owner update failed.");
+  assert(updatedOwn.line1 === "99 Garden Road", `line1 not updated, saw ${updatedOwn.line1}.`);
+  assert(updatedOwn.city === "Alleppey", `city not updated, saw ${updatedOwn.city}.`);
+  assert(
+    new Date(updatedOwn.updated_at).getTime() >= new Date(updatedOwn.created_at).getTime(),
+    "updated_at trigger should keep updated_at at or after created_at.",
+  );
+
+  const { data: buyerListed, error: buyerListedError } = await buyer
+    .from("customer_addresses")
+    .select("id")
+    .eq("user_id", buyerUserId);
+  assert(!buyerListedError, buyerListedError?.message ?? "Owner select failed.");
+  assert((buyerListed ?? []).length === 3, `Owner should see 3 rows, saw ${(buyerListed ?? []).length}.`);
+
+  const { data: otherSeesBuyer, error: otherSeesBuyerError } = await other
+    .from("customer_addresses")
+    .select("id, full_name, phone")
+    .eq("user_id", buyerUserId);
+  assert(
+    otherSeesBuyerError || (otherSeesBuyer ?? []).length === 0,
+    "Another signed-in user can read the owner's customer_addresses.",
+  );
+  const otherInsertAsBuyer = await other.from("customer_addresses").insert({
+    ...addressBase,
+    user_id: buyerUserId,
+    label: "Hijack",
+    phone: "9000000099",
+  });
+  assert(otherInsertAsBuyer.error, "Another user can insert a row with the owner's user_id.");
+  const otherUpdateBuyer = await other
+    .from("customer_addresses")
+    .update({ line1: "Hacked Lane" })
+    .eq("id", ownAddress.id)
+    .select("id");
+  assert(
+    otherUpdateBuyer.error || (otherUpdateBuyer.data ?? []).length === 0,
+    "Another user can update the owner's customer_addresses.",
+  );
+  const { data: line1AfterOtherUpdate } = await buyer
+    .from("customer_addresses")
+    .select("line1")
+    .eq("id", ownAddress.id)
+    .single();
+  assert(
+    line1AfterOtherUpdate?.line1 === "99 Garden Road",
+    "Owner line1 changed after a foreign update attempt.",
+  );
+  const otherDeleteBuyer = await other.from("customer_addresses").delete().eq("id", ownAddress.id).select("id");
+  assert(
+    otherDeleteBuyer.error || (otherDeleteBuyer.data ?? []).length === 0,
+    "Another user can delete the owner's customer_addresses.",
+  );
+  const { data: addressStillOwned } = await buyer
+    .from("customer_addresses")
+    .select("id")
+    .eq("id", ownAddress.id)
+    .maybeSingle();
+  assert(addressStillOwned?.id === ownAddress.id, "Owner row was removed by a foreign delete attempt.");
+
+  const otherSetDefault = await other.rpc("set_default_customer_address", {
+    p_address_id: ownAddress.id,
+  });
+  assert(otherSetDefault.error, "Another user can set_default on the owner's address.");
+  assert(
+    /Address not found|not authenticated|permission denied|42501|P0001/i.test(String(otherSetDefault.error.message)),
+    `Foreign set_default error should deny ownership, got: ${otherSetDefault.error.message}`,
+  );
+
+  const strangerInsertAsBuyer = await stranger.from("customer_addresses").insert({
+    ...addressBase,
+    user_id: buyerUserId,
+    label: "Stranger hijack",
+    phone: "9000000088",
+  });
+  assert(strangerInsertAsBuyer.error, "Stranger can insert under the owner's user_id.");
+  const { data: strangerSeesBuyer } = await stranger
+    .from("customer_addresses")
+    .select("id")
+    .eq("user_id", buyerUserId);
+  assert((strangerSeesBuyer ?? []).length === 0, "Stranger can select the owner's addresses.");
+
+  const { data: otherOwnAddress, error: otherOwnAddressError } = await other
+    .from("customer_addresses")
+    .insert({
+      ...addressBase,
+      user_id: otherUserId,
+      label: "Other Home",
+      phone: "9111111111",
+      is_default: true,
+    })
+    .select("id, user_id, is_default")
+    .single();
+  assert(
+    !otherOwnAddressError && otherOwnAddress,
+    otherOwnAddressError?.message ?? "Other user could not insert their own address.",
+  );
+  assert(otherOwnAddress.user_id === otherUserId, "Other address user_id mismatch.");
+  const { data: buyerSeesOther } = await buyer
+    .from("customer_addresses")
+    .select("id")
+    .eq("id", otherOwnAddress.id);
+  assert((buyerSeesOther ?? []).length === 0, "Owner can select another user's address by id.");
+
+  const anonAddressSelect = await anonClient.from("customer_addresses").select("id, phone").limit(5);
+  assert(
+    anonAddressSelect.error || (anonAddressSelect.data ?? []).length === 0,
+    "Anonymous visitors can read customer_addresses.",
+  );
+  const anonAddressInsert = await anonClient.from("customer_addresses").insert({
+    ...addressBase,
+    user_id: buyerUserId,
+    label: "Anon",
+    phone: "9000000077",
+  });
+  assert(anonAddressInsert.error, "Anonymous visitors can insert customer_addresses.");
+  const anonAddressUpdate = await anonClient
+    .from("customer_addresses")
+    .update({ line1: "Anon Lane" })
+    .eq("id", ownAddress.id)
+    .select("id");
+  assert(
+    anonAddressUpdate.error || (anonAddressUpdate.data ?? []).length === 0,
+    "Anonymous visitors can update customer_addresses.",
+  );
+  const anonAddressDelete = await anonClient
+    .from("customer_addresses")
+    .delete()
+    .eq("id", ownAddress.id)
+    .select("id");
+  assert(
+    anonAddressDelete.error || (anonAddressDelete.data ?? []).length === 0,
+    "Anonymous visitors can delete customer_addresses.",
+  );
+  const anonSetDefault = await anonClient.rpc("set_default_customer_address", {
+    p_address_id: ownAddress.id,
+  });
+  assert(anonSetDefault.error, "anon must not call set_default_customer_address.");
+  assert(
+    /permission denied|not granted|403|42501|Not authenticated|JWT/i.test(String(anonSetDefault.error.message)),
+    `anon set_default error should be permission/auth denied, got: ${anonSetDefault.error.message}`,
+  );
+
+  const { data: deletedOwn, error: deleteOwnError } = await buyer
+    .from("customer_addresses")
+    .delete()
+    .eq("id", ownAddress.id)
+    .select("id")
+    .single();
+  assert(!deleteOwnError && deletedOwn?.id === ownAddress.id, deleteOwnError?.message ?? "Owner delete failed.");
+  const { data: afterOwnerDelete } = await buyer
+    .from("customer_addresses")
+    .select("id")
+    .eq("user_id", buyerUserId);
+  assert(
+    (afterOwnerDelete ?? []).length === 2,
+    `Owner should have 2 rows after deleting one, saw ${(afterOwnerDelete ?? []).length}.`,
+  );
+
+  await admin.from("customer_addresses").delete().in("user_id", [buyerUserId, otherUserId]);
+
+  // Phase 3 PR 3C.3: wishlist_items schema, unique (user_id, product_id), owner-only RLS, stock unchanged.
+  const wishlistTableExists = pgScalar(`
+    SELECT to_regclass('public.wishlist_items') IS NOT NULL
+  `);
+  assert(
+    wishlistTableExists === "t" || wishlistTableExists === "true",
+    "wishlist_items table must exist.",
+  );
+  const wishlistRls = pgScalar(`
+    SELECT relrowsecurity::text
+    FROM pg_class
+    WHERE oid = 'public.wishlist_items'::regclass
+  `);
+  assert(
+    wishlistRls === "t" || wishlistRls === "true",
+    `wishlist_items must enable RLS, saw '${wishlistRls}'.`,
+  );
+  const wishlistUnique = pgScalar(`
+    SELECT pg_get_constraintdef(oid)
+    FROM pg_constraint
+    WHERE conrelid = 'public.wishlist_items'::regclass
+      AND contype = 'u'
+      AND conname = 'wishlist_items_user_id_product_id_key'
+  `);
+  assert(
+    /user_id/i.test(wishlistUnique) && /product_id/i.test(wishlistUnique),
+    `wishlist_items must unique (user_id, product_id), saw '${wishlistUnique}'.`,
+  );
+  const wishlistUserCreatedIndex = pgScalar(`
+    SELECT indexdef
+    FROM pg_indexes
+    WHERE schemaname = 'public'
+      AND indexname = 'wishlist_items_user_created_idx'
+  `);
+  assert(
+    /user_id/i.test(wishlistUserCreatedIndex) && /created_at/i.test(wishlistUserCreatedIndex),
+    `wishlist_items_user_created_idx must index (user_id, created_at), saw '${wishlistUserCreatedIndex}'.`,
+  );
+  const wishlistUpdatePolicyCount = Number(
+    pgScalar(`
+      SELECT count(*)::text
+      FROM pg_policies
+      WHERE schemaname = 'public'
+        AND tablename = 'wishlist_items'
+        AND cmd = 'UPDATE'
+    `),
+  );
+  assert(
+    wishlistUpdatePolicyCount === 0,
+    `wishlist_items must have no UPDATE policy, saw ${wishlistUpdatePolicyCount}.`,
+  );
+  const wishlistAnonSelect = pgScalar(`
+    SELECT has_table_privilege('anon', 'public.wishlist_items', 'SELECT')::text
+  `);
+  assert(
+    wishlistAnonSelect === "f" || wishlistAnonSelect === "false",
+    `anon must not SELECT wishlist_items, saw '${wishlistAnonSelect}'.`,
+  );
+  const wishlistAnonInsert = pgScalar(`
+    SELECT has_table_privilege('anon', 'public.wishlist_items', 'INSERT')::text
+  `);
+  assert(
+    wishlistAnonInsert === "f" || wishlistAnonInsert === "false",
+    `anon must not INSERT wishlist_items, saw '${wishlistAnonInsert}'.`,
+  );
+  const wishlistAnonDelete = pgScalar(`
+    SELECT has_table_privilege('anon', 'public.wishlist_items', 'DELETE')::text
+  `);
+  assert(
+    wishlistAnonDelete === "f" || wishlistAnonDelete === "false",
+    `anon must not DELETE wishlist_items, saw '${wishlistAnonDelete}'.`,
+  );
+  const wishlistAuthSelect = pgScalar(`
+    SELECT has_table_privilege('authenticated', 'public.wishlist_items', 'SELECT')::text
+  `);
+  assert(
+    wishlistAuthSelect === "t" || wishlistAuthSelect === "true",
+    `authenticated must SELECT wishlist_items, saw '${wishlistAuthSelect}'.`,
+  );
+
+  const { data: stockBeforeWishlist } = await admin
+    .from("products")
+    .select("stock")
+    .eq("id", productId)
+    .single();
+  assert(stockBeforeWishlist, "Could not read product stock before wishlist checks.");
+  const stockAtWishlistStart = stockBeforeWishlist.stock;
+  const { data: variantsBeforeWishlist, error: variantsBeforeWishlistError } = await admin
+    .from("product_variants")
+    .select("id, sku, price_cents, active, sort_order")
+    .eq("product_id", productId)
+    .order("id", { ascending: true });
+  assert(!variantsBeforeWishlistError, variantsBeforeWishlistError?.message ?? "Could not list variants before wishlist.");
+  const variantSnapshotBefore = JSON.stringify(variantsBeforeWishlist ?? []);
+
+  const { data: ownWishlist, error: ownWishlistError } = await buyer
+    .from("wishlist_items")
+    .insert({
+      user_id: buyerUserId,
+      product_id: productId,
+    })
+    .select("id, user_id, product_id")
+    .single();
+  assert(!ownWishlistError && ownWishlist, ownWishlistError?.message ?? "Owner insert of wishlist_items failed.");
+  assert(ownWishlist.user_id === buyerUserId, "Inserted wishlist user_id mismatch.");
+  assert(ownWishlist.product_id === productId, "Inserted wishlist product_id mismatch.");
+
+  const duplicateWishlist = await buyer.from("wishlist_items").insert({
+    user_id: buyerUserId,
+    product_id: productId,
+  });
+  assert(duplicateWishlist.error, "Duplicate (user_id, product_id) wishlist insert must be rejected.");
+  assert(
+    /duplicate|unique|23505/i.test(String(duplicateWishlist.error.message)),
+    `Duplicate wishlist error should mention unique/duplicate, got: ${duplicateWishlist.error.message}`,
+  );
+
+  const { data: buyerWishlistListed, error: buyerWishlistListedError } = await buyer
+    .from("wishlist_items")
+    .select("id, product_id, created_at")
+    .eq("user_id", buyerUserId)
+    .order("created_at", { ascending: false });
+  assert(!buyerWishlistListedError, buyerWishlistListedError?.message ?? "Owner select of wishlist_items failed.");
+  assert(
+    (buyerWishlistListed ?? []).length === 1,
+    `Owner should see 1 wishlist row, saw ${(buyerWishlistListed ?? []).length}.`,
+  );
+  assert(buyerWishlistListed[0].product_id === productId, "Owner wishlist product_id mismatch.");
+
+  const wishlistUpdateAttempt = await buyer
+    .from("wishlist_items")
+    .update({ product_id: productId })
+    .eq("id", ownWishlist.id)
+    .select("id");
+  assert(
+    wishlistUpdateAttempt.error || (wishlistUpdateAttempt.data ?? []).length === 0,
+    "Owner UPDATE on wishlist_items must be denied or a no-op under RLS.",
+  );
+
+  const { data: otherSeesWishlist, error: otherSeesWishlistError } = await other
+    .from("wishlist_items")
+    .select("id, product_id")
+    .eq("user_id", buyerUserId);
+  assert(
+    otherSeesWishlistError || (otherSeesWishlist ?? []).length === 0,
+    "Another signed-in user can read the owner's wishlist_items.",
+  );
+  const otherInsertAsBuyerWishlist = await other.from("wishlist_items").insert({
+    user_id: buyerUserId,
+    product_id: productId,
+  });
+  assert(otherInsertAsBuyerWishlist.error, "Another user can insert a wishlist row with the owner's user_id.");
+  const otherDeleteBuyerWishlist = await other
+    .from("wishlist_items")
+    .delete()
+    .eq("id", ownWishlist.id)
+    .select("id");
+  assert(
+    otherDeleteBuyerWishlist.error || (otherDeleteBuyerWishlist.data ?? []).length === 0,
+    "Another user can delete the owner's wishlist_items.",
+  );
+  const { data: wishlistStillOwned } = await buyer
+    .from("wishlist_items")
+    .select("id")
+    .eq("id", ownWishlist.id)
+    .maybeSingle();
+  assert(wishlistStillOwned?.id === ownWishlist.id, "Owner wishlist row was removed by a foreign delete attempt.");
+
+  const strangerInsertAsBuyerWishlist = await stranger.from("wishlist_items").insert({
+    user_id: buyerUserId,
+    product_id: productId,
+  });
+  assert(strangerInsertAsBuyerWishlist.error, "Stranger can insert under the owner's user_id on wishlist_items.");
+  const { data: strangerSeesWishlist } = await stranger
+    .from("wishlist_items")
+    .select("id")
+    .eq("user_id", buyerUserId);
+  assert((strangerSeesWishlist ?? []).length === 0, "Stranger can select the owner's wishlist_items.");
+
+  const { data: otherOwnWishlist, error: otherOwnWishlistError } = await other
+    .from("wishlist_items")
+    .insert({
+      user_id: otherUserId,
+      product_id: productId,
+    })
+    .select("id, user_id, product_id")
+    .single();
+  assert(
+    !otherOwnWishlistError && otherOwnWishlist,
+    otherOwnWishlistError?.message ?? "Other user could not insert their own wishlist row.",
+  );
+  assert(otherOwnWishlist.user_id === otherUserId, "Other wishlist user_id mismatch.");
+  const { data: buyerSeesOtherWishlist } = await buyer
+    .from("wishlist_items")
+    .select("id")
+    .eq("id", otherOwnWishlist.id);
+  assert((buyerSeesOtherWishlist ?? []).length === 0, "Owner can select another user's wishlist row by id.");
+
+  const anonWishlistSelect = await anonClient.from("wishlist_items").select("id, product_id").limit(5);
+  assert(
+    anonWishlistSelect.error || (anonWishlistSelect.data ?? []).length === 0,
+    "Anonymous visitors can read wishlist_items.",
+  );
+  const anonWishlistInsert = await anonClient.from("wishlist_items").insert({
+    user_id: buyerUserId,
+    product_id: productId,
+  });
+  assert(anonWishlistInsert.error, "Anonymous visitors can insert wishlist_items.");
+  const anonWishlistUpdate = await anonClient
+    .from("wishlist_items")
+    .update({ product_id: productId })
+    .eq("id", ownWishlist.id)
+    .select("id");
+  assert(
+    anonWishlistUpdate.error || (anonWishlistUpdate.data ?? []).length === 0,
+    "Anonymous visitors can update wishlist_items.",
+  );
+  const anonWishlistDelete = await anonClient
+    .from("wishlist_items")
+    .delete()
+    .eq("id", ownWishlist.id)
+    .select("id");
+  assert(
+    anonWishlistDelete.error || (anonWishlistDelete.data ?? []).length === 0,
+    "Anonymous visitors can delete wishlist_items.",
+  );
+
+  const { data: deletedWishlist, error: deleteWishlistError } = await buyer
+    .from("wishlist_items")
+    .delete()
+    .eq("id", ownWishlist.id)
+    .select("id")
+    .single();
+  assert(
+    !deleteWishlistError && deletedWishlist?.id === ownWishlist.id,
+    deleteWishlistError?.message ?? "Owner delete of wishlist_items failed.",
+  );
+  const { data: afterOwnerWishlistDelete } = await buyer
+    .from("wishlist_items")
+    .select("id")
+    .eq("user_id", buyerUserId);
+  assert(
+    (afterOwnerWishlistDelete ?? []).length === 0,
+    `Owner should have 0 wishlist rows after delete, saw ${(afterOwnerWishlistDelete ?? []).length}.`,
+  );
+
+  const { data: stockAfterWishlist } = await admin
+    .from("products")
+    .select("stock")
+    .eq("id", productId)
+    .single();
+  assert(
+    stockAfterWishlist?.stock === stockAtWishlistStart,
+    `Wishlist add/remove changed product stock from ${stockAtWishlistStart} to ${stockAfterWishlist?.stock}.`,
+  );
+  const { data: variantsAfterWishlist, error: variantsAfterWishlistError } = await admin
+    .from("product_variants")
+    .select("id, sku, price_cents, active, sort_order")
+    .eq("product_id", productId)
+    .order("id", { ascending: true });
+  assert(!variantsAfterWishlistError, variantsAfterWishlistError?.message ?? "Could not list variants after wishlist.");
+  assert(
+    JSON.stringify(variantsAfterWishlist ?? []) === variantSnapshotBefore,
+    "Wishlist add/remove mutated product_variants rows.",
+  );
+
+  await admin.from("wishlist_items").delete().in("user_id", [buyerUserId, otherUserId]);
+
+  // Phase 3 PR 3C.4: return_requests schema, eligibility RLS, admin RPCs, mark_order_returned once.
+  const returnRequestsTableExists = pgScalar(`
+    SELECT to_regclass('public.return_requests') IS NOT NULL
+  `);
+  assert(
+    returnRequestsTableExists === "t" || returnRequestsTableExists === "true",
+    "return_requests table must exist.",
+  );
+  const returnRequestsRls = pgScalar(`
+    SELECT relrowsecurity::text
+    FROM pg_class
+    WHERE oid = 'public.return_requests'::regclass
+  `);
+  assert(
+    returnRequestsRls === "t" || returnRequestsRls === "true",
+    `return_requests must enable RLS, saw '${returnRequestsRls}'.`,
+  );
+  const oneOpenIndex = pgScalar(`
+    SELECT indexdef
+    FROM pg_indexes
+    WHERE schemaname = 'public'
+      AND indexname = 'return_requests_one_open_per_order_idx'
+  `);
+  assert(
+    /unique/i.test(oneOpenIndex) && /order_id/i.test(oneOpenIndex) && /status\s*=\s*'open'/i.test(oneOpenIndex),
+    `return_requests_one_open_per_order_idx must be a partial unique index on open order_id, saw '${oneOpenIndex}'.`,
+  );
+  const returnRequestsAnonSelect = pgScalar(`
+    SELECT has_table_privilege('anon', 'public.return_requests', 'SELECT')::text
+  `);
+  assert(
+    returnRequestsAnonSelect === "f" || returnRequestsAnonSelect === "false",
+    `anon must not SELECT return_requests, saw '${returnRequestsAnonSelect}'.`,
+  );
+  const returnRequestsAnonInsert = pgScalar(`
+    SELECT has_table_privilege('anon', 'public.return_requests', 'INSERT')::text
+  `);
+  assert(
+    returnRequestsAnonInsert === "f" || returnRequestsAnonInsert === "false",
+    `anon must not INSERT return_requests, saw '${returnRequestsAnonInsert}'.`,
+  );
+  const returnRequestsUpdatePolicyCount = Number(
+    pgScalar(`
+      SELECT count(*)::text
+      FROM pg_policies
+      WHERE schemaname = 'public'
+        AND tablename = 'return_requests'
+        AND cmd = 'UPDATE'
+    `),
+  );
+  assert(
+    returnRequestsUpdatePolicyCount === 0,
+    `return_requests must have no UPDATE policy, saw ${returnRequestsUpdatePolicyCount}.`,
+  );
+  const returnRequestsDeletePolicyCount = Number(
+    pgScalar(`
+      SELECT count(*)::text
+      FROM pg_policies
+      WHERE schemaname = 'public'
+        AND tablename = 'return_requests'
+        AND cmd = 'DELETE'
+    `),
+  );
+  assert(
+    returnRequestsDeletePolicyCount === 0,
+    `return_requests must have no DELETE policy, saw ${returnRequestsDeletePolicyCount}.`,
+  );
+
+  function assertReturnRpcContract(fnSignature) {
+    const prosecdef = pgScalar(`
+      SELECT prosecdef::text
+      FROM pg_proc
+      WHERE oid = '${fnSignature}'::regprocedure
+    `);
+    assert(
+      prosecdef === "t" || prosecdef === "true",
+      `${fnSignature} must be SECURITY DEFINER, saw '${prosecdef}'.`,
+    );
+    const searchPath = pgScalar(`
+      SELECT coalesce(array_to_string(proconfig, ','), '')
+      FROM pg_proc
+      WHERE oid = '${fnSignature}'::regprocedure
+    `);
+    assert(
+      searchPath.toLowerCase().includes("search_path=public") ||
+        searchPath.toLowerCase().includes("search_path = public"),
+      `${fnSignature} must pin search_path, saw '${searchPath}'.`,
+    );
+    const publicExec = pgScalar(`
+      SELECT has_function_privilege('public', '${fnSignature}', 'EXECUTE')::text
+    `);
+    assert(
+      publicExec === "f" || publicExec === "false",
+      `PUBLIC must not EXECUTE ${fnSignature}, saw '${publicExec}'.`,
+    );
+    const anonExec = pgScalar(`
+      SELECT has_function_privilege('anon', '${fnSignature}', 'EXECUTE')::text
+    `);
+    assert(
+      anonExec === "f" || anonExec === "false",
+      `anon must not EXECUTE ${fnSignature}, saw '${anonExec}'.`,
+    );
+    const authExec = pgScalar(`
+      SELECT has_function_privilege('authenticated', '${fnSignature}', 'EXECUTE')::text
+    `);
+    assert(
+      authExec === "t" || authExec === "true",
+      `authenticated must EXECUTE ${fnSignature}, saw '${authExec}'.`,
+    );
+    const fnName = fnSignature.replace(/^public\./, "").replace(/\(.*$/, "");
+    const namedOverloads = Number(
+      pgScalar(`
+        SELECT count(*)::text
+        FROM pg_proc
+        WHERE pronamespace = 'public'::regnamespace
+          AND proname = '${fnName}'
+      `),
+    );
+    assert(namedOverloads === 1, `${fnName} must have exactly one overload, saw ${namedOverloads}.`);
+  }
+
+  assertReturnRpcContract("public.is_order_return_eligible(uuid)");
+  assertReturnRpcContract("public.get_own_order_return_window(uuid)");
+  assertReturnRpcContract("public.approve_return_request(uuid, text)");
+  assertReturnRpcContract("public.reject_return_request(uuid, text)");
+  assertReturnRpcContract("public.complete_return_request(uuid, text)");
+
+  // get_own_order_shipment remains the Phase 2 status/courier/awb contract (untouched by 3C.4).
+  const ownShipmentCols = pgScalar(`
+    SELECT pg_get_function_result(oid)
+    FROM pg_proc
+    WHERE oid = 'public.get_own_order_shipment(uuid)'::regprocedure
+  `);
+  assert(
+    /status/i.test(ownShipmentCols) && /courier/i.test(ownShipmentCols) && /awb/i.test(ownShipmentCols),
+    `get_own_order_shipment result must stay status/courier/awb, saw '${ownShipmentCols}'.`,
+  );
+  assert(
+    !/delivered_at/i.test(ownShipmentCols) && !/updated_at/i.test(ownShipmentCols),
+    `get_own_order_shipment must not expose delivery timestamps, saw '${ownShipmentCols}'.`,
+  );
+
+  // Enough stock for many paid fixtures (each line is rrQty); restore to startingStock at the end.
+  await admin.from("products").update({ stock: Math.max(startingStock, 500) }).eq("id", productId);
+
+  const rrEmail = `rr.${stamp}@earthhitta.test`;
+  const { data: rrAuth, error: rrAuthError } = await admin.auth.admin.createUser({
+    email: rrEmail,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: "Return Request Fixture" },
+  });
+  assert(!rrAuthError && rrAuth?.user, rrAuthError?.message ?? "Could not create return-request fixture buyer.");
+  created.push(rrAuth.user.id);
+  const rrBuyer = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const rrSignIn = await rrBuyer.auth.signInWithPassword({ email: rrEmail, password });
+  assert(!rrSignIn.error, rrSignIn.error?.message ?? "Return-request fixture buyer could not sign in.");
+  const { data: rrCart, error: rrCartError } = await rrBuyer.from("carts").select("id").single();
+  assert(!rrCartError && rrCart, "Return-request fixture buyer did not receive a bag.");
+  const rrAddress = { ...address, p_full_name: "Return Request Fixture" };
+  const rrUserId = rrAuth.user.id;
+  const strangerUserId = created[2];
+  const rrQty = 7;
+
+  async function placeRrOrder(keySuffix, quantity = rrQty) {
+    await admin.from("order_attempts").delete().eq("user_id", rrUserId);
+    await rrBuyer.from("cart_items").delete().eq("cart_id", rrCart.id);
+    await rrBuyer.from("cart_items").insert({ cart_id: rrCart.id, product_id: productId, quantity });
+    const { data: id, error } = await rrBuyer.rpc("place_order", {
+      ...rrAddress,
+      p_phone: "9000000077",
+      p_idempotency_key: `p3-3c4-${keySuffix}-${stamp}`,
+    });
+    assert(!error && id, error?.message ?? `Could not place return-request fixture ${keySuffix}.`);
+    return id;
+  }
+
+  async function markPaidDelivered(orderId, updatedAtIso = new Date().toISOString()) {
+    await admin.from("orders").update({ payment_status: "paid" }).eq("id", orderId);
+    await admin.from("shipments").upsert({
+      order_id: orderId,
+      provider: "shiprocket",
+      status: "delivered",
+      awb: null,
+      updated_at: updatedAtIso,
+    });
+  }
+
+  // Owner-only get_own_order_return_window; stranger/anon denied or empty.
+  const windowOrderId = await placeRrOrder("window");
+  await markPaidDelivered(windowOrderId, new Date().toISOString());
+  const { data: ownWindow, error: ownWindowError } = await rrBuyer
+    .rpc("get_own_order_return_window", { p_order_id: windowOrderId })
+    .maybeSingle();
+  assert(!ownWindowError, ownWindowError?.message ?? "Owner get_own_order_return_window failed.");
+  assert(ownWindow?.shipment_status === "delivered", `Owner window status should be delivered, saw ${ownWindow?.shipment_status}.`);
+  assert(ownWindow?.delivered_at, "Owner window must include delivered_at when delivered.");
+  const { data: strangerWindow, error: strangerWindowError } = await stranger
+    .rpc("get_own_order_return_window", { p_order_id: windowOrderId })
+    .maybeSingle();
+  assert(
+    !strangerWindowError || strangerWindow == null,
+    strangerWindowError?.message ?? "Non-owner get_own_order_return_window should not error loudly.",
+  );
+  assert(strangerWindow == null, "Non-owner must not receive a return window row.");
+  const anonRrClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const anonWindow = await anonRrClient.rpc("get_own_order_return_window", { p_order_id: windowOrderId });
+  assert(anonWindow.error, "Anonymous get_own_order_return_window must be denied.");
+  const { data: ownShipmentStill, error: ownShipmentStillError } = await rrBuyer
+    .rpc("get_own_order_shipment", { p_order: windowOrderId })
+    .maybeSingle();
+  assert(!ownShipmentStillError, ownShipmentStillError?.message ?? "Owner get_own_order_shipment failed after 3C.4.");
+  assert(ownShipmentStill?.status === "delivered", `get_own_order_shipment status mismatch, saw ${ownShipmentStill?.status}.`);
+  assert(ownShipmentStill?.courier !== undefined, "get_own_order_shipment must still return courier.");
+  assert(ownShipmentStill?.awb !== undefined, "get_own_order_shipment must still return awb.");
+  assert(ownShipmentStill?.delivered_at === undefined, "get_own_order_shipment must not grow a delivered_at column.");
+
+  // Happy-path owner INSERT for paid + delivered (<=7d) + unreturned.
+  const eligibleOrderId = await placeRrOrder("eligible");
+  await markPaidDelivered(eligibleOrderId);
+  const { data: eligibleInsert, error: eligibleInsertError } = await rrBuyer
+    .from("return_requests")
+    .insert({
+      order_id: eligibleOrderId,
+      user_id: rrUserId,
+      reason: "Arrived damaged",
+      status: "open",
+      admin_note: null,
+      resolved_at: null,
+    })
+    .select("id, status, order_id, user_id")
+    .single();
+  assert(!eligibleInsertError && eligibleInsert, eligibleInsertError?.message ?? "Eligible owner insert failed.");
+  assert(eligibleInsert.status === "open", `Eligible insert status should be open, saw ${eligibleInsert.status}.`);
+  assert(eligibleInsert.order_id === eligibleOrderId, "Eligible insert order_id mismatch.");
+  assert(eligibleInsert.user_id === rrUserId, "Eligible insert user_id mismatch.");
+
+  // Duplicate open/active request on the SAME order denied (partial unique + eligibility).
+  const duplicateOpen = await rrBuyer.from("return_requests").insert({
+    order_id: eligibleOrderId,
+    user_id: rrUserId,
+    reason: "Second open attempt",
+    status: "open",
+    admin_note: null,
+    resolved_at: null,
+  });
+  assert(duplicateOpen.error, "Duplicate open return request on the same order must be denied.");
+
+  // Unpaid order denied.
+  const unpaidRrId = await placeRrOrder("unpaid");
+  await admin.from("shipments").upsert({
+    order_id: unpaidRrId,
+    provider: "shiprocket",
+    status: "delivered",
+    awb: null,
+    updated_at: new Date().toISOString(),
+  });
+  const unpaidInsert = await rrBuyer.from("return_requests").insert({
+    order_id: unpaidRrId,
+    user_id: rrUserId,
+    reason: "Unpaid attempt",
+    status: "open",
+    admin_note: null,
+    resolved_at: null,
+  });
+  assert(unpaidInsert.error, "Unpaid order return insert must be denied.");
+  await rrBuyer.rpc("cancel_order", { p_order: unpaidRrId });
+
+  // Undelivered order denied.
+  const undeliveredRrId = await placeRrOrder("undelivered");
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", undeliveredRrId);
+  await admin.from("shipments").upsert({
+    order_id: undeliveredRrId,
+    provider: "shiprocket",
+    status: "in_transit",
+    awb: "AWB-RR-1",
+    updated_at: new Date().toISOString(),
+  });
+  const undeliveredInsert = await rrBuyer.from("return_requests").insert({
+    order_id: undeliveredRrId,
+    user_id: rrUserId,
+    reason: "Undelivered attempt",
+    status: "open",
+    admin_note: null,
+    resolved_at: null,
+  });
+  assert(undeliveredInsert.error, "Undelivered order return insert must be denied.");
+
+  // Delivered >7d ago denied.
+  const staleRrId = await placeRrOrder("stale");
+  const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
+  await markPaidDelivered(staleRrId, eightDaysAgo);
+  const staleInsert = await rrBuyer.from("return_requests").insert({
+    order_id: staleRrId,
+    user_id: rrUserId,
+    reason: "Stale window attempt",
+    status: "open",
+    admin_note: null,
+    resolved_at: null,
+  });
+  assert(staleInsert.error, "Delivered >7d ago return insert must be denied.");
+
+  // Already returned order denied.
+  const alreadyReturnedId = await placeRrOrder("already-returned");
+  await markPaidDelivered(alreadyReturnedId);
+  const { error: markAlreadyReturnedError } = await other.rpc("mark_order_returned", {
+    p_order: alreadyReturnedId,
+  });
+  assert(!markAlreadyReturnedError, markAlreadyReturnedError?.message ?? "Could not mark fixture already returned.");
+  const alreadyReturnedInsert = await rrBuyer.from("return_requests").insert({
+    order_id: alreadyReturnedId,
+    user_id: rrUserId,
+    reason: "Already returned attempt",
+    status: "open",
+    admin_note: null,
+    resolved_at: null,
+  });
+  assert(alreadyReturnedInsert.error, "Already-returned order return insert must be denied.");
+
+  // Another user's order denied.
+  const foreignOrderInsert = await stranger.from("return_requests").insert({
+    order_id: eligibleOrderId,
+    user_id: strangerUserId,
+    reason: "Foreign hijack",
+    status: "open",
+    admin_note: null,
+    resolved_at: null,
+  });
+  assert(foreignOrderInsert.error, "Another user can insert a return request on someone else's order.");
+  const foreignAsOwner = await stranger.from("return_requests").insert({
+    order_id: eligibleOrderId,
+    user_id: rrUserId,
+    reason: "Foreign as owner user_id",
+    status: "open",
+    admin_note: null,
+    resolved_at: null,
+  });
+  assert(foreignAsOwner.error, "Another user can insert with the owner's user_id.");
+
+  // Owner SELECT; stranger + anon denied. Customer UPDATE/DELETE denied.
+  const { data: ownerSeesRr, error: ownerSeesRrError } = await rrBuyer
+    .from("return_requests")
+    .select("id, status")
+    .eq("id", eligibleInsert.id)
+    .maybeSingle();
+  assert(!ownerSeesRrError && ownerSeesRr?.id === eligibleInsert.id, ownerSeesRrError?.message ?? "Owner SELECT failed.");
+  const { data: strangerSeesRr } = await stranger
+    .from("return_requests")
+    .select("id")
+    .eq("id", eligibleInsert.id);
+  assert((strangerSeesRr ?? []).length === 0, "Another authenticated customer can SELECT owner return_requests.");
+  const anonRrSelect = await anonRrClient.from("return_requests").select("id").limit(5);
+  assert(
+    anonRrSelect.error || (anonRrSelect.data ?? []).length === 0,
+    "Anonymous visitors can SELECT return_requests.",
+  );
+  const ownerUpdate = await rrBuyer
+    .from("return_requests")
+    .update({ reason: "Hacked reason" })
+    .eq("id", eligibleInsert.id)
+    .select("id");
+  assert(
+    ownerUpdate.error || (ownerUpdate.data ?? []).length === 0,
+    "Customer UPDATE on return_requests must be denied.",
+  );
+  const { data: reasonAfterUpdate } = await admin
+    .from("return_requests")
+    .select("reason")
+    .eq("id", eligibleInsert.id)
+    .single();
+  assert(reasonAfterUpdate?.reason === "Arrived damaged", "Customer UPDATE must not change reason.");
+  const ownerDelete = await rrBuyer.from("return_requests").delete().eq("id", eligibleInsert.id).select("id");
+  assert(
+    ownerDelete.error || (ownerDelete.data ?? []).length === 0,
+    "Customer DELETE on return_requests must be denied.",
+  );
+  const { data: rrStillThere } = await admin
+    .from("return_requests")
+    .select("id")
+    .eq("id", eligibleInsert.id)
+    .maybeSingle();
+  assert(rrStillThere?.id === eligibleInsert.id, "Customer DELETE must leave the row.");
+
+  // Non-admin denied on admin RPCs.
+  const customerApprove = await rrBuyer.rpc("approve_return_request", {
+    p_request_id: eligibleInsert.id,
+    p_admin_note: null,
+  });
+  assert(customerApprove.error, "Customer must not approve_return_request.");
+  const customerReject = await rrBuyer.rpc("reject_return_request", {
+    p_request_id: eligibleInsert.id,
+    p_admin_note: null,
+  });
+  assert(customerReject.error, "Customer must not reject_return_request.");
+  const customerComplete = await rrBuyer.rpc("complete_return_request", {
+    p_request_id: eligibleInsert.id,
+    p_admin_note: null,
+  });
+  assert(customerComplete.error, "Customer must not complete_return_request.");
+
+  // Admin reject: marks rejected, no stock restore, no returned_at.
+  const rejectOrderId = await placeRrOrder("reject");
+  await markPaidDelivered(rejectOrderId);
+  const { data: rejectReq, error: rejectReqError } = await rrBuyer
+    .from("return_requests")
+    .insert({
+      order_id: rejectOrderId,
+      user_id: rrUserId,
+      reason: "Changed mind",
+      status: "open",
+      admin_note: null,
+      resolved_at: null,
+    })
+    .select("id")
+    .single();
+  assert(!rejectReqError && rejectReq, rejectReqError?.message ?? "Could not create reject fixture request.");
+  const { data: stockBeforeReject } = await admin.from("products").select("stock").eq("id", productId).single();
+  const rejectResult = await other.rpc("reject_return_request", {
+    p_request_id: rejectReq.id,
+    p_admin_note: "Not eligible",
+  });
+  assert(!rejectResult.error, rejectResult.error?.message ?? "Admin reject_return_request failed.");
+  assert(rejectResult.data?.ok === true, `reject should ok=true, saw ${JSON.stringify(rejectResult.data)}`);
+  assert(rejectResult.data?.status === "rejected", `reject status should be rejected, saw ${JSON.stringify(rejectResult.data)}`);
+  const { data: rejectedRow } = await admin
+    .from("return_requests")
+    .select("status, resolved_at, admin_note")
+    .eq("id", rejectReq.id)
+    .single();
+  assert(rejectedRow?.status === "rejected", `Row status should be rejected, saw ${rejectedRow?.status}.`);
+  assert(rejectedRow?.resolved_at, "Reject must set resolved_at.");
+  assert(rejectedRow?.admin_note === "Not eligible", `Reject admin_note mismatch, saw ${rejectedRow?.admin_note}.`);
+  const { data: stockAfterReject } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterReject.stock === stockBeforeReject.stock,
+    "Reject must not restore stock.",
+  );
+  const { data: rejectOrderRow } = await admin
+    .from("orders")
+    .select("returned_at")
+    .eq("id", rejectOrderId)
+    .single();
+  assert(rejectOrderRow?.returned_at == null, "Reject must leave orders.returned_at null.");
+
+  // Sibling isolation: after approved/completed on Order A, same customer can still insert on Order B.
+  const siblingAId = await placeRrOrder("sibling-a");
+  await markPaidDelivered(siblingAId);
+  const { data: siblingAReq, error: siblingAReqError } = await rrBuyer
+    .from("return_requests")
+    .insert({
+      order_id: siblingAId,
+      user_id: rrUserId,
+      reason: "Sibling A",
+      status: "open",
+      admin_note: null,
+      resolved_at: null,
+    })
+    .select("id")
+    .single();
+  assert(!siblingAReqError && siblingAReq, siblingAReqError?.message ?? "Could not create sibling A request.");
+  const approveSibling = await other.rpc("approve_return_request", {
+    p_request_id: siblingAReq.id,
+    p_admin_note: null,
+  });
+  assert(!approveSibling.error, approveSibling.error?.message ?? "Could not approve sibling A.");
+  const siblingBId = await placeRrOrder("sibling-b");
+  await markPaidDelivered(siblingBId);
+  const { data: siblingBReq, error: siblingBReqError } = await rrBuyer
+    .from("return_requests")
+    .insert({
+      order_id: siblingBId,
+      user_id: rrUserId,
+      reason: "Sibling B after A approved",
+      status: "open",
+      admin_note: null,
+      resolved_at: null,
+    })
+    .select("id, order_id, status")
+    .single();
+  assert(
+    !siblingBReqError && siblingBReq,
+    siblingBReqError?.message ?? "Customer must still insert on eligible Order B after Order A is approved.",
+  );
+  assert(siblingBReq.order_id === siblingBId, "Sibling B insert order_id mismatch.");
+
+  // Complete sibling A: mark_order_returned once; stock restore once; revenue exclusion; second complete no double restore.
+  const { data: stockBeforeComplete } = await admin.from("products").select("stock").eq("id", productId).single();
+  const { data: revenueBefore } = await admin
+    .from("orders")
+    .select("id, total_cents, payment_status, status, returned_at")
+    .eq("id", siblingAId)
+    .single();
+  assert(revenueBefore?.payment_status === "paid", "Sibling A must be paid before complete.");
+  assert(revenueBefore?.returned_at == null, "Sibling A returned_at must be null before complete.");
+  const unitsBeforeComplete = await other.rpc("product_units_sold");
+  assert(!unitsBeforeComplete.error, unitsBeforeComplete.error?.message ?? "product_units_sold failed before complete.");
+  const rrTeaUnits = (rows) => {
+    const row = (rows ?? []).find((entry) => entry.product_id === productId);
+    return Number(row?.units ?? 0);
+  };
+  const unitsBaselineComplete = rrTeaUnits(unitsBeforeComplete.data);
+
+  const completeFirst = await other.rpc("complete_return_request", {
+    p_request_id: siblingAReq.id,
+    p_admin_note: "Restocked",
+  });
+  assert(!completeFirst.error, completeFirst.error?.message ?? "Admin complete_return_request failed.");
+  assert(completeFirst.data?.ok === true, `complete should ok=true, saw ${JSON.stringify(completeFirst.data)}`);
+  assert(completeFirst.data?.already === false, `first complete already should be false, saw ${JSON.stringify(completeFirst.data)}`);
+  assert(completeFirst.data?.status === "completed", `complete status should be completed, saw ${JSON.stringify(completeFirst.data)}`);
+  assert(completeFirst.data?.order_id === siblingAId, "complete must return order_id.");
+  assert(
+    completeFirst.data?.mark_order_returned?.ok === true,
+    `complete must call mark_order_returned once, saw ${JSON.stringify(completeFirst.data?.mark_order_returned)}`,
+  );
+
+  const { data: stockAfterComplete } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterComplete.stock === stockBeforeComplete.stock + rrQty,
+    `Complete should restore ${rrQty} units once, was ${stockBeforeComplete.stock}, now ${stockAfterComplete.stock}.`,
+  );
+  const { data: completedOrder } = await admin
+    .from("orders")
+    .select("returned_at, payment_status")
+    .eq("id", siblingAId)
+    .single();
+  assert(completedOrder?.returned_at != null, "Complete must set orders.returned_at.");
+  assert(completedOrder?.payment_status === "paid", "Complete must leave payment_status paid.");
+  const { data: completedReq } = await admin
+    .from("return_requests")
+    .select("status, resolved_at")
+    .eq("id", siblingAReq.id)
+    .single();
+  assert(completedReq?.status === "completed", `Request should be completed, saw ${completedReq?.status}.`);
+  assert(completedReq?.resolved_at, "Complete must set resolved_at.");
+
+  const unitsAfterComplete = await other.rpc("product_units_sold");
+  assert(!unitsAfterComplete.error, unitsAfterComplete.error?.message ?? "product_units_sold failed after complete.");
+  assert(
+    rrTeaUnits(unitsAfterComplete.data) === unitsBaselineComplete - rrQty,
+    `Returned order must drop out of product_units_sold (before ${unitsBaselineComplete}, after ${rrTeaUnits(unitsAfterComplete.data)}).`,
+  );
+
+  const completeSecond = await other.rpc("complete_return_request", {
+    p_request_id: siblingAReq.id,
+    p_admin_note: null,
+  });
+  assert(!completeSecond.error, completeSecond.error?.message ?? "Second complete_return_request failed.");
+  assert(
+    completeSecond.data?.already === true,
+    `Second complete should already=true (no double mark_order_returned), saw ${JSON.stringify(completeSecond.data)}`,
+  );
+  const { data: stockAfterSecondComplete } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterSecondComplete.stock === stockAfterComplete.stock,
+    `Second complete must not double-restore stock (was ${stockAfterComplete.stock}, now ${stockAfterSecondComplete.stock}).`,
+  );
+
+  // After completed on A, sibling B insert already succeeded above; also verify completed sibling still allows a fresh Order C.
+  const siblingCId = await placeRrOrder("sibling-c");
+  await markPaidDelivered(siblingCId);
+  const { data: siblingCReq, error: siblingCReqError } = await rrBuyer
+    .from("return_requests")
+    .insert({
+      order_id: siblingCId,
+      user_id: rrUserId,
+      reason: "Sibling C after A completed",
+      status: "open",
+      admin_note: null,
+      resolved_at: null,
+    })
+    .select("id, order_id")
+    .single();
+  assert(
+    !siblingCReqError && siblingCReq,
+    siblingCReqError?.message ?? "Customer must still insert on eligible Order C after Order A is completed.",
+  );
+  assert(siblingCReq.order_id === siblingCId, "Sibling C insert order_id mismatch.");
+
+  // Blocking active request on same order: approved sibling B cannot get a second open insert.
+  const approveSiblingB = await other.rpc("approve_return_request", {
+    p_request_id: siblingBReq.id,
+    p_admin_note: null,
+  });
+  assert(!approveSiblingB.error, approveSiblingB.error?.message ?? "Could not approve sibling B.");
+  const secondOnApproved = await rrBuyer.from("return_requests").insert({
+    order_id: siblingBId,
+    user_id: rrUserId,
+    reason: "Second on approved B",
+    status: "open",
+    admin_note: null,
+    resolved_at: null,
+  });
+  assert(secondOnApproved.error, "Active approved request must block a new open insert on the same order.");
+
+  await admin.from("return_requests").delete().eq("user_id", rrUserId);
+  await admin.from("orders").delete().eq("user_id", rrUserId);
+  await rrBuyer.from("cart_items").delete().eq("cart_id", rrCart.id);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+
+  // Phase 3 PR 3D.4: newsletter_subscribers unsubscribed_at + select/update RLS stay admin/service-only.
+  const newsletterCol = pgScalar(`
+    SELECT is_nullable
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'newsletter_subscribers'
+      AND column_name = 'unsubscribed_at'
+  `);
+  assert(
+    newsletterCol === "YES",
+    `newsletter_subscribers.unsubscribed_at must exist and be nullable, saw '${newsletterCol}'.`,
+  );
+  const newsletterRls = pgScalar(`
+    SELECT relrowsecurity::text
+    FROM pg_class
+    WHERE oid = 'public.newsletter_subscribers'::regclass
+  `);
+  assert(
+    newsletterRls === "t" || newsletterRls === "true",
+    `newsletter_subscribers must enable RLS, saw '${newsletterRls}'.`,
+  );
+  const newsletterUpdatePolicies = pgScalar(`
+    SELECT count(*)::text
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'newsletter_subscribers'
+      AND cmd = 'UPDATE'
+  `);
+  assert(
+    newsletterUpdatePolicies === "0",
+    `newsletter_subscribers must have no UPDATE policies, saw ${newsletterUpdatePolicies}.`,
+  );
+
+  const newsletterFresh = `nl.fresh.${stamp}@earthhitta.test`;
+  const newsletterDup = `nl.dup.${stamp}@earthhitta.test`;
+  const newsletterAnonClient = createClient(url, anon, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  // Plain insert (no RETURNING): anon has insert RLS but no select policy.
+  const { error: newsletterInsertError } = await newsletterAnonClient
+    .from("newsletter_subscribers")
+    .insert({ email: newsletterFresh });
+  assert(!newsletterInsertError, newsletterInsertError?.message ?? "Anon insert of a fresh newsletter email should succeed.");
+  const { data: newsletterInserted, error: newsletterReadError } = await admin
+    .from("newsletter_subscribers")
+    .select("email, unsubscribed_at")
+    .eq("email", newsletterFresh)
+    .single();
+  assert(
+    !newsletterReadError && newsletterInserted,
+    newsletterReadError?.message ?? "Service-role could not read back the fresh newsletter insert.",
+  );
+  assert(newsletterInserted.email === newsletterFresh, "Inserted newsletter email mismatch.");
+  assert(
+    newsletterInserted.unsubscribed_at == null,
+    "Fresh newsletter subscriber must start with null unsubscribed_at.",
+  );
+
+  const { error: newsletterDupInsertError } = await newsletterAnonClient
+    .from("newsletter_subscribers")
+    .insert({ email: newsletterDup });
+  assert(
+    !newsletterDupInsertError,
+    newsletterDupInsertError?.message ?? "First insert of duplicate-probe email should succeed.",
+  );
+  const newsletterDupAgain = await newsletterAnonClient
+    .from("newsletter_subscribers")
+    .insert({ email: newsletterDup });
+  assert(newsletterDupAgain.error, "Duplicate newsletter insert must be rejected.");
+  assert(
+    newsletterDupAgain.error.code === "23505" || /duplicate|unique/i.test(String(newsletterDupAgain.error.message)),
+    `Duplicate newsletter insert should hit unique constraint, got: ${newsletterDupAgain.error.message}`,
+  );
+
+  const { data: anonNewsletterSelect, error: anonNewsletterSelectError } = await newsletterAnonClient
+    .from("newsletter_subscribers")
+    .select("email, unsubscribed_at")
+    .eq("email", newsletterFresh);
+  assert(
+    anonNewsletterSelectError || (anonNewsletterSelect ?? []).length === 0,
+    "Anonymous visitors can SELECT newsletter_subscribers.",
+  );
+
+  const { data: buyerNewsletterSelect, error: buyerNewsletterSelectError } = await buyer
+    .from("newsletter_subscribers")
+    .select("email, unsubscribed_at")
+    .eq("email", newsletterFresh);
+  assert(
+    buyerNewsletterSelectError || (buyerNewsletterSelect ?? []).length === 0,
+    "Authenticated non-admin customers can SELECT newsletter_subscribers.",
+  );
+
+  const anonNewsletterUpdate = await newsletterAnonClient
+    .from("newsletter_subscribers")
+    .update({ unsubscribed_at: new Date().toISOString() })
+    .eq("email", newsletterFresh)
+    .select("email");
+  assert(
+    anonNewsletterUpdate.error || (anonNewsletterUpdate.data ?? []).length === 0,
+    "Anonymous visitors can UPDATE newsletter_subscribers.unsubscribed_at.",
+  );
+
+  const buyerNewsletterUpdate = await buyer
+    .from("newsletter_subscribers")
+    .update({ unsubscribed_at: new Date().toISOString() })
+    .eq("email", newsletterFresh)
+    .select("email");
+  assert(
+    buyerNewsletterUpdate.error || (buyerNewsletterUpdate.data ?? []).length === 0,
+    "Authenticated non-admin customers can UPDATE newsletter_subscribers.",
+  );
+
+  const { data: afterDeniedUpdates, error: afterDeniedUpdatesError } = await admin
+    .from("newsletter_subscribers")
+    .select("email, unsubscribed_at")
+    .eq("email", newsletterFresh)
+    .single();
+  assert(!afterDeniedUpdatesError && afterDeniedUpdates, afterDeniedUpdatesError?.message ?? "Could not re-read newsletter fixture.");
+  assert(
+    afterDeniedUpdates.unsubscribed_at == null,
+    "Denied UPDATE paths must leave unsubscribed_at null.",
+  );
+
+  const unsubscribeAt = new Date(Date.now() - 5_000).toISOString();
+  const { data: serviceUnsubscribed, error: serviceUnsubscribeError } = await admin
+    .from("newsletter_subscribers")
+    .update({ unsubscribed_at: unsubscribeAt })
+    .eq("email", newsletterFresh)
+    .select("email, unsubscribed_at")
+    .single();
+  assert(
+    !serviceUnsubscribeError && serviceUnsubscribed,
+    serviceUnsubscribeError?.message ?? "Service-role update of unsubscribed_at failed.",
+  );
+  assert(
+    serviceUnsubscribed.unsubscribed_at != null,
+    "Service-role unsubscribe must persist a non-null unsubscribed_at.",
+  );
+  assert(
+    new Date(serviceUnsubscribed.unsubscribed_at).getTime() === new Date(unsubscribeAt).getTime(),
+    `Service-role unsubscribed_at mismatch, saw ${serviceUnsubscribed.unsubscribed_at}.`,
+  );
+
+  // Phase 3 PR 3D.5: inquiries + inquiry_attempts — submit_inquiry rate limit, strict RLS, admin resolve/reopen.
+  const inquiriesTableExists = pgScalar(`
+    SELECT to_regclass('public.inquiries') IS NOT NULL
+  `);
+  assert(
+    inquiriesTableExists === "t" || inquiriesTableExists === "true",
+    "inquiries table must exist.",
+  );
+  const inquiryAttemptsTableExists = pgScalar(`
+    SELECT to_regclass('public.inquiry_attempts') IS NOT NULL
+  `);
+  assert(
+    inquiryAttemptsTableExists === "t" || inquiryAttemptsTableExists === "true",
+    "inquiry_attempts table must exist.",
+  );
+  const inquiriesRls = pgScalar(`
+    SELECT relrowsecurity::text
+    FROM pg_class
+    WHERE oid = 'public.inquiries'::regclass
+  `);
+  assert(
+    inquiriesRls === "t" || inquiriesRls === "true",
+    `inquiries must enable RLS, saw '${inquiriesRls}'.`,
+  );
+  const inquiryAttemptsRls = pgScalar(`
+    SELECT relrowsecurity::text
+    FROM pg_class
+    WHERE oid = 'public.inquiry_attempts'::regclass
+  `);
+  assert(
+    inquiryAttemptsRls === "t" || inquiryAttemptsRls === "true",
+    `inquiry_attempts must enable RLS, saw '${inquiryAttemptsRls}'.`,
+  );
+
+  const submitInquiryFn = "public.submit_inquiry(text, text, text, text, text)";
+  const checkInquiryRateLimitFn = "public.check_inquiry_rate_limit(text)";
+  const inquiryClientIpFn = "public.inquiry_client_ip_from_headers()";
+
+  assert(
+    pgScalar(`
+      SELECT COUNT(*)::text
+      FROM pg_proc
+      WHERE proname = 'submit_inquiry'
+        AND pronamespace = 'public'::regnamespace
+    `) === "1",
+    "Expected exactly one public.submit_inquiry overload.",
+  );
+  assert(
+    pgScalar(`
+      SELECT COUNT(*)::text
+      FROM pg_proc
+      WHERE proname = 'check_inquiry_rate_limit'
+        AND pronamespace = 'public'::regnamespace
+    `) === "1",
+    "Expected exactly one public.check_inquiry_rate_limit overload.",
+  );
+  assert(
+    pgScalar(`
+      SELECT COUNT(*)::text
+      FROM pg_proc
+      WHERE proname = 'inquiry_client_ip_from_headers'
+        AND pronamespace = 'public'::regnamespace
+    `) === "1",
+    "Expected exactly one public.inquiry_client_ip_from_headers overload.",
+  );
+
+  function assertInquiryRpcContract(label, fnSignature, { anonMayExecute, authMayExecute }) {
+    const prosecdef = pgScalar(`
+      SELECT prosecdef::text
+      FROM pg_proc
+      WHERE oid = '${fnSignature}'::regprocedure
+    `);
+    assert(
+      prosecdef === "t" || prosecdef === "true",
+      `${label} must be SECURITY DEFINER, saw '${prosecdef}'.`,
+    );
+    const searchPath = pgScalar(`
+      SELECT coalesce(array_to_string(proconfig, ','), '')
+      FROM pg_proc
+      WHERE oid = '${fnSignature}'::regprocedure
+    `);
+    assert(
+      searchPath.toLowerCase().includes("search_path=public") ||
+        searchPath.toLowerCase().includes("search_path = public"),
+      `${label} must pin search_path, saw '${searchPath}'.`,
+    );
+    const publicExec = pgScalar(`
+      SELECT has_function_privilege('public', '${fnSignature}', 'EXECUTE')::text
+    `);
+    assert(
+      publicExec === "f" || publicExec === "false",
+      `PUBLIC must not EXECUTE ${label}, saw '${publicExec}'.`,
+    );
+    const anonExec = pgScalar(`
+      SELECT has_function_privilege('anon', '${fnSignature}', 'EXECUTE')::text
+    `);
+    if (anonMayExecute) {
+      assert(
+        anonExec === "t" || anonExec === "true",
+        `anon must EXECUTE ${label}, saw '${anonExec}'.`,
+      );
+    } else {
+      assert(
+        anonExec === "f" || anonExec === "false",
+        `anon must not EXECUTE ${label}, saw '${anonExec}'.`,
+      );
+    }
+    const authExec = pgScalar(`
+      SELECT has_function_privilege('authenticated', '${fnSignature}', 'EXECUTE')::text
+    `);
+    if (authMayExecute) {
+      assert(
+        authExec === "t" || authExec === "true",
+        `authenticated must EXECUTE ${label}, saw '${authExec}'.`,
+      );
+    } else {
+      assert(
+        authExec === "f" || authExec === "false",
+        `authenticated must not EXECUTE ${label}, saw '${authExec}'.`,
+      );
+    }
+  }
+
+  assertInquiryRpcContract("submit_inquiry", submitInquiryFn, {
+    anonMayExecute: true,
+    authMayExecute: true,
+  });
+  assertInquiryRpcContract("check_inquiry_rate_limit", checkInquiryRateLimitFn, {
+    anonMayExecute: false,
+    authMayExecute: false,
+  });
+  assertInquiryRpcContract("inquiry_client_ip_from_headers", inquiryClientIpFn, {
+    anonMayExecute: false,
+    authMayExecute: false,
+  });
+
+  for (const privilege of ["SELECT", "INSERT", "UPDATE", "DELETE"]) {
+    const anonPriv = pgScalar(`
+      SELECT has_table_privilege('anon', 'public.inquiries', '${privilege}')::text
+    `);
+    assert(
+      anonPriv === "f" || anonPriv === "false",
+      `anon must not ${privilege} inquiries, saw '${anonPriv}'.`,
+    );
+    const anonAttemptsPriv = pgScalar(`
+      SELECT has_table_privilege('anon', 'public.inquiry_attempts', '${privilege}')::text
+    `);
+    assert(
+      anonAttemptsPriv === "f" || anonAttemptsPriv === "false",
+      `anon must not ${privilege} inquiry_attempts, saw '${anonAttemptsPriv}'.`,
+    );
+  }
+  for (const privilege of ["INSERT", "DELETE"]) {
+    const authPriv = pgScalar(`
+      SELECT has_table_privilege('authenticated', 'public.inquiries', '${privilege}')::text
+    `);
+    assert(
+      authPriv === "f" || authPriv === "false",
+      `authenticated must not ${privilege} inquiries, saw '${authPriv}'.`,
+    );
+  }
+  for (const privilege of ["SELECT", "INSERT", "UPDATE", "DELETE"]) {
+    const authAttemptsPriv = pgScalar(`
+      SELECT has_table_privilege('authenticated', 'public.inquiry_attempts', '${privilege}')::text
+    `);
+    assert(
+      authAttemptsPriv === "f" || authAttemptsPriv === "false",
+      `authenticated must not ${privilege} inquiry_attempts, saw '${authAttemptsPriv}'.`,
+    );
+  }
+  const authSelectInquiries = pgScalar(`
+    SELECT has_table_privilege('authenticated', 'public.inquiries', 'SELECT')::text
+  `);
+  assert(
+    authSelectInquiries === "t" || authSelectInquiries === "true",
+    `authenticated must SELECT inquiries (admin RLS), saw '${authSelectInquiries}'.`,
+  );
+  const authUpdateInquiries = pgScalar(`
+    SELECT has_table_privilege('authenticated', 'public.inquiries', 'UPDATE')::text
+  `);
+  assert(
+    authUpdateInquiries === "t" || authUpdateInquiries === "true",
+    `authenticated must UPDATE inquiries (admin RLS), saw '${authUpdateInquiries}'.`,
+  );
+
+  const inquiryAnonClient = createClient(url, anon, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const inquiryEmailA = `inq.a.${stamp}@earthhitta.test`;
+  const inquiryEmailB = `inq.b.${stamp}@earthhitta.test`;
+  const inquiryEmailRate = `inq.rate.${stamp}@earthhitta.test`;
+  const inquiryCallerRateKey = `caller-supplied-${stamp}`;
+  const inquiryEmailRateKey = `email:${inquiryEmailRate}`;
+
+  async function resetInquiryAttempts() {
+    // SQL derives ip:/email: keys and ignores p_rate_key; wipe the ledger for this isolated table.
+    const { error } = await admin.from("inquiry_attempts").delete().not("id", "is", null);
+    assert(!error, error?.message ?? "Could not reset inquiry_attempts.");
+  }
+
+  await resetInquiryAttempts();
+  await admin.from("inquiries").delete().like("email", `inq.%.${stamp}@earthhitta.test`);
+
+  const inquiryPayload = {
+    p_name: "Inquiry Fixture",
+    p_email: inquiryEmailA,
+    p_order_number: null,
+    p_message: "Please advise on the Kumkumadi ritual oil shelf life.",
+    p_rate_key: inquiryCallerRateKey,
+  };
+
+  const { data: anonInquiryId, error: anonInquiryError } = await inquiryAnonClient.rpc(
+    "submit_inquiry",
+    inquiryPayload,
+  );
+  assert(!anonInquiryError && anonInquiryId, anonInquiryError?.message ?? "Anon submit_inquiry failed.");
+
+  const { data: anonInquiryRow, error: anonInquiryReadError } = await admin
+    .from("inquiries")
+    .select("id, name, email, order_number, message, status, resolved_at")
+    .eq("id", anonInquiryId)
+    .single();
+  assert(
+    !anonInquiryReadError && anonInquiryRow,
+    anonInquiryReadError?.message ?? "Service-role could not read back anon inquiry.",
+  );
+  assert(anonInquiryRow.email === inquiryEmailA, "Anon inquiry email mismatch.");
+  assert(anonInquiryRow.status === "open", `Anon inquiry should start open, saw '${anonInquiryRow.status}'.`);
+  assert(anonInquiryRow.resolved_at == null, "Open inquiry must have null resolved_at.");
+  assert(anonInquiryRow.order_number == null, "Null order_number should persist as null.");
+
+  const { data: authInquiryId, error: authInquiryError } = await buyer.rpc("submit_inquiry", {
+    ...inquiryPayload,
+    p_email: inquiryEmailB,
+    p_order_number: "ORD-3D5",
+    p_rate_key: `rotated-${inquiryCallerRateKey}`,
+  });
+  assert(
+    !authInquiryError && authInquiryId,
+    authInquiryError?.message ?? "Authenticated non-admin submit_inquiry failed.",
+  );
+  const { data: authInquiryRow, error: authInquiryReadError } = await admin
+    .from("inquiries")
+    .select("id, email, order_number, status")
+    .eq("id", authInquiryId)
+    .single();
+  assert(
+    !authInquiryReadError && authInquiryRow,
+    authInquiryReadError?.message ?? "Service-role could not read back authenticated inquiry.",
+  );
+  assert(authInquiryRow.email === inquiryEmailB, "Authenticated inquiry email mismatch.");
+  assert(authInquiryRow.order_number === "ORD-3D5", "Authenticated inquiry order_number mismatch.");
+  assert(authInquiryRow.status === "open", "Authenticated inquiry should start open.");
+
+  // Rate limit: 5 / 10 min. SQL ignores p_rate_key and derives ip:/email: keys.
+  // Reset the ledger so earlier loopback anon/non-admin calls do not pre-consume attempts.
+  await resetInquiryAttempts();
+  for (let i = 0; i < 5; i += 1) {
+    const { data: rateOkId, error: rateOkError } = await inquiryAnonClient.rpc("submit_inquiry", {
+      ...inquiryPayload,
+      p_email: inquiryEmailRate,
+      p_name: `Rate Ok ${i + 1}`,
+      p_message: `Rate-limit success probe message number ${i + 1}.`,
+      p_rate_key: `rotated-success-${i}-${stamp}`,
+    });
+    assert(
+      !rateOkError && rateOkId,
+      rateOkError?.message ?? `Rate-limit attempt ${i + 1}/5 should succeed.`,
+    );
+  }
+  const { error: rateBlockedError } = await inquiryAnonClient.rpc("submit_inquiry", {
+    ...inquiryPayload,
+    p_email: inquiryEmailRate,
+    p_name: "Rate Blocked",
+    p_message: "This sixth inquiry on the same derived rate key must fail.",
+    p_rate_key: `rotated-blocked-${stamp}`,
+  });
+  assert(rateBlockedError, "6th submit_inquiry should be rate-limited.");
+  assert(
+    /too many inquiries/i.test(String(rateBlockedError.message)),
+    `Rate limit message should mention too many inquiries, got: ${rateBlockedError.message}`,
+  );
+  const { error: rotatedKeyBypassError } = await inquiryAnonClient.rpc("submit_inquiry", {
+    ...inquiryPayload,
+    p_email: inquiryEmailRate,
+    p_name: "Rate Bypass",
+    p_message: "Rotating p_rate_key must not bypass the sixth-attempt limit.",
+    p_rate_key: `completely-different-rate-key-${stamp}`,
+  });
+  assert(
+    rotatedKeyBypassError,
+    "Rotating p_rate_key must not bypass the inquiry rate limit.",
+  );
+  assert(
+    /too many inquiries/i.test(String(rotatedKeyBypassError.message)),
+    `Rotated p_rate_key bypass should still raise too many inquiries, got: ${rotatedKeyBypassError.message}`,
+  );
+
+  const anonSelectInquiries = await inquiryAnonClient
+    .from("inquiries")
+    .select("id, email")
+    .eq("email", inquiryEmailA);
+  assert(
+    anonSelectInquiries.error || (anonSelectInquiries.data ?? []).length === 0,
+    "Anonymous visitors can SELECT inquiries.",
+  );
+  const buyerSelectInquiries = await buyer
+    .from("inquiries")
+    .select("id, email")
+    .eq("email", inquiryEmailA);
+  assert(
+    buyerSelectInquiries.error || (buyerSelectInquiries.data ?? []).length === 0,
+    "Authenticated non-admin customers can SELECT inquiries.",
+  );
+
+  const anonInsertInquiry = await inquiryAnonClient.from("inquiries").insert({
+    name: "Direct Insert",
+    email: `inq.direct.${stamp}@earthhitta.test`,
+    message: "Direct insert must be denied under RLS and grants.",
+  });
+  assert(anonInsertInquiry.error, "Anonymous direct INSERT on inquiries must fail.");
+  const buyerInsertInquiry = await buyer.from("inquiries").insert({
+    name: "Direct Insert",
+    email: `inq.direct.${stamp}@earthhitta.test`,
+    message: "Direct insert must be denied under RLS and grants.",
+  });
+  assert(buyerInsertInquiry.error, "Authenticated non-admin direct INSERT on inquiries must fail.");
+
+  const anonUpdateInquiry = await inquiryAnonClient
+    .from("inquiries")
+    .update({ status: "resolved", resolved_at: new Date().toISOString() })
+    .eq("id", anonInquiryId)
+    .select("id");
+  assert(
+    anonUpdateInquiry.error || (anonUpdateInquiry.data ?? []).length === 0,
+    "Anonymous visitors can UPDATE inquiries.",
+  );
+  const buyerUpdateInquiry = await buyer
+    .from("inquiries")
+    .update({ status: "resolved", resolved_at: new Date().toISOString() })
+    .eq("id", anonInquiryId)
+    .select("id");
+  assert(
+    buyerUpdateInquiry.error || (buyerUpdateInquiry.data ?? []).length === 0,
+    "Authenticated non-admin customers can UPDATE inquiries.",
+  );
+
+  const anonDeleteInquiry = await inquiryAnonClient.from("inquiries").delete().eq("id", anonInquiryId).select("id");
+  assert(
+    anonDeleteInquiry.error || (anonDeleteInquiry.data ?? []).length === 0,
+    "Anonymous visitors can DELETE inquiries.",
+  );
+  const buyerDeleteInquiry = await buyer.from("inquiries").delete().eq("id", anonInquiryId).select("id");
+  assert(
+    buyerDeleteInquiry.error || (buyerDeleteInquiry.data ?? []).length === 0,
+    "Authenticated non-admin customers can DELETE inquiries.",
+  );
+
+  const anonSelectAttempts = await inquiryAnonClient
+    .from("inquiry_attempts")
+    .select("id, rate_key")
+    .eq("rate_key", inquiryEmailRateKey);
+  assert(
+    anonSelectAttempts.error || (anonSelectAttempts.data ?? []).length === 0,
+    "Anonymous visitors can SELECT inquiry_attempts.",
+  );
+  const buyerSelectAttempts = await buyer
+    .from("inquiry_attempts")
+    .select("id, rate_key")
+    .eq("rate_key", inquiryEmailRateKey);
+  assert(
+    buyerSelectAttempts.error || (buyerSelectAttempts.data ?? []).length === 0,
+    "Authenticated non-admin customers can SELECT inquiry_attempts.",
+  );
+  const anonInsertAttempt = await inquiryAnonClient.from("inquiry_attempts").insert({
+    rate_key: `probe.${stamp}`,
+  });
+  assert(anonInsertAttempt.error, "Anonymous direct INSERT on inquiry_attempts must fail.");
+  const buyerInsertAttempt = await buyer.from("inquiry_attempts").insert({
+    rate_key: `probe.${stamp}`,
+  });
+  assert(buyerInsertAttempt.error, "Authenticated non-admin direct INSERT on inquiry_attempts must fail.");
+  const anonUpdateAttempt = await inquiryAnonClient
+    .from("inquiry_attempts")
+    .update({ rate_key: `hacked.${stamp}` })
+    .eq("rate_key", inquiryEmailRateKey)
+    .select("id");
+  assert(
+    anonUpdateAttempt.error || (anonUpdateAttempt.data ?? []).length === 0,
+    "Anonymous visitors can UPDATE inquiry_attempts.",
+  );
+  const buyerUpdateAttempt = await buyer
+    .from("inquiry_attempts")
+    .update({ rate_key: `hacked.${stamp}` })
+    .eq("rate_key", inquiryEmailRateKey)
+    .select("id");
+  assert(
+    buyerUpdateAttempt.error || (buyerUpdateAttempt.data ?? []).length === 0,
+    "Authenticated non-admin customers can UPDATE inquiry_attempts.",
+  );
+  const anonDeleteAttempt = await inquiryAnonClient
+    .from("inquiry_attempts")
+    .delete()
+    .eq("rate_key", inquiryEmailRateKey)
+    .select("id");
+  assert(
+    anonDeleteAttempt.error || (anonDeleteAttempt.data ?? []).length === 0,
+    "Anonymous visitors can DELETE inquiry_attempts.",
+  );
+  const buyerDeleteAttempt = await buyer
+    .from("inquiry_attempts")
+    .delete()
+    .eq("rate_key", inquiryEmailRateKey)
+    .select("id");
+  assert(
+    buyerDeleteAttempt.error || (buyerDeleteAttempt.data ?? []).length === 0,
+    "Authenticated non-admin customers can DELETE inquiry_attempts.",
+  );
+
+  // Admin (other is still promoted) can SELECT and UPDATE resolve/reopen transitions.
+  const { data: adminListed, error: adminListError } = await other
+    .from("inquiries")
+    .select("id, status, resolved_at, email")
+    .eq("id", anonInquiryId)
+    .single();
+  assert(!adminListError && adminListed, adminListError?.message ?? "Admin SELECT of inquiries failed.");
+  assert(adminListed.status === "open", "Admin should still see the inquiry as open before resolve.");
+  assert(adminListed.resolved_at == null, "Admin-listed open inquiry must have null resolved_at.");
+
+  const resolveAt = new Date(Date.now() - 2_000).toISOString();
+  const { data: resolvedRow, error: resolveError } = await other
+    .from("inquiries")
+    .update({ status: "resolved", resolved_at: resolveAt })
+    .eq("id", anonInquiryId)
+    .eq("status", "open")
+    .select("id, status, resolved_at")
+    .single();
+  assert(!resolveError && resolvedRow, resolveError?.message ?? "Admin resolve UPDATE failed.");
+  assert(resolvedRow.status === "resolved", `Resolved status mismatch, saw '${resolvedRow.status}'.`);
+  assert(resolvedRow.resolved_at != null, "Resolved inquiry must set resolved_at.");
+  assert(
+    new Date(resolvedRow.resolved_at).getTime() === new Date(resolveAt).getTime(),
+    `Resolved_at mismatch, saw ${resolvedRow.resolved_at}.`,
+  );
+
+  const { data: reopenedRow, error: reopenError } = await other
+    .from("inquiries")
+    .update({ status: "open", resolved_at: null })
+    .eq("id", anonInquiryId)
+    .eq("status", "resolved")
+    .select("id, status, resolved_at")
+    .single();
+  assert(!reopenError && reopenedRow, reopenError?.message ?? "Admin reopen UPDATE failed.");
+  assert(reopenedRow.status === "open", `Reopened status mismatch, saw '${reopenedRow.status}'.`);
+  assert(reopenedRow.resolved_at == null, "Reopened inquiry must clear resolved_at.");
+
+  await admin.from("inquiries").delete().like("email", `inq.%.${stamp}@earthhitta.test`);
+  await resetInquiryAttempts();
+
+  // Phase 3 PR 3E.1: stock_ledger — admin-read RLS, append-only trigger, five movers, SECURITY DEFINER.
+  const stockLedgerProductId = "b9999999-9999-4999-8999-999999999990";
+  const stockLedgerSlug = `stock-ledger-${stamp}`;
+  const stockLedgerEmail = `stock.ledger.${stamp}@earthhitta.test`;
+  const stockLedgerPassword = "ritual-test-pass";
+  const stockLedgerQty = 7;
+  const stockLedgerStartStock = 40;
+
+  const { data: ledgerAuth, error: ledgerAuthError } = await admin.auth.admin.createUser({
+    email: stockLedgerEmail,
+    password: stockLedgerPassword,
+    email_confirm: true,
+    user_metadata: { full_name: "Stock Ledger Fixture" },
+  });
+  assert(!ledgerAuthError && ledgerAuth.user, ledgerAuthError?.message ?? "Could not create stock_ledger fixture user.");
+  created.push(ledgerAuth.user.id);
+
+  const ledgerBuyer = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const ledgerSignIn = await ledgerBuyer.auth.signInWithPassword({
+    email: stockLedgerEmail,
+    password: stockLedgerPassword,
+  });
+  assert(!ledgerSignIn.error, ledgerSignIn.error?.message ?? "Stock ledger fixture could not sign in.");
+  const { data: ledgerCart, error: ledgerCartError } = await ledgerBuyer.from("carts").select("id").single();
+  assert(!ledgerCartError && ledgerCart, ledgerCartError?.message ?? "Stock ledger fixture cart missing.");
+
+  const { error: ledgerProductError } = await admin.from("products").insert({
+    ...productRow,
+    id: stockLedgerProductId,
+    name: "Stock Ledger Probe",
+    slug: stockLedgerSlug,
+    price_cents: 3200,
+    stock: stockLedgerStartStock,
+    published: true,
+  });
+  assert(!ledgerProductError, ledgerProductError?.message ?? "Could not insert stock_ledger fixture product.");
+
+  const stockLedgerTableExists = pgScalar(`
+    SELECT to_regclass('public.stock_ledger') IS NOT NULL
+  `);
+  assert(
+    stockLedgerTableExists === "t" || stockLedgerTableExists === "true",
+    "public.stock_ledger table is missing.",
+  );
+  const stockLedgerRls = pgScalar(`
+    SELECT relrowsecurity::text
+    FROM pg_class
+    WHERE oid = 'public.stock_ledger'::regclass
+  `);
+  assert(
+    stockLedgerRls === "t" || stockLedgerRls === "true",
+    `stock_ledger must enable RLS, saw '${stockLedgerRls}'.`,
+  );
+
+  for (const privilege of ["SELECT", "INSERT", "UPDATE", "DELETE"]) {
+    const anonPriv = pgScalar(`
+      SELECT has_table_privilege('anon', 'public.stock_ledger', '${privilege}')::text
+    `);
+    assert(
+      anonPriv === "f" || anonPriv === "false",
+      `anon must not ${privilege} stock_ledger, saw '${anonPriv}'.`,
+    );
+  }
+  const authSelectLedger = pgScalar(`
+    SELECT has_table_privilege('authenticated', 'public.stock_ledger', 'SELECT')::text
+  `);
+  assert(
+    authSelectLedger === "t" || authSelectLedger === "true",
+    `authenticated must SELECT stock_ledger (admin RLS), saw '${authSelectLedger}'.`,
+  );
+  for (const privilege of ["INSERT", "UPDATE", "DELETE"]) {
+    const authPriv = pgScalar(`
+      SELECT has_table_privilege('authenticated', 'public.stock_ledger', '${privilege}')::text
+    `);
+    assert(
+      authPriv === "f" || authPriv === "false",
+      `authenticated must not ${privilege} stock_ledger, saw '${authPriv}'.`,
+    );
+  }
+
+  function assertStockLedgerRpcContract(label, fnSignature, { searchPathIncludesPublic, anonMayExecute, authMayExecute, serviceMayExecute }) {
+    const prosecdef = pgScalar(`
+      SELECT prosecdef::text
+      FROM pg_proc
+      WHERE oid = '${fnSignature}'::regprocedure
+    `);
+    assert(
+      prosecdef === "t" || prosecdef === "true",
+      `${label} must be SECURITY DEFINER, saw '${prosecdef}'.`,
+    );
+    const searchPath = pgScalar(`
+      SELECT coalesce(array_to_string(proconfig, ','), '')
+      FROM pg_proc
+      WHERE oid = '${fnSignature}'::regprocedure
+    `);
+    assert(/search_path/i.test(searchPath), `${label} must pin search_path, saw '${searchPath}'.`);
+    if (searchPathIncludesPublic) {
+      assert(
+        searchPath.toLowerCase().includes("search_path=public") ||
+          searchPath.toLowerCase().includes("search_path = public"),
+        `${label} must pin search_path to public, saw '${searchPath}'.`,
+      );
+    }
+    const publicExec = pgScalar(`
+      SELECT has_function_privilege('public', '${fnSignature}', 'EXECUTE')::text
+    `);
+    assert(
+      publicExec === "f" || publicExec === "false",
+      `PUBLIC must not EXECUTE ${label}, saw '${publicExec}'.`,
+    );
+    const anonExec = pgScalar(`
+      SELECT has_function_privilege('anon', '${fnSignature}', 'EXECUTE')::text
+    `);
+    if (anonMayExecute) {
+      assert(anonExec === "t" || anonExec === "true", `anon must EXECUTE ${label}, saw '${anonExec}'.`);
+    } else {
+      assert(anonExec === "f" || anonExec === "false", `anon must not EXECUTE ${label}, saw '${anonExec}'.`);
+    }
+    const authExec = pgScalar(`
+      SELECT has_function_privilege('authenticated', '${fnSignature}', 'EXECUTE')::text
+    `);
+    if (authMayExecute) {
+      assert(authExec === "t" || authExec === "true", `authenticated must EXECUTE ${label}, saw '${authExec}'.`);
+    } else {
+      assert(authExec === "f" || authExec === "false", `authenticated must not EXECUTE ${label}, saw '${authExec}'.`);
+    }
+    if (serviceMayExecute !== undefined) {
+      const serviceExec = pgScalar(`
+        SELECT has_function_privilege('service_role', '${fnSignature}', 'EXECUTE')::text
+      `);
+      if (serviceMayExecute) {
+        assert(
+          serviceExec === "t" || serviceExec === "true",
+          `service_role must EXECUTE ${label}, saw '${serviceExec}'.`,
+        );
+      } else {
+        assert(
+          serviceExec === "f" || serviceExec === "false",
+          `service_role must not EXECUTE ${label}, saw '${serviceExec}'.`,
+        );
+      }
+    }
+  }
+
+  assertStockLedgerRpcContract("reject_stock_ledger_mutation", "public.reject_stock_ledger_mutation()", {
+    searchPathIncludesPublic: false,
+    anonMayExecute: false,
+    authMayExecute: false,
+  });
+  assertStockLedgerRpcContract(
+    "admin_adjust_product_stock",
+    "public.admin_adjust_product_stock(uuid, integer, text, text)",
+    {
+      searchPathIncludesPublic: true,
+      anonMayExecute: false,
+      authMayExecute: true,
+      serviceMayExecute: true,
+    },
+  );
+  assertStockLedgerRpcContract(
+    "place_order",
+    "public.place_order(text, text, text, text, text, text, text, text, text)",
+    {
+      searchPathIncludesPublic: true,
+      anonMayExecute: false,
+      authMayExecute: true,
+    },
+  );
+  assertStockLedgerRpcContract("cancel_order", "public.cancel_order(uuid)", {
+    searchPathIncludesPublic: true,
+    anonMayExecute: false,
+    authMayExecute: true,
+  });
+  assertStockLedgerRpcContract("expire_stale_orders", "public.expire_stale_orders()", {
+    searchPathIncludesPublic: true,
+    anonMayExecute: false,
+    authMayExecute: false,
+    serviceMayExecute: true,
+  });
+  assertStockLedgerRpcContract("mark_order_returned", "public.mark_order_returned(uuid)", {
+    searchPathIncludesPublic: true,
+    anonMayExecute: false,
+    authMayExecute: true,
+  });
+
+  const ledgerAddress = {
+    ...address,
+    p_full_name: "Stock Ledger Fixture",
+    p_phone: "9000000077",
+  };
+
+  async function placeStockLedgerOrder(keySuffix, quantity = stockLedgerQty) {
+    await admin.from("order_attempts").delete().eq("user_id", ledgerAuth.user.id);
+    await ledgerBuyer.from("cart_items").delete().eq("cart_id", ledgerCart.id);
+    await ledgerBuyer.from("cart_items").insert({
+      cart_id: ledgerCart.id,
+      product_id: stockLedgerProductId,
+      quantity,
+    });
+    const { data: id, error } = await ledgerBuyer.rpc("place_order", {
+      ...ledgerAddress,
+      p_idempotency_key: `p3-3e1-${stamp}-${keySuffix}`,
+    });
+    assert(!error && id, error?.message ?? `Could not place stock_ledger order ${keySuffix}.`);
+    return id;
+  }
+
+  async function ledgerRowsForOrder(orderId) {
+    const { data, error } = await admin
+      .from("stock_ledger")
+      .select("id, product_id, delta, reason, order_id, actor, created_at")
+      .eq("order_id", orderId)
+      .order("created_at", { ascending: true });
+    assert(!error, error?.message ?? `Could not read stock_ledger for order ${orderId}.`);
+    return data ?? [];
+  }
+
+  // Mover 1: place_order writes exact place row(s).
+  const placeOrderId = await placeStockLedgerOrder("place");
+  const placeRows = await ledgerRowsForOrder(placeOrderId);
+  assert(placeRows.length === 1, `place_order should write 1 ledger row, saw ${placeRows.length}.`);
+  assert(placeRows[0].product_id === stockLedgerProductId, "place ledger product_id mismatch.");
+  assert(placeRows[0].delta === -stockLedgerQty, `place ledger delta should be -${stockLedgerQty}, saw ${placeRows[0].delta}.`);
+  assert(placeRows[0].reason === "place", `place ledger reason should be place, saw ${placeRows[0].reason}.`);
+  assert(placeRows[0].order_id === placeOrderId, "place ledger order_id mismatch.");
+  assert(
+    placeRows[0].actor === ledgerAuth.user.id || placeRows[0].actor === "guest",
+    `place ledger actor unexpected: ${placeRows[0].actor}.`,
+  );
+  const { data: stockAfterPlace } = await admin.from("products").select("stock").eq("id", stockLedgerProductId).single();
+  assert(
+    stockAfterPlace.stock === stockLedgerStartStock - stockLedgerQty,
+    `place should deduct stock, saw ${stockAfterPlace.stock}.`,
+  );
+
+  // RLS: anon / non-admin cannot read or mutate; admin can SELECT but not mutate.
+  const anonLedgerClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: anonLedgerSelect, error: anonLedgerSelectError } = await anonLedgerClient
+    .from("stock_ledger")
+    .select("id")
+    .eq("order_id", placeOrderId);
+  assert(
+    anonLedgerSelectError || (anonLedgerSelect ?? []).length === 0,
+    "Anonymous visitors can SELECT stock_ledger.",
+  );
+  const anonLedgerInsert = await anonLedgerClient.from("stock_ledger").insert({
+    product_id: stockLedgerProductId,
+    delta: -1,
+    reason: "adjust",
+    order_id: null,
+    actor: "anon",
+  });
+  assert(anonLedgerInsert.error, "Anonymous visitors can INSERT stock_ledger.");
+  const anonLedgerUpdate = await anonLedgerClient
+    .from("stock_ledger")
+    .update({ delta: -99 })
+    .eq("id", placeRows[0].id)
+    .select("id");
+  assert(
+    anonLedgerUpdate.error || (anonLedgerUpdate.data ?? []).length === 0,
+    "Anonymous visitors can UPDATE stock_ledger.",
+  );
+  const anonLedgerDelete = await anonLedgerClient
+    .from("stock_ledger")
+    .delete()
+    .eq("id", placeRows[0].id)
+    .select("id");
+  assert(
+    anonLedgerDelete.error || (anonLedgerDelete.data ?? []).length === 0,
+    "Anonymous visitors can DELETE stock_ledger.",
+  );
+
+  const { data: buyerLedgerSelect, error: buyerLedgerSelectError } = await ledgerBuyer
+    .from("stock_ledger")
+    .select("id")
+    .eq("order_id", placeOrderId);
+  assert(
+    buyerLedgerSelectError || (buyerLedgerSelect ?? []).length === 0,
+    "A non-admin customer can SELECT stock_ledger.",
+  );
+  const buyerLedgerInsert = await ledgerBuyer.from("stock_ledger").insert({
+    product_id: stockLedgerProductId,
+    delta: -1,
+    reason: "adjust",
+    order_id: null,
+    actor: "buyer",
+  });
+  assert(buyerLedgerInsert.error, "A non-admin customer can INSERT stock_ledger.");
+  const buyerLedgerUpdate = await ledgerBuyer
+    .from("stock_ledger")
+    .update({ delta: -99 })
+    .eq("id", placeRows[0].id)
+    .select("id");
+  assert(
+    buyerLedgerUpdate.error || (buyerLedgerUpdate.data ?? []).length === 0,
+    "A non-admin customer can UPDATE stock_ledger.",
+  );
+  const buyerLedgerDelete = await ledgerBuyer
+    .from("stock_ledger")
+    .delete()
+    .eq("id", placeRows[0].id)
+    .select("id");
+  assert(
+    buyerLedgerDelete.error || (buyerLedgerDelete.data ?? []).length === 0,
+    "A non-admin customer can DELETE stock_ledger.",
+  );
+
+  const { data: adminLedgerSelect, error: adminLedgerSelectError } = await other
+    .from("stock_ledger")
+    .select("id, product_id, delta, reason, order_id")
+    .eq("order_id", placeOrderId);
+  assert(
+    !adminLedgerSelectError && (adminLedgerSelect ?? []).some((row) => row.id === placeRows[0].id),
+    adminLedgerSelectError?.message ?? "Admin could not SELECT stock_ledger.",
+  );
+  const adminLedgerInsert = await other.from("stock_ledger").insert({
+    product_id: stockLedgerProductId,
+    delta: -1,
+    reason: "adjust",
+    order_id: null,
+    actor: "admin-client",
+  });
+  assert(adminLedgerInsert.error, "Admin direct INSERT on stock_ledger must be denied.");
+  const adminLedgerUpdate = await other
+    .from("stock_ledger")
+    .update({ delta: -99 })
+    .eq("id", placeRows[0].id)
+    .select("id");
+  assert(
+    adminLedgerUpdate.error || (adminLedgerUpdate.data ?? []).length === 0,
+    "Admin direct UPDATE on stock_ledger must be denied.",
+  );
+  const adminLedgerDelete = await other
+    .from("stock_ledger")
+    .delete()
+    .eq("id", placeRows[0].id)
+    .select("id");
+  assert(
+    adminLedgerDelete.error || (adminLedgerDelete.data ?? []).length === 0,
+    "Admin direct DELETE on stock_ledger must be denied.",
+  );
+  const { data: placeRowAfterClientMutations } = await admin
+    .from("stock_ledger")
+    .select("id, delta")
+    .eq("id", placeRows[0].id)
+    .maybeSingle();
+  assert(
+    placeRowAfterClientMutations?.id === placeRows[0].id && placeRowAfterClientMutations.delta === -stockLedgerQty,
+    "Client mutation attempts changed a place ledger row.",
+  );
+
+  // Append-only: BEFORE UPDATE rejects every mutation (including service-role/SQL),
+  // except the orders ON DELETE SET NULL carve-out exercised below.
+  // Direct DELETE is revoked for anon/authenticated clients above; product ON DELETE
+  // CASCADE still removes ledger rows (no BEFORE DELETE trigger — by design).
+  pgMustFail(
+    `UPDATE public.stock_ledger SET delta = -1 WHERE id = '${placeRows[0].id}'`,
+    "stock_ledger is append-only",
+  );
+  pgMustFail(
+    `UPDATE public.stock_ledger SET order_id = NULL WHERE id = '${placeRows[0].id}'`,
+    "stock_ledger is append-only",
+  );
+  pgMustFail(
+    `UPDATE public.stock_ledger SET actor = 'tampered' WHERE id = '${placeRows[0].id}'`,
+    "stock_ledger is append-only",
+  );
+  const serviceLedgerUpdate = await admin
+    .from("stock_ledger")
+    .update({ actor: "tampered" })
+    .eq("id", placeRows[0].id)
+    .select("id");
+  assert(
+    serviceLedgerUpdate.error || (serviceLedgerUpdate.data ?? []).length === 0,
+    "Service-role UPDATE on stock_ledger must be blocked by the append-only trigger.",
+  );
+  if (serviceLedgerUpdate.error) {
+    assert(
+      String(serviceLedgerUpdate.error.message).toLowerCase().includes("append-only"),
+      `Service-role UPDATE error unexpected: ${serviceLedgerUpdate.error.message}`,
+    );
+  }
+  const { data: placeRowAfterSqlMutations } = await admin
+    .from("stock_ledger")
+    .select("id, delta, actor")
+    .eq("id", placeRows[0].id)
+    .single();
+  assert(
+    placeRowAfterSqlMutations?.delta === -stockLedgerQty &&
+      placeRowAfterSqlMutations.actor === placeRows[0].actor,
+    "Append-only UPDATE attempts changed the place ledger row.",
+  );
+
+  // Mover 2: cancel_order writes exact cancel row(s).
+  const { error: cancelLedgerError } = await ledgerBuyer.rpc("cancel_order", { p_order: placeOrderId });
+  assert(!cancelLedgerError, cancelLedgerError?.message ?? "cancel_order failed for stock_ledger fixture.");
+  const cancelRows = await ledgerRowsForOrder(placeOrderId);
+  const cancelOnly = cancelRows.filter((row) => row.reason === "cancel");
+  assert(cancelOnly.length === 1, `cancel_order should write 1 cancel row, saw ${cancelOnly.length}.`);
+  assert(cancelOnly[0].product_id === stockLedgerProductId, "cancel ledger product_id mismatch.");
+  assert(cancelOnly[0].delta === stockLedgerQty, `cancel ledger delta should be ${stockLedgerQty}, saw ${cancelOnly[0].delta}.`);
+  assert(cancelOnly[0].order_id === placeOrderId, "cancel ledger order_id mismatch.");
+  assert(
+    cancelOnly[0].actor === ledgerAuth.user.id || cancelOnly[0].actor === "system",
+    `cancel ledger actor unexpected: ${cancelOnly[0].actor}.`,
+  );
+  const { data: stockAfterCancel } = await admin.from("products").select("stock").eq("id", stockLedgerProductId).single();
+  assert(
+    stockAfterCancel.stock === stockLedgerStartStock,
+    `cancel should restore stock to ${stockLedgerStartStock}, saw ${stockAfterCancel.stock}.`,
+  );
+
+  // Narrow ON DELETE SET NULL carve-out on order_id.
+  const setNullOrderId = await placeStockLedgerOrder("set-null");
+  const setNullPlaceRows = await ledgerRowsForOrder(setNullOrderId);
+  assert(setNullPlaceRows.length === 1, "set-null fixture missing place ledger row.");
+  const setNullLedgerId = setNullPlaceRows[0].id;
+  const setNullSnapshot = { ...setNullPlaceRows[0] };
+  pgMustFail(
+    `UPDATE public.stock_ledger SET order_id = NULL WHERE id = '${setNullLedgerId}'`,
+    "stock_ledger is append-only",
+  );
+  pgMustFail(
+    `UPDATE public.stock_ledger SET reason = 'adjust' WHERE id = '${setNullLedgerId}'`,
+    "stock_ledger is append-only",
+  );
+  const { error: deleteOrderForSetNullError } = await admin.from("orders").delete().eq("id", setNullOrderId);
+  assert(!deleteOrderForSetNullError, deleteOrderForSetNullError?.message ?? "Deleting order for SET NULL carve-out failed.");
+  const { data: setNullAfterDelete, error: setNullAfterDeleteError } = await admin
+    .from("stock_ledger")
+    .select("id, product_id, delta, reason, order_id, actor, created_at")
+    .eq("id", setNullLedgerId)
+    .single();
+  assert(!setNullAfterDeleteError && setNullAfterDelete, setNullAfterDeleteError?.message ?? "Ledger row missing after order delete.");
+  assert(setNullAfterDelete.order_id == null, "order delete must SET NULL stock_ledger.order_id.");
+  assert(setNullAfterDelete.product_id === setNullSnapshot.product_id, "SET NULL carve-out changed product_id.");
+  assert(setNullAfterDelete.delta === setNullSnapshot.delta, "SET NULL carve-out changed delta.");
+  assert(setNullAfterDelete.reason === setNullSnapshot.reason, "SET NULL carve-out changed reason.");
+  assert(setNullAfterDelete.actor === setNullSnapshot.actor, "SET NULL carve-out changed actor.");
+  assert(
+    new Date(setNullAfterDelete.created_at).getTime() === new Date(setNullSnapshot.created_at).getTime(),
+    "SET NULL carve-out changed created_at.",
+  );
+  // After order_id is already null, further mutation still raises.
+  pgMustFail(
+    `UPDATE public.stock_ledger SET delta = ${setNullSnapshot.delta - 1} WHERE id = '${setNullLedgerId}'`,
+    "stock_ledger is append-only",
+  );
+
+  // Restore stock after the deleted (un-cancelled) place that SET NULL left deducted.
+  await admin.from("products").update({ stock: stockLedgerStartStock }).eq("id", stockLedgerProductId);
+
+  // Mover 3: expire_stale_orders writes exact expire row(s).
+  const expireOrderId = await placeStockLedgerOrder("expire");
+  await admin
+    .from("orders")
+    .update({ created_at: new Date(Date.now() - 31 * 60 * 1000).toISOString() })
+    .eq("id", expireOrderId);
+  const { data: stockBeforeExpire } = await admin.from("products").select("stock").eq("id", stockLedgerProductId).single();
+  const { error: expireLedgerError } = await admin.rpc("expire_stale_orders");
+  assert(!expireLedgerError, expireLedgerError?.message ?? "expire_stale_orders failed for stock_ledger fixture.");
+  const expireRows = await ledgerRowsForOrder(expireOrderId);
+  const expireOnly = expireRows.filter((row) => row.reason === "expire");
+  assert(expireOnly.length === 1, `expire_stale_orders should write 1 expire row, saw ${expireOnly.length}.`);
+  assert(expireOnly[0].product_id === stockLedgerProductId, "expire ledger product_id mismatch.");
+  assert(expireOnly[0].delta === stockLedgerQty, `expire ledger delta should be ${stockLedgerQty}, saw ${expireOnly[0].delta}.`);
+  assert(expireOnly[0].order_id === expireOrderId, "expire ledger order_id mismatch.");
+  assert(expireOnly[0].actor === "cron", `expire ledger actor should be cron, saw ${expireOnly[0].actor}.`);
+  const { data: stockAfterExpire } = await admin.from("products").select("stock").eq("id", stockLedgerProductId).single();
+  assert(
+    stockAfterExpire.stock === stockBeforeExpire.stock + stockLedgerQty,
+    `expire should restore ${stockLedgerQty} units, was ${stockBeforeExpire.stock}, now ${stockAfterExpire.stock}.`,
+  );
+  const { data: expiredOrderRow } = await admin.from("orders").select("status").eq("id", expireOrderId).single();
+  assert(expiredOrderRow?.status === "expired", `expire fixture status should be expired, saw ${expiredOrderRow?.status}.`);
+
+  // Mover 4: mark_order_returned writes exact return row(s).
+  const returnOrderId = await placeStockLedgerOrder("return");
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", returnOrderId);
+  await admin.from("shipments").upsert({
+    order_id: returnOrderId,
+    provider: "shiprocket",
+    status: "delivered",
+    awb: `LEDGER-AWB-${stamp}`,
+    updated_at: new Date().toISOString(),
+  });
+  const { data: stockBeforeReturnLedger } = await admin
+    .from("products")
+    .select("stock")
+    .eq("id", stockLedgerProductId)
+    .single();
+  const returnRpc = await other.rpc("mark_order_returned", { p_order: returnOrderId });
+  assert(!returnRpc.error, returnRpc.error?.message ?? "mark_order_returned failed for stock_ledger fixture.");
+  const returnRows = await ledgerRowsForOrder(returnOrderId);
+  const returnOnly = returnRows.filter((row) => row.reason === "return");
+  assert(returnOnly.length === 1, `mark_order_returned should write 1 return row, saw ${returnOnly.length}.`);
+  assert(returnOnly[0].product_id === stockLedgerProductId, "return ledger product_id mismatch.");
+  assert(returnOnly[0].delta === stockLedgerQty, `return ledger delta should be ${stockLedgerQty}, saw ${returnOnly[0].delta}.`);
+  assert(returnOnly[0].order_id === returnOrderId, "return ledger order_id mismatch.");
+  assert(
+    returnOnly[0].actor === created[1] || returnOnly[0].actor === "admin",
+    `return ledger actor unexpected: ${returnOnly[0].actor}.`,
+  );
+  const { data: stockAfterReturnLedger } = await admin
+    .from("products")
+    .select("stock")
+    .eq("id", stockLedgerProductId)
+    .single();
+  assert(
+    stockAfterReturnLedger.stock === stockBeforeReturnLedger.stock + stockLedgerQty,
+    `return should restore ${stockLedgerQty} units, was ${stockBeforeReturnLedger.stock}, now ${stockAfterReturnLedger.stock}.`,
+  );
+
+  // Mover 5: admin_adjust_product_stock writes exact adjust row (order_id null).
+  const { data: stockBeforeAdjust } = await admin.from("products").select("stock").eq("id", stockLedgerProductId).single();
+  const adjustNewStock = stockBeforeAdjust.stock + 3;
+  const { data: adjustResult, error: adjustError } = await other.rpc("admin_adjust_product_stock", {
+    p_product_id: stockLedgerProductId,
+    p_new_stock: adjustNewStock,
+    p_reason: "adjust",
+  });
+  assert(!adjustError, adjustError?.message ?? "admin_adjust_product_stock failed.");
+  assert(adjustResult?.delta === 3, `adjust RPC delta should be 3, saw ${JSON.stringify(adjustResult)}.`);
+  assert(adjustResult?.old_stock === stockBeforeAdjust.stock, "adjust RPC old_stock mismatch.");
+  assert(adjustResult?.new_stock === adjustNewStock, "adjust RPC new_stock mismatch.");
+  const { data: adjustRows, error: adjustRowsError } = await admin
+    .from("stock_ledger")
+    .select("id, product_id, delta, reason, order_id, actor")
+    .eq("product_id", stockLedgerProductId)
+    .eq("reason", "adjust")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  assert(!adjustRowsError && (adjustRows ?? []).length === 1, adjustRowsError?.message ?? "adjust ledger row missing.");
+  assert(adjustRows[0].delta === 3, `adjust ledger delta should be 3, saw ${adjustRows[0].delta}.`);
+  assert(adjustRows[0].order_id == null, "adjust ledger order_id must be null.");
+  assert(
+    adjustRows[0].actor === created[1] || adjustRows[0].actor === "admin",
+    `adjust ledger actor unexpected: ${adjustRows[0].actor}.`,
+  );
+  const { data: stockAfterAdjust } = await admin.from("products").select("stock").eq("id", stockLedgerProductId).single();
+  assert(stockAfterAdjust.stock === adjustNewStock, `adjust should set stock to ${adjustNewStock}, saw ${stockAfterAdjust.stock}.`);
+
+  // Zero-delta adjust writes no ledger row.
+  const { data: zeroAdjust, error: zeroAdjustError } = await other.rpc("admin_adjust_product_stock", {
+    p_product_id: stockLedgerProductId,
+    p_new_stock: adjustNewStock,
+    p_reason: "adjust",
+  });
+  assert(!zeroAdjustError, zeroAdjustError?.message ?? "zero-delta admin_adjust_product_stock failed.");
+  assert(zeroAdjust?.delta === 0, `zero-delta adjust should return delta 0, saw ${JSON.stringify(zeroAdjust)}.`);
+  const { data: adjustRowsAfterZero, error: adjustRowsAfterZeroError } = await admin
+    .from("stock_ledger")
+    .select("id")
+    .eq("product_id", stockLedgerProductId)
+    .eq("reason", "adjust");
+  assert(!adjustRowsAfterZeroError, adjustRowsAfterZeroError?.message ?? "Could not recount adjust rows.");
+  assert(
+    (adjustRowsAfterZero ?? []).length === 1,
+    `zero-delta adjust must not write another ledger row, saw ${(adjustRowsAfterZero ?? []).length}.`,
+  );
+
+  // Cleanup stock_ledger fixtures before demote (orders cascade via created[] later; product CASCADE clears ledger).
+  await admin.from("shipments").delete().eq("order_id", returnOrderId);
+  await admin.from("orders").delete().eq("user_id", ledgerAuth.user.id);
+  await admin.from("products").delete().eq("id", stockLedgerProductId);
+  const { data: leftoverLedger } = await admin
+    .from("stock_ledger")
+    .select("id")
+    .eq("product_id", stockLedgerProductId);
+  assert((leftoverLedger ?? []).length === 0, "stock_ledger rows remained after product delete.");
+
+  // Phase 3 PR 3E.2: bulk-catalog — RLS deny non-admin bulk stock/status; admin bulk reason + selected-only.
+  const bulkSelectedId = "b9999999-9999-4999-8999-999999999991";
+  const bulkSiblingId = "b9999999-9999-4999-8999-999999999992";
+  const bulkSelectedSlug = `bulk-selected-${stamp}`;
+  const bulkSiblingSlug = `bulk-sibling-${stamp}`;
+  const bulkStartStock = 12;
+  const bulkTargetStock = 20;
+
+  const { error: bulkSelectedInsertError } = await admin.from("products").insert({
+    ...productRow,
+    id: bulkSelectedId,
+    name: "Bulk Catalog Selected",
+    slug: bulkSelectedSlug,
+    price_cents: 2100,
+    stock: bulkStartStock,
+    published: false,
+  });
+  assert(!bulkSelectedInsertError, bulkSelectedInsertError?.message ?? "Could not insert bulk selected fixture.");
+  const { error: bulkSiblingInsertError } = await admin.from("products").insert({
+    ...productRow,
+    id: bulkSiblingId,
+    name: "Bulk Catalog Sibling",
+    slug: bulkSiblingSlug,
+    price_cents: 2200,
+    stock: bulkStartStock,
+    published: false,
+  });
+  assert(!bulkSiblingInsertError, bulkSiblingInsertError?.message ?? "Could not insert bulk sibling fixture.");
+
+  const bulkAnon = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  // Non-admin customer denied: admin_adjust_product_stock reason=bulk.
+  const customerBulkRpc = await buyer.rpc("admin_adjust_product_stock", {
+    p_product_id: bulkSelectedId,
+    p_new_stock: bulkTargetStock,
+    p_reason: "bulk",
+  });
+  assert(customerBulkRpc.error, "Authenticated customer can call admin_adjust_product_stock with reason bulk.");
+  assert(
+    String(customerBulkRpc.error.message).toLowerCase().includes("insufficient_privilege") ||
+      String(customerBulkRpc.error.message).toLowerCase().includes("42501") ||
+      String(customerBulkRpc.error.code ?? "").includes("42501"),
+    `Customer bulk RPC error unexpected: ${customerBulkRpc.error.message}`,
+  );
+
+  // Anonymous denied: admin_adjust_product_stock reason=bulk.
+  const anonBulkRpc = await bulkAnon.rpc("admin_adjust_product_stock", {
+    p_product_id: bulkSelectedId,
+    p_new_stock: bulkTargetStock,
+    p_reason: "bulk",
+  });
+  assert(anonBulkRpc.error, "Anonymous visitors can call admin_adjust_product_stock with reason bulk.");
+
+  // Non-admin customer denied: bulk update products.published via RLS.
+  const customerBulkPublish = await buyer
+    .from("products")
+    .update({ published: true })
+    .in("id", [bulkSelectedId])
+    .select("id");
+  assert(
+    customerBulkPublish.error || (customerBulkPublish.data ?? []).length === 0,
+    "Authenticated customer can bulk-update products.published.",
+  );
+  const anonBulkPublish = await bulkAnon
+    .from("products")
+    .update({ published: true })
+    .in("id", [bulkSelectedId])
+    .select("id");
+  assert(
+    anonBulkPublish.error || (anonBulkPublish.data ?? []).length === 0,
+    "Anonymous visitors can bulk-update products.published.",
+  );
+  const { data: bulkAfterDeniedPublish } = await admin
+    .from("products")
+    .select("id, published, stock")
+    .in("id", [bulkSelectedId, bulkSiblingId])
+    .order("id", { ascending: true });
+  assert((bulkAfterDeniedPublish ?? []).length === 2, "Bulk fixtures missing after denied publish attempts.");
+  for (const row of bulkAfterDeniedPublish) {
+    assert(row.published === false, `Denied publish mutated published for ${row.id}.`);
+    assert(row.stock === bulkStartStock, `Denied bulk RPC mutated stock for ${row.id}.`);
+  }
+
+  // Admin bulk stock adjust: updates products.stock + stock_ledger reason=bulk with accurate delta/before/after/actor.
+  const { data: bulkAdjustResult, error: bulkAdjustError } = await other.rpc("admin_adjust_product_stock", {
+    p_product_id: bulkSelectedId,
+    p_new_stock: bulkTargetStock,
+    p_reason: "bulk",
+  });
+  assert(!bulkAdjustError, bulkAdjustError?.message ?? "Admin bulk admin_adjust_product_stock failed.");
+  assert(
+    bulkAdjustResult?.old_stock === bulkStartStock,
+    `bulk RPC old_stock (before) should be ${bulkStartStock}, saw ${JSON.stringify(bulkAdjustResult)}.`,
+  );
+  assert(
+    bulkAdjustResult?.new_stock === bulkTargetStock,
+    `bulk RPC new_stock (after) should be ${bulkTargetStock}, saw ${JSON.stringify(bulkAdjustResult)}.`,
+  );
+  assert(
+    bulkAdjustResult?.delta === bulkTargetStock - bulkStartStock,
+    `bulk RPC delta should be ${bulkTargetStock - bulkStartStock}, saw ${JSON.stringify(bulkAdjustResult)}.`,
+  );
+  const { data: bulkStockRow } = await admin.from("products").select("stock").eq("id", bulkSelectedId).single();
+  assert(
+    bulkStockRow?.stock === bulkTargetStock,
+    `Admin bulk adjust should set stock to ${bulkTargetStock}, saw ${bulkStockRow?.stock}.`,
+  );
+  const { data: bulkLedgerRows, error: bulkLedgerRowsError } = await admin
+    .from("stock_ledger")
+    .select("id, product_id, delta, reason, order_id, actor")
+    .eq("product_id", bulkSelectedId)
+    .eq("reason", "bulk")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  assert(!bulkLedgerRowsError && (bulkLedgerRows ?? []).length === 1, bulkLedgerRowsError?.message ?? "bulk ledger row missing.");
+  assert(bulkLedgerRows[0].delta === bulkTargetStock - bulkStartStock, `bulk ledger delta mismatch: ${bulkLedgerRows[0].delta}.`);
+  assert(bulkLedgerRows[0].order_id == null, "bulk ledger order_id must be null.");
+  assert(
+    bulkLedgerRows[0].actor === created[1] || bulkLedgerRows[0].actor === "admin",
+    `bulk ledger actor (actor_user_id) unexpected: ${bulkLedgerRows[0].actor}.`,
+  );
+  const { data: siblingStockUnchanged } = await admin.from("products").select("stock").eq("id", bulkSiblingId).single();
+  assert(
+    siblingStockUnchanged?.stock === bulkStartStock,
+    `Sibling stock must stay ${bulkStartStock} after selected-only bulk adjust, saw ${siblingStockUnchanged?.stock}.`,
+  );
+
+  // Zero-delta bulk writes no additional ledger row.
+  const { data: zeroBulk, error: zeroBulkError } = await other.rpc("admin_adjust_product_stock", {
+    p_product_id: bulkSelectedId,
+    p_new_stock: bulkTargetStock,
+    p_reason: "bulk",
+  });
+  assert(!zeroBulkError, zeroBulkError?.message ?? "zero-delta bulk adjust failed.");
+  assert(zeroBulk?.delta === 0, `zero-delta bulk should return delta 0, saw ${JSON.stringify(zeroBulk)}.`);
+  const { data: bulkLedgerAfterZero, error: bulkLedgerAfterZeroError } = await admin
+    .from("stock_ledger")
+    .select("id")
+    .eq("product_id", bulkSelectedId)
+    .eq("reason", "bulk");
+  assert(!bulkLedgerAfterZeroError, bulkLedgerAfterZeroError?.message ?? "Could not recount bulk ledger rows.");
+  assert(
+    (bulkLedgerAfterZero ?? []).length === 1,
+    `zero-delta bulk must not write another ledger row, saw ${(bulkLedgerAfterZero ?? []).length}.`,
+  );
+
+  // Admin bulk status (published) updates selected fixture only; sibling untouched.
+  const adminBulkPublish = await other
+    .from("products")
+    .update({ published: true })
+    .in("id", [bulkSelectedId])
+    .select("id, published");
+  assert(!adminBulkPublish.error, adminBulkPublish.error?.message ?? "Admin bulk publish failed.");
+  assert(
+    (adminBulkPublish.data ?? []).length === 1 && adminBulkPublish.data[0].id === bulkSelectedId,
+    `Admin bulk publish should touch only selected id, saw ${JSON.stringify(adminBulkPublish.data)}.`,
+  );
+  const { data: bulkStatusRows } = await admin
+    .from("products")
+    .select("id, published")
+    .in("id", [bulkSelectedId, bulkSiblingId]);
+  const selectedStatus = (bulkStatusRows ?? []).find((row) => row.id === bulkSelectedId);
+  const siblingStatus = (bulkStatusRows ?? []).find((row) => row.id === bulkSiblingId);
+  assert(selectedStatus?.published === true, "Selected fixture should be published after admin bulk update.");
+  assert(siblingStatus?.published === false, "Sibling fixture must remain unpublished after selected-only bulk publish.");
+
+  // Negative resulting stock rejected by DB RPC.
+  const negativeBulk = await other.rpc("admin_adjust_product_stock", {
+    p_product_id: bulkSelectedId,
+    p_new_stock: -1,
+    p_reason: "bulk",
+  });
+  assert(negativeBulk.error, "Admin bulk adjust accepted negative stock.");
+  assert(
+    String(negativeBulk.error.message).toLowerCase().includes("negative"),
+    `Negative bulk stock error unexpected: ${negativeBulk.error.message}`,
+  );
+  const { data: stockAfterNegative } = await admin.from("products").select("stock").eq("id", bulkSelectedId).single();
+  assert(
+    stockAfterNegative?.stock === bulkTargetStock,
+    `Negative bulk attempt must leave stock at ${bulkTargetStock}, saw ${stockAfterNegative?.stock}.`,
+  );
+
+  // Cleanup bulk-catalog fixtures (product CASCADE clears ledger rows).
+  await admin.from("products").delete().in("id", [bulkSelectedId, bulkSiblingId]);
+  const { data: leftoverBulkLedger } = await admin
+    .from("stock_ledger")
+    .select("id")
+    .in("product_id", [bulkSelectedId, bulkSiblingId]);
+  assert((leftoverBulkLedger ?? []).length === 0, "bulk stock_ledger rows remained after product delete.");
+  const { data: leftoverBulkProducts } = await admin
+    .from("products")
+    .select("id")
+    .in("id", [bulkSelectedId, bulkSiblingId]);
+  assert((leftoverBulkProducts ?? []).length === 0, "bulk fixture products remained after cleanup.");
+
+  // =============================================================================
+  // Phase 3 PR 3E.3: discount_codes — signature, RLS, quote/place matrix, idempotency
+  // =============================================================================
+  const placeOrder9Fn =
+    "public.place_order(text, text, text, text, text, text, text, text, text)";
+  const quoteAmounts4Fn = "public.quote_amounts(integer, text, uuid, text)";
+
+  assert(
+    pgScalar(`
+      SELECT COUNT(*)::text
+      FROM pg_proc
+      WHERE oid = '${placeOrder9Fn}'::regprocedure
+    `) === "1",
+    "Expected exactly one public.place_order(9-arg) overload via regprocedure.",
+  );
+  assert(
+    pgScalar(`
+      SELECT COUNT(*)::text
+      FROM pg_proc
+      WHERE proname = 'place_order'
+        AND pronamespace = 'public'::regnamespace
+    `) === "1",
+    "Expected zero leftover place_order overloads (count(*) = 1).",
+  );
+  assert(
+    pgScalar(`
+      SELECT pronargs::text
+      FROM pg_proc
+      WHERE oid = '${placeOrder9Fn}'::regprocedure
+    `) === "9",
+    "place_order must have 9 arguments (p_discount_code text default null).",
+  );
+  assert(
+    pgScalar(`
+      SELECT COUNT(*)::text
+      FROM pg_proc
+      WHERE oid = '${quoteAmounts4Fn}'::regprocedure
+    `) === "1",
+    "Expected exactly one public.quote_amounts(integer, text, uuid, text) overload.",
+  );
+  assert(
+    pgScalar(`
+      SELECT COUNT(*)::text
+      FROM pg_proc
+      WHERE proname = 'quote_amounts'
+        AND pronamespace = 'public'::regnamespace
+    `) === "1",
+    "Expected zero leftover quote_amounts overloads (count(*) = 1).",
+  );
+
+  for (const [label, fnSignature, authMayExecute] of [
+    ["place_order", placeOrder9Fn, true],
+    ["quote_amounts", quoteAmounts4Fn, false],
+  ]) {
+    const prosecdef = pgScalar(`
+      SELECT prosecdef::text
+      FROM pg_proc
+      WHERE oid = '${fnSignature}'::regprocedure
+    `);
+    assert(
+      prosecdef === "t" || prosecdef === "true",
+      `${label} must be SECURITY DEFINER, saw '${prosecdef}'.`,
+    );
+    const searchPath = pgScalar(`
+      SELECT coalesce(array_to_string(proconfig, ','), '')
+      FROM pg_proc
+      WHERE oid = '${fnSignature}'::regprocedure
+    `);
+    assert(
+      searchPath.toLowerCase().includes("search_path=public") ||
+        searchPath.toLowerCase().includes("search_path = public"),
+      `${label} must pin search_path, saw '${searchPath}'.`,
+    );
+    const publicExec = pgScalar(`
+      SELECT has_function_privilege('public', '${fnSignature}', 'EXECUTE')::text
+    `);
+    assert(
+      publicExec === "f" || publicExec === "false",
+      `PUBLIC must not EXECUTE ${label}, saw '${publicExec}'.`,
+    );
+    const anonExec = pgScalar(`
+      SELECT has_function_privilege('anon', '${fnSignature}', 'EXECUTE')::text
+    `);
+    assert(
+      anonExec === "f" || anonExec === "false",
+      `anon must not EXECUTE ${label}, saw '${anonExec}'.`,
+    );
+    const authExec = pgScalar(`
+      SELECT has_function_privilege('authenticated', '${fnSignature}', 'EXECUTE')::text
+    `);
+    if (authMayExecute) {
+      assert(
+        authExec === "t" || authExec === "true",
+        `authenticated must EXECUTE ${label}, saw '${authExec}'.`,
+      );
+    } else {
+      assert(
+        authExec === "f" || authExec === "false",
+        `authenticated must not EXECUTE ${label}, saw '${authExec}'.`,
+      );
+    }
+  }
+
+  const discountStamp = Date.now();
+  const discountCodesCreated = [];
+  const discountBuyerEmail = `disc.buyer.${discountStamp}@earthhitta.test`;
+  const discountPassword = "ritual-test-pass";
+  let discountBuyerUserId = null;
+  let discountBuyer = null;
+  let discountCart = null;
+
+  try {
+    const { data: discAuth, error: discAuthError } = await admin.auth.admin.createUser({
+      email: discountBuyerEmail,
+      password: discountPassword,
+      email_confirm: true,
+      user_metadata: { full_name: "Discount Fixture Buyer" },
+    });
+    assert(!discAuthError && discAuth?.user, discAuthError?.message ?? "Could not create discount fixture buyer.");
+    discountBuyerUserId = discAuth.user.id;
+    created.push(discountBuyerUserId);
+
+    discountBuyer = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+    const discSignIn = await discountBuyer.auth.signInWithPassword({
+      email: discountBuyerEmail,
+      password: discountPassword,
+    });
+    assert(!discSignIn.error, discSignIn.error?.message ?? "Discount fixture buyer could not sign in.");
+    const { data: discCartRow, error: discCartError } = await discountBuyer.from("carts").select("id").single();
+    assert(!discCartError && discCartRow, "Discount fixture buyer did not receive a bag.");
+    discountCart = discCartRow;
+
+    const discountAddress = {
+      p_full_name: "Discount Fixture",
+      p_line1: "12 Promo Lane",
+      p_city: "Kochi",
+      p_region: "KL",
+      p_postal_code: "682001",
+      p_country: "IN",
+    };
+
+    const anonDiscount = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+
+    async function insertDiscountCode(row) {
+      const { data, error } = await admin.from("discount_codes").insert(row).select("id, code, used_count").single();
+      assert(!error && data, error?.message ?? `Could not insert discount code ${row.code}.`);
+      discountCodesCreated.push(data.id);
+      return data;
+    }
+
+    async function quoteViaSql(subtotal, code = null, userId = null, email = null) {
+      const codeSql = code == null ? "NULL" : `'${String(code).replace(/'/g, "''")}'`;
+      const userSql = userId == null ? "NULL" : `'${userId}'::uuid`;
+      const emailSql = email == null ? "NULL" : `'${String(email).replace(/'/g, "''")}'`;
+      const raw = pgScalar(`
+        SELECT row_to_json(q)::text
+        FROM public.quote_amounts(${Number(subtotal)}, ${codeSql}, ${userSql}, ${emailSql}) q
+      `);
+      assert(raw, `quote_amounts returned empty for subtotal=${subtotal} code=${code}.`);
+      return JSON.parse(raw);
+    }
+
+    function quoteMustFail(subtotal, code, needle) {
+      pgMustFail(
+        `SELECT * FROM public.quote_amounts(${Number(subtotal)}, '${String(code).replace(/'/g, "''")}', NULL, NULL)`,
+        needle,
+      );
+    }
+
+    async function placeDiscountOrder(keySuffix, code, quantity = 7) {
+      await admin.from("order_attempts").delete().eq("user_id", discountBuyerUserId);
+      await admin.from("products").update({ stock: startingStock + 50 }).eq("id", productId);
+      await discountBuyer.from("cart_items").delete().eq("cart_id", discountCart.id);
+      await discountBuyer.from("cart_items").insert({
+        cart_id: discountCart.id,
+        product_id: productId,
+        quantity,
+      });
+      const args = {
+        ...discountAddress,
+        p_phone: "9000000088",
+        p_idempotency_key: `p3-3e3-${discountStamp}-${keySuffix}`,
+      };
+      if (code != null) {
+        args.p_discount_code = code;
+      }
+      return discountBuyer.rpc("place_order", args);
+    }
+
+    // --- Admin-only RLS: discount_codes + discount_redemptions -----------------
+    const rlsProbe = await insertDiscountCode({
+      code: `RLS${discountStamp}`,
+      discount_type: "percent",
+      discount_value: 5,
+      active: true,
+    });
+
+    function anonPermissionDenied(result, label) {
+      const message = String(result.error?.message ?? "");
+      const code = String(result.error?.code ?? "");
+      assert(result.error, `${label} must fail closed for anon (REVOKE ALL).`);
+      assert(
+        /permission denied/i.test(message) || code === "42501",
+        `${label} expected permission denied / 42501, saw message='${message}' code='${code}'.`,
+      );
+      assert((result.data ?? []).length === 0, `${label} must return no rows for anon.`);
+    }
+
+    // Anon: REVOKE ALL on discount_codes / discount_redemptions — SELECT is permission denied, not empty RLS.
+    const anonSelectCodes = await anonDiscount.from("discount_codes").select("id").eq("id", rlsProbe.id);
+    anonPermissionDenied(anonSelectCodes, "Anon SELECT discount_codes");
+
+    // Authenticated non-admin: GRANT SELECT exists; admin-only RLS returns zero rows (no grant error).
+    const customerSelectCodes = await discountBuyer.from("discount_codes").select("id").eq("id", rlsProbe.id);
+    assert(!customerSelectCodes.error, customerSelectCodes.error?.message ?? "Non-admin SELECT discount_codes should not grant-fail.");
+    assert((customerSelectCodes.data ?? []).length === 0, "Non-admin customer must not SELECT discount_codes.");
+
+    const anonInsertCodes = await anonDiscount.from("discount_codes").insert({
+      code: `ANON${discountStamp}`,
+      discount_type: "fixed",
+      discount_value: 100,
+    });
+    anonPermissionDenied(anonInsertCodes, "Anon INSERT discount_codes");
+
+    const anonUpdateCodes = await anonDiscount
+      .from("discount_codes")
+      .update({ active: false })
+      .eq("id", rlsProbe.id)
+      .select("id");
+    anonPermissionDenied(anonUpdateCodes, "Anon UPDATE discount_codes");
+
+    const anonDeleteCodes = await anonDiscount.from("discount_codes").delete().eq("id", rlsProbe.id).select("id");
+    anonPermissionDenied(anonDeleteCodes, "Anon DELETE discount_codes");
+
+    const customerInsertCodes = await discountBuyer.from("discount_codes").insert({
+      code: `CUST${discountStamp}`,
+      discount_type: "fixed",
+      discount_value: 100,
+    });
+    assert(customerInsertCodes.error, "Customer INSERT into discount_codes should fail.");
+
+    const customerUpdateCodes = await discountBuyer
+      .from("discount_codes")
+      .update({ active: false })
+      .eq("id", rlsProbe.id)
+      .select("id");
+    assert(
+      customerUpdateCodes.error || (customerUpdateCodes.data ?? []).length === 0,
+      "Customer UPDATE discount_codes should fail closed.",
+    );
+    const { data: rlsStillActive } = await admin.from("discount_codes").select("active").eq("id", rlsProbe.id).single();
+    assert(rlsStillActive?.active === true, "Customer must not flip discount_codes.active.");
+
+    await discountBuyer.from("discount_codes").delete().eq("id", rlsProbe.id);
+    const { data: rlsStillThere } = await admin.from("discount_codes").select("id").eq("id", rlsProbe.id).maybeSingle();
+    assert(rlsStillThere?.id === rlsProbe.id, "Customer DELETE must not remove discount_codes.");
+
+    const anonSelectRedemptions = await anonDiscount.from("discount_redemptions").select("id").limit(1);
+    anonPermissionDenied(anonSelectRedemptions, "Anon SELECT discount_redemptions");
+
+    const anonInsertRedemption = await anonDiscount.from("discount_redemptions").insert({
+      discount_code_id: rlsProbe.id,
+      order_id: "00000000-0000-4000-8000-000000000001",
+      customer_email: discountBuyerEmail,
+      discount_cents: 100,
+    });
+    anonPermissionDenied(anonInsertRedemption, "Anon INSERT discount_redemptions");
+
+    // Authenticated non-admin: GRANT SELECT on redemptions; admin-only RLS returns zero rows.
+    const customerSelectRedemptions = await discountBuyer.from("discount_redemptions").select("id").limit(1);
+    assert(
+      !customerSelectRedemptions.error,
+      customerSelectRedemptions.error?.message ?? "Non-admin SELECT discount_redemptions should not grant-fail.",
+    );
+    assert((customerSelectRedemptions.data ?? []).length === 0, "Customer must not SELECT discount_redemptions.");
+
+    const customerInsertRedemption = await discountBuyer.from("discount_redemptions").insert({
+      discount_code_id: rlsProbe.id,
+      order_id: "00000000-0000-4000-8000-000000000001",
+      customer_email: discountBuyerEmail,
+      discount_cents: 100,
+    });
+    assert(customerInsertRedemption.error, "Customer INSERT into discount_redemptions should fail.");
+
+    // discount_codes_code_charset_chk rejects invalid charsets (must match normalizeDiscountCode).
+    pgMustFail(
+      `INSERT INTO public.discount_codes (code, discount_type, discount_value)
+       VALUES ('BAD CODE', 'fixed', 100)`,
+      "discount_codes_code_charset_chk",
+    );
+    pgMustFail(
+      `INSERT INTO public.discount_codes (code, discount_type, discount_value)
+       VALUES ('SAVE@10', 'fixed', 100)`,
+      "discount_codes_code_charset_chk",
+    );
+    pgMustFail(
+      `INSERT INTO public.discount_codes (code, discount_type, discount_value)
+       VALUES ('SAVE,10', 'fixed', 100)`,
+      "discount_codes_code_charset_chk",
+    );
+    pgMustFail(
+      `INSERT INTO public.discount_codes (code, discount_type, discount_value)
+       VALUES ('-SAVE10', 'fixed', 100)`,
+      "discount_codes_code_charset_chk",
+    );
+    pgMustFail(
+      `INSERT INTO public.discount_codes (code, discount_type, discount_value)
+       VALUES ('X', 'fixed', 100)`,
+      "discount_codes_code_charset_chk",
+    );
+    // Valid charset still inserts.
+    const charsetOk = pgScalar(`
+      INSERT INTO public.discount_codes (code, discount_type, discount_value)
+      VALUES ('OK_${discountStamp}', 'fixed', 100)
+      RETURNING id::text
+    `);
+    assert(charsetOk, "Valid charset code insert should succeed.");
+    discountCodesCreated.push(charsetOk);
+
+    // Admin (other is still promoted) can manage discount_codes and read redemptions.
+    const adminInsertCode = await other
+      .from("discount_codes")
+      .insert({
+        code: `ADM${discountStamp}`,
+        discount_type: "fixed",
+        discount_value: 100,
+        active: true,
+      })
+      .select("id, code")
+      .single();
+    assert(!adminInsertCode.error && adminInsertCode.data, adminInsertCode.error?.message ?? "Admin INSERT discount_codes failed.");
+    discountCodesCreated.push(adminInsertCode.data.id);
+
+    const adminSelectCodes = await other.from("discount_codes").select("id").eq("id", adminInsertCode.data.id).single();
+    assert(!adminSelectCodes.error && adminSelectCodes.data?.id, adminSelectCodes.error?.message ?? "Admin SELECT discount_codes failed.");
+
+    const adminUpdateCode = await other
+      .from("discount_codes")
+      .update({ active: false })
+      .eq("id", adminInsertCode.data.id)
+      .select("id, active")
+      .single();
+    assert(!adminUpdateCode.error && adminUpdateCode.data?.active === false, adminUpdateCode.error?.message ?? "Admin UPDATE discount_codes failed.");
+
+    const adminSelectRedemptions = await other.from("discount_redemptions").select("id").limit(1);
+    assert(!adminSelectRedemptions.error, adminSelectRedemptions.error?.message ?? "Admin SELECT discount_redemptions failed.");
+
+    const adminDeleteCode = await other.from("discount_codes").delete().eq("id", adminInsertCode.data.id);
+    assert(!adminDeleteCode.error, adminDeleteCode.error?.message ?? "Admin DELETE discount_codes failed.");
+    const adminIdx = discountCodesCreated.indexOf(adminInsertCode.data.id);
+    if (adminIdx >= 0) discountCodesCreated.splice(adminIdx, 1);
+
+    // --- Valid percent & fixed via quote_amounts + place_order -----------------
+    // 7 × Mindful Herbal Tea = 22400 paise; shipping 0; tax 0 on local seed settings.
+    const bagSubtotal = 22400;
+
+    const percentCode = await insertDiscountCode({
+      code: `PCT${discountStamp}`,
+      discount_type: "percent",
+      discount_value: 10,
+      active: true,
+    });
+    const percentQuote = await quoteViaSql(bagSubtotal, percentCode.code, discountBuyerUserId, discountBuyerEmail);
+    assert(percentQuote.discount_cents === 2240, `10% of 22400 should be 2240, saw ${percentQuote.discount_cents}.`);
+    assert(percentQuote.total_cents === 20160, `Percent total should be 20160, saw ${percentQuote.total_cents}.`);
+    assert(percentQuote.discount_code === percentCode.code, `Percent quote code mismatch: ${percentQuote.discount_code}.`);
+
+    const { data: percentOrderId, error: percentOrderError } = await placeDiscountOrder("percent", percentCode.code);
+    assert(!percentOrderError && percentOrderId, percentOrderError?.message ?? "Percent place_order failed.");
+    const { data: percentOrder } = await admin
+      .from("orders")
+      .select("discount_code, discount_cents, total_cents, subtotal_cents")
+      .eq("id", percentOrderId)
+      .single();
+    assert(percentOrder?.discount_code === percentCode.code, `orders.discount_code mismatch: ${percentOrder?.discount_code}.`);
+    assert(percentOrder?.discount_cents === percentQuote.discount_cents, `orders.discount_cents ${percentOrder?.discount_cents} != quote ${percentQuote.discount_cents}.`);
+    assert(percentOrder?.total_cents === percentQuote.total_cents, `orders.total_cents ${percentOrder?.total_cents} != quote ${percentQuote.total_cents}.`);
+    assert(percentOrder?.subtotal_cents === bagSubtotal, `orders.subtotal_cents should be ${bagSubtotal}.`);
+
+    const { data: percentRedemptions } = await admin
+      .from("discount_redemptions")
+      .select("id, order_id, discount_cents, discount_code_id")
+      .eq("order_id", percentOrderId);
+    assert((percentRedemptions ?? []).length === 1, `Expected 1 percent redemption, saw ${(percentRedemptions ?? []).length}.`);
+    assert(percentRedemptions[0].discount_code_id === percentCode.id, "Percent redemption code id mismatch.");
+    assert(percentRedemptions[0].discount_cents === 2240, `Percent redemption cents mismatch: ${percentRedemptions[0].discount_cents}.`);
+
+    const { data: percentUsed } = await admin.from("discount_codes").select("used_count").eq("id", percentCode.id).single();
+    assert(percentUsed?.used_count === 1, `Percent used_count should be 1, saw ${percentUsed?.used_count}.`);
+
+    const fixedCode = await insertDiscountCode({
+      code: `FIX${discountStamp}`,
+      discount_type: "fixed",
+      discount_value: 2500,
+      active: true,
+    });
+    const fixedQuote = await quoteViaSql(bagSubtotal, fixedCode.code, discountBuyerUserId, discountBuyerEmail);
+    assert(fixedQuote.discount_cents === 2500, `Fixed discount should be 2500, saw ${fixedQuote.discount_cents}.`);
+    assert(fixedQuote.total_cents === 19900, `Fixed total should be 19900, saw ${fixedQuote.total_cents}.`);
+
+    const { data: fixedOrderId, error: fixedOrderError } = await placeDiscountOrder("fixed", fixedCode.code);
+    assert(!fixedOrderError && fixedOrderId, fixedOrderError?.message ?? "Fixed place_order failed.");
+    const { data: fixedOrder } = await admin
+      .from("orders")
+      .select("discount_code, discount_cents, total_cents")
+      .eq("id", fixedOrderId)
+      .single();
+    assert(fixedOrder?.discount_code === fixedCode.code, "Fixed orders.discount_code mismatch.");
+    assert(fixedOrder?.discount_cents === 2500, `Fixed orders.discount_cents mismatch: ${fixedOrder?.discount_cents}.`);
+    assert(fixedOrder?.total_cents === 19900, `Fixed orders.total_cents mismatch: ${fixedOrder?.total_cents}.`);
+    const { data: fixedRedemptions } = await admin.from("discount_redemptions").select("id").eq("order_id", fixedOrderId);
+    assert((fixedRedemptions ?? []).length === 1, "Fixed redemption row missing.");
+    const { data: fixedUsed } = await admin.from("discount_codes").select("used_count").eq("id", fixedCode.id).single();
+    assert(fixedUsed?.used_count === 1, `Fixed used_count should be 1, saw ${fixedUsed?.used_count}.`);
+
+    // --- Rejection matrix (quote_amounts + place_order) ------------------------
+    quoteMustFail(bagSubtotal, `UNKNOWN${discountStamp}`, "not valid");
+    {
+      const { error } = await placeDiscountOrder("unknown", `UNKNOWN${discountStamp}`);
+      assert(error, "place_order should reject unknown code.");
+      assert(String(error.message).toLowerCase().includes("not valid"), `Unknown code message: ${error.message}`);
+    }
+
+    const inactiveCode = await insertDiscountCode({
+      code: `OFF${discountStamp}`,
+      discount_type: "percent",
+      discount_value: 10,
+      active: false,
+    });
+    quoteMustFail(bagSubtotal, inactiveCode.code, "not active");
+    {
+      const { error } = await placeDiscountOrder("inactive", inactiveCode.code);
+      assert(error, "place_order should reject inactive code.");
+      assert(String(error.message).toLowerCase().includes("not active"), `Inactive message: ${error.message}`);
+    }
+
+    const expiredCode = await insertDiscountCode({
+      code: `EXP${discountStamp}`,
+      discount_type: "percent",
+      discount_value: 10,
+      active: true,
+      starts_at: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
+      ends_at: new Date(Date.now() - 60 * 1000).toISOString(),
+    });
+    quoteMustFail(bagSubtotal, expiredCode.code, "expired");
+    {
+      const { error } = await placeDiscountOrder("expired", expiredCode.code);
+      assert(error, "place_order should reject expired code.");
+      assert(String(error.message).toLowerCase().includes("expired"), `Expired message: ${error.message}`);
+    }
+
+    const futureCode = await insertDiscountCode({
+      code: `FUT${discountStamp}`,
+      discount_type: "percent",
+      discount_value: 10,
+      active: true,
+      starts_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+      ends_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    });
+    quoteMustFail(bagSubtotal, futureCode.code, "not valid yet");
+    {
+      const { error } = await placeDiscountOrder("future", futureCode.code);
+      assert(error, "place_order should reject not-yet-active code.");
+      assert(String(error.message).toLowerCase().includes("not valid yet"), `Future message: ${error.message}`);
+    }
+
+    const exhaustedCode = await insertDiscountCode({
+      code: `MAX${discountStamp}`,
+      discount_type: "fixed",
+      discount_value: 100,
+      active: true,
+      max_uses: 1,
+      used_count: 1,
+    });
+    quoteMustFail(bagSubtotal, exhaustedCode.code, "fully used");
+    {
+      const { error } = await placeDiscountOrder("exhausted", exhaustedCode.code);
+      assert(error, "place_order should reject exhausted code.");
+      assert(String(error.message).toLowerCase().includes("fully used"), `Exhausted message: ${error.message}`);
+    }
+
+    const minSubtotalCode = await insertDiscountCode({
+      code: `MIN${discountStamp}`,
+      discount_type: "fixed",
+      discount_value: 100,
+      active: true,
+      min_subtotal_paise: 50000,
+    });
+    quoteMustFail(bagSubtotal, minSubtotalCode.code, "higher subtotal");
+    {
+      const { error } = await placeDiscountOrder("minsub", minSubtotalCode.code);
+      assert(error, "place_order should reject below min_subtotal_paise.");
+      assert(String(error.message).toLowerCase().includes("higher subtotal"), `Min subtotal message: ${error.message}`);
+    }
+
+    // per_user_limit: first redemption succeeds; later quote/place for this customer reject.
+    const perUserCode = await insertDiscountCode({
+      code: `PUL${discountStamp}`,
+      discount_type: "fixed",
+      discount_value: 100,
+      active: true,
+      per_user_limit: 1,
+    });
+    const perUserQuoteBefore = await quoteViaSql(
+      bagSubtotal,
+      perUserCode.code,
+      discountBuyerUserId,
+      discountBuyerEmail,
+    );
+    assert(perUserQuoteBefore.discount_cents === 100, `per_user first quote discount should be 100, saw ${perUserQuoteBefore.discount_cents}.`);
+    const { data: perUserOrderId, error: perUserOrderError } = await placeDiscountOrder("peruser1", perUserCode.code);
+    assert(!perUserOrderError && perUserOrderId, perUserOrderError?.message ?? "First per_user_limit order failed.");
+    pgMustFail(
+      `SELECT * FROM public.quote_amounts(${bagSubtotal}, '${perUserCode.code}', '${discountBuyerUserId}'::uuid, '${discountBuyerEmail}')`,
+      "limit for this customer",
+    );
+    {
+      const { error } = await placeDiscountOrder("peruser2", perUserCode.code);
+      assert(error, "place_order should reject per_user_limit reuse.");
+      assert(
+        String(error.message).toLowerCase().includes("limit for this customer"),
+        `Per-user limit message: ${error.message}`,
+      );
+    }
+    const { data: perUserUsed } = await admin.from("discount_codes").select("used_count").eq("id", perUserCode.id).single();
+    assert(perUserUsed?.used_count === 1, `per_user_limit reuse must not increment used_count, saw ${perUserUsed?.used_count}.`);
+
+    // Pre-discount total >= 19900 but post-discount total < 19900 must reject.
+    const floorCode = await insertDiscountCode({
+      code: `FLR${discountStamp}`,
+      discount_type: "fixed",
+      discount_value: 3000,
+      active: true,
+    });
+    quoteMustFail(bagSubtotal, floorCode.code, "below the minimum");
+    {
+      const { error } = await placeDiscountOrder("floor", floorCode.code);
+      assert(error, "place_order should reject post-discount total below ₹199.");
+      assert(
+        String(error.message).toLowerCase().includes("below the minimum"),
+        `Floor message: ${error.message}`,
+      );
+    }
+
+    // Single-code / no stacking: comma-separated codes are not a valid normalized code.
+    quoteMustFail(bagSubtotal, `PCT${discountStamp},FIX${discountStamp}`, "not valid");
+    {
+      const { error } = await placeDiscountOrder("stack", `PCT${discountStamp},FIX${discountStamp}`);
+      assert(error, "place_order should reject stacked/comma-separated codes.");
+      assert(String(error.message).toLowerCase().includes("not valid"), `Stack message: ${error.message}`);
+    }
+
+    // --- Idempotency: same key + code must not double-increment used_count ----
+    const idemCode = await insertDiscountCode({
+      code: `IDM${discountStamp}`,
+      discount_type: "percent",
+      discount_value: 5,
+      active: true,
+    });
+    const idemKey = `p3-3e3-idem-${discountStamp}`;
+    await admin.from("order_attempts").delete().eq("user_id", discountBuyerUserId);
+    await admin.from("products").update({ stock: startingStock + 50 }).eq("id", productId);
+    await discountBuyer.from("cart_items").delete().eq("cart_id", discountCart.id);
+    await discountBuyer.from("cart_items").insert({
+      cart_id: discountCart.id,
+      product_id: productId,
+      quantity: 7,
+    });
+    const { data: idemFirst, error: idemFirstError } = await discountBuyer.rpc("place_order", {
+      ...discountAddress,
+      p_phone: "9000000088",
+      p_idempotency_key: idemKey,
+      p_discount_code: idemCode.code,
+    });
+    assert(!idemFirstError && idemFirst, idemFirstError?.message ?? "Idempotent discount place_order failed.");
+
+    await discountBuyer.from("cart_items").insert({
+      cart_id: discountCart.id,
+      product_id: productId,
+      quantity: 7,
+    });
+    const { data: idemRetry, error: idemRetryError } = await discountBuyer.rpc("place_order", {
+      ...discountAddress,
+      p_phone: "9000000088",
+      p_idempotency_key: idemKey,
+      p_discount_code: idemCode.code,
+    });
+    assert(!idemRetryError && idemRetry, idemRetryError?.message ?? "Idempotent discount retry failed.");
+    assert(idemRetry === idemFirst, `Idempotent retry should return same order, got ${idemRetry} vs ${idemFirst}.`);
+
+    const { data: idemUsed } = await admin.from("discount_codes").select("used_count").eq("id", idemCode.id).single();
+    assert(idemUsed?.used_count === 1, `Idempotent retry must not double used_count, saw ${idemUsed?.used_count}.`);
+    const { data: idemRedemptions } = await admin.from("discount_redemptions").select("id").eq("order_id", idemFirst);
+    assert((idemRedemptions ?? []).length === 1, `Idempotent retry must keep one redemption, saw ${(idemRedemptions ?? []).length}.`);
+
+    // --- Forge & SQL-total invariant ------------------------------------------
+    const forgeCode = await insertDiscountCode({
+      code: `FRG${discountStamp}`,
+      discount_type: "fixed",
+      discount_value: 1000,
+      active: true,
+    });
+    const forgeQuote = await quoteViaSql(bagSubtotal, forgeCode.code, discountBuyerUserId, discountBuyerEmail);
+    const { data: forgeOrderId, error: forgeOrderError } = await placeDiscountOrder("forge", forgeCode.code);
+    assert(!forgeOrderError && forgeOrderId, forgeOrderError?.message ?? "Forge-path place_order failed.");
+    const { data: forgeOrderBefore } = await admin
+      .from("orders")
+      .select("discount_cents, total_cents")
+      .eq("id", forgeOrderId)
+      .single();
+    assert(forgeOrderBefore?.total_cents === forgeQuote.total_cents, "Forge order total must match quote_amounts.");
+    assert(forgeOrderBefore?.discount_cents === forgeQuote.discount_cents, "Forge order discount must match quote_amounts.");
+
+    // Authenticated customers cannot UPDATE orders (grants revoked) — forge fails closed.
+    const forgeUpdate = await discountBuyer
+      .from("orders")
+      .update({ discount_cents: 1, total_cents: 100 })
+      .eq("id", forgeOrderId);
+    assert(forgeUpdate.error, "Customer must not UPDATE orders.discount_cents / total_cents.");
+    const { data: forgeOrderAfter } = await admin
+      .from("orders")
+      .select("discount_cents, total_cents")
+      .eq("id", forgeOrderId)
+      .single();
+    assert(
+      forgeOrderAfter?.discount_cents === forgeOrderBefore.discount_cents &&
+        forgeOrderAfter?.total_cents === forgeOrderBefore.total_cents,
+      "Client forge must leave orders.discount_cents and orders.total_cents unchanged.",
+    );
+    // Razorpay charges orders.total_cents — assert SQL total is the chargeable amount.
+    assert(
+      forgeOrderAfter.total_cents === forgeQuote.total_cents && forgeOrderAfter.total_cents >= 19900,
+      `Razorpay charge amount (orders.total_cents=${forgeOrderAfter.total_cents}) must equal quote_amounts total ${forgeQuote.total_cents}.`,
+    );
+  } finally {
+    // Orders CASCADE discount_redemptions; codes use ON DELETE RESTRICT — delete orders first.
+    if (discountBuyerUserId) {
+      await admin.from("orders").delete().eq("user_id", discountBuyerUserId);
+      await admin.from("order_attempts").delete().eq("user_id", discountBuyerUserId);
+    }
+    if (discountCodesCreated.length > 0) {
+      await admin.from("discount_codes").delete().in("id", discountCodesCreated);
+    }
+    await admin.from("discount_codes").delete().like("code", `%${discountStamp}`);
+  }
+
+  // --- Phase 3 Wave 3F PR 3F.3: customer_notes admin-only RLS + body CHECK -----
+  // Notes never live on profiles. Anon is REVOKE ALL. Authenticated non-admins
+  // (including the note subject) see zero rows. Admin (is_admin()) can CRUD.
+  // set_customer_role stays intact (non-admin cannot promote; self-role blocked).
+  {
+    const noteSubjectId = created[0];
+    const noteAdminId = created[1];
+    const secondCustomerId = created[2];
+    const noteBody = `Internal desk note ${stamp}: call before delivery.`;
+    const insertedNoteIds = [];
+
+    function anonCustomerNotesDenied(result, label) {
+      const message = String(result.error?.message ?? "");
+      const code = String(result.error?.code ?? "");
+      assert(result.error, `${label} must fail closed for anon (REVOKE ALL).`);
+      assert(
+        /permission denied/i.test(message) || code === "42501",
+        `${label} expected permission denied / 42501, saw message='${message}' code='${code}'.`,
+      );
+      assert((result.data ?? []).length === 0, `${label} must return no rows for anon.`);
+    }
+
+    const anonSelectNotes = await anonClient.from("customer_notes").select("id").limit(1);
+    anonCustomerNotesDenied(anonSelectNotes, "Anon SELECT customer_notes");
+
+    const anonInsertNotes = await anonClient.from("customer_notes").insert({
+      customer_id: noteSubjectId,
+      author_id: noteAdminId,
+      body: "Anonymous customer note must be refused.",
+    });
+    anonCustomerNotesDenied(anonInsertNotes, "Anon INSERT customer_notes");
+
+    const anonUpdateNotes = await anonClient
+      .from("customer_notes")
+      .update({ body: "Anon tamper" })
+      .eq("customer_id", noteSubjectId)
+      .select("id");
+    anonCustomerNotesDenied(anonUpdateNotes, "Anon UPDATE customer_notes");
+
+    const anonDeleteNotes = await anonClient
+      .from("customer_notes")
+      .delete()
+      .eq("customer_id", noteSubjectId)
+      .select("id");
+    anonCustomerNotesDenied(anonDeleteNotes, "Anon DELETE customer_notes");
+
+    // Seed one admin note (service role) so customer SELECT/UPDATE/DELETE probes have a row.
+    const { data: seedNote, error: seedNoteError } = await admin
+      .from("customer_notes")
+      .insert({
+        customer_id: noteSubjectId,
+        author_id: noteAdminId,
+        body: noteBody,
+      })
+      .select("id, customer_id, body")
+      .single();
+    assert(!seedNoteError && seedNote?.id, seedNoteError?.message ?? "Service-role seed of customer_notes failed.");
+    insertedNoteIds.push(seedNote.id);
+
+    // Subject customer: never sees internal notes about themselves.
+    const { data: subjectNotes, error: subjectSelectError } = await buyer
+      .from("customer_notes")
+      .select("id, body")
+      .eq("customer_id", noteSubjectId);
+    assert(
+      subjectSelectError || (subjectNotes ?? []).length === 0,
+      "Note subject (non-admin) can read customer_notes about themselves.",
+    );
+
+    const subjectInsert = await buyer.from("customer_notes").insert({
+      customer_id: noteSubjectId,
+      author_id: noteSubjectId,
+      body: "Customer self-note must be refused.",
+    });
+    assert(subjectInsert.error, "Note subject must not INSERT customer_notes.");
+
+    const subjectUpdate = await buyer
+      .from("customer_notes")
+      .update({ body: "Tampered by subject." })
+      .eq("id", seedNote.id)
+      .select("id");
+    assert(
+      subjectUpdate.error || (subjectUpdate.data ?? []).length === 0,
+      "Note subject must not UPDATE customer_notes.",
+    );
+
+    const subjectDelete = await buyer.from("customer_notes").delete().eq("id", seedNote.id).select("id");
+    assert(
+      subjectDelete.error || (subjectDelete.data ?? []).length === 0,
+      "Note subject must not DELETE customer_notes.",
+    );
+
+    // Second authenticated customer: same deny for SELECT/INSERT/UPDATE/DELETE.
+    const { data: strangerNotes, error: strangerSelectError } = await stranger
+      .from("customer_notes")
+      .select("id")
+      .eq("customer_id", noteSubjectId);
+    assert(
+      strangerSelectError || (strangerNotes ?? []).length === 0,
+      "A second customer can read another customer's notes.",
+    );
+
+    const strangerInsert = await stranger.from("customer_notes").insert({
+      customer_id: noteSubjectId,
+      author_id: secondCustomerId,
+      body: "Stranger note must be refused.",
+    });
+    assert(strangerInsert.error, "A second customer must not INSERT customer_notes.");
+
+    const strangerUpdate = await stranger
+      .from("customer_notes")
+      .update({ body: "Tampered by stranger." })
+      .eq("id", seedNote.id)
+      .select("id");
+    assert(
+      strangerUpdate.error || (strangerUpdate.data ?? []).length === 0,
+      "A second customer must not UPDATE customer_notes.",
+    );
+
+    const strangerDelete = await stranger.from("customer_notes").delete().eq("id", seedNote.id).select("id");
+    assert(
+      strangerDelete.error || (strangerDelete.data ?? []).length === 0,
+      "A second customer must not DELETE customer_notes.",
+    );
+
+    const { data: seedStillThere } = await admin
+      .from("customer_notes")
+      .select("id, body")
+      .eq("id", seedNote.id)
+      .maybeSingle();
+    assert(seedStillThere?.id === seedNote.id && seedStillThere.body === noteBody, "Denied writers mutated the seed note.");
+
+    // Admin authenticated client (is_admin()): INSERT, SELECT, UPDATE, DELETE.
+    const adminNoteText = `Admin CRUD note ${stamp}`;
+    const { data: adminNote, error: adminNoteInsertError } = await other
+      .from("customer_notes")
+      .insert({
+        customer_id: noteSubjectId,
+        author_id: noteAdminId,
+        body: adminNoteText,
+      })
+      .select("id, customer_id, author_id, body")
+      .single();
+    assert(
+      !adminNoteInsertError && adminNote?.id,
+      adminNoteInsertError?.message ?? "Admin INSERT customer_notes failed.",
+    );
+    insertedNoteIds.push(adminNote.id);
+    assert(adminNote.customer_id === noteSubjectId, "Admin note stored the wrong customer_id.");
+    assert(adminNote.author_id === noteAdminId, "Admin note stored the wrong author_id.");
+    assert(adminNote.body === adminNoteText, "Admin note stored the wrong body.");
+
+    const { data: adminSelectedNotes, error: adminSelectError } = await other
+      .from("customer_notes")
+      .select("id, body")
+      .eq("customer_id", noteSubjectId);
+    assert(!adminSelectError, adminSelectError?.message ?? "Admin SELECT customer_notes failed.");
+    assert(
+      (adminSelectedNotes ?? []).some((row) => row.id === adminNote.id),
+      "Admin could not SELECT the note just inserted.",
+    );
+
+    const updatedBody = `${adminNoteText} (updated)`;
+    const { data: adminUpdated, error: adminUpdateError } = await other
+      .from("customer_notes")
+      .update({ body: updatedBody })
+      .eq("id", adminNote.id)
+      .select("id, body")
+      .single();
+    assert(!adminUpdateError && adminUpdated?.body === updatedBody, adminUpdateError?.message ?? "Admin UPDATE customer_notes failed.");
+
+    const { error: adminDeleteError } = await other.from("customer_notes").delete().eq("id", adminNote.id);
+    assert(!adminDeleteError, adminDeleteError?.message ?? "Admin DELETE customer_notes failed.");
+    const { data: adminDeletedGone } = await admin
+      .from("customer_notes")
+      .select("id")
+      .eq("id", adminNote.id)
+      .maybeSingle();
+    assert(!adminDeletedGone, "Admin DELETE left the customer_notes row in place.");
+    insertedNoteIds.splice(insertedNoteIds.indexOf(adminNote.id), 1);
+
+    // body CHECK: char_length(btrim(body)) between 1 and 2000.
+    const whitespaceOnly = await other.from("customer_notes").insert({
+      customer_id: noteSubjectId,
+      author_id: noteAdminId,
+      body: "   ",
+    });
+    assert(whitespaceOnly.error, "Whitespace-only customer_notes.body must violate CHECK.");
+    assert(
+      /check|23514/i.test(String(whitespaceOnly.error.message ?? "") + String(whitespaceOnly.error.code ?? "")),
+      `Whitespace-only body error unexpected: ${whitespaceOnly.error.message}`,
+    );
+
+    const tooLong = await other.from("customer_notes").insert({
+      customer_id: noteSubjectId,
+      author_id: noteAdminId,
+      body: "x".repeat(2001),
+    });
+    assert(tooLong.error, "2001-char customer_notes.body must violate CHECK.");
+    assert(
+      /check|23514/i.test(String(tooLong.error.message ?? "") + String(tooLong.error.code ?? "")),
+      `2001-char body error unexpected: ${tooLong.error.message}`,
+    );
+
+    // set_customer_role remains intact after customer_notes landed.
+    const { error: notesSelfRoleError } = await other.rpc("set_customer_role", {
+      p_user: noteAdminId,
+      p_role: "customer",
+    });
+    assert(notesSelfRoleError, "Admin must still not change their own role after customer_notes.");
+    assert(
+      String(notesSelfRoleError.message).includes("own role"),
+      `Self-role message unexpected after customer_notes: ${notesSelfRoleError.message}`,
+    );
+
+    const { error: notesNonAdminRoleError } = await buyer.rpc("set_customer_role", {
+      p_user: secondCustomerId,
+      p_role: "admin",
+    });
+    assert(notesNonAdminRoleError, "Non-admin must still not call set_customer_role after customer_notes.");
+    assert(
+      String(notesNonAdminRoleError.message).includes("administrator") ||
+        String(notesNonAdminRoleError.message).toLowerCase().includes("permission"),
+      `Non-admin role message unexpected after customer_notes: ${notesNonAdminRoleError.message}`,
+    );
+
+    const { data: secondRoleAfter } = await admin.from("profiles").select("role").eq("id", secondCustomerId).single();
+    assert(secondRoleAfter?.role === "customer", "Non-admin promote via set_customer_role must leave role as customer.");
+
+    // Tidy fixture notes (CASCADE on profile delete also covers these; explicit cleanup keeps state clean).
+    if (insertedNoteIds.length > 0) {
+      await admin.from("customer_notes").delete().in("id", insertedNoteIds);
+    }
+    await admin.from("customer_notes").delete().eq("customer_id", noteSubjectId);
+    await admin.from("customer_notes").delete().like("body", `%${stamp}%`);
+  }
+
+  // --- Phase 3 PR 3G.2: live Postgres catalog audit + consolidated negative RLS ---
+  // Mirrors lib/rls-audit.ts CATALOG_AUDIT_EXPECTATIONS + PHASE DEFINER / Phase 3 matrix.
+  // Uses fresh fixture users so order/inquiry rate limits never flake.
+  {
+    const phase3Tables = [
+      "order_refund_notes",
+      "email_outbox",
+      "customer_addresses",
+      "wishlist_items",
+      "return_requests",
+      "inquiries",
+      "inquiry_attempts",
+      "stock_ledger",
+      "discount_codes",
+      "discount_redemptions",
+      "customer_notes",
+    ];
+    // Tables that REVOKE ALL FROM anon — PostgREST returns permission denied / 42501 (not empty RLS).
+    const anonRevokeAllTables = new Set([
+      "order_refund_notes",
+      "email_outbox",
+      "customer_addresses",
+      "wishlist_items",
+      "return_requests",
+      "inquiries",
+      "inquiry_attempts",
+      "stock_ledger",
+      "discount_codes",
+      "discount_redemptions",
+      "customer_notes",
+    ]);
+    // Admin-only tables: signed-in non-admin must not read/write (empty RLS or privilege deny).
+    const adminOnlyTables = [
+      "order_refund_notes",
+      "email_outbox",
+      "inquiries",
+      "inquiry_attempts",
+      "stock_ledger",
+      "discount_codes",
+      "discount_redemptions",
+      "customer_notes",
+    ];
+    const tenantTables = ["customer_addresses", "wishlist_items", "return_requests"];
+    const adminOnlyRpcs = [
+      { name: "mark_order_returned", args: { p_order: "00000000-0000-4000-8000-000000000001" } },
+      {
+        name: "approve_return_request",
+        args: { p_request_id: "00000000-0000-4000-8000-000000000001", p_admin_note: "nope" },
+      },
+      {
+        name: "reject_return_request",
+        args: { p_request_id: "00000000-0000-4000-8000-000000000001", p_admin_note: "nope" },
+      },
+      {
+        name: "complete_return_request",
+        args: { p_request_id: "00000000-0000-4000-8000-000000000001", p_admin_note: "nope" },
+      },
+      {
+        name: "admin_adjust_product_stock",
+        args: {
+          p_product_id: productId,
+          p_new_stock: 0,
+          p_reason: "adjust",
+        },
+      },
+      { name: "claim_email_outbox", args: { p_batch_size: 1 } },
+      {
+        name: "enqueue_email_outbox",
+        args: {
+          p_template: "order-confirmation",
+          p_to_email: "rls-audit@earthhitta.test",
+          p_idempotency_key: `rls-audit-enqueue-${stamp}`,
+          p_order_id: null,
+          p_payload: {},
+        },
+      },
+    ];
+
+    function assertPermissionDenied(result, label) {
+      const message = String(result.error?.message ?? "");
+      const code = String(result.error?.code ?? "");
+      assert(result.error, `${label} must fail closed.`);
+      assert(
+        /permission denied/i.test(message) || code === "42501",
+        `${label} expected permission denied / 42501, saw message='${message}' code='${code}'.`,
+      );
+      assert((result.data ?? []).length === 0, `${label} must return no rows.`);
+    }
+
+    function assertDeniedOrEmpty(result, label) {
+      assert(
+        result.error || (result.data ?? []).length === 0,
+        `${label} must deny or return zero rows.`,
+      );
+    }
+
+    // Catalog: every public base table has RLS enabled.
+    const tablesWithoutRls = pgScalar(`
+      SELECT coalesce(string_agg(c.relname, ',' ORDER BY c.relname), '')
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public'
+        AND c.relkind = 'r'
+        AND c.relrowsecurity IS NOT TRUE
+    `);
+    assert(
+      tablesWithoutRls === "",
+      `Every public base table must enable RLS; without RLS: ${tablesWithoutRls || "(none)"}.`,
+    );
+    const publicTableCount = Number(
+      pgScalar(`
+        SELECT count(*)::text
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relkind = 'r'
+      `),
+    );
+    assert(publicTableCount > 0, "Expected at least one public base table.");
+    assert(
+      Number(
+        pgScalar(`
+          SELECT count(*)::text
+          FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity IS TRUE
+        `),
+      ) === publicTableCount,
+      "public table count with RLS must equal total public base tables.",
+    );
+
+    // Catalog: every public SECURITY DEFINER pins search_path and PUBLIC lacks EXECUTE.
+    const definerMissingSearchPath = pgScalar(`
+      SELECT coalesce(string_agg(p.proname, ',' ORDER BY p.proname), '')
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'public'
+        AND p.prosecdef IS TRUE
+        AND coalesce(array_to_string(p.proconfig, ','), '') NOT LIKE '%search_path=%'
+    `);
+    assert(
+      definerMissingSearchPath === "",
+      `SECURITY DEFINER functions missing pinned search_path: ${definerMissingSearchPath || "(none)"}.`,
+    );
+
+    const definerPublicExecute = pgScalar(`
+      SELECT coalesce(string_agg(p.proname, ',' ORDER BY p.proname), '')
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'public'
+        AND p.prosecdef IS TRUE
+        AND has_function_privilege('public', p.oid, 'EXECUTE')
+    `);
+    assert(
+      definerPublicExecute === "",
+      `SECURITY DEFINER functions still executable by PUBLIC: ${definerPublicExecute || "(none)"}.`,
+    );
+
+    // Catalog: zero unintended overloads in public.
+    const overloadNames = pgScalar(`
+      SELECT coalesce(string_agg(proname, ',' ORDER BY proname), '')
+      FROM (
+        SELECT p.proname
+        FROM pg_proc p
+        JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'public'
+        GROUP BY p.proname
+        HAVING count(*) > 1
+      ) overloads
+    `);
+    assert(
+      overloadNames === "",
+      `Unintended public function overloads: ${overloadNames || "(none)"}.`,
+    );
+
+    // 3G.2 hardening: set_return_requests_updated_at() EXECUTE revoked (match via regprocedure oid).
+    const returnUpdatedAtOid = pgScalar(`
+      SELECT 'public.set_return_requests_updated_at()'::regprocedure::oid::text
+    `);
+    assert(returnUpdatedAtOid && /^\d+$/.test(returnUpdatedAtOid), "set_return_requests_updated_at() must resolve.");
+    for (const role of ["public", "anon", "authenticated"]) {
+      const mayExec = pgScalar(`
+        SELECT has_function_privilege('${role}', ${returnUpdatedAtOid}::oid, 'EXECUTE')::text
+      `);
+      assert(
+        mayExec === "f" || mayExec === "false",
+        `${role} must not EXECUTE set_return_requests_updated_at(), saw '${mayExec}'.`,
+      );
+    }
+
+    // Fresh fixture users for consolidated negative RLS (avoid rate-limit flakes).
+    const auditStamp = `${stamp}-3g2`;
+    const auditAEmail = `rls.a.${auditStamp}@earthhitta.test`;
+    const auditBEmail = `rls.b.${auditStamp}@earthhitta.test`;
+    const auditPassword = "ritual-test-pass";
+    const auditCreated = [];
+
+    try {
+      for (const email of [auditAEmail, auditBEmail]) {
+        const { data, error } = await admin.auth.admin.createUser({
+          email,
+          password: auditPassword,
+          email_confirm: true,
+          user_metadata: { full_name: email.startsWith("rls.a") ? "RLS Audit A" : "RLS Audit B" },
+        });
+        assert(!error && data.user, error?.message ?? `Could not create ${email}.`);
+        auditCreated.push(data.user.id);
+        created.push(data.user.id);
+      }
+
+      const auditAnon = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+      const auditA = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+      const auditB = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+      const auditASignIn = await auditA.auth.signInWithPassword({ email: auditAEmail, password: auditPassword });
+      const auditBSignIn = await auditB.auth.signInWithPassword({ email: auditBEmail, password: auditPassword });
+      assert(!auditASignIn.error && !auditBSignIn.error, "RLS audit fixture accounts could not sign in.");
+      const auditAId = auditCreated[0];
+      const auditBId = auditCreated[1];
+
+      // Anon cannot read/write Phase 3 private / admin tables.
+      for (const table of phase3Tables) {
+        const selectResult = await auditAnon.from(table).select("id").limit(1);
+        if (anonRevokeAllTables.has(table)) {
+          assertPermissionDenied(selectResult, `Anon SELECT ${table}`);
+        } else {
+          assertDeniedOrEmpty(selectResult, `Anon SELECT ${table}`);
+        }
+
+        const insertPayload =
+          table === "customer_addresses"
+            ? {
+                user_id: auditAId,
+                label: "Anon",
+                full_name: "Anon Probe",
+                line1: "1 Anon St",
+                city: "Kochi",
+                region: "Kerala",
+                postal_code: "682001",
+                country: "India",
+                phone: "9000000091",
+              }
+            : table === "wishlist_items"
+              ? { user_id: auditAId, product_id: productId }
+              : table === "return_requests"
+                ? {
+                    user_id: auditAId,
+                    order_id: "00000000-0000-4000-8000-000000000001",
+                    reason: "Anon probe reason",
+                  }
+                : table === "order_refund_notes"
+                  ? {
+                      order_id: "00000000-0000-4000-8000-000000000001",
+                      amount_paise: 100,
+                      note: "Anon refund probe",
+                    }
+                  : table === "email_outbox"
+                    ? {
+                        template: "order-confirmation",
+                        to_email: "anon@earthhitta.test",
+                        idempotency_key: `rls-audit-anon-${auditStamp}`,
+                        payload: {},
+                      }
+                    : table === "inquiries"
+                      ? {
+                          name: "Anon",
+                          email: `anon.${auditStamp}@earthhitta.test`,
+                          message: "Anon direct insert must fail.",
+                        }
+                      : table === "inquiry_attempts"
+                        ? { rate_key: `anon-${auditStamp}` }
+                        : table === "stock_ledger"
+                          ? {
+                              product_id: productId,
+                              delta: -1,
+                              reason: "adjust",
+                              actor: "anon",
+                            }
+                          : table === "discount_codes"
+                            ? {
+                                code: `ANON${String(auditStamp).replace(/[^A-Z0-9]/gi, "").slice(0, 12)}`,
+                                discount_type: "percent",
+                                discount_value: 5,
+                                active: true,
+                              }
+                            : table === "discount_redemptions"
+                              ? {
+                                  discount_code_id: "00000000-0000-4000-8000-000000000001",
+                                  order_id: "00000000-0000-4000-8000-000000000001",
+                                  user_id: auditAId,
+                                  customer_email: "anon@earthhitta.test",
+                                  discount_cents: 100,
+                                }
+                              : table === "customer_notes"
+                                ? {
+                                    customer_id: auditAId,
+                                    author_id: auditAId,
+                                    body: "Anon customer note must fail.",
+                                  }
+                                : { id: "00000000-0000-4000-8000-000000000001" };
+
+        const insertResult = await auditAnon.from(table).insert(insertPayload).select("id");
+        if (anonRevokeAllTables.has(table)) {
+          assertPermissionDenied(insertResult, `Anon INSERT ${table}`);
+        } else {
+          assert(insertResult.error, `Anon INSERT ${table} must fail.`);
+          assert((insertResult.data ?? []).length === 0, `Anon INSERT ${table} must return no rows.`);
+        }
+
+        const anonUpdatePayload =
+          table === "customer_addresses"
+            ? { line1: "Anon tamper" }
+            : table === "wishlist_items"
+              ? { product_id: productId }
+              : table === "return_requests"
+                ? { reason: "Anon tamper reason" }
+                : table === "order_refund_notes"
+                  ? { note: "Anon tamper" }
+                  : table === "email_outbox"
+                    ? { status: "failed" }
+                    : table === "inquiries"
+                      ? { status: "resolved", resolved_at: new Date().toISOString() }
+                      : table === "inquiry_attempts"
+                        ? { rate_key: `anon-tamper-${auditStamp}` }
+                        : table === "stock_ledger"
+                          ? { delta: -2 }
+                          : table === "discount_codes"
+                            ? { active: false }
+                            : table === "discount_redemptions"
+                              ? { discount_cents: 1 }
+                              : table === "customer_notes"
+                                ? { body: "Anon tamper note" }
+                                : { note: "Anon tamper" };
+        const updateResult = await auditAnon
+          .from(table)
+          .update(anonUpdatePayload)
+          .eq("id", "00000000-0000-4000-8000-000000000001")
+          .select("id");
+        if (anonRevokeAllTables.has(table)) {
+          assertPermissionDenied(updateResult, `Anon UPDATE ${table}`);
+        } else {
+          assertDeniedOrEmpty(updateResult, `Anon UPDATE ${table}`);
+        }
+
+        const deleteResult = await auditAnon.from(table).delete().eq("id", "00000000-0000-4000-8000-000000000001").select("id");
+        if (anonRevokeAllTables.has(table)) {
+          assertPermissionDenied(deleteResult, `Anon DELETE ${table}`);
+        } else {
+          assertDeniedOrEmpty(deleteResult, `Anon DELETE ${table}`);
+        }
+      }
+
+      // Non-admin customer cannot read/write admin-only tables.
+      for (const table of adminOnlyTables) {
+        const selectResult = await auditA.from(table).select("id").limit(1);
+        if (table === "inquiry_attempts" || table === "discount_codes" || table === "discount_redemptions") {
+          // inquiry_attempts revokes ALL from authenticated; discount_* grant SELECT but RLS empties.
+          // Prefer empty-or-error so either posture stays fail-closed.
+          assertDeniedOrEmpty(selectResult, `Non-admin SELECT ${table}`);
+        } else {
+          assertDeniedOrEmpty(selectResult, `Non-admin SELECT ${table}`);
+        }
+
+        const customerInsertPayload =
+          table === "order_refund_notes"
+            ? {
+                order_id: "00000000-0000-4000-8000-000000000001",
+                amount_paise: 100,
+                note: "Customer refund probe",
+                created_by: auditAId,
+              }
+            : table === "email_outbox"
+              ? {
+                  template: "order-confirmation",
+                  to_email: auditAEmail,
+                  idempotency_key: `rls-audit-cust-${auditStamp}`,
+                  payload: {},
+                }
+              : table === "inquiries"
+                ? {
+                    name: "Customer",
+                    email: auditAEmail,
+                    message: "Direct inquiry insert must fail.",
+                  }
+                : table === "inquiry_attempts"
+                  ? { rate_key: `cust-${auditStamp}` }
+                  : table === "stock_ledger"
+                    ? {
+                        product_id: productId,
+                        delta: -1,
+                        reason: "adjust",
+                        actor: auditAId,
+                      }
+                    : table === "discount_codes"
+                      ? {
+                          code: `CUST${String(auditStamp).replace(/[^A-Z0-9]/gi, "").slice(0, 12)}`,
+                          discount_type: "percent",
+                          discount_value: 5,
+                          active: true,
+                        }
+                      : table === "discount_redemptions"
+                        ? {
+                            discount_code_id: "00000000-0000-4000-8000-000000000001",
+                            order_id: "00000000-0000-4000-8000-000000000001",
+                            user_id: auditAId,
+                            customer_email: auditAEmail,
+                            discount_cents: 100,
+                          }
+                        : {
+                            customer_id: auditAId,
+                            author_id: auditAId,
+                            body: "Customer note must fail.",
+                          };
+        const insertResult = await auditA.from(table).insert(customerInsertPayload).select("id");
+        assert(insertResult.error || (insertResult.data ?? []).length === 0, `Non-admin INSERT ${table} must fail closed.`);
+
+        const updatePayload =
+          table === "customer_notes"
+            ? { body: "tamper" }
+            : table === "discount_codes"
+              ? { active: false }
+              : table === "discount_redemptions"
+                ? { discount_cents: 1 }
+                : table === "inquiries"
+                  ? { status: "resolved", resolved_at: new Date().toISOString() }
+                  : table === "inquiry_attempts"
+                    ? { rate_key: `cust-tamper-${auditStamp}` }
+                    : table === "email_outbox"
+                      ? { status: "failed" }
+                      : table === "order_refund_notes"
+                        ? { note: "tamper" }
+                        : table === "stock_ledger"
+                          ? { delta: -2 }
+                          : { note: "tamper" };
+        const updateResult = await auditA
+          .from(table)
+          .update(updatePayload)
+          .eq("id", "00000000-0000-4000-8000-000000000001")
+          .select("id");
+        assertDeniedOrEmpty(updateResult, `Non-admin UPDATE ${table}`);
+
+        const deleteResult = await auditA
+          .from(table)
+          .delete()
+          .eq("id", "00000000-0000-4000-8000-000000000001")
+          .select("id");
+        assertDeniedOrEmpty(deleteResult, `Non-admin DELETE ${table}`);
+      }
+
+      // Non-admin cannot execute admin-only / service-role SECURITY DEFINER RPCs.
+      for (const rpc of adminOnlyRpcs) {
+        const result = await auditA.rpc(rpc.name, rpc.args);
+        assert(result.error, `Non-admin must not execute ${rpc.name}.`);
+        assert(
+          /permission denied|not granted|403|42501|administrator|insufficient_privilege|not authenticated|P0001/i.test(
+            String(result.error.message ?? "") + String(result.error.code ?? ""),
+          ),
+          `Non-admin ${rpc.name} error unexpected: ${result.error.message}`,
+        );
+      }
+
+      // Cross-tenant: Customer A cannot read/update/delete Customer B's rows on tenant tables.
+      const { data: addressB, error: addressBError } = await auditB
+        .from("customer_addresses")
+        .insert({
+          user_id: auditBId,
+          label: "Home",
+          full_name: "RLS Audit B",
+          line1: "22 Tenant Lane",
+          city: "Kochi",
+          region: "Kerala",
+          postal_code: "682001",
+          country: "India",
+          phone: "9000000092",
+        })
+        .select("id")
+        .single();
+      assert(!addressBError && addressB?.id, addressBError?.message ?? "Could not seed customer_addresses for B.");
+
+      const { data: wishlistB, error: wishlistBError } = await auditB
+        .from("wishlist_items")
+        .insert({ user_id: auditBId, product_id: productId })
+        .select("id")
+        .single();
+      assert(!wishlistBError && wishlistB?.id, wishlistBError?.message ?? "Could not seed wishlist_items for B.");
+
+      // return_requests INSERT requires eligibility for customers; seed order + row via service role.
+      const { data: returnOrder, error: returnOrderError } = await admin
+        .from("orders")
+        .insert({
+          user_id: auditBId,
+          status: "fulfilled",
+          payment_status: "paid",
+          email: auditBEmail,
+          full_name: "RLS Audit B",
+          line1: "22 Tenant Lane",
+          city: "Kochi",
+          region: "Kerala",
+          postal_code: "682001",
+          country: "India",
+          phone: "9000000092",
+          subtotal_cents: 22400,
+          shipping_cents: 0,
+          tax_cents: 0,
+          total_cents: 22400,
+          idempotency_key: `rls-audit-return-${auditStamp}`,
+        })
+        .select("id")
+        .single();
+      assert(!returnOrderError && returnOrder?.id, returnOrderError?.message ?? "Could not seed return_requests order for B.");
+      const { data: returnB, error: returnBError } = await admin
+        .from("return_requests")
+        .insert({
+          user_id: auditBId,
+          order_id: returnOrder.id,
+          reason: "Cross-tenant probe seed",
+          status: "open",
+          admin_note: null,
+          resolved_at: null,
+        })
+        .select("id")
+        .single();
+      assert(!returnBError && returnB?.id, returnBError?.message ?? "Could not seed return_requests for B.");
+
+      const tenantSeeds = {
+        customer_addresses: addressB.id,
+        wishlist_items: wishlistB.id,
+        return_requests: returnB.id,
+      };
+
+      for (const table of tenantTables) {
+        const rowId = tenantSeeds[table];
+        const { data: foreignRows, error: foreignSelectError } = await auditA.from(table).select("id").eq("id", rowId);
+        assert(
+          foreignSelectError || (foreignRows ?? []).length === 0,
+          `Customer A can read Customer B's ${table}.`,
+        );
+
+        const foreignUpdate = await auditA
+          .from(table)
+          .update(
+            table === "customer_addresses"
+              ? { line1: "Hacked Lane" }
+              : table === "return_requests"
+                ? { reason: "Hacked reason" }
+                : { product_id: productId },
+          )
+          .eq("id", rowId)
+          .select("id");
+        assert(
+          foreignUpdate.error || (foreignUpdate.data ?? []).length === 0,
+          `Customer A can update Customer B's ${table}.`,
+        );
+
+        const foreignDelete = await auditA.from(table).delete().eq("id", rowId).select("id");
+        assert(
+          foreignDelete.error || (foreignDelete.data ?? []).length === 0,
+          `Customer A can delete Customer B's ${table}.`,
+        );
+
+        const { data: stillThere } = await admin.from(table).select("id").eq("id", rowId).maybeSingle();
+        assert(stillThere?.id === rowId, `Cross-tenant probe removed Customer B's ${table} row.`);
+      }
+    } finally {
+      if (auditCreated.length > 0) {
+        await admin.from("return_requests").delete().in("user_id", auditCreated);
+        await admin.from("wishlist_items").delete().in("user_id", auditCreated);
+        await admin.from("customer_addresses").delete().in("user_id", auditCreated);
+        await admin.from("orders").delete().in("user_id", auditCreated);
+        await admin.from("order_attempts").delete().in("user_id", auditCreated);
+        await admin.from("customer_notes").delete().in("customer_id", auditCreated);
+      }
+      await admin.from("discount_codes").delete().like("code", `%${auditStamp}%`);
+      await admin.from("email_outbox").delete().like("idempotency_key", `rls-audit-%${auditStamp}%`);
+      await admin.from("inquiries").delete().like("email", `%${auditStamp}@earthhitta.test`);
+    }
+  }
 
   // Demote the desk account: pack reads of other people's orders must fail again.
   const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
@@ -2396,13 +8301,44 @@ try {
 
   console.log(`commerce checks passed (${assertions} assertions)`);
 } finally {
+  await admin.from("email_outbox").delete().like("idempotency_key", `commerce-outbox-${stamp}%`);
+  await admin.from("email_outbox").delete().like("idempotency_key", `commerce-claim-${stamp}%`);
+  await admin.from("email_outbox").delete().like("idempotency_key", "order:%:expired");
+  await admin.from("email_outbox").delete().like("idempotency_key", "order:%:confirmation");
+  await admin.from("email_outbox").delete().like("idempotency_key", "order:%:failed");
+
+  await admin.from("newsletter_subscribers").delete().like("email", `nl.%.${stamp}@earthhitta.test`);
+  await admin.from("inquiries").delete().like("email", `inq.%.${stamp}@earthhitta.test`);
+  await admin.from("inquiry_attempts").delete().not("id", "is", null);
+  // Discount fixtures: orders CASCADE redemptions; codes use ON DELETE RESTRICT.
+  if (created.length > 0) {
+    await admin.from("orders").delete().in("user_id", created);
+  }
+  await admin.from("discount_codes").delete().like("code", `%${stamp}`);
+
+  if (created.length > 0) {
+    await admin.from("customer_notes").delete().in("customer_id", created);
+    await admin.from("return_requests").delete().in("user_id", created);
+    await admin.from("wishlist_items").delete().in("user_id", created);
+    await admin.from("customer_addresses").delete().in("user_id", created);
+  }
+
   await admin.from("seo_entries").delete().like("path", `/commerce-seo-${stamp}%`);
   await admin.from("seo_entries").delete().eq("path", `/customer-seo-${stamp}`);
   await admin.from("products").delete().eq("slug", "hacked-product");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999999");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999998");
+  await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999990");
+  await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999991");
+  await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999992");
   await admin.from("botanicals").delete().eq("name", "RLS Botanical Probe");
   await admin.from("botanicals").delete().eq("name", "Admin Botanical Probe");
+  await admin.from("craft_steps").delete().eq("title", "RLS Craft Probe");
+  await admin.from("craft_steps").delete().eq("title", "Customer Craft Probe");
+  await admin.from("craft_steps").delete().eq("title", "Admin Craft Probe");
+  await admin.from("editorial_pages").delete().eq("slug", "rls-editorial-probe");
+  await admin.from("editorial_pages").delete().eq("slug", "customer-editorial-probe");
+  await admin.from("editorial_pages").delete().eq("slug", "admin-editorial-probe");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999997");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999996");
   await admin.from("product_images").delete().eq("id", "c9999999-9999-4999-8999-999999999999");

@@ -9,6 +9,8 @@ export const accountLinks = [
   { href: "/account", label: "Account" },
   { href: "/account/orders", label: "Orders" },
   { href: "/account/profile", label: "Profile" },
+  { href: "/account/addresses", label: "Addresses" },
+  { href: "/account/wishlist", label: "Saved" },
   { href: "/cart", label: "Bag" },
   { href: "/shop", label: "Shop" },
 ];
@@ -28,7 +30,7 @@ export function AccountNav({
 
   return (
     <div className="flex flex-col gap-6">
-      <nav className="flex gap-2 overflow-x-auto lg:flex-col" aria-label="Account">
+      <nav className="flex flex-wrap gap-2 lg:flex-col lg:flex-nowrap" aria-label="Account">
         {accountLinks.map((link) => {
           const active = link.href === "/account" ? pathname === "/account" : pathname.startsWith(link.href);
           return (

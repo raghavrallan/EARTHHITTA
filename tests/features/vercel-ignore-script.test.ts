@@ -91,7 +91,11 @@ function commitChange(cwd: string, relPath: string, contents: string, message: s
 
 function runIgnore(
   cwd: string,
-  env: { VERCEL_GIT_PREVIOUS_SHA?: string; VERCEL_ENV?: string },
+  env: {
+    VERCEL_GIT_PREVIOUS_SHA?: string;
+    VERCEL_ENV?: string;
+    VERCEL_GIT_COMMIT_REF?: string;
+  },
 ): { code: number | null; stdout: string; stderr: string } {
   const cleanEnv: NodeJS.ProcessEnv = {
     ...gitEnv(),
@@ -101,6 +105,9 @@ function runIgnore(
   }
   if (env.VERCEL_ENV !== undefined) {
     cleanEnv.VERCEL_ENV = env.VERCEL_ENV;
+  }
+  if (env.VERCEL_GIT_COMMIT_REF !== undefined) {
+    cleanEnv.VERCEL_GIT_COMMIT_REF = env.VERCEL_GIT_COMMIT_REF;
   }
   const result = spawnSync("bash", [scriptPath], {
     cwd,
@@ -114,6 +121,8 @@ function runIgnore(
   };
 }
 
+/** Allowlisted preview branch so existing SHA/docs checks still run. */
+const ALLOWED_REF = "shop-on-supabase";
 test("vercel.json gates deployments with git.deploymentEnabled allowlist", () => {
   const config = JSON.parse(readFileSync(vercelJsonPath, "utf8")) as {
     git?: { deploymentEnabled?: Record<string, boolean> };
@@ -136,6 +145,7 @@ test("docs-only range (only .md under docs/) skips the build", () => {
   const { code } = runIgnore(cwd, {
     VERCEL_GIT_PREVIOUS_SHA: prev,
     VERCEL_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: ALLOWED_REF,
   });
   assert.equal(code, SKIP);
 });
@@ -147,6 +157,7 @@ test("tests-only range skips the build", () => {
   const { code } = runIgnore(cwd, {
     VERCEL_GIT_PREVIOUS_SHA: prev,
     VERCEL_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: ALLOWED_REF,
   });
   assert.equal(code, SKIP);
 });
@@ -158,6 +169,7 @@ test("root README.md-only change skips the build", () => {
   const { code } = runIgnore(cwd, {
     VERCEL_GIT_PREVIOUS_SHA: prev,
     VERCEL_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: ALLOWED_REF,
   });
   assert.equal(code, SKIP);
 });
@@ -169,6 +181,7 @@ test("app change builds", () => {
   const { code } = runIgnore(cwd, {
     VERCEL_GIT_PREVIOUS_SHA: prev,
     VERCEL_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: ALLOWED_REF,
   });
   assert.equal(code, BUILD);
 });
@@ -183,6 +196,7 @@ test("mixed docs + app builds", () => {
   const { code } = runIgnore(cwd, {
     VERCEL_GIT_PREVIOUS_SHA: prev,
     VERCEL_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: ALLOWED_REF,
   });
   assert.equal(code, BUILD);
 });
@@ -195,6 +209,7 @@ test("multi-commit range with app then docs-only tip builds", () => {
   const { code } = runIgnore(cwd, {
     VERCEL_GIT_PREVIOUS_SHA: prev,
     VERCEL_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: ALLOWED_REF,
   });
   assert.equal(code, BUILD);
 });
@@ -202,7 +217,10 @@ test("multi-commit range with app then docs-only tip builds", () => {
 test("VERCEL_GIT_PREVIOUS_SHA unset builds", () => {
   const cwd = createThrowawayRepo();
   commitChange(cwd, "docs/guide.md", "# Guide unset prev\n", "docs only");
-  const { code } = runIgnore(cwd, { VERCEL_ENV: "preview" });
+  const { code } = runIgnore(cwd, {
+    VERCEL_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: ALLOWED_REF,
+  });
   assert.equal(code, BUILD);
 });
 
@@ -212,6 +230,7 @@ test("VERCEL_GIT_PREVIOUS_SHA empty builds", () => {
   const { code } = runIgnore(cwd, {
     VERCEL_GIT_PREVIOUS_SHA: "",
     VERCEL_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: ALLOWED_REF,
   });
   assert.equal(code, BUILD);
 });
@@ -222,6 +241,7 @@ test("VERCEL_GIT_PREVIOUS_SHA unknown sha builds", () => {
   const { code } = runIgnore(cwd, {
     VERCEL_GIT_PREVIOUS_SHA: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     VERCEL_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: ALLOWED_REF,
   });
   assert.equal(code, BUILD);
 });
@@ -233,6 +253,66 @@ test("production env always builds even for docs-only", () => {
   const { code } = runIgnore(cwd, {
     VERCEL_GIT_PREVIOUS_SHA: prev,
     VERCEL_ENV: "production",
+  });
+  assert.equal(code, BUILD);
+});
+
+test("non-allowlisted preview branch skips even with app changes", () => {
+  const cwd = createThrowawayRepo();
+  const prev = headSha(cwd);
+  commitChange(cwd, "app/page.tsx", "export default function Page() { return 9; }\n", "app change");
+  const { code, stdout } = runIgnore(cwd, {
+    VERCEL_GIT_PREVIOUS_SHA: prev,
+    VERCEL_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: "dev/test-branch",
+  });
+  assert.equal(code, SKIP);
+  assert.match(stdout, /outside the Vercel allowlist/);
+});
+
+test("cursor feature branch skips preview build", () => {
+  const cwd = createThrowawayRepo();
+  const prev = headSha(cwd);
+  commitChange(cwd, "app/page.tsx", "export default function Page() { return 10; }\n", "app change");
+  const { code } = runIgnore(cwd, {
+    VERCEL_GIT_PREVIOUS_SHA: prev,
+    VERCEL_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: "cursor/feature-branch",
+  });
+  assert.equal(code, SKIP);
+});
+
+test("release/* preview branch continues to SHA check and builds on app change", () => {
+  const cwd = createThrowawayRepo();
+  const prev = headSha(cwd);
+  commitChange(cwd, "app/page.tsx", "export default function Page() { return 11; }\n", "app change");
+  const { code } = runIgnore(cwd, {
+    VERCEL_GIT_PREVIOUS_SHA: prev,
+    VERCEL_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: "release/1.2.3",
+  });
+  assert.equal(code, BUILD);
+});
+
+test("main preview branch continues to docs/tests skip", () => {
+  const cwd = createThrowawayRepo();
+  const prev = headSha(cwd);
+  commitChange(cwd, "docs/guide.md", "# Guide main\n", "docs only");
+  const { code } = runIgnore(cwd, {
+    VERCEL_GIT_PREVIOUS_SHA: prev,
+    VERCEL_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: "main",
+  });
+  assert.equal(code, SKIP);
+});
+
+test("VERCEL_GIT_COMMIT_REF unset builds (fail open)", () => {
+  const cwd = createThrowawayRepo();
+  const prev = headSha(cwd);
+  commitChange(cwd, "docs/guide.md", "# Guide no ref\n", "docs only");
+  const { code } = runIgnore(cwd, {
+    VERCEL_GIT_PREVIOUS_SHA: prev,
+    VERCEL_ENV: "preview",
   });
   assert.equal(code, BUILD);
 });

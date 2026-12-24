@@ -3,8 +3,11 @@ import { AddButton } from "@/components/storefront/add-button";
 import { Icon } from "@/components/storefront/icon";
 import { Photo } from "@/components/storefront/photo";
 import { ReviewForm } from "@/components/storefront/review-form";
+import { WishlistButton } from "@/components/storefront/wishlist-button";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import { formatMoney } from "@/lib/money";
 import type { FormulationNotes } from "@/lib/queries/product-page";
+import { productCardLinkLabel } from "@/lib/storefront-a11y";
 import type { CraftStep, Product } from "@/lib/types";
 
 export interface ProductReview {
@@ -13,6 +16,7 @@ export interface ProductReview {
   rating: number;
   location: string;
   body: string;
+  verifiedBuyer?: boolean;
 }
 
 interface Formulation extends Product {
@@ -28,6 +32,7 @@ interface ProductDetailProps {
   notes: FormulationNotes;
   canReview: boolean;
   signedIn: boolean;
+  wishlistSaved: boolean;
 }
 
 const band = "px-5 md:px-10 lg:px-16";
@@ -111,6 +116,7 @@ export function ProductDetail({
   notes,
   canReview,
   signedIn,
+  wishlistSaved,
 }: ProductDetailProps) {
   const howTo = instructions(product.summary, product.description);
   const quote = notes.quote;
@@ -168,7 +174,7 @@ export function ProductDetail({
         <div className={`${wrap} grid items-start gap-8 lg:grid-cols-12 lg:gap-10`}>
           <div className="flex flex-col gap-4 lg:col-span-7">
             <div className="relative aspect-[4/5] overflow-hidden rounded-xl bg-surface-container shadow-sm">
-              <Photo src={product.image} alt={product.imageAlt} priority sizes="(min-width: 1024px) 58vw, 100vw" />
+              <Photo src={product.image} alt={product.imageAlt} preload sizes={IMAGE_SIZES.pdpPrimary} />
               {product.badge ? (
                 <span
                   className={`absolute top-5 left-5 rounded-full px-3 py-1 font-body text-label-sm uppercase ${badgeClass[product.badgeTone]}`}
@@ -207,7 +213,23 @@ export function ProductDetail({
               <p className="mt-1 font-body text-body text-on-surface-variant">{product.latin}</p>
             </div>
 
-            <AddButton productId={product.id} stock={product.stock} showQuantity />
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+              <div className="min-w-0 flex-1">
+                <AddButton
+                  productId={product.id}
+                  productName={product.name}
+                  stock={product.stock}
+                  showQuantity
+                />
+              </div>
+              <WishlistButton
+                productId={product.id}
+                productName={product.name}
+                saved={wishlistSaved}
+                signedIn={signedIn}
+                variant="detail"
+              />
+            </div>
 
             {productFacts.length > 0 ? (
               <div className={`grid grid-cols-1 gap-3 ${productFacts.length >= 3 ? "sm:grid-cols-3" : productFacts.length === 2 ? "sm:grid-cols-2" : ""}`}>
@@ -354,13 +376,15 @@ export function ProductDetail({
       ) : null}
 
       {companions.length > 0 ? (
-        <section className={`bg-surface-container ${band} ${sectionPad}`}>
+        <section aria-labelledby="ritual-pairing-heading" className={`bg-surface-container ${band} ${sectionPad}`}>
           <div className={`${wrap} flex flex-col gap-6`}>
             <div>
-              <p className="font-body text-label uppercase text-tertiary">Layered Synergy</p>
-              <h2 className="mt-1 font-display text-headline-lg tracking-tight text-primary">Designed to Pair in Synergy</h2>
+              <p className="font-body text-label uppercase text-tertiary">Ritual pairing</p>
+              <h2 id="ritual-pairing-heading" className="mt-1 font-display text-headline-lg tracking-tight text-primary">
+                Designed to Pair
+              </h2>
               <p className="mt-1 font-body text-body-lg text-on-surface-variant">
-                Enhance clinical absorption and energetic resonance by layering complementary botanical formulations.
+                Same-ritual formulations first, then companions from this collection—up to three published pairings.
               </p>
             </div>
             <div
@@ -370,8 +394,12 @@ export function ProductDetail({
             >
               {companions.map((item) => (
                 <article key={item.id} className="flex flex-col overflow-hidden rounded-xl bg-surface shadow-sm">
-                  <Link href={`/products/${item.slug}`} className="relative block h-64 overflow-hidden bg-surface-high">
-                    <Photo src={item.image} alt={item.imageAlt} sizes="(min-width: 1024px) 30vw, 100vw" />
+                  <Link
+                    href={`/products/${item.slug}`}
+                    aria-label={productCardLinkLabel(item.name)}
+                    className="relative block h-64 overflow-hidden bg-surface-high"
+                  >
+                    <Photo src={item.image} alt={item.imageAlt} sizes={IMAGE_SIZES.companionTile} />
                     {item.badge ? (
                       <span className={`absolute top-3 left-3 rounded px-2.5 py-1 font-body text-label-sm ${badgeClass[item.badgeTone]}`}>
                         {item.badge}
@@ -380,7 +408,10 @@ export function ProductDetail({
                   </Link>
                   <div className="flex flex-1 flex-col gap-3 p-5">
                     <div>
-                      <p className="font-body text-label-sm uppercase text-secondary">{item.latin}</p>
+                      <p className="font-body text-label-sm uppercase text-secondary">
+                        {item.ritual === "teas" ? "Tea ritual" : "Skincare ritual"}
+                        {item.latin ? ` · ${item.latin}` : null}
+                      </p>
                       <h3 className="mt-1 font-display text-headline-sm text-primary">
                         <Link href={`/products/${item.slug}`} className="hover:text-tertiary">
                           {item.name}
@@ -389,7 +420,7 @@ export function ProductDetail({
                       <p className="mt-2 font-body text-body text-on-surface-variant">{item.summary}</p>
                     </div>
                     <p className="font-body text-title tabular-nums text-primary">{formatMoney(item.priceCents)}</p>
-                    <AddButton productId={item.id} stock={item.stock} />
+                    <AddButton productId={item.id} productName={item.name} stock={item.stock} />
                   </div>
                 </article>
               ))}
@@ -477,9 +508,18 @@ export function ProductDetail({
                     <span className="font-body text-label-sm text-secondary">{review.rating} / 5</span>
                   </p>
                   <p className="font-body text-body leading-relaxed text-on-surface">{review.body}</p>
-                  <p className="mt-auto font-body text-label text-primary">
-                    {review.reviewer || "Ritualist"}
-                    {review.location ? <span className="font-normal text-on-surface-variant"> · {review.location}</span> : null}
+                  <p className="mt-auto flex flex-wrap items-center gap-2 font-body text-label text-primary">
+                    <span>
+                      {review.reviewer || "Ritualist"}
+                      {review.location ? (
+                        <span className="font-normal text-on-surface-variant"> · {review.location}</span>
+                      ) : null}
+                    </span>
+                    {review.verifiedBuyer ? (
+                      <span className="rounded bg-secondary-container px-2 py-0.5 font-body text-label-sm uppercase tracking-wider text-primary">
+                        Verified buyer
+                      </span>
+                    ) : null}
                   </p>
                 </li>
               ))}
@@ -493,7 +533,7 @@ export function ProductDetail({
           ) : null}
           {signedIn && !canReview ? (
             <p className="font-body text-body text-on-surface-variant">
-              A review opens after you order this formulation, and only once.
+              A review opens after a paid order for this formulation, and only once.
             </p>
           ) : null}
           {!signedIn ? (
@@ -501,7 +541,7 @@ export function ProductDetail({
               <Link href={`/login?next=/products/${product.slug}`} className="text-primary">
                 Sign in
               </Link>{" "}
-              to review a formulation you have ordered.
+              to review a formulation you have paid for.
             </p>
           ) : null}
         </div>

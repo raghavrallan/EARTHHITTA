@@ -1,9 +1,16 @@
 import { NextResponse } from "next/server";
 import { newsletterResult } from "@/lib/errors";
-import { emailSchema } from "@/lib/validation";
+import { isSameOriginMutation } from "@/lib/security-headers";
+import { siteOrigin } from "@/lib/seo";
 import { createClient } from "@/lib/supabase/server";
+import { emailSchema } from "@/lib/validation";
 
 export async function POST(request: Request) {
+  // Public write: still require same-origin Origin/Referer to block cross-site posts.
+  if (!isSameOriginMutation(request, [siteOrigin()])) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
   const body: unknown = await request.json().catch(() => null);
   const parsed = emailSchema.safeParse(
     body && typeof body === "object" && "email" in body ? body.email : null,

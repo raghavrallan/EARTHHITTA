@@ -298,6 +298,80 @@
         }
       }
     },
+    "/api/ops/email": {
+      "get": {
+        "tags": ["Jobs"],
+        "operationId": "runEmailOutboxGet",
+        "summary": "Claim and send queued transactional email",
+        "description": "Authorization: Bearer CRON_SECRET only. Claims up to 10 due email_outbox rows via claim_email_outbox and sends them. Returns counts only (no PII). The browser never calls this. An empty body is correct.",
+        "security": [{ "cronBearer": [] }],
+        "responses": {
+          "200": {
+            "description": "Counts from this run.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/EmailOutboxRun" },
+                "example": { "claimed": 0, "sent": 0, "retried": 0, "failed": 0, "skipped": 0 }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "Unauthorized" }
+              }
+            }
+          },
+          "500": {
+            "description": "The runner threw.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "Failed to process email outbox" }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Jobs"],
+        "operationId": "runEmailOutboxPost",
+        "summary": "Claim and send queued transactional email",
+        "description": "Same as GET. pg_cron earthhitta-email-outbox POSTs here every minute with vault secret names earthhitta_site_url and earthhitta_cron_secret.",
+        "security": [{ "cronBearer": [] }],
+        "responses": {
+          "200": {
+            "description": "Counts from this run.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/EmailOutboxRun" },
+                "example": { "claimed": 0, "sent": 0, "retried": 0, "failed": 0, "skipped": 0 }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "Unauthorized" }
+              }
+            }
+          },
+          "500": {
+            "description": "The runner threw.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "example": { "error": "Failed to process email outbox" }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/callback": {
       "get": {
         "tags": ["Auth"],
@@ -337,6 +411,11 @@
         "type": "http",
         "scheme": "bearer",
         "description": "The JOBS_SECRET value from the server environment. Leave it blank in a shared Apidog project."
+      },
+      "cronBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The CRON_SECRET value from the server environment (must match vault secret name earthhitta_cron_secret). Leave it blank in a shared Apidog project."
       }
     },
     "schemas": {
@@ -423,6 +502,16 @@
           "claimed": { "type": "integer" },
           "done": { "type": "integer" },
           "retried": { "type": "integer" }
+        }
+      },
+      "EmailOutboxRun": {
+        "type": "object",
+        "properties": {
+          "claimed": { "type": "integer" },
+          "sent": { "type": "integer" },
+          "retried": { "type": "integer" },
+          "failed": { "type": "integer" },
+          "skipped": { "type": "integer" }
         }
       },
       "HomeContent": {

@@ -4,15 +4,30 @@ import { Suspense } from "react";
 import { CheckoutForm } from "@/components/storefront/checkout-form";
 import { BagTotals, DeliveryMeter } from "@/components/storefront/bag-quote";
 import { Photo } from "@/components/storefront/photo";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { primaryButton } from "@/components/ui/forms";
 import { requireProfile } from "@/lib/auth";
+import {
+  DEFAULT_MINIMUM_ORDER_CENTS,
+  evaluateCheckoutGate,
+} from "@/lib/checkout-ux";
 import { formatMoney } from "@/lib/money";
 import { checkoutChargesCard } from "@/lib/payments/checkout";
+import { listCustomerAddresses, type CustomerAddress } from "@/lib/queries/account";
 import { getCart, getShippingRule, type CartLine } from "@/lib/queries/commerce";
 import { getSeo } from "@/lib/queries/home";
 import { privatePageMetadata } from "@/lib/seo";
+
+/** Defaults first, then newest. Empty when none saved or the load fails. */
+async function loadSavedAddresses(userId: string): Promise<CustomerAddress[]> {
+  try {
+    return await listCustomerAddresses(userId);
+  } catch {
+    return [];
+  }
+}
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getSeo("/checkout");
@@ -37,7 +52,7 @@ function BagRecap({ lines }: { lines: CartLine[] }) {
       {lines.map((line) => (
         <li key={line.id} className="flex flex-col gap-4 rounded-lg bg-surface p-4 shadow-sm sm:flex-row sm:gap-5">
           <div className="relative h-32 w-full shrink-0 overflow-hidden rounded bg-surface-high sm:w-28">
-            {line.image ? <Photo src={line.image} alt={line.imageAlt} sizes="112px" className="object-cover" /> : null}
+            {line.image ? <Photo src={line.image} alt={line.imageAlt} sizes={IMAGE_SIZES.cartThumb} className="object-cover" /> : null}
           </div>
           <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
             <div className="flex items-start justify-between gap-3">
@@ -63,11 +78,26 @@ function BagRecap({ lines }: { lines: CartLine[] }) {
 
 async function Checkout() {
   const profile = await requireProfile("/checkout");
-  const [{ lines, quote }, rule, chargesCard] = await Promise.all([
+  const [{ lines, quote }, rule, chargesCard, savedAddresses] = await Promise.all([
     getCart(),
     getShippingRule(),
     checkoutChargesCard(),
+    loadSavedAddresses(profile.id),
   ]);
+  const minimumCents = DEFAULT_MINIMUM_ORDER_CENTS;
+  const gateLines = lines.map((line) => ({
+    id: line.id,
+    name: line.name,
+    quantity: line.quantity,
+    stock: line.stock,
+    published: line.published,
+  }));
+  const gate = evaluateCheckoutGate({
+    lines: gateLines,
+    subtotalCents: quote.subtotalCents,
+    totalCents: quote.totalCents,
+    minimumOrderCents: minimumCents,
+  });
 
   return (
     <StoreFrame>
@@ -114,14 +144,19 @@ async function Checkout() {
             ) : (
               <BagRecap lines={lines} />
             )}
-            <BagTotals quote={quote} />
+            <BagTotals
+              quote={quote}
+              minimumCents={minimumCents}
+              gateMessage={gate.lineIssues.length > 0 ? gate.blockingReason : null}
+            />
           </section>
           <aside className="rounded-xl bg-surface-low p-5 shadow-sm lg:col-span-5 lg:p-7">
             <header className="border-b border-primary/10 pb-4">
               <p className="font-body text-label-sm uppercase text-secondary">Checkout</p>
               <h2 className="mt-1 font-display text-headline-sm text-primary">Delivery</h2>
               <p className="mt-2 font-body text-xs text-on-surface-variant">
-                The total is calculated from the shop settings when the order is placed.
+                Apply a promo for a live quote. The final total is calculated in SQL when the order
+                is placed.
               </p>
             </header>
             <div className="mt-5">
@@ -136,7 +171,10 @@ async function Checkout() {
                 <CheckoutForm
                   defaultName={profile.full_name}
                   chargesCard={chargesCard}
-                  totalCents={quote.totalCents}
+                  quote={quote}
+                  lines={gateLines}
+                  minimumOrderCents={minimumCents}
+                  savedAddresses={savedAddresses}
                 />
               )}
             </div>

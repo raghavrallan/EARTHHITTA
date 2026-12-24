@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Icon } from "@/components/storefront/icon";
 import { NewsletterForm } from "@/components/storefront/newsletter-form";
 import { Photo } from "@/components/storefront/photo";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import { parseEditorialBody } from "@/lib/editorial";
 import { formatMoney } from "@/lib/money";
 import type { Product } from "@/lib/types";
@@ -83,7 +84,7 @@ function RelatedProducts({ products }: { products: Product[] }) {
               href={`/products/${product.slug}`}
               className="relative h-16 w-16 shrink-0 overflow-hidden rounded-[0.125rem] bg-surface-high"
             >
-              <Photo src={product.image} alt={product.imageAlt} sizes="64px" />
+              <Photo src={product.image} alt={product.imageAlt} sizes={IMAGE_SIZES.journalThumb} />
             </Link>
             <div className="min-w-0 flex-1">
               <p className="truncate font-body text-label-sm uppercase text-tertiary">{product.latin}</p>
@@ -138,7 +139,7 @@ function ArchiveStrip({ posts }: { posts: EditorialArchivePost[] }) {
                     src={post.imageUrl}
                     alt={post.imageAlt}
                     className="object-cover transition duration-500 group-hover:scale-105"
-                    sizes="(min-width: 768px) 33vw, 100vw"
+                    sizes={IMAGE_SIZES.collectionStrip}
                   />
                 ) : null}
                 <span className="absolute top-3 left-3 rounded-[0.125rem] bg-surface/90 px-2.5 py-1 font-body text-label-sm uppercase tracking-wider text-primary backdrop-blur-sm">
@@ -196,7 +197,7 @@ function SimpleArticle({
       </header>
       {imageUrl ? (
         <div className="relative h-80 overflow-hidden rounded-2xl bg-surface-container">
-          <Photo src={imageUrl} alt={imageAlt} sizes="768px" />
+          <Photo src={imageUrl} alt={imageAlt} sizes={IMAGE_SIZES.journalFigure} />
         </div>
       ) : null}
       <div className="flex flex-col gap-4">
@@ -276,7 +277,7 @@ function JournalArticle({
       {imageUrl ? (
         <div className={`${band} pb-8`}>
           <div className="relative mx-auto aspect-[16/9] max-w-6xl overflow-hidden rounded-[0.125rem] bg-surface-container md:aspect-[21/9]">
-            <Photo src={imageUrl} alt={imageAlt} sizes="(min-width: 1024px) 1152px, 100vw" priority />
+            <Photo src={imageUrl} alt={imageAlt} sizes={IMAGE_SIZES.journalHero} preload />
           </div>
         </div>
       ) : null}

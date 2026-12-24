@@ -1,4 +1,5 @@
 import { Photo } from "@/components/storefront/photo";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import type { HomeContent } from "@/lib/types";
 
 interface PhilosophyProps {
@@ -45,7 +46,7 @@ export function Philosophy({ philosophy }: PhilosophyProps) {
               <Photo
                 src={philosophy.image}
                 alt={philosophy.imageAlt}
-                sizes="(min-width: 1024px) 40vw, 100vw"
+                sizes={IMAGE_SIZES.mediaForty}
               />
             </div>
           </div>

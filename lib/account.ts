@@ -14,6 +14,12 @@ export type AccountShipmentTracking = {
   awb: string | null;
 };
 
+/** Owner-only return window from get_own_order_return_window (never last_error / label_url). */
+export type AccountOrderReturnWindow = {
+  shipmentStatus: string | null;
+  deliveredAt: string | null;
+};
+
 export function orderFigures(orders: { status: string; totalCents: number }[]) {
   const active = orders.filter((order) => order.status !== "cancelled");
   return {

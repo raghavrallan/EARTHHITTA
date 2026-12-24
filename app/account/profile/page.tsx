@@ -4,6 +4,7 @@ import { changePassword, updateName } from "@/app/account/actions";
 import { signOut } from "@/app/auth/actions";
 import { OrderCard } from "@/components/account/order-card";
 import { Photo } from "@/components/storefront/photo";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { Field, primaryButton, quietButton } from "@/components/ui/forms";
 import { keptFormulations, latestDeliveryOrder, shownPhone } from "@/lib/account";
@@ -80,7 +81,15 @@ async function Profile({ searchParams }: { searchParams: Promise<{ notice?: stri
 
         <div className="flex flex-col gap-6">
           <section className="border border-outline-variant/80 bg-surface-low p-5">
-            <h2 className="font-display text-headline-sm text-primary">Delivery</h2>
+            <div className="flex items-baseline justify-between gap-4">
+              <h2 className="font-display text-headline-sm text-primary">Delivery</h2>
+              <Link
+                href="/account/addresses"
+                className="font-body text-body text-primary underline-offset-4 hover:underline"
+              >
+                Saved addresses
+              </Link>
+            </div>
             {latest ? (
               <p className="mt-3 font-body text-body text-on-surface">
                 {latest.fullName}
@@ -95,7 +104,7 @@ async function Profile({ searchParams }: { searchParams: Promise<{ notice?: stri
               </p>
             ) : (
               <p className="mt-3 font-body text-body text-on-surface-variant">
-                An address is kept when you place an order.
+                Save addresses for checkout, or an address is kept when you place an order.
               </p>
             )}
           </section>
@@ -114,7 +123,7 @@ async function Profile({ searchParams }: { searchParams: Promise<{ notice?: stri
                 {bag.lines.map((line) => (
                   <li key={line.id} className="grid grid-cols-[56px_1fr] gap-3">
                     <div className="relative h-14 overflow-hidden bg-surface-container">
-                      <Photo src={line.image} alt={line.imageAlt} sizes="56px" />
+                      <Photo src={line.image} alt={line.imageAlt} sizes={IMAGE_SIZES.profileThumb} />
                     </div>
                     <div>
                       <Link href={`/products/${line.slug}`} className="font-body text-body text-primary">
@@ -184,8 +193,12 @@ async function Profile({ searchParams }: { searchParams: Promise<{ notice?: stri
                     <Photo
                       src={item.image}
                       alt={item.imageAlt ?? item.name}
-                      sizes={formulations.length === 1 ? "(min-width: 768px) 40vw, 100vw" : "160px"}
-                      priority={formulations.length === 1}
+                      sizes={
+                        formulations.length === 1
+                          ? IMAGE_SIZES.mediaForty
+                          : IMAGE_SIZES.profileFormulationThumb
+                      }
+                      preload={formulations.length === 1}
                     />
                   ) : null}
                 </div>

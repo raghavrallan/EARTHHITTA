@@ -10,36 +10,64 @@ import {
   getAdminOrderDetail,
   parseAdminOrderId,
 } from "@/app/admin/orders/detail";
+import { getAdminOrderRefundNotes } from "@/app/admin/orders/refund-notes";
+import { OrderRefundNotesLedger } from "@/components/admin/order-refund-notes";
+import { OrderReturnConfirm } from "@/components/admin/order-return-confirm";
 import { PrintPackSlipButton } from "@/components/admin/print-pack-slip";
 import { formatOrderDate } from "@/components/account/order-card";
 import { Photo } from "@/components/storefront/photo";
+import { IMAGE_SIZES } from "@/lib/cwv-config";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { quietButton } from "@/components/ui/forms";
 import { requireAdmin } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
 
-export default function AdminOrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default function AdminOrderDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ notice?: string }>;
+}) {
   return (
     <Suspense fallback={<RouteLoading label="Order" />}>
-      <AdminOrderDetail params={params} />
+      <AdminOrderDetail params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function AdminOrderDetail({ params }: { params: Promise<{ id: string }> }) {
+async function AdminOrderDetail({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ notice?: string }>;
+}) {
   await connection();
   await requireAdmin();
   const { id: rawId } = await params;
   if (!parseAdminOrderId(rawId)) {
     notFound();
   }
-  const order = await getAdminOrderDetail(rawId);
+  const [{ notice }, order, refundNotes] = await Promise.all([
+    searchParams,
+    getAdminOrderDetail(rawId),
+    getAdminOrderRefundNotes(rawId),
+  ]);
   if (!order) {
     notFound();
   }
 
   const lead = order.items[0];
   const shipment = order.shipment;
+  const isReturnNotice = Boolean(
+    notice &&
+      /return confirmed|restore stock|already marked returned|marked returned|shipped order|paid order can be marked/i.test(
+        notice,
+      ),
+  );
+  const returnNotice = isReturnNotice ? notice : undefined;
+  const refundNotice = isReturnNotice ? undefined : notice;
 
   return (
     <div className="admin-pack-slip flex flex-col gap-6">
@@ -54,14 +82,14 @@ async function AdminOrderDetail({ params }: { params: Promise<{ id: string }> })
         <div className="flex flex-col gap-5">
           <div className="relative h-80 overflow-hidden bg-surface-container print:hidden sm:h-[420px]">
             {lead?.image ? (
-              <Photo src={lead.image} alt={lead.imageAlt ?? lead.name} sizes="(min-width: 1024px) 50vw, 100vw" priority />
+              <Photo src={lead.image} alt={lead.imageAlt ?? lead.name} sizes={IMAGE_SIZES.orderLead} preload />
             ) : null}
           </div>
           <ul className="flex flex-col gap-4">
             {order.items.map((item) => (
               <li key={item.id} className="grid grid-cols-[72px_1fr] gap-4 print:grid-cols-1">
                 <div className="relative h-[72px] overflow-hidden bg-surface-container print:hidden">
-                  {item.image ? <Photo src={item.image} alt={item.imageAlt ?? item.name} sizes="72px" /> : null}
+                  {item.image ? <Photo src={item.image} alt={item.imageAlt ?? item.name} sizes={IMAGE_SIZES.orderThumb} /> : null}
                 </div>
                 <div className="flex flex-col gap-1">
                   <div className="flex items-baseline justify-between gap-4">
@@ -88,10 +116,16 @@ async function AdminOrderDetail({ params }: { params: Promise<{ id: string }> })
           <section className="border border-outline-variant/80 bg-surface-low p-5">
             <p className="font-body text-label uppercase text-secondary">
               {adminOrderStatusLabel(order.status)} · {adminOrderPaymentLabel(order)}
+              {order.returnedAt ? " · Returned" : ""}
             </p>
             <h2 className="mt-2 font-display text-headline-sm text-primary">{formatOrderDate(order.createdAt)}</h2>
             <p className="mt-2 font-body text-label-sm uppercase text-on-surface-variant">{order.id}</p>
             <p className="mt-2 font-body text-body text-on-surface">{order.email}</p>
+            {order.returnedAt ? (
+              <p className="mt-3 font-body text-label-sm uppercase tracking-wider text-secondary">
+                Returned · {formatOrderDate(order.returnedAt)}
+              </p>
+            ) : null}
           </section>
 
           <section className="border border-outline-variant/80 bg-surface-low p-5">
@@ -146,6 +180,16 @@ async function AdminOrderDetail({ params }: { params: Promise<{ id: string }> })
               <dd>{shipment?.awb?.trim() || "None"}</dd>
             </dl>
           </section>
+
+          <OrderReturnConfirm
+            orderId={order.id}
+            paymentStatus={order.paymentStatus}
+            returnedAt={order.returnedAt}
+            shipmentStatus={shipment?.status}
+            notice={returnNotice}
+          />
+
+          <OrderRefundNotesLedger orderId={order.id} notes={refundNotes} notice={refundNotice} />
         </aside>
       </div>
     </div>

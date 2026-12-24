@@ -25,10 +25,16 @@ const core: NavItem[] = [
   { href: "/admin/customers", label: "Customers", icon: "group" },
   { href: "/admin/products", label: "Formulations", icon: "spa", badge: "lowStock" },
   { href: "/admin/orders", label: "Orders", icon: "receipt_long", badge: "placed" },
+  { href: "/admin/returns", label: "Returns", icon: "assignment_return" },
   { href: "/admin/operations", label: "Delivery", icon: "local_shipping" },
+  { href: "/admin/email", label: "Email", icon: "mail" },
+  { href: "/admin/newsletter", label: "Newsletter", icon: "forward_to_inbox" },
+  { href: "/admin/inquiries", label: "Inquiries", icon: "contact_mail" },
+  { href: "/admin/promos", label: "Promos", icon: "sell" },
 ];
 
 const content: NavItem[] = [
+  { href: "/admin/content", label: "Content", icon: "auto_stories" },
   { href: "/admin/collections", label: "Collections", icon: "grid_view" },
   { href: "/admin/reviews", label: "Reviews", icon: "rate_review" },
   { href: "/admin/journal", label: "Journal", icon: "menu_book" },
@@ -50,6 +56,8 @@ const searchPlaceholders: Record<string, string> = {
   "/admin/customers": "Search name or email",
   "/admin/products": "Search formulations",
   "/admin/orders": "Search name, email, city, phone, or order id",
+  "/admin/newsletter": "Search email",
+  "/admin/inquiries": "Search name, email, order, or message",
   "/admin/reviews": "Search reviews",
   "/admin/collections": "Search collections",
   "/admin/journal": "Search essays",
@@ -60,8 +68,14 @@ const sectionTitles: { title: string; test: (pathname: string) => boolean }[] = 
   { title: "Customers", test: (pathname) => pathname.startsWith("/admin/customers") },
   { title: "Formulations", test: (pathname) => pathname.startsWith("/admin/products") },
   { title: "Orders", test: (pathname) => pathname.startsWith("/admin/orders") },
+  { title: "Returns", test: (pathname) => pathname.startsWith("/admin/returns") },
   { title: "Delivery", test: (pathname) => pathname.startsWith("/admin/operations") },
+  { title: "Email", test: (pathname) => pathname.startsWith("/admin/email") },
+  { title: "Newsletter", test: (pathname) => pathname.startsWith("/admin/newsletter") },
+  { title: "Inquiries", test: (pathname) => pathname.startsWith("/admin/inquiries") },
+  { title: "Promos", test: (pathname) => pathname.startsWith("/admin/promos") },
   { title: "Reviews", test: (pathname) => pathname.startsWith("/admin/reviews") },
+  { title: "Content", test: (pathname) => pathname.startsWith("/admin/content") },
   { title: "Collections", test: (pathname) => pathname.startsWith("/admin/collections") },
   { title: "Journal", test: (pathname) => pathname.startsWith("/admin/journal") },
   { title: "Search", test: (pathname) => pathname.startsWith("/admin/seo") },
@@ -146,7 +160,10 @@ export function DeskFrame({
             </form>
           </div>
         </header>
-        <nav className="desk-chrome-print-hide flex gap-2 overflow-x-auto border-b border-outline-variant/70 px-4 py-3 print:hidden lg:hidden" aria-label="Desk">
+        <nav
+          className="desk-chrome-print-hide flex flex-wrap gap-2 border-b border-outline-variant/70 px-4 py-3 print:hidden lg:hidden"
+          aria-label="Desk"
+        >
           {groups.flatMap((group) => group.items).map((item) => (
             <RailLink
               key={item.href}
@@ -185,7 +202,7 @@ function RailLink({
       href={item.badge === "lowStock" && lowStockCount > 0 ? "/admin/products?stock=low" : item.href}
       aria-current={active ? "page" : undefined}
       className={`flex items-center gap-2 rounded-[0.125rem] font-body text-body ${
-        compact ? "shrink-0 px-3 py-2" : "px-3 py-2"
+        compact ? "px-3 py-2" : "px-3 py-2"
       } ${active ? "bg-primary text-on-primary" : "text-primary hover:bg-surface-container"}`}
     >
       <Icon name={item.icon} className="text-[1.25rem]" />

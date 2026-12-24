@@ -20,6 +20,10 @@ This document describes the testing approach for Earthhitta.
 - Settings validation
 - Bag quantity logic
 - Weight validation
+- Admin desk helpers (including Wave 3A: `orderStatusParam`/`expired`, `isPaidRevenueOrder` + `returned_at`, ops Retry/Run now, refund notes, `mark_order_returned`, admin `error.tsx`, ops diagnostics strip — see `docs/features/FEATURE_MAP.md`)
+- Wave 3B transactional email (outbox enqueue/send/runner, Resend dry-run, templates, payment/expiry/ship/cancel/return hooks, `/admin/email` resend — see `docs/features/FEATURE_MAP.md`)
+- Wave 3C customer self-serve (addresses, checkout picker, wishlist, return requests, pay-again — see `docs/features/FEATURE_MAP.md`)
+- Wave 3D discovery & engagement (`shop-facets`, verified-buyer `reviews`, `ritual-companions`, `newsletter-admin`, `inquiries` — see `docs/features/FEATURE_MAP.md`)
 
 **Verification**: `tests/check-feature-map.mjs` ensures all features in `docs/features/FEATURE_MAP.md` have:
 - Code paths listed
@@ -46,6 +50,8 @@ This document describes the testing approach for Earthhitta.
 - RLS: a customer cannot insert, update, or delete a product; an admin can
 - RLS: anon can read `product_images` and active `product_variants` for published products and cannot write them; an admin can write them and can read unpublished / inactive rows
 - Seeded Kumkumadi `ritual_steps` and `results_panel` are readable anonymously
+- Phase 3 negative RLS / RPC denials (anon, signed-in non-admin, cross-tenant) for `email_outbox`, `order_refund_notes`, `customer_addresses`, `wishlist_items`, `return_requests`, `stock_ledger`, `discount_codes`, `discount_redemptions`, `inquiries`, `customer_notes`, `mark_order_returned`, and related Phase 3 `SECURITY DEFINER` RPCs — **owned by the test monitor** stacked on the 3G.2 audit PR; expected matrix lives in `docs/SECURITY.md` and `lib/rls-audit.ts`
+- Postgres catalog audit (every `public` table `relrowsecurity = true`; every `SECURITY DEFINER` has pinned `search_path` in `proconfig` and `PUBLIC` lacks `EXECUTE`) — same test-monitor ownership; expectations in `lib/rls-audit.ts` `CATALOG_AUDIT_EXPECTATIONS`
 
 **Environment**: Local Supabase only. `pnpm test:db` reads `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and (in CI) `DB_URL`. A variable already set in the environment wins over `.env.local`, so a hosted project file cannot replace the local stack.
 
@@ -61,13 +67,13 @@ This document describes the testing approach for Earthhitta.
 **Purpose**: Verify all migrations apply cleanly from scratch on the real local Supabase stack
 
 **Coverage**:
-- Every file in `supabase/migrations/` (17 migrations)
+- Every file in `supabase/migrations/` (**42** files on `shop-on-supabase`: **27** `main` + **15** Phase 3 through `20261225020000_rls_security_definer_hardening.sql` — including Wave 3A `order_refund_notes` + `mark_order_returned`, Wave 3B `email_outbox` + `email_outbox_cron` + `expire_stale_orders_email`, Wave 3C `customer_addresses` + `wishlist_items` + `return_requests`, Wave 3D `verified_buyer_reviews` + `newsletter_unsubscribe` + `inquiries`, Wave 3E `stock_ledger` + `discount_codes`, Wave 3F `customer_notes`, and Wave 3G RLS/`SECURITY DEFINER` hardening)
 - Schema, functions, RLS, and grants
-- `pg_cron` / `pg_net` jobs from `20261210050000_schedule_ops_crons.sql`
+- `pg_cron` / `pg_net` jobs from `20261210050000_schedule_ops_crons.sql` and `20261224150000_email_outbox_cron.sql`
 
 **Environment**: `supabase/setup-cli@v1` pinned to `v4.0.0-next.100`. The job runs `supabase start`, then `supabase db reset` so the same files apply again to an empty database. `psql` uses `ON_ERROR_STOP=1`. The script is `set -euo pipefail` and does not hide a failed command.
 
-**Verification**: After start and again after reset, `public.place_order` exists exactly once (8 arguments), and `cron.job` contains `earthhitta-expire-stale-orders` and `earthhitta-ops-jobs`.
+**Verification**: After start and again after reset, `public.place_order` exists exactly once (9 arguments: address, phone, idempotency key, optional `p_discount_code`), and the migrations CI job asserts `cron.job` contains `earthhitta-email-outbox`, `earthhitta-expire-stale-orders`, and `earthhitta-ops-jobs`. `earthhitta-email-outbox` is created by `20261224150000_email_outbox_cron.sql` and is also asserted in `pnpm test:db` (`tests/commerce.mjs`).
 
 **CI**: Runs on every PR and push, **required for merge**
 
@@ -110,7 +116,9 @@ This document describes the testing approach for Earthhitta.
 
 **Triggers**:
 - Pull requests into any base branch (including stacked test PRs into `dev/**`, `data/*`, `tests/*`, and other integration bases)
-- Pushes to `shop-on-supabase` only
+- Pushes to `main`, `shop-on-supabase`, and `release/**` (see `.github/workflows/ci.yml`)
+
+Feature PRs that skip Vercel preview (via `scripts/vercel-ignore.sh`) still gate on this **7/7** GitHub Actions suite.
 
 **Concurrency**: Cancel in-progress runs on new pushes to same ref
 
