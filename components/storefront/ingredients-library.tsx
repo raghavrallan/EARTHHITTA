@@ -113,7 +113,7 @@ export function IngredientsLibrary({ botanicals }: IngredientsLibraryProps) {
         </div>
       </section>
 
-      <section className="w-full px-5 py-12 md:px-10 lg:px-16">
+      <section className="w-full px-5 py-space-xl md:px-10 lg:px-16">
         <ul className="mx-auto grid max-w-7xl grid-cols-1 gap-6 lg:grid-cols-2">
           {visible.length === 0 ? (
             <li className="font-body text-body text-on-surface-variant lg:col-span-2">

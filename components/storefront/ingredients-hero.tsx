@@ -36,7 +36,7 @@ export function IngredientsHero({
       : "Artisanal specimen flatlay of Kashmiri saffron, sandalwood shavings, vetiver root bundles, and fresh sacred basil on handmade cotton paper";
 
   return (
-    <section className="w-full px-5 py-12 md:px-10 lg:px-16">
+    <section className="w-full px-5 py-space-xl md:px-10 lg:px-16">
       <div className="mx-auto flex max-w-7xl flex-col gap-10">
         <div className="flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-end">
           <div className="max-w-3xl">

@@ -10,11 +10,16 @@ import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { getEditorial } from "@/lib/queries/content";
 import { getSeo } from "@/lib/queries/home";
+import { publicPageMetadata } from "@/lib/seo";
 import { createPublicClient } from "@/lib/supabase/public";
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getSeo("/ingredients");
-  return { title: seo?.title ?? "Ingredients", description: seo?.description };
+  return publicPageMetadata({
+    path: "/ingredients",
+    title: seo?.title ?? "Ingredients",
+    description: seo?.description,
+  });
 }
 
 export default function IngredientsPage() {

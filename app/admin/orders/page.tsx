@@ -3,9 +3,11 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { cancelOrderAction, fulfillOrderAction } from "@/app/admin/actions";
 import {
+  applyOrdersDateWindow,
   canCancelOrder,
   canFulfillOrder,
-  orderStatusParam,
+  ordersDateWindow,
+  parseOrdersDeskQuery,
   shipmentDeskLabel,
   withQuery,
 } from "@/app/admin/desk";
@@ -58,7 +60,7 @@ interface ShipmentRow {
 export default function AdminOrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; status?: string; q?: string; page?: string }>;
+  searchParams: Promise<{ notice?: string; status?: string; q?: string; from?: string; to?: string; page?: string }>;
 }) {
   return (
     <Suspense fallback={<RouteLoading />}>
@@ -70,15 +72,17 @@ export default function AdminOrdersPage({
 async function AdminOrders({
   searchParams,
 }: {
-  searchParams: Promise<{ notice?: string; status?: string; q?: string; page?: string }>;
+  searchParams: Promise<{ notice?: string; status?: string; q?: string; from?: string; to?: string; page?: string }>;
 }) {
   await connection();
   await requireAdmin();
   const params = await searchParams;
-  const status = orderStatusParam(params.status);
-  const query = params.q?.trim() ?? "";
+  const { q: query, status, from, to } = parseOrdersDeskQuery(params);
+  const dateWindow = ordersDateWindow({ from, to });
+  const fromInput = dateWindow?.from ?? from ?? "";
+  const toInput = dateWindow?.to ?? to ?? "";
   const page = deskPage(params.page);
-  const { from, to } = pageRange(page);
+  const { from: rangeFrom, to: rangeTo } = pageRange(page);
   const supabase = await createClient();
 
   let itemOrderIds: string[] = [];
@@ -90,7 +94,8 @@ async function AdminOrders({
       .ilike("name", ilikeContains(query))
       .limit(ITEM_NAME_SEARCH_LIMIT);
     if (itemHits.error) {
-      throw new Error(itemHits.error.message);
+      console.error(itemHits.error);
+      throw new Error("The orders list could not be loaded.");
     }
     const rows = itemHits.data ?? [];
     itemNameSearchCapped = rows.length >= ITEM_NAME_SEARCH_LIMIT;
@@ -104,17 +109,20 @@ async function AdminOrders({
       { count: "exact" },
     )
     .order("created_at", { ascending: false })
-    .range(from, to);
+    .order("id", { ascending: false })
+    .range(rangeFrom, rangeTo);
   if (status) {
     request = request.eq("status", status);
   }
   if (query) {
     request = request.or(orderDeskSearchOr(query, itemOrderIds));
   }
+  request = applyOrdersDateWindow(request, dateWindow);
 
   const ordersResult = await request;
   if (ordersResult.error) {
-    throw new Error(ordersResult.error.message);
+    console.error(ordersResult.error);
+    throw new Error("The orders list could not be loaded.");
   }
 
   const pageOrders = (ordersResult.data ?? []) as DeskOrder[];
@@ -132,7 +140,8 @@ async function AdminOrders({
         ]);
   const relatedFailure = itemsResult.error ?? shipmentsResult.error;
   if (relatedFailure) {
-    throw new Error(relatedFailure.message);
+    console.error(relatedFailure);
+    throw new Error("The orders list could not be loaded.");
   }
 
   const itemsByOrder = new Map<string, ItemRow[]>();
@@ -149,29 +158,67 @@ async function AdminOrders({
   const orders = pageOrders;
   const incomplete = listIsIncomplete(ordersResult.count, pageOrders.length, page);
   const hasMore = (ordersResult.count ?? 0) > page * DESK_PAGE_SIZE;
-  const filterActive = Boolean(query || status);
+  const filterActive = Boolean(query) || Boolean(status) || Boolean(dateWindow);
+  const pageQuery = {
+    status: status || undefined,
+    q: query || undefined,
+    from: dateWindow?.from,
+    to: dateWindow?.to,
+  };
+  const exportHref = withQuery("/admin/orders/export", pageQuery);
 
   return (
     <div className="flex flex-col gap-6">
       <DeskNotice notice={params.notice} />
-      <form method="get" className="flex flex-wrap items-center gap-3">
+      <form method="get" className="flex flex-wrap items-end gap-3">
         {query ? <input type="hidden" name="q" value={query} /> : null}
         <label className="font-body text-label-sm uppercase tracking-wider text-primary">
           Status
-          <select name="status" defaultValue={status} className="ml-2 rounded-[0.125rem] border border-outline-variant bg-surface px-3 py-2 font-body text-body">
+          <select name="status" defaultValue={status} className="ml-2 block rounded-[0.125rem] border border-outline-variant bg-surface px-3 py-2 font-body text-body">
             <option value="">All</option>
             <option value="placed">Placed</option>
             <option value="fulfilled">Fulfilled</option>
             <option value="cancelled">Cancelled</option>
           </select>
         </label>
+        <label className="font-body text-label-sm uppercase tracking-wider text-primary">
+          From
+          <input
+            type="date"
+            name="from"
+            defaultValue={fromInput}
+            className="mt-1 block rounded-[0.125rem] border border-outline-variant bg-surface px-3 py-2 font-body text-body"
+          />
+        </label>
+        <label className="font-body text-label-sm uppercase tracking-wider text-primary">
+          To
+          <input
+            type="date"
+            name="to"
+            defaultValue={toInput}
+            className="mt-1 block rounded-[0.125rem] border border-outline-variant bg-surface px-3 py-2 font-body text-body"
+          />
+        </label>
         <button className={quietButton}>Filter</button>
+        <Link href={exportHref} className={quietButton}>
+          Export CSV
+        </Link>
       </form>
-      {query ? (
+      {filterActive ? (
         <p className="font-body text-body text-on-surface-variant">
-          Matching “{query}”.{" "}
-          <Link href={withQuery("/admin/orders", { status })} className="text-primary underline-offset-2 hover:underline">
-            Clear
+          {query ? `Matching “${query}”. ` : null}
+          {dateWindow?.from && dateWindow.to
+            ? `Dates ${dateWindow.from} to ${dateWindow.to}. `
+            : dateWindow?.from
+              ? `On or after ${dateWindow.from}. `
+              : dateWindow?.to
+                ? `Up to and including ${dateWindow.to}. `
+                : null}
+          <Link
+            href={withQuery("/admin/orders", { status: status || undefined })}
+            className="text-primary underline-offset-2 hover:underline"
+          >
+            Clear search and dates
           </Link>
         </p>
       ) : null}
@@ -185,14 +232,12 @@ async function AdminOrders({
           loaded={pageOrders.length}
           total={ordersResult.count}
           page={page}
-          prevHref={page > 1 ? withQuery("/admin/orders", { status, q: query, page: String(page - 1) }) : undefined}
-          nextHref={hasMore ? withQuery("/admin/orders", { status, q: query, page: String(page + 1) }) : undefined}
+          prevHref={page > 1 ? withQuery("/admin/orders", { ...pageQuery, page: String(page - 1) }) : undefined}
+          nextHref={hasMore ? withQuery("/admin/orders", { ...pageQuery, page: String(page + 1) }) : undefined}
         />
       ) : null}
       {orders.length === 0 ? (
-        <EmptyNote>
-          {filterActive ? "No orders match that search or status filter. A filter or search is active." : "No orders."}
-        </EmptyNote>
+        <EmptyNote>{filterActive ? "No orders match that filter." : "No orders."}</EmptyNote>
       ) : (
         <DeskTable className="min-w-[80rem]">
           <thead>
@@ -222,7 +267,7 @@ async function AdminOrders({
               return (
                 <tr key={order.id}>
                   <td className={`${deskCell} whitespace-nowrap`}>{order.created_at.slice(0, 10)}</td>
-                  <td className={deskCell}>{order.full_name}</td>
+                  <td className={deskCell}><Link href={`/admin/orders/${order.id}`} className="text-primary underline-offset-2 hover:underline">{order.full_name}</Link></td>
                   <td className={deskCell}>{order.email}</td>
                   <td className={`${deskCell} max-w-56`}>
                     <span className="block">{order.line1}</span>

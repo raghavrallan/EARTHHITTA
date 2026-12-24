@@ -49,6 +49,10 @@ export const reviewSchema = z.object({
   location: z.string().trim().max(80).optional().default(""),
 });
 
+export const reviewDeleteSchema = z.object({
+  reviewId: z.uuid(),
+});
+
 export function reviewAllowed(bought: boolean, alreadyReviewed: boolean): boolean {
   return bought && !alreadyReviewed;
 }
@@ -91,7 +95,19 @@ export function validWeightGrams(value: number): boolean {
 
 const slugSchema = z.string().trim().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use a lowercase slug.");
 
-function getAllowedImageHosts(): string[] {
+/** Empty desk fields become null so public pages can omit the line. */
+function optionalCopy(max: number) {
+  return z
+    .string()
+    .trim()
+    .max(max)
+    .transform((value) => (value.length === 0 ? null : value))
+    .refine((value) => value === null || value.length >= 2, {
+      message: `Use at least 2 characters, or leave blank.`,
+    });
+}
+
+export function getAllowedImageHosts(): string[] {
   const hosts = ["lh3.googleusercontent.com"];
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (supabaseUrl) {
@@ -105,7 +121,7 @@ function getAllowedImageHosts(): string[] {
   return hosts;
 }
 
-function validateImageUrl(url: string): boolean {
+export function validateImageUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== "https:") return false;
@@ -114,6 +130,10 @@ function validateImageUrl(url: string): boolean {
     return false;
   }
 }
+
+export const productImageUrlSchema = z.string().trim().url().refine(validateImageUrl, {
+  message: "Image must be https and from an allowed host (Google or this project's storage).",
+});
 
 export const productFormSchema = z.object({
   id: z.uuid().optional(),
@@ -128,28 +148,105 @@ export const productFormSchema = z.object({
   stock: z.coerce.number().int().min(0).max(10000),
   summary: z.string().trim().min(10).max(400),
   description: z.string().trim().min(10).max(2000),
-  imageUrl: z.string().trim().url().refine(validateImageUrl, {
-    message: "Image must be https and from an allowed host (lh3.googleusercontent.com)",
-  }),
+  imageUrl: productImageUrlSchema,
   imageAlt: z.string().trim().min(3).max(200),
   published: z.boolean(),
   sortOrder: z.coerce.number().int().min(0).max(999),
   weightGrams: z.coerce.number().int().min(1).max(20000),
 });
 
+export const productImageFormSchema = z.object({
+  id: z.uuid().optional(),
+  productId: z.uuid(),
+  url: productImageUrlSchema,
+  alt: z.string().trim().min(3).max(200),
+  sortOrder: z.coerce.number().int().min(0).max(999),
+});
+
+export const productVariantFormSchema = z.object({
+  id: z.uuid().optional(),
+  productId: z.uuid(),
+  label: z.string().trim().min(1).max(80),
+  priceCents: z.coerce.number().int().min(1).max(10_000_000),
+  sku: z.string().trim().min(1).max(40),
+  sortOrder: z.coerce.number().int().min(0).max(999),
+  active: z.boolean(),
+});
+
+export const productRitualStepsSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  intro: z.string().trim().max(800).default(""),
+  steps: z
+    .array(
+      z.object({
+        number: z.string().trim().min(1).max(8),
+        title: z.string().trim().min(1).max(120),
+        body: z.string().trim().min(1).max(800),
+      }),
+    )
+    .max(12),
+});
+
+export const productResultsPanelSchema = z.object({
+  eyebrow: z.string().trim().min(1).max(80),
+  title: z.string().trim().min(1).max(120),
+  intro: z.string().trim().max(800).default(""),
+  attribution: z.string().trim().max(160).default(""),
+  stats: z
+    .array(
+      z.object({
+        value: z.string().trim().min(1).max(16),
+        body: z.string().trim().min(1).max(400),
+      }),
+    )
+    .max(12),
+});
+
+/** Parse nullable jsonb from products; empty or invalid values become null. */
+export function parseRitualSteps(value: unknown) {
+  if (value == null) {
+    return null;
+  }
+  const parsed = productRitualStepsSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+export function parseResultsPanel(value: unknown) {
+  if (value == null) {
+    return null;
+  }
+  const parsed = productResultsPanelSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
 export const journalFormSchema = z.object({
   id: z.uuid().optional(),
   slug: slugSchema,
   category: z.string().trim().min(2).max(40),
   title: z.string().trim().min(2).max(160),
+  author: optionalCopy(120),
   excerpt: z.string().trim().min(10).max(300),
   body: z.string().trim().min(20).max(8000),
   readMinutes: z.coerce.number().int().min(1).max(60),
   imageUrl: z.string().trim().url().refine(validateImageUrl, {
-    message: "Image must be https and from an allowed host (lh3.googleusercontent.com)",
+    message: "Image must be https and from an allowed host (Google or this project's storage).",
   }),
   imageAlt: z.string().trim().min(3).max(200),
   published: z.boolean(),
+});
+
+export const collectionFormSchema = z.object({
+  id: z.uuid(),
+  slug: slugSchema,
+  name: z.string().trim().min(2).max(120),
+  headline: optionalCopy(160),
+  eyebrow: z.string().trim().min(2).max(80),
+  description: z.string().trim().min(10).max(800),
+  imageUrl: z.string().trim().url().refine(validateImageUrl, {
+    message: "Image must be https and from an allowed host (Google or this project's storage).",
+  }),
+  imageAlt: z.string().trim().min(3).max(200),
+  sortOrder: z.coerce.number().int().min(0).max(999),
 });
 
 export const seoFormSchema = z.object({

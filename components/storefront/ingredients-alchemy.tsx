@@ -29,7 +29,7 @@ const STANDARDS = [
 
 export function IngredientsAlchemy() {
   return (
-    <section className="w-full bg-primary px-5 py-12 text-on-primary md:px-10 lg:px-16">
+    <section className="w-full bg-primary px-5 py-space-xl text-on-primary md:px-10 lg:px-16">
       <div className="mx-auto flex max-w-7xl flex-col gap-10">
         <div className="mx-auto max-w-3xl text-center">
           <p className="font-body text-label uppercase tracking-wider text-primary-fixed-dim">

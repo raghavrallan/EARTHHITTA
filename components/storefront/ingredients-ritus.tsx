@@ -51,7 +51,7 @@ const RITUS = [
 
 export function IngredientsRitus() {
   return (
-    <section className="w-full bg-surface-low px-5 py-12 md:px-10 lg:px-16">
+    <section className="w-full bg-surface-low px-5 py-space-xl md:px-10 lg:px-16">
       <div className="mx-auto flex max-w-7xl flex-col gap-10">
         <div className="max-w-3xl">
           <p className="font-body text-label uppercase tracking-wider text-secondary">

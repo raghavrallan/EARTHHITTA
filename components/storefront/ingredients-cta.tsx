@@ -2,7 +2,7 @@ import Link from "next/link";
 
 export function IngredientsCta() {
   return (
-    <section className="w-full px-5 py-12 text-center md:px-10 lg:px-16">
+    <section className="w-full px-5 py-space-xl text-center md:px-10 lg:px-16">
       <div className="mx-auto flex max-w-3xl flex-col items-center gap-4">
         <p className="font-body text-label uppercase tracking-wider text-secondary">
           Lunar Apothecary Dispensing
