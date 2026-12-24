@@ -40,7 +40,7 @@ Customers may submit a return request on `/account/orders/[id]` for their own **
 
 ## Reviews
 
-`submit_review` requires a signed-in buyer with a non-cancelled order that contains the formulation, a rating from 1 to 5, and at least 20 characters. One review per person per formulation. The home reflections list reads `list_reviews`. An empty list stays empty. Moderation is a hard delete through `delete_review` (author or admin); there is no soft-hide flag. The desk screen is `/admin/reviews`.
+`submit_review` requires a signed-in buyer with a **paid** (`payment_status = 'paid'`) and non-cancelled order that contains the formulation, a rating from 1 to 5, and at least 20 characters. Unpaid, pending, failed, and expired orders are rejected. One review per person per formulation. `list_reviews` returns a `verified_buyer` flag when the reviewer still has a paid non-cancelled order for that product. The home reflections list reads `list_reviews`. An empty list stays empty. Moderation is a hard delete through `delete_review` (author or admin); there is no soft-hide flag. Deleted reviews stay out of public averages and counts. The desk screen is `/admin/reviews` and shows matching order id, order status, payment status, and verified-buyer context.
 
 ## Stock
 

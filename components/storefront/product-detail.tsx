@@ -14,6 +14,7 @@ export interface ProductReview {
   rating: number;
   location: string;
   body: string;
+  verifiedBuyer?: boolean;
 }
 
 interface Formulation extends Product {
@@ -490,9 +491,18 @@ export function ProductDetail({
                     <span className="font-body text-label-sm text-secondary">{review.rating} / 5</span>
                   </p>
                   <p className="font-body text-body leading-relaxed text-on-surface">{review.body}</p>
-                  <p className="mt-auto font-body text-label text-primary">
-                    {review.reviewer || "Ritualist"}
-                    {review.location ? <span className="font-normal text-on-surface-variant"> · {review.location}</span> : null}
+                  <p className="mt-auto flex flex-wrap items-center gap-2 font-body text-label text-primary">
+                    <span>
+                      {review.reviewer || "Ritualist"}
+                      {review.location ? (
+                        <span className="font-normal text-on-surface-variant"> · {review.location}</span>
+                      ) : null}
+                    </span>
+                    {review.verifiedBuyer ? (
+                      <span className="rounded bg-secondary-container px-2 py-0.5 font-body text-label-sm uppercase tracking-wider text-primary">
+                        Verified buyer
+                      </span>
+                    ) : null}
                   </p>
                 </li>
               ))}
@@ -506,7 +516,7 @@ export function ProductDetail({
           ) : null}
           {signedIn && !canReview ? (
             <p className="font-body text-body text-on-surface-variant">
-              A review opens after you order this formulation, and only once.
+              A review opens after a paid order for this formulation, and only once.
             </p>
           ) : null}
           {!signedIn ? (
@@ -514,7 +524,7 @@ export function ProductDetail({
               <Link href={`/login?next=/products/${product.slug}`} className="text-primary">
                 Sign in
               </Link>{" "}
-              to review a formulation you have ordered.
+              to review a formulation you have paid for.
             </p>
           ) : null}
         </div>
