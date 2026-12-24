@@ -36,7 +36,7 @@
 
 ## Reviews
 
-1. A signed-in customer can review a formulation after a **paid** non-cancelled order that contains it. Unpaid, failed, and expired orders are refused by `submit_review`.
+1. A signed-in customer can review a formulation after a **paid** non-cancelled order that contains it. The PDP form checks that person's own paid orders (`user_id`) and own existing review. Unpaid, failed, and expired orders are refused by `submit_review`.
 2. One review per customer per formulation.
 3. The home reflections section lists those reviews. With none, it says so. Sample patron quotes from the Stitch artboard are not inserted. Product pages show a subtle Verified buyer badge when `list_reviews.verified_buyer` is true.
 4. An admin moderates on `/admin/reviews`: recent reviews with formulation, rating, excerpt, reviewer, matching order id/status/`payment_status`, verified-buyer indicator, and date. Remove confirms with the product and reviewer names, then calls `delete_review` (hard delete). Deleted reviews leave public averages. Customer author-delete rules stay the same.

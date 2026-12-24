@@ -75,6 +75,7 @@ async function Product({ params }: { params: Promise<{ slug: string }> }) {
     const { data: orders } = await session
       .from("orders")
       .select("status, payment_status, order_items(product_id)")
+      .eq("user_id", profile.id)
       .eq("payment_status", "paid")
       .neq("status", "cancelled");
     const bought = (orders ?? []).some((order) =>
@@ -84,6 +85,7 @@ async function Product({ params }: { params: Promise<{ slug: string }> }) {
       .from("product_reviews")
       .select("id")
       .eq("product_id", product.id)
+      .eq("user_id", profile.id)
       .maybeSingle();
     canReview = reviewAllowed(bought, Boolean(mine));
   }

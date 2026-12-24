@@ -1110,7 +1110,7 @@ Failed payments stay `placed` for 30 min with no way for the customer to retry p
 
 #### Acceptance criteria
 
-- [x] Unpaid/expired buyer rejected; paid buyer succeeds once per product.
+- [x] Unpaid/expired buyer rejected; paid buyer succeeds once per product. PDP `canReview` is scoped to the signed-in `user_id`.
 - [x] Deleted review excluded from public averages.
 - [x] Docs: BUSINESS_LOGIC, FEATURE_MAP, CHANGELOG, DATABASE_SCHEMA.
 
