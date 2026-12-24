@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-24 (devops — CI migrations verify Wave 3B.3 email outbox cron)
+
+- `.github/workflows/ci.yml` `jobs.migrations` `verify_database()` now asserts `cron.job` contains all three pg_cron jobs: `earthhitta-email-outbox`, `earthhitta-expire-stale-orders`, and `earthhitta-ops-jobs` (alphabetical `string_agg`). Matches Wave 3B.3 migration `20261224150000_email_outbox_cron.sql`. Docs: `TESTING_STRATEGY.md` verification line updated; cleared the `Migrations CI cron assert` gap row in `docs/phases/phase-3.md`.
+
 ## 2026-12-24 (docs — Phase 3 Wave 3B sync)
 
 - Docs only on `shop-on-supabase` tip `5fa76524`: mark Wave **3B complete (5/5)** — [#82](https://github.com/raghavrallan/EARTHHITTA/pull/82)/[#86](https://github.com/raghavrallan/EARTHHITTA/pull/86) (`8b5de58`), [#87](https://github.com/raghavrallan/EARTHHITTA/pull/87)/[#88](https://github.com/raghavrallan/EARTHHITTA/pull/88) (`c4e7848`), [#89](https://github.com/raghavrallan/EARTHHITTA/pull/89)/[#90](https://github.com/raghavrallan/EARTHHITTA/pull/90) (`3c29017`), [#91](https://github.com/raghavrallan/EARTHHITTA/pull/91)/[#92](https://github.com/raghavrallan/EARTHHITTA/pull/92) (`dd3d786`), [#93](https://github.com/raghavrallan/EARTHHITTA/pull/93)/[#94](https://github.com/raghavrallan/EARTHHITTA/pull/94) (`5fa76524`).

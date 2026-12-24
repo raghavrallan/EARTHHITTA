@@ -2061,7 +2061,6 @@ Wave **3A** and **3B** conflicts from the original draft are **resolved** in cod
 | Security headers | None in `next.config.ts` / `vercel.json` | 3G.1 |
 | Favicon | `app/favicon.ico` is the default Next.js “N” | 3G.4 replaces with Earthhitta brand icons |
 | Hosted Phase 3 migrations (5) | Local/CI only: `order_refund_notes`, `mark_order_returned`, `email_outbox`, `email_outbox_cron`, `expire_stale_orders_email` | Owner must approve hosted apply after Phase 3 finishes |
-| Migrations CI cron assert | `.github/workflows/ci.yml` migrations job still asserts only `earthhitta-expire-stale-orders` + `earthhitta-ops-jobs` | `earthhitta-email-outbox` is created by migration and asserted in `pnpm test:db` (`tests/commerce.mjs`), not in the migrations-job verify step |
 | Account cancel action path | `cancelOrder` lives in `app/account/actions.ts` (storefront cancel); desk uses `cancelOrderAction` in `app/admin/actions.ts` | Older API docs incorrectly listed `cancelOrder` under `app/checkout/actions.ts` (corrected in Wave 3B docs sync) |
 
 ---

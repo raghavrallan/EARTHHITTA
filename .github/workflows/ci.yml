@@ -163,16 +163,16 @@ jobs:
             cron_names="$(psql "$DB_URL" -v ON_ERROR_STOP=1 -tAc "
               SELECT coalesce(string_agg(jobname, ',' ORDER BY jobname), '')
               FROM cron.job
-              WHERE jobname IN ('earthhitta-expire-stale-orders', 'earthhitta-ops-jobs');
+              WHERE jobname IN ('earthhitta-email-outbox', 'earthhitta-expire-stale-orders', 'earthhitta-ops-jobs');
             ")"
             cron_names="${cron_names//[[:space:]]/}"
-            if [ "$cron_names" != "earthhitta-expire-stale-orders,earthhitta-ops-jobs" ]; then
-              echo "ERROR ($phase): expected cron jobs earthhitta-expire-stale-orders and earthhitta-ops-jobs, found '${cron_names:-none}'"
+            if [ "$cron_names" != "earthhitta-email-outbox,earthhitta-expire-stale-orders,earthhitta-ops-jobs" ]; then
+              echo "ERROR ($phase): expected cron jobs earthhitta-email-outbox, earthhitta-expire-stale-orders, and earthhitta-ops-jobs, found '${cron_names:-none}'"
               psql "$DB_URL" -v ON_ERROR_STOP=1 -c "SELECT jobid, jobname, schedule FROM cron.job ORDER BY jobname;"
               exit 1
             fi
 
-            echo "OK $phase: one public.place_order(8) and both cron jobs"
+            echo "OK $phase: one public.place_order(8) and all three cron jobs"
           }
 
           verify_database "after supabase start"
