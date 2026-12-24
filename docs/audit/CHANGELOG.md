@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3F.4 — Asia/Kolkata IST reporting window)
+
+- Desk civil days for `/admin` dashboard range, daily revenue bars, `/admin/orders` date filter, and CSV export now use Asia/Kolkata (`UTC+5:30`, fixed; no DST). Helpers: `istCalendarDay`, `istDayStartIso`, `istDayEndIso`, plus updated `dashboardRange` / `windowBounds` / `ordersDateIsoBounds` in `app/admin/desk.ts`. From/To controls labeled `(IST)`.
+- **One-time historical bar shift:** orders created between 00:00 and 05:29 IST (prior UTC evening `18:30`–`23:59`) move from the previous UTC calendar day onto their IST civil day in dashboard bars and date filters. Revenue eligibility unchanged (`payment_status = paid`, `status <> cancelled`, `returned_at` null).
+- Docs: BUGS (UTC reporting row closed), ISSUES_AND_RESOLUTIONS, FEATURE_MAP (`ist-reporting` as `built`; test monitor owns tests), ADMIN_ROADMAP §1.14, PAGE_INVENTORY, APPLICATION_WORKFLOWS, APPLICATION_ARCHITECTURE, CHANGELOG. No migration.
+
 ## 2026-12-24 (Phase 3 PR 3F.3 — Customer detail page, orders deep-link & admin-only notes)
 
 - New migration `20261225010000_customer_notes.sql`: `customer_notes` (`customer_id`, optional `author_id`, trimmed `body` 1..2000, `created_at`); index `(customer_id, created_at desc)`; admin-only SELECT/INSERT/UPDATE/DELETE via `is_admin()`; anon revoked. Notes never live on `profiles` (Owner decision 1). `set_customer_role` untouched. Local/CI only until the owner applies on hosted.

@@ -20,6 +20,7 @@ lib/promo-desk.ts   Wave 3E.4: promo form validation (no z.coerce.number), IST d
 lib/checkout-ux.ts  Wave 3E.5: shared cart/checkout stock + ₹199 / post-discount gate (no silent qty truncation)
 lib/content-cms.ts  Wave 3F.2: botanicals / craft_steps / editorial_pages validation (no z.coerce.number), error mapping; desk `/admin/content`
 lib/customer-notes.ts Wave 3F.3: UUID parse, note-body Zod, orders deep-link, error mapping; desk `/admin/customers/[id]`
+app/admin/desk.ts   Wave 3F.4: Asia/Kolkata IST civil-day bounds (`istCalendarDay`, `windowBounds`, `ordersDateIsoBounds`) for dashboard + orders + CSV
 lib/desk-helpers.ts desk list paging (DESK_PAGE_SIZE 100), search or-filters, draft cookies
 lib/commerce.ts     cart and order actions shared by the UI
 lib/validation.ts   Zod schemas
@@ -45,7 +46,7 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 - Account order queries also filter `.eq("user_id", profile.id)` as a second layer on top of RLS.
 - Mutations are Server Actions. Contact inquiries use `submitInquiryAction` → `submit_inquiry` (rate-limited; no direct table INSERT). JSON route handlers are `/api/home`, `/api/cart`, `/api/newsletter`, `/api/newsletter/unsubscribe`, `/api/razorpay/webhook`, `/api/ops/jobs`, and `/api/ops/email`. The Apidog import for those routes is `docs/apidog/earthhitta.openapi.json`.
 - `/shop` is a visual dispensary layout over `listCatalog`: left filters (search, collection, ritual, sort, in-stock), ritual + collection chips, an in-stock chip, a static Batch 04 card, product tiles, pagination that preserves facets when results exist (hidden when empty; empty-state reset to `/shop`), a pull-quote band, and the shared `NewsletterForm` banner. `listCatalog` accepts `collectionSlug` and `inStock` (`products.stock > 0`); `pageSize` stays 12. Published-only via RLS + query.
-- Desk list pages use ranged selects from `lib/desk-helpers` (`DESK_PAGE_SIZE` 100) with incomplete warnings. Orders CSV export (`/admin/orders/export`) is the only caller of `fetchAllCsvRows` in `app/admin/desk.ts`, which pages past PostgREST `max_rows` for the full filtered set.
+- Desk list pages use ranged selects from `lib/desk-helpers` (`DESK_PAGE_SIZE` 100) with incomplete warnings. Orders CSV export (`/admin/orders/export`) is the only caller of `fetchAllCsvRows` in `app/admin/desk.ts`, which pages past PostgREST `max_rows` for the full filtered set. Dashboard and orders date filters share Asia/Kolkata (`UTC+5:30`) civil-day helpers in `app/admin/desk.ts` (`istCalendarDay`, `windowBounds`, `ordersDateIsoBounds`).
 - `formatMoney` in `lib/money.ts` prints stored paise as rupees (`en-IN`, `INR`). Product prices, shipping, and order totals use that one formatter. The shop does not apply an exchange rate.
 - `formatAnnouncement` in `lib/announcement.ts` resolves `{{minimum_order}}` in `store_settings.announcement` from `minimum_order_cents` for `getFrame` and `getHomeContent`. Missing settings leave the chrome blank-safe. A missing or non-positive minimum drops the `over {{minimum_order}}` phrase.
 - `scripts/create-admin.mjs` and `scripts/create-superadmin.mjs` use the secret key to set `profiles.role` to `admin` for an email and password passed on the command line. There is no `superadmin` role. Those values are not read from `.env.local`.
