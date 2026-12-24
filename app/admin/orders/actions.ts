@@ -83,15 +83,26 @@ export async function markOrderReturnedAction(formData: FormData): Promise<void>
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.rpc("mark_order_returned", { p_order: parsed.data.orderId });
+  const { data, error } = await supabase.rpc("mark_order_returned", { p_order: parsed.data.orderId });
 
   if (error) {
     console.error(error);
     notice(parsed.data.orderId, mapOrderActionError(error.message));
   }
 
+  const alreadyReturned =
+    data != null &&
+    typeof data === "object" &&
+    !Array.isArray(data) &&
+    (data as { already_returned?: unknown }).already_returned === true;
+
   revalidatePath(`/admin/orders/${parsed.data.orderId}`);
   revalidatePath("/admin/orders");
   revalidatePath("/admin");
-  notice(parsed.data.orderId, "Return confirmed. Stock restored.");
+  revalidatePath("/admin/customers");
+  revalidatePath("/admin/products");
+  notice(
+    parsed.data.orderId,
+    alreadyReturned ? "Order was already marked returned." : "Return confirmed. Stock restored.",
+  );
 }

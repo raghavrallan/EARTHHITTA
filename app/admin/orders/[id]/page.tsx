@@ -60,7 +60,10 @@ async function AdminOrderDetail({
   const lead = order.items[0];
   const shipment = order.shipment;
   const isReturnNotice = Boolean(
-    notice && /return confirmed|restore stock|marked returned|shipped order|paid order can be marked/i.test(notice),
+    notice &&
+      /return confirmed|restore stock|already marked returned|marked returned|shipped order|paid order can be marked/i.test(
+        notice,
+      ),
   );
   const returnNotice = isReturnNotice ? notice : undefined;
   const refundNotice = isReturnNotice ? undefined : notice;
