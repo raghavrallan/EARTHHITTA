@@ -6908,15 +6908,24 @@ try {
       active: true,
     });
 
-    const anonSelectCodes = await anonDiscount.from("discount_codes").select("id").eq("id", rlsProbe.id);
-    assert(!anonSelectCodes.error, anonSelectCodes.error?.message ?? "Anon select on discount_codes errored unexpectedly.");
-    assert((anonSelectCodes.data ?? []).length === 0, "Anon must not SELECT discount_codes (zero public listing).");
+    function anonPermissionDenied(result, label) {
+      const message = String(result.error?.message ?? "");
+      const code = String(result.error?.code ?? "");
+      assert(result.error, `${label} must fail closed for anon (REVOKE ALL).`);
+      assert(
+        /permission denied/i.test(message) || code === "42501",
+        `${label} expected permission denied / 42501, saw message='${message}' code='${code}'.`,
+      );
+      assert((result.data ?? []).length === 0, `${label} must return no rows for anon.`);
+    }
 
+    // Anon: REVOKE ALL on discount_codes / discount_redemptions — SELECT is permission denied, not empty RLS.
+    const anonSelectCodes = await anonDiscount.from("discount_codes").select("id").eq("id", rlsProbe.id);
+    anonPermissionDenied(anonSelectCodes, "Anon SELECT discount_codes");
+
+    // Authenticated non-admin: GRANT SELECT exists; admin-only RLS returns zero rows (no grant error).
     const customerSelectCodes = await discountBuyer.from("discount_codes").select("id").eq("id", rlsProbe.id);
-    assert(
-      !customerSelectCodes.error || (customerSelectCodes.data ?? []).length === 0,
-      customerSelectCodes.error?.message ?? "Customer select on discount_codes unexpected.",
-    );
+    assert(!customerSelectCodes.error, customerSelectCodes.error?.message ?? "Non-admin SELECT discount_codes should not grant-fail.");
     assert((customerSelectCodes.data ?? []).length === 0, "Non-admin customer must not SELECT discount_codes.");
 
     const anonInsertCodes = await anonDiscount.from("discount_codes").insert({
@@ -6924,7 +6933,17 @@ try {
       discount_type: "fixed",
       discount_value: 100,
     });
-    assert(anonInsertCodes.error, "Anon INSERT into discount_codes should fail.");
+    anonPermissionDenied(anonInsertCodes, "Anon INSERT discount_codes");
+
+    const anonUpdateCodes = await anonDiscount
+      .from("discount_codes")
+      .update({ active: false })
+      .eq("id", rlsProbe.id)
+      .select("id");
+    anonPermissionDenied(anonUpdateCodes, "Anon UPDATE discount_codes");
+
+    const anonDeleteCodes = await anonDiscount.from("discount_codes").delete().eq("id", rlsProbe.id).select("id");
+    anonPermissionDenied(anonDeleteCodes, "Anon DELETE discount_codes");
 
     const customerInsertCodes = await discountBuyer.from("discount_codes").insert({
       code: `CUST${discountStamp}`,
@@ -6936,8 +6955,12 @@ try {
     const customerUpdateCodes = await discountBuyer
       .from("discount_codes")
       .update({ active: false })
-      .eq("id", rlsProbe.id);
-    assert(customerUpdateCodes.error || (customerUpdateCodes.data ?? null) == null, "Customer UPDATE discount_codes should fail.");
+      .eq("id", rlsProbe.id)
+      .select("id");
+    assert(
+      customerUpdateCodes.error || (customerUpdateCodes.data ?? []).length === 0,
+      "Customer UPDATE discount_codes should fail closed.",
+    );
     const { data: rlsStillActive } = await admin.from("discount_codes").select("active").eq("id", rlsProbe.id).single();
     assert(rlsStillActive?.active === true, "Customer must not flip discount_codes.active.");
 
@@ -6946,9 +6969,22 @@ try {
     assert(rlsStillThere?.id === rlsProbe.id, "Customer DELETE must not remove discount_codes.");
 
     const anonSelectRedemptions = await anonDiscount.from("discount_redemptions").select("id").limit(1);
-    assert((anonSelectRedemptions.data ?? []).length === 0, "Anon must not SELECT discount_redemptions.");
+    anonPermissionDenied(anonSelectRedemptions, "Anon SELECT discount_redemptions");
 
+    const anonInsertRedemption = await anonDiscount.from("discount_redemptions").insert({
+      discount_code_id: rlsProbe.id,
+      order_id: "00000000-0000-4000-8000-000000000001",
+      customer_email: discountBuyerEmail,
+      discount_cents: 100,
+    });
+    anonPermissionDenied(anonInsertRedemption, "Anon INSERT discount_redemptions");
+
+    // Authenticated non-admin: GRANT SELECT on redemptions; admin-only RLS returns zero rows.
     const customerSelectRedemptions = await discountBuyer.from("discount_redemptions").select("id").limit(1);
+    assert(
+      !customerSelectRedemptions.error,
+      customerSelectRedemptions.error?.message ?? "Non-admin SELECT discount_redemptions should not grant-fail.",
+    );
     assert((customerSelectRedemptions.data ?? []).length === 0, "Customer must not SELECT discount_redemptions.");
 
     const customerInsertRedemption = await discountBuyer.from("discount_redemptions").insert({
