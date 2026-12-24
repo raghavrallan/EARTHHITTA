@@ -240,41 +240,41 @@ assertion: expire_stale_orders expires placed+unpaid and placed+failed older tha
 
 ```feature
 id: email-hooks-idempotency-keys
-status: built
+status: tested
 code: lib/email/hooks.ts
-test:
+test: tests/features/email-hooks-idempotency-keys.test.ts
 assertion: orderEmailIdempotencyKey builds order:{id}:confirmation, order:{id}:failed, and order:{id}:expired; buildOrderEmailPayload and buildOrderEmailEnqueueInput map template plus orderId orderIdText fullName for the outbox without logging recipients.
 ```
 
 ```feature
 id: email-hooks-best-effort-enqueue
-status: built
+status: tested
 code: lib/email/hooks.ts, lib/email/outbox.ts
-test:
+test: tests/features/email-hooks-best-effort-enqueue.test.ts
 assertion: enqueueEmailOutboxBestEffort catches outbox errors, logs only template orderId and a sanitized message (never to_email payload or secrets), and returns null without throwing so callers can keep their success path.
 ```
 
 ```feature
 id: email-hook-order-confirmation
-status: built
+status: tested
 code: lib/email/hooks.ts, app/api/razorpay/webhook/route.ts
-test:
+test: tests/features/email-hook-order-confirmation.test.ts
 assertion: Razorpay payment.captured that marks an order paid enqueues at most one order_confirmation via order:{id}:confirmation best-effort before shipment queue; unpaid place_order enqueues nothing; enqueue failure never changes the webhook ack path for a successful capture.
 ```
 
 ```feature
 id: email-hook-payment-failed
-status: built
+status: tested
 code: lib/email/hooks.ts, app/api/razorpay/webhook/route.ts
-test:
+test: tests/features/email-hook-payment-failed.test.ts
 assertion: Razorpay payment.failed flips unpaid to failed and enqueues at most one payment_failed via order:{id}:failed best-effort when the order is still placed+failed; paid cancelled or expired orders never receive payment-failed mail; enqueue failure never prevents the webhook 200 ack.
 ```
 
 ```feature
 id: email-hook-order-expired
-status: built
+status: tested
 code: lib/email/hooks.ts, supabase/migrations/20261224160000_expire_stale_orders_email.sql
-test:
+test: tests/features/email-hook-order-expired.test.ts
 assertion: expire_stale_orders best-effort enqueues order_expired with order:{id}:expired for genuinely expired unpaid or failed orders only; a second expiry run enqueues at most once; paid orders never receive expired mail; enqueue errors never abort stock restore or the expired_count return.
 ```
 
