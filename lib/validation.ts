@@ -66,6 +66,11 @@ export const adminOrderIdSchema = z.object({
   orderId: z.uuid(),
 });
 
+/** Admin confirm return & restore stock on a post-ship order. */
+export const markOrderReturnedFormSchema = z.object({
+  orderId: z.uuid(),
+});
+
 /** Manual refund note on the admin order desk. Amount is rupees text; convert with rupeesToPaise. */
 export const orderRefundNoteFormSchema = z.object({
   orderId: z.uuid(),

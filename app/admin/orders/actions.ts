@@ -3,12 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { parseAdminOrderId } from "@/app/admin/orders/detail";
-import { withQuery } from "@/app/admin/desk";
+import { mapOrderActionError, withQuery } from "@/app/admin/desk";
 import { requireAdmin } from "@/lib/auth";
 import { firstZodMessage } from "@/lib/desk-helpers";
 import { rupeesToPaise } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
-import { orderRefundNoteFormSchema } from "@/lib/validation";
+import { markOrderReturnedFormSchema, orderRefundNoteFormSchema } from "@/lib/validation";
 
 function notice(orderId: string, message: string): never {
   redirect(withQuery(`/admin/orders/${orderId}`, { notice: message }));
@@ -58,4 +58,51 @@ export async function appendOrderRefundNote(formData: FormData): Promise<void> {
   revalidatePath(`/admin/orders/${parsed.data.orderId}`);
   revalidatePath("/admin/orders");
   notice(parsed.data.orderId, "Refund note recorded.");
+}
+
+/**
+ * Confirm a post-ship return and restore stock once via mark_order_returned.
+ * Idempotent: a second call is a clean no-op in SQL.
+ */
+export async function markOrderReturnedAction(formData: FormData): Promise<void> {
+  await requireAdmin();
+
+  const parsed = markOrderReturnedFormSchema.safeParse({
+    orderId: formData.get("orderId"),
+  });
+
+  const rawOrderId = String(formData.get("orderId") ?? "");
+  const orderId = parseAdminOrderId(rawOrderId);
+
+  if (!parsed.success) {
+    const message = firstZodMessage(parsed.error, "Choose an order.");
+    if (!orderId) {
+      redirect(withQuery("/admin/orders", { notice: message }));
+    }
+    notice(orderId, message);
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("mark_order_returned", { p_order: parsed.data.orderId });
+
+  if (error) {
+    console.error(error);
+    notice(parsed.data.orderId, mapOrderActionError(error.message));
+  }
+
+  const alreadyReturned =
+    data != null &&
+    typeof data === "object" &&
+    !Array.isArray(data) &&
+    (data as { already_returned?: unknown }).already_returned === true;
+
+  revalidatePath(`/admin/orders/${parsed.data.orderId}`);
+  revalidatePath("/admin/orders");
+  revalidatePath("/admin");
+  revalidatePath("/admin/customers");
+  revalidatePath("/admin/products");
+  notice(
+    parsed.data.orderId,
+    alreadyReturned ? "Order was already marked returned." : "Return confirmed. Stock restored.",
+  );
 }
