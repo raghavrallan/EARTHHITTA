@@ -55,22 +55,19 @@ export function storageClientForOrphanMedia(
   return { client: sessionClient, mode: "session" };
 }
 
-async function selectAllTextColumn(
+async function selectAllImageUrls(
   supabase: SupabaseClient,
-  table: string,
-  column: string,
+  table: (typeof IMAGE_URL_SOURCES)[number]["table"],
+  column: (typeof IMAGE_URL_SOURCES)[number]["column"],
 ): Promise<string[]> {
   const values: string[] = [];
   let from = 0;
   for (;;) {
-    const { data, error } = await supabase
-      .from(table)
-      .select(column)
-      .range(from, from + DB_PAGE - 1);
+    const { data, error } = await supabase.from(table).select(column).range(from, from + DB_PAGE - 1);
     if (error) {
       throw new Error(error.message);
     }
-    const rows = (data ?? []) as Array<Record<string, string | null>>;
+    const rows = (data ?? []) as unknown as Array<Record<string, string | null>>;
     for (const row of rows) {
       const value = row[column];
       if (typeof value === "string" && value.trim()) {
@@ -87,7 +84,7 @@ async function selectAllTextColumn(
 
 export async function collectReferencedImageUrls(supabase: SupabaseClient): Promise<string[]> {
   const chunks = await Promise.all(
-    IMAGE_URL_SOURCES.map(({ table, column }) => selectAllTextColumn(supabase, table, column)),
+    IMAGE_URL_SOURCES.map(({ table, column }) => selectAllImageUrls(supabase, table, column)),
   );
   return chunks.flat();
 }

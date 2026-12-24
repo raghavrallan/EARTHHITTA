@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3F.5 — Desk phone layout, a11y labels & orphan product-images cleanup)
+
+- Mobile desk nav wraps (`flex-wrap`) so destinations are not clipped off-screen. `/admin/orders`, `/admin/products`, and `/admin/operations` stack as cards under `md` so Fulfill/Cancel/Edit stay tappable without horizontal clip.
+- Unique `aria-label`s on repeated desk controls include the formulation name or order id (Edit/Archive/Delete, Fulfill/Cancel, delivery phone + queue).
+- Pure helpers in `lib/orphan-media.ts` (`extractProductImagesPath`, `isManagedOrphanPrefix`, `findOrphanMediaPaths`, `filterDeletableOrphanPaths`, row action labels) for the test monitor (no `tests/` edits in this PR).
+- `/admin/operations` Orphan media cleanup scans Storage `product-images` under `products/` and `journal/` against `products.image_url`, `product_images.url`, `journal_posts.image_url`, `editorial_pages.image_url`, and `collections.image_url`. `deleteOrphanMedia` (`requireAdmin()` first) re-checks references via `filterDeletableOrphanPaths` before remove; safe `?notice=` only. Bucket rules unchanged (public-read, admin-write, 5 MB, jpeg/png/webp/avif). No migration.
+- Docs: PAGE_INVENTORY, FEATURE_MAP (`desk-phone-a11y` as `built`), API_AND_SERVICE_DOCUMENTATION, ADMIN_ROADMAP §1.12 / §1.13, CHANGELOG. Screenshot: `docs/audit/screenshots/p3-3f5-desk-phone-a11y.png`.
+
 ## 2026-12-24 (Phase 3 PR 3F.4 — Asia/Kolkata IST reporting window)
 
 - Desk civil days for `/admin` dashboard range, daily revenue bars, `/admin/orders` date filter and Date column, CSV `Date` column, and customer Last order dates now use Asia/Kolkata (`UTC+5:30`, fixed; no DST) via `istCalendarDay`. Helpers: `istCalendarDay`, `istDayStartIso`, `istDayEndIso`, plus updated `dashboardRange` / `windowBounds` / `ordersDateIsoBounds` in `app/admin/desk.ts`. From/To controls labeled `(IST)`. Malformed `created_at` falls back to the prior UTC `YYYY-MM-DD` prefix.
