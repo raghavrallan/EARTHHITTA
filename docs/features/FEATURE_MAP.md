@@ -283,7 +283,7 @@ id: email-provider-resend
 status: built
 code: lib/email/provider.ts
 test:
-assertion: Resend adapter uses native fetch to api.resend.com with Bearer auth and Idempotency-Key; dry-run is active when RESEND_API_KEY is blank, EMAIL_DRY_RUN is true, or VERCEL_ENV is preview unless EMAIL_DRY_RUN is false; dry-run performs zero HTTP and logs only template plus outbox id; live failure returns a sanitized short error without secrets or PII.
+assertion: Resend adapter uses native fetch to api.resend.com with Bearer auth and Idempotency-Key; EMAIL_PROVIDER defaults to resend and any other non-empty value fails closed; dry-run is active when RESEND_API_KEY is blank, EMAIL_DRY_RUN is true, or VERCEL_ENV is preview unless EMAIL_DRY_RUN is false; dry-run performs zero HTTP and logs only template plus outbox id; live failure returns a sanitized short error without secrets or PII.
 ```
 
 ```feature
@@ -291,7 +291,7 @@ id: email-templates
 status: built
 code: lib/email/templates.ts
 test:
-assertion: renderEmailTemplate covers order_confirmation payment_failed order_expired shipment_booked order_cancelled and order_returned with HTML-escaped dynamic values and plain Earthhitta apothecary subject html and text copy.
+assertion: renderEmailTemplate covers order_confirmation payment_failed order_expired shipment_booked order_cancelled and order_returned with HTML-escaped dynamic values, single-line subjects (CR/LF stripped from payload strings), and plain Earthhitta apothecary subject html and text copy.
 ```
 
 ```feature

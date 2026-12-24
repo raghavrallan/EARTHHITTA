@@ -67,7 +67,7 @@ When tracking maps to returned (RTO / return wording), `sync_tracking` only sets
 
 `email_outbox` queues transactional mail (schema from Phase 3B.1). `lib/email/provider.ts` sends via Resend (`POST https://api.resend.com/emails`) with Bearer auth and an `Idempotency-Key`. `lib/email/templates.ts` renders the six allowed templates (`order_confirmation`, `payment_failed`, `order_expired`, `shipment_booked`, `order_cancelled`, `order_returned`) with HTML-escaped dynamic values. `sendOutboxRow` in `lib/email/outbox.ts` advances a `queued` or claimed `processing` row: dry-run marks `sent` with **zero HTTP** and logs only template + outbox row id (never recipient, secrets, or full bodies); live success marks `sent` and clears `last_error`; live failure stores a sanitized `last_error` and follows the same retry contract as `ops_jobs` (five attempts, 60s `run_after` backoff, then `failed`). Order/payment hooks and the pg_cron runner land in later 3B PRs.
 
-Dry-run is active when `RESEND_API_KEY` is unset/blank, or `EMAIL_DRY_RUN` is `true`, or `VERCEL_ENV` is `preview` and `EMAIL_DRY_RUN` is not explicitly `false`. Live sends also need `EMAIL_FROM`. `EMAIL_PROVIDER` defaults to `resend`.
+Dry-run is active when `RESEND_API_KEY` is unset/blank, or `EMAIL_DRY_RUN` is `true`, or `VERCEL_ENV` is `preview` and `EMAIL_DRY_RUN` is not explicitly `false`. Live sends also need `EMAIL_FROM`. `EMAIL_PROVIDER` defaults to `resend`; any other non-empty value fails closed with a sanitized unsupported-provider error (no HTTP).
 
 ## Environment
 

@@ -37,7 +37,7 @@ export function escapeHtml(value: string): string {
 
 function asString(payload: Record<string, unknown>, key: string): string {
   const raw = payload[key];
-  if (typeof raw === "string") return raw.trim();
+  if (typeof raw === "string") return raw.replace(/[\r\n]+/g, " ").trim();
   if (typeof raw === "number" && Number.isFinite(raw)) return String(raw);
   return "";
 }
