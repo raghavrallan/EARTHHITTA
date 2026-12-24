@@ -74,8 +74,13 @@ Before deployment, ensure the hosted Supabase project has the migrations under `
 - `20261224140000_email_outbox.sql` — `email_outbox` table + service-role `enqueue_email_outbox` (**local/CI only** until Phase 3 finishes and the owner approves hosted apply)
 - `20261224150000_email_outbox_cron.sql` — `claim_email_outbox` + pg_cron `earthhitta-email-outbox` → `/api/ops/email` (**local/CI only** until Phase 3 finishes and the owner approves hosted apply)
 - `20261224160000_expire_stale_orders_email.sql` — `expire_stale_orders` best-effort `order_expired` enqueue (**local/CI only** until Phase 3 finishes and the owner approves hosted apply)
+- `20261224170000_customer_addresses.sql` — Saved `customer_addresses` + owner-only RLS + `set_default_customer_address` (**reconcile** vs hosted out-of-band `20261224132042` before apply; see below)
+- `20261224180000_wishlist_items.sql` — Owner-only `wishlist_items` (SELECT/INSERT/DELETE; anon revoked) (**local/CI only** until Phase 3 finishes and the owner approves hosted apply)
+- `20261224190000_return_requests.sql` — `return_requests` + `is_order_return_eligible` / `get_own_order_return_window` + admin approve/reject/complete RPCs (**local/CI only** until Phase 3 finishes and the owner approves hosted apply)
 
-**Pending hosted (5 Phase 3 migrations ahead of hosted):** `20261224120000_order_refund_notes.sql`, `20261224130000_mark_order_returned.sql`, `20261224140000_email_outbox.sql`, `20261224150000_email_outbox_cron.sql`, `20261224160000_expire_stale_orders_email.sql`.
+**Hosted today (`yagjnglohlhdazcabxvv`):** **28** `schema_migrations` rows = the **27** `main` migrations **plus** out-of-band `20261224132042` (`customer_addresses` applied during 3C.1 verification; additive; 0 health lints; no prod impact). That version **differs** from repo `20261224170000_customer_addresses.sql` and uses non-idempotent `create table` / `create policy`.
+
+**Pending hosted (8 Phase 3 migration files on `shop-on-supabase`, with address reconcile first):** `20261224120000_order_refund_notes.sql`, `20261224130000_mark_order_returned.sql`, `20261224140000_email_outbox.sql`, `20261224150000_email_outbox_cron.sql`, `20261224160000_expire_stale_orders_email.sql`, `20261224170000_customer_addresses.sql` (vs hosted `20261224132042`), `20261224180000_wishlist_items.sql`, `20261224190000_return_requests.sql`.
 
 ### Applying pending hosted migrations
 
@@ -91,7 +96,7 @@ When the CLI reports pending migrations that were applied out of band (or versio
 npx supabase db push --include-all
 ```
 
-`--include-all` includes every local migration version that is missing from remote `schema_migrations`, including out-of-order versions. Confirm the pending list before running it. Filenames for the `product-images` bucket trio (`93240` / `93245` / `93400`) must match hosted versions—do not fold those three files together. Never put key values or database URLs into docs or commits.
+`--include-all` includes every local migration version that is missing from remote `schema_migrations`, including out-of-order versions. Confirm the pending list before running it. For Phase 3 cutover, reconcile hosted `20261224132042` vs repo `20261224170000_customer_addresses.sql` with owner approval + `@earthhitta supabase` **before** blind-applying create-table/create-policy statements. Filenames for the `product-images` bucket trio (`93240` / `93245` / `93400`) must match hosted versions—do not fold those three files together. Never put key values or database URLs into docs or commits.
 
 ## Vercel Deployment
 
@@ -328,10 +333,11 @@ Owner decision **2026-12-24:** defer the custom-domain cutover until **Phase 3 c
 
 | Step | Status | Action |
 | --- | --- | --- |
-| 1. Vault site URL | **Pending** owner confirmation | Hosted Supabase Vault: update secret **name** `earthhitta_site_url` (used by `earthhitta-ops-jobs` and `earthhitta-email-outbox` pg_cron via `pg_net`) from `https://earthhitta.vercel.app` to `https://www.earthhitta.com` (no trailing slash). |
-| 2. Auth URLs | **Pending** owner confirmation | Hosted Supabase Auth → URL Configuration: Site URL `https://www.earthhitta.com`; Redirect URLs include `https://www.earthhitta.com/auth/callback` (and keep any still-needed preview URLs until cutover is verified). |
-| 3. Vercel prod bake | **Done** on `main` (`f0c558ce`, [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)) | `NEXT_PUBLIC_SITE_URL=https://www.earthhitta.com` is already live in the production build (sitemap, robots, metadata). No further prod redeploy required for this env name alone. |
-| 4. Optional DNS | Optional | GoDaddy `www` CNAME may be pointed from `earthhitta.com.` to Vercel’s rank-1 target `f7a8aad3f118220a.vercel-dns-017.com.` when the owner is ready to prefer that DNS shape. |
+| 1. Vault site URL | **Pending** owner confirmation (1:1 with `@earthhitta supabase`) | Hosted Supabase Vault: update secret **name** `earthhitta_site_url` (used by `earthhitta-ops-jobs` and `earthhitta-email-outbox` pg_cron via `pg_net`) from `https://earthhitta.vercel.app` to `https://www.earthhitta.com` (no trailing slash). |
+| 2. Auth URLs | **Pending** owner confirmation (1:1 with `@earthhitta supabase`) | Hosted Supabase Auth → URL Configuration: Site URL `https://www.earthhitta.com`; Redirect URLs include `https://www.earthhitta.com/auth/callback` (and keep any still-needed preview URLs until cutover is verified). |
+| 3. Hosted Phase 3 migrations | **Pending** owner + `@earthhitta supabase` | Reconcile hosted `20261224132042` vs repo `20261224170000_customer_addresses.sql`, then apply the remaining queued Phase 3 migrations through `20261224190000_return_requests.sql` (see Prerequisites). |
+| 4. Vercel prod bake | **Done** on `main` (`f0c558ce`, [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)) | `NEXT_PUBLIC_SITE_URL=https://www.earthhitta.com` is already live in the production build (sitemap, robots, metadata). No further prod redeploy required for this env name alone. |
+| 5. Optional DNS | Optional | GoDaddy `www` CNAME may be pointed from `earthhitta.com.` to Vercel’s rank-1 target `f7a8aad3f118220a.vercel-dns-017.com.` when the owner is ready to prefer that DNS shape. |
 
 Also mirrored in [OPERATIONS.md](OPERATIONS.md#wwwearthhittacom-production-cutover-deferred) and [phases/phase-3.md](phases/phase-3.md#wave-3a-shipped-55).
 

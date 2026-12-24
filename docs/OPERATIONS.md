@@ -107,7 +107,7 @@ EMAIL_DRY_RUN=
 
 `NEXT_PUBLIC_SUPABASE_ANON_KEY` or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` is required for public clients and `proxy.ts` (anon first). `JOBS_URL` is optional; `scripts/run-jobs.mjs` uses `http://localhost:3000` when it is empty. Email env **names**: `EMAIL_PROVIDER` (default `resend`), `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DRY_RUN` (preview defaults to dry-run unless set to `false`). Platform vars used by SEO / ignore-build / email dry-run (`VERCEL_ENV`, `VERCEL_URL`, `VERCEL_GIT_PREVIOUS_SHA`) are set by Vercel. Full deployment list: [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md).
 
-Hosted schema updates use `npx supabase db push`, or `npx supabase db push --include-all` when pending migration versions are out of order relative to remote `schema_migrations` (owner/devops).
+Hosted schema updates use `npx supabase db push`, or `npx supabase db push --include-all` when pending migration versions are out of order relative to remote `schema_migrations` (owner/devops). Phase 3 cutover must reconcile hosted out-of-band `20261224132042` (`customer_addresses`) against repo `20261224170000_customer_addresses.sql` with owner approval + `@earthhitta supabase` before applying the other queued Phase 3 migrations (see [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) and [phases/phase-3.md](phases/phase-3.md#wave-3a-shipped-55)).
 
 ## Vercel deployments (Hobby quota)
 
@@ -121,10 +121,11 @@ On allowlisted branches, `scripts/vercel-ignore.sh` (`vercel.json` → `ignoreCo
 
 Owner decision **2026-12-24:** defer until Phase 3 completes. Same checklist as [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#wwwearthhittacom-production-cutover-deferred) (no secrets):
 
-1. **Vault (pending owner confirmation):** update hosted secret **name** `earthhitta_site_url` (read by `earthhitta-ops-jobs` and `earthhitta-email-outbox` pg_cron) from `https://earthhitta.vercel.app` to `https://www.earthhitta.com`.
-2. **Auth (pending owner confirmation):** Site URL + redirect URLs → `https://www.earthhitta.com` (include `/auth/callback`).
-3. **Vercel prod bake (done):** `NEXT_PUBLIC_SITE_URL=https://www.earthhitta.com` is already live on `main` (`f0c558ce`, [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)).
-4. **Optional DNS:** GoDaddy `www` CNAME from `earthhitta.com.` → `f7a8aad3f118220a.vercel-dns-017.com.`.
+1. **Vault (pending owner confirmation in 1:1 with `@earthhitta supabase`):** update hosted secret **name** `earthhitta_site_url` (read by `earthhitta-ops-jobs` and `earthhitta-email-outbox` pg_cron) from `https://earthhitta.vercel.app` to `https://www.earthhitta.com`.
+2. **Auth (pending owner confirmation in 1:1 with `@earthhitta supabase`):** Site URL + redirect URLs → `https://www.earthhitta.com` (include `/auth/callback`).
+3. **Hosted Phase 3 migrations (pending owner + `@earthhitta supabase`):** hosted has **28** rows (27 `main` + out-of-band `20261224132042` for `customer_addresses`). Reconcile that version vs repo `20261224170000_customer_addresses.sql`, then apply the remaining queued Phase 3 migrations through `20261224190000_return_requests.sql`.
+4. **Vercel prod bake (done):** `NEXT_PUBLIC_SITE_URL=https://www.earthhitta.com` is already live on `main` (`f0c558ce`, [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)).
+5. **Optional DNS:** GoDaddy `www` CNAME from `earthhitta.com.` → `f7a8aad3f118220a.vercel-dns-017.com.`.
 
 ## Order Expiry
 

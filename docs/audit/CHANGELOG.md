@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24 (docs — Phase 3 Wave 3C sync)
+
+- Docs only on `shop-on-supabase` tip `f4f21a68`: mark Wave **3C complete (5/5)** — [#97](https://github.com/raghavrallan/EARTHHITTA/pull/97)/[#98](https://github.com/raghavrallan/EARTHHITTA/pull/98) (`8a3e2f19`), [#99](https://github.com/raghavrallan/EARTHHITTA/pull/99)/[#100](https://github.com/raghavrallan/EARTHHITTA/pull/100) (`b5c9fac8`), [#101](https://github.com/raghavrallan/EARTHHITTA/pull/101)/[#102](https://github.com/raghavrallan/EARTHHITTA/pull/102) (`8d9eaa02`), [#103](https://github.com/raghavrallan/EARTHHITTA/pull/103)/[#104](https://github.com/raghavrallan/EARTHHITTA/pull/104)/[#105](https://github.com/raghavrallan/EARTHHITTA/pull/105) (`7405c366`), [#106](https://github.com/raghavrallan/EARTHHITTA/pull/106)/[#107](https://github.com/raghavrallan/EARTHHITTA/pull/107) (`f4f21a68`).
+- Hosted Supabase (`yagjnglohlhdazcabxvv`): **28** migration rows = 27 `main` + out-of-band `20261224132042` (`customer_addresses` during 3C.1 verification). Reconcile that version vs repo `20261224170000_customer_addresses.sql` with owner + `@earthhitta supabase` alongside the **8** queued Phase 3 migrations through `20261224190000_return_requests.sql`. Domain cutover (Vault `earthhitta_site_url` + Auth Site/redirect URLs → `https://www.earthhitta.com`) remains pending owner confirmation in 1:1 with `@earthhitta supabase`.
+- Reconcile phase-3 anchors / shipped table, DEPLOYMENT_GUIDE migration list, TESTING_STRATEGY migration count (**35**), DATABASE_SCHEMA / SUPABASE_CONFIGURATION hosted notes, API address actions + `set_default_customer_address`, AUTH customer capabilities, ADMIN_ROADMAP Wave 3C desk note, and docs indexes. Did not edit `docs/features/FEATURE_MAP.md` (test monitor owns statuses; Wave 3C features are `tested`).
+
 ## 2026-12-24 (Phase 3 PR 3C.5 — Pay again for unpaid/failed placed orders)
 
 - Pure helpers in `lib/payments/pay-again.ts`: `PAY_AGAIN_WINDOW_MS` (30 minutes), `isOrderPayAgainEligible`, remaining minutes/seconds, refusal reason codes (`paid`, `expired`, `window_elapsed`, `ineligible_status`, `invalid_created_at`).
@@ -38,12 +44,12 @@
 
 ## 2026-12-24 (Phase 3 PR 3C.1 — customer_addresses table, RLS & /account CRUD)
 
-- New migration `20261224170000_customer_addresses.sql`: separate `customer_addresses` table (never on `profiles`), phone CHECK ≥10 digits, partial unique one-default-per-user, owner-only CRUD RLS, `updated_at` trigger, clear-other-defaults trigger, and `set_default_customer_address` (`SECURITY DEFINER`, `search_path = public, pg_temp`, PUBLIC/anon execute revoked, authenticated execute). Applied on hosted EARTHHITTA during 3C.1 verification (additive); Wave 3A/3B migrations remain unapplied on hosted.
+- New migration `20261224170000_customer_addresses.sql`: separate `customer_addresses` table (never on `profiles`), phone CHECK ≥10 digits, partial unique one-default-per-user, owner-only CRUD RLS, `updated_at` trigger, clear-other-defaults trigger, and `set_default_customer_address` (`SECURITY DEFINER`, `search_path = public, pg_temp`, PUBLIC/anon execute revoked, authenticated execute). Hosted received an out-of-band additive apply during 3C.1 verification as version `20261224132042` (differs from this repo file — reconcile at Phase 3 cutover); Wave 3A/3B migrations remain unapplied on hosted.
 - `lib/validation.ts`: create/update/delete/set-default zod schemas plus `parseCustomerAddressCreateInput` / `parseCustomerAddressUpdateInput` and phone digit helpers matching checkout.
 - `/account/addresses` CRUD UI + account nav / header menu link; profile Delivery section links to saved addresses. Actions revalidate account paths.
 - Docs: DATABASE_SCHEMA, PAGE_INVENTORY, APPLICATION_WORKFLOWS, FEATURE_MAP (`built` block; test monitor owns tests).
 - Screenshot: `docs/audit/screenshots/p3-3c1-account-addresses.png`.
-- Review follow-up: migration header comment now matches DATABASE_SCHEMA / CHANGELOG (hosted apply during 3C.1 verification). Automated `test:db` / feature tests and `FEATURE_MAP` `tested` status stay with the test monitor.
+- Review follow-up: migration header notes hosted 3C.1 verification apply; Wave 3C docs sync records hosted version as `20261224132042` (reconcile vs `20261224170000` at cutover). Automated `test:db` / feature tests and `FEATURE_MAP` `tested` status stay with the test monitor.
 
 ## 2026-12-24 (devops — CI migrations verify Wave 3B.3 email outbox cron)
 
