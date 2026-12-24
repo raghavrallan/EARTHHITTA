@@ -31,8 +31,8 @@ async function runJobs() {
     const result = await runOpsJobs();
     return NextResponse.json(result);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Jobs did not run.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[ops/jobs]", error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: "Failed to process ops jobs" }, { status: 500 });
   }
 }
 
