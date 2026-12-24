@@ -126,7 +126,14 @@ async function Customers({
               const row = stats.get(person.id);
               return (
                 <tr key={person.id}>
-                  <td className={deskCell}>{person.full_name || "Unnamed"}</td>
+                  <td className={deskCell}>
+                    <Link
+                      href={`/admin/customers/${person.id}`}
+                      className="text-primary underline-offset-2 hover:underline"
+                    >
+                      {person.full_name || "Unnamed"}
+                    </Link>
+                  </td>
                   <td className={deskCell}>{person.email}</td>
                   <td className={deskCell}>{customerPhoneLabel(row)}</td>
                   <td className={`${deskCell} tabular-nums`}>{row?.orderCount ?? 0}</td>

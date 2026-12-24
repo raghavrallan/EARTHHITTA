@@ -60,7 +60,7 @@ Phase 3 Wave **3E** shipped 5/5 into `shop-on-supabase` (inventory ledger, promo
 | Admin promo desk `/admin/promos` | [#129](https://github.com/raghavrallan/EARTHHITTA/pull/129) (3E.4) |
 | Cart & checkout stock/promo UX guardrails | [#131](https://github.com/raghavrallan/EARTHHITTA/pull/131) (3E.5) |
 
-**Still open from this roadmap:** §1.12–1.14 (phone layout, a11y names, IST reporting) and remaining §2 / §3 items not covered by Waves 3A–3E / 3F.1 (customer detail/notes, home CMS, security/a11y/CWV → Phase 3 waves 3F–3G). Settings copy (§2.3) ships in 3F.1.
+**Still open from this roadmap:** §1.12–1.14 (phone layout, a11y names, IST reporting) and remaining §2 / §3 items not covered by Waves 3A–3E / 3F.1–3F.3 (desk phone/a11y, security/a11y/CWV → Phase 3 waves 3F.4–3G). Settings copy (§2.3), home CMS (§3.12), and customer detail/notes (§2.4 / §3.7) shipped in 3F.1–3F.3.
 
 Security findings that are already fixed (payment check on fulfill, self-role and last-admin guards, minimum order on the settings form, image host checks, `enqueue_ops_job` limited to the service role) stay in [ADMIN_AUDIT.md](ADMIN_AUDIT.md). Sections below keep the original walk wording as the historical record.
 
@@ -384,19 +384,15 @@ These improve screens that already work. The flow fixes above come first.
 
 **Priority:** P2.
 
-### 2.4 Customers need a way into that person's orders — P2 — S
+### 2.4 Customers need a way into that person's orders — P2 — S — **Shipped** (Phase 3F.3)
 
-**Where:** [`app/admin/customers/page.tsx`](../../app/admin/customers/page.tsx).
+**Where:** [`app/admin/customers/page.tsx`](../../app/admin/customers/page.tsx), [`app/admin/customers/[id]/page.tsx`](../../app/admin/customers/[id]/page.tsx).
 
-**What:** The row shows name, email, a phone taken from the latest order, order count, spend, last order date, and role. Spend uses the same "not cancelled" rule as the dashboard (1.4), so it includes unpaid and expired. The name is not a link. "No order" and "No phone" are already clear empty states.
+**What (shipped):** Name links to `/admin/customers/[id]`. Detail page deep-links to `/admin/orders?q=<email>` and lists recent orders. Paid spend on the customers desk uses `isPaidRevenueOrder` (paid, non-cancelled, non-returned).
 
-**Why:** Answering "what did this person buy?" means retyping their name into Orders.
-
-**Effort:** S. Link the name to `/admin/orders?q=` with the email, and fix the spend definition with 1.4.
+**Why:** Answering "what did this person buy?" meant retyping their name into Orders.
 
 **Risk:** Read.
-
-**Priority:** P2.
 
 ### 2.5 Formulations: preview the image and say which host is allowed — P2 — S
 
@@ -532,19 +528,13 @@ Included only where the schema or the desk already has a place to hang the work.
 
 **Priority:** P2.
 
-### 3.7 Customer note — P2 — M
+### 3.7 Customer note — P2 — M — **Shipped** (Phase 3F.3)
 
-**Exists:** profiles have name, email, and role. Phone on the desk is copied from the latest order. There is no note column.
+**Exists (shipped):** Separate `customer_notes` table (`20261225010000_customer_notes.sql`) with admin-only RLS via `is_admin()`. Desk timeline + add/delete on `/admin/customers/[id]`. Never a column on `profiles` (self-select). `set_customer_role` unchanged.
 
-**What:** One text note on the profile, edited from the customers row or from the order page.
+**Why:** "Allergic to sesame" and "call before delivery" needed somewhere admin-only to live.
 
-**Why:** "Allergic to sesame" and "call before delivery" have nowhere to live.
-
-**Effort:** M.
-
-**Risk:** Migration and RLS. The note must be admin-only. Profiles are also readable by the signed-in user, so the note cannot be a public column on `profiles` unless the select policy hides it.
-
-**Priority:** P2.
+**Risk:** Migration and RLS. Notes stay off `profiles`.
 
 ### 3.8 Stock history — P2 — L — **Shipped** ([#121](https://github.com/raghavrallan/EARTHHITTA/pull/121) / 3E.1)
 
