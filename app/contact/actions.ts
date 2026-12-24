@@ -1,23 +1,12 @@
 "use server";
 
-import { headers } from "next/headers";
 import {
   buildInquiryRateKey,
   inquiryInputSchema,
   isInquiryRateLimitError,
-  normalizeInquiryClientIp,
 } from "@/lib/inquiries";
 import { createClient } from "@/lib/supabase/server";
 import type { SubscribeState } from "@/lib/types";
-
-async function clientIp(): Promise<string | null> {
-  const headerStore = await headers();
-  return (
-    normalizeInquiryClientIp(headerStore.get("x-forwarded-for")) ??
-    normalizeInquiryClientIp(headerStore.get("x-real-ip")) ??
-    null
-  );
-}
 
 function firstZodMessage(error: { issues: { message: string }[] }, fallback: string): string {
   return error.issues[0]?.message ?? fallback;
@@ -26,6 +15,7 @@ function firstZodMessage(error: { issues: { message: string }[] }, fallback: str
 /**
  * Public contact / apothecary inquiry submit.
  * Validates with inquiryInputSchema, rate-limits via submit_inquiry RPC.
+ * SQL derives the throttle key from request IP / email; p_rate_key is ignored.
  * No acknowledgement email in this PR (no inquiry template in the 3B outbox set).
  */
 export async function submitInquiryAction(
@@ -33,10 +23,10 @@ export async function submitInquiryAction(
   formData: FormData,
 ): Promise<SubscribeState> {
   const parsed = inquiryInputSchema.safeParse({
-    name: formData.get("name"),
-    email: formData.get("email"),
+    name: String(formData.get("name") ?? ""),
+    email: String(formData.get("email") ?? ""),
     orderNumber: String(formData.get("orderNumber") ?? ""),
-    message: formData.get("message"),
+    message: String(formData.get("message") ?? ""),
   });
   if (!parsed.success) {
     return {
@@ -45,8 +35,8 @@ export async function submitInquiryAction(
     };
   }
 
-  const ip = await clientIp();
-  const rateKey = buildInquiryRateKey({ ip, email: parsed.data.email });
+  // Signature still takes p_rate_key; SQL ignores it and derives IP/email keys itself.
+  const rateKey = buildInquiryRateKey({ email: parsed.data.email });
   const supabase = await createClient();
 
   const { data, error } = await supabase.rpc("submit_inquiry", {
@@ -66,7 +56,7 @@ export async function submitInquiryAction(
     }
     // Surface clear validation raises from the RPC; hide everything else.
     const known =
-      /enter your name|keep the name|valid email|email address is too long|order reference|share a little more|keep the message|rate key/i.test(
+      /enter your name|keep the name|valid email|email address is too long|order reference|share a little more|keep the message/i.test(
         error.message,
       );
     console.error("[contact] submit_inquiry failed");

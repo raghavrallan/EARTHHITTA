@@ -151,8 +151,66 @@ comment on function public.check_inquiry_rate_limit(text) is
   'Enforces 5 inquiries per rate_key per 10 minutes via inquiry_attempts. Internal use only.';
 
 -- =============================================================================
+-- FUNCTION: inquiry_client_ip_from_headers (internal; PostgREST request.headers)
+-- =============================================================================
+
+create or replace function public.inquiry_client_ip_from_headers()
+returns text
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_headers json;
+  v_raw text;
+  v_first text;
+begin
+  begin
+    v_headers := nullif(current_setting('request.headers', true), '')::json;
+  exception
+    when others then
+      return null;
+  end;
+
+  if v_headers is null then
+    return null;
+  end if;
+
+  -- Prefer edge-set headers; first hop only. Validate as a simple IP token.
+  v_raw := coalesce(
+    nullif(btrim(coalesce(v_headers ->> 'cf-connecting-ip', '')), ''),
+    nullif(btrim(coalesce(v_headers ->> 'x-real-ip', '')), ''),
+    nullif(btrim(coalesce(v_headers ->> 'x-forwarded-for', '')), '')
+  );
+  if v_raw is null then
+    return null;
+  end if;
+
+  v_first := lower(btrim(split_part(v_raw, ',', 1)));
+  if v_first = '' or char_length(v_first) > 64 then
+    return null;
+  end if;
+  if v_first !~ '^[0-9a-f:.]+$' then
+    return null;
+  end if;
+
+  return v_first;
+end;
+$$;
+
+revoke all on function public.inquiry_client_ip_from_headers() from public;
+revoke all on function public.inquiry_client_ip_from_headers() from anon;
+revoke all on function public.inquiry_client_ip_from_headers() from authenticated;
+
+comment on function public.inquiry_client_ip_from_headers() is
+  'Reads client IP from PostgREST request.headers (cf-connecting-ip, x-real-ip, x-forwarded-for). Internal use only.';
+
+-- =============================================================================
 -- FUNCTION: submit_inquiry (public insert path; rate-limited)
 -- Zero overloads: single 5-arg signature.
+-- p_rate_key is kept for the original signature; throttling ignores it.
+-- Rate keys are derived in SQL from request IP and/or the submitted email.
 -- =============================================================================
 
 create or replace function public.submit_inquiry(
@@ -173,9 +231,17 @@ declare
   v_email text := lower(btrim(coalesce(p_email, '')));
   v_order text := nullif(btrim(coalesce(p_order_number, '')), '');
   v_message text := btrim(coalesce(p_message, ''));
+  v_ip text := public.inquiry_client_ip_from_headers();
+  v_email_key text;
   v_id uuid;
 begin
-  perform public.check_inquiry_rate_limit(p_rate_key);
+  -- Ignore caller-supplied p_rate_key so a direct RPC cannot rotate past the limit.
+  -- Always throttle by email; also throttle by request IP when PostgREST supplies one.
+  v_email_key := 'email:' || left(coalesce(nullif(v_email, ''), 'missing'), 180);
+  if v_ip is not null then
+    perform public.check_inquiry_rate_limit('ip:' || v_ip);
+  end if;
+  perform public.check_inquiry_rate_limit(v_email_key);
 
   if char_length(v_name) < 2 then
     raise exception 'Enter your name.';
@@ -211,7 +277,7 @@ end;
 $$;
 
 comment on function public.submit_inquiry(text, text, text, text, text) is
-  'Rate-limited public inquiry insert. Returns the new inquiry id. Anon/authenticated/service_role may execute; table INSERT is not granted.';
+  'Rate-limited public inquiry insert. Returns the new inquiry id. Throttle keys are derived from request IP and email; p_rate_key is ignored. Anon/authenticated/service_role may execute; table INSERT is not granted.';
 
 revoke all on function public.submit_inquiry(text, text, text, text, text) from public;
 grant execute on function public.submit_inquiry(text, text, text, text, text) to anon, authenticated, service_role;

@@ -92,8 +92,9 @@ export function normalizeInquiryClientIp(value: string | null | undefined): stri
 }
 
 /**
- * Build the rate-limit key passed to `submit_inquiry` / `check_inquiry_rate_limit`.
- * Prefer client IP; fall back to email so anonymous/local callers still throttle.
+ * Build a rate-limit key for `submit_inquiry`.
+ * SQL ignores `p_rate_key` and derives keys from request IP / email; this helper
+ * stays exported so the test monitor can unit-test IP vs email fallback.
  */
 export function buildInquiryRateKey(input: {
   ip?: string | null;

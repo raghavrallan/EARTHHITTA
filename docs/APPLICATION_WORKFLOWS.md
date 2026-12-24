@@ -85,5 +85,5 @@
 ## Contact inquiries
 
 1. `/contact` (also linked from store nav and the footer wisdom column) collects name, email, optional order reference, and message.
-2. The Server Action validates with `inquiryInputSchema`, builds a rate key from client IP (or email fallback), and calls `submit_inquiry`. Over-limit returns a clear wait message; validation errors stay user-facing with no stack traces.
+2. The Server Action validates with `inquiryInputSchema` and calls `submit_inquiry`. SQL rate-limits by request IP (when PostgREST supplies one) and by email (5 / 10 min each); a caller-supplied `p_rate_key` is ignored. Over-limit returns a clear wait message; validation errors stay user-facing with no stack traces.
 3. No acknowledgement email is enqueued in this PR (the 3B outbox has no inquiry template). Admins read and resolve rows on `/admin/inquiries`.
