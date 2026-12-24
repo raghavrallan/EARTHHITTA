@@ -5503,6 +5503,7 @@ try {
 
   const submitInquiryFn = "public.submit_inquiry(text, text, text, text, text)";
   const checkInquiryRateLimitFn = "public.check_inquiry_rate_limit(text)";
+  const inquiryClientIpFn = "public.inquiry_client_ip_from_headers()";
 
   assert(
     pgScalar(`
@@ -5521,6 +5522,15 @@ try {
         AND pronamespace = 'public'::regnamespace
     `) === "1",
     "Expected exactly one public.check_inquiry_rate_limit overload.",
+  );
+  assert(
+    pgScalar(`
+      SELECT COUNT(*)::text
+      FROM pg_proc
+      WHERE proname = 'inquiry_client_ip_from_headers'
+        AND pronamespace = 'public'::regnamespace
+    `) === "1",
+    "Expected exactly one public.inquiry_client_ip_from_headers overload.",
   );
 
   function assertInquiryRpcContract(label, fnSignature, { anonMayExecute, authMayExecute }) {
@@ -5588,6 +5598,10 @@ try {
     anonMayExecute: false,
     authMayExecute: false,
   });
+  assertInquiryRpcContract("inquiry_client_ip_from_headers", inquiryClientIpFn, {
+    anonMayExecute: false,
+    authMayExecute: false,
+  });
 
   for (const privilege of ["SELECT", "INSERT", "UPDATE", "DELETE"]) {
     const anonPriv = pgScalar(`
@@ -5643,18 +5657,25 @@ try {
   });
   const inquiryEmailA = `inq.a.${stamp}@earthhitta.test`;
   const inquiryEmailB = `inq.b.${stamp}@earthhitta.test`;
-  const inquiryRateKeyA = `ip:203.0.113.${String(stamp).slice(-3)}`;
-  const inquiryRateKeyB = `email:inq.other.${stamp}@earthhitta.test`;
+  const inquiryEmailRate = `inq.rate.${stamp}@earthhitta.test`;
+  const inquiryCallerRateKey = `caller-supplied-${stamp}`;
+  const inquiryEmailRateKey = `email:${inquiryEmailRate}`;
 
-  await admin.from("inquiry_attempts").delete().in("rate_key", [inquiryRateKeyA, inquiryRateKeyB]);
-  await admin.from("inquiries").delete().in("email", [inquiryEmailA, inquiryEmailB]);
+  async function resetInquiryAttempts() {
+    // SQL derives ip:/email: keys and ignores p_rate_key; wipe the ledger for this isolated table.
+    const { error } = await admin.from("inquiry_attempts").delete().not("id", "is", null);
+    assert(!error, error?.message ?? "Could not reset inquiry_attempts.");
+  }
+
+  await resetInquiryAttempts();
+  await admin.from("inquiries").delete().like("email", `inq.%.${stamp}@earthhitta.test`);
 
   const inquiryPayload = {
     p_name: "Inquiry Fixture",
     p_email: inquiryEmailA,
     p_order_number: null,
     p_message: "Please advise on the Kumkumadi ritual oil shelf life.",
-    p_rate_key: inquiryRateKeyA,
+    p_rate_key: inquiryCallerRateKey,
   };
 
   const { data: anonInquiryId, error: anonInquiryError } = await inquiryAnonClient.rpc(
@@ -5681,7 +5702,7 @@ try {
     ...inquiryPayload,
     p_email: inquiryEmailB,
     p_order_number: "ORD-3D5",
-    p_rate_key: inquiryRateKeyB,
+    p_rate_key: `rotated-${inquiryCallerRateKey}`,
   });
   assert(
     !authInquiryError && authInquiryId,
@@ -5700,37 +5721,48 @@ try {
   assert(authInquiryRow.order_number === "ORD-3D5", "Authenticated inquiry order_number mismatch.");
   assert(authInquiryRow.status === "open", "Authenticated inquiry should start open.");
 
-  // Rate limit: 5 / 10 min per rate_key (anon already used key A once above).
-  for (let i = 0; i < 4; i += 1) {
+  // Rate limit: 5 / 10 min. SQL ignores p_rate_key and derives ip:/email: keys.
+  // Reset the ledger so earlier loopback anon/non-admin calls do not pre-consume attempts.
+  await resetInquiryAttempts();
+  for (let i = 0; i < 5; i += 1) {
     const { data: rateOkId, error: rateOkError } = await inquiryAnonClient.rpc("submit_inquiry", {
       ...inquiryPayload,
-      p_name: `Rate Ok ${i + 2}`,
-      p_message: `Rate-limit success probe message number ${i + 2}.`,
+      p_email: inquiryEmailRate,
+      p_name: `Rate Ok ${i + 1}`,
+      p_message: `Rate-limit success probe message number ${i + 1}.`,
+      p_rate_key: `rotated-success-${i}-${stamp}`,
     });
     assert(
       !rateOkError && rateOkId,
-      rateOkError?.message ?? `Rate-limit attempt ${i + 2}/5 for key A should succeed.`,
+      rateOkError?.message ?? `Rate-limit attempt ${i + 1}/5 should succeed.`,
     );
   }
   const { error: rateBlockedError } = await inquiryAnonClient.rpc("submit_inquiry", {
     ...inquiryPayload,
+    p_email: inquiryEmailRate,
     p_name: "Rate Blocked",
-    p_message: "This sixth inquiry on the same rate key must fail.",
+    p_message: "This sixth inquiry on the same derived rate key must fail.",
+    p_rate_key: `rotated-blocked-${stamp}`,
   });
-  assert(rateBlockedError, "6th submit_inquiry for the same rate key should be rate-limited.");
+  assert(rateBlockedError, "6th submit_inquiry should be rate-limited.");
   assert(
     /too many inquiries/i.test(String(rateBlockedError.message)),
     `Rate limit message should mention too many inquiries, got: ${rateBlockedError.message}`,
   );
-  const { data: otherKeyId, error: otherKeyError } = await inquiryAnonClient.rpc("submit_inquiry", {
+  const { error: rotatedKeyBypassError } = await inquiryAnonClient.rpc("submit_inquiry", {
     ...inquiryPayload,
-    p_email: `inq.c.${stamp}@earthhitta.test`,
-    p_rate_key: inquiryRateKeyB,
-    p_message: "A different rate key must still be allowed after key A is limited.",
+    p_email: inquiryEmailRate,
+    p_name: "Rate Bypass",
+    p_message: "Rotating p_rate_key must not bypass the sixth-attempt limit.",
+    p_rate_key: `completely-different-rate-key-${stamp}`,
   });
   assert(
-    !otherKeyError && otherKeyId,
-    otherKeyError?.message ?? "submit_inquiry with a different rate key should still succeed.",
+    rotatedKeyBypassError,
+    "Rotating p_rate_key must not bypass the inquiry rate limit.",
+  );
+  assert(
+    /too many inquiries/i.test(String(rotatedKeyBypassError.message)),
+    `Rotated p_rate_key bypass should still raise too many inquiries, got: ${rotatedKeyBypassError.message}`,
   );
 
   const anonSelectInquiries = await inquiryAnonClient
@@ -5796,7 +5828,7 @@ try {
   const anonSelectAttempts = await inquiryAnonClient
     .from("inquiry_attempts")
     .select("id, rate_key")
-    .eq("rate_key", inquiryRateKeyA);
+    .eq("rate_key", inquiryEmailRateKey);
   assert(
     anonSelectAttempts.error || (anonSelectAttempts.data ?? []).length === 0,
     "Anonymous visitors can SELECT inquiry_attempts.",
@@ -5804,7 +5836,7 @@ try {
   const buyerSelectAttempts = await buyer
     .from("inquiry_attempts")
     .select("id, rate_key")
-    .eq("rate_key", inquiryRateKeyA);
+    .eq("rate_key", inquiryEmailRateKey);
   assert(
     buyerSelectAttempts.error || (buyerSelectAttempts.data ?? []).length === 0,
     "Authenticated non-admin customers can SELECT inquiry_attempts.",
@@ -5820,7 +5852,7 @@ try {
   const anonUpdateAttempt = await inquiryAnonClient
     .from("inquiry_attempts")
     .update({ rate_key: `hacked.${stamp}` })
-    .eq("rate_key", inquiryRateKeyA)
+    .eq("rate_key", inquiryEmailRateKey)
     .select("id");
   assert(
     anonUpdateAttempt.error || (anonUpdateAttempt.data ?? []).length === 0,
@@ -5829,7 +5861,7 @@ try {
   const buyerUpdateAttempt = await buyer
     .from("inquiry_attempts")
     .update({ rate_key: `hacked.${stamp}` })
-    .eq("rate_key", inquiryRateKeyA)
+    .eq("rate_key", inquiryEmailRateKey)
     .select("id");
   assert(
     buyerUpdateAttempt.error || (buyerUpdateAttempt.data ?? []).length === 0,
@@ -5838,7 +5870,7 @@ try {
   const anonDeleteAttempt = await inquiryAnonClient
     .from("inquiry_attempts")
     .delete()
-    .eq("rate_key", inquiryRateKeyA)
+    .eq("rate_key", inquiryEmailRateKey)
     .select("id");
   assert(
     anonDeleteAttempt.error || (anonDeleteAttempt.data ?? []).length === 0,
@@ -5847,7 +5879,7 @@ try {
   const buyerDeleteAttempt = await buyer
     .from("inquiry_attempts")
     .delete()
-    .eq("rate_key", inquiryRateKeyA)
+    .eq("rate_key", inquiryEmailRateKey)
     .select("id");
   assert(
     buyerDeleteAttempt.error || (buyerDeleteAttempt.data ?? []).length === 0,
@@ -5891,11 +5923,8 @@ try {
   assert(reopenedRow.status === "open", `Reopened status mismatch, saw '${reopenedRow.status}'.`);
   assert(reopenedRow.resolved_at == null, "Reopened inquiry must clear resolved_at.");
 
-  await admin
-    .from("inquiries")
-    .delete()
-    .in("email", [inquiryEmailA, inquiryEmailB, `inq.c.${stamp}@earthhitta.test`]);
-  await admin.from("inquiry_attempts").delete().in("rate_key", [inquiryRateKeyA, inquiryRateKeyB]);
+  await admin.from("inquiries").delete().like("email", `inq.%.${stamp}@earthhitta.test`);
+  await resetInquiryAttempts();
 
   // Demote the desk account: pack reads of other people's orders must fail again.
   const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
@@ -5916,7 +5945,7 @@ try {
 
   await admin.from("newsletter_subscribers").delete().like("email", `nl.%.${stamp}@earthhitta.test`);
   await admin.from("inquiries").delete().like("email", `inq.%.${stamp}@earthhitta.test`);
-  await admin.from("inquiry_attempts").delete().like("rate_key", `%${stamp}%`);
+  await admin.from("inquiry_attempts").delete().not("id", "is", null);
 
   if (created.length > 0) {
     await admin.from("return_requests").delete().in("user_id", created);

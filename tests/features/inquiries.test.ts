@@ -196,6 +196,7 @@ test("normalizeInquiryClientIp takes the first hop and rejects messy values", ()
 });
 
 test("buildInquiryRateKey prefers IP and falls back to email", () => {
+  // SQL submit_inquiry ignores p_rate_key and derives ip:/email: keys itself.
   assert.equal(
     buildInquiryRateKey({ ip: "203.0.113.10", email: "Buyer@Example.com" }),
     "ip:203.0.113.10",
