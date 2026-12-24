@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3D.4 — newsletter admin list, CSV export & unsubscribe)
+
+- New migration `20261224210000_newsletter_unsubscribe.sql`: nullable `unsubscribed_at` on `newsletter_subscribers`. Insert/select RLS unchanged; no public UPDATE policy. Local/CI only until the owner applies on hosted.
+- Pure helpers in `lib/newsletter.ts`: HMAC-SHA256 signed unsubscribe tokens (`NEWSLETTER_UNSUBSCRIBE_SECRET` env **name**), constant-time verify, unsubscribe URL builder (`NEXT_PUBLIC_SITE_URL` via `absoluteUrl`), status filter helpers, RFC 4180 CSV builder with formula-injection neutralization.
+- `GET`/`POST /api/newsletter/unsubscribe`: fail closed on missing/malformed/tampered token (400); service-role idempotent set of `unsubscribed_at`; unknown emails succeed without leaking existence.
+- `/admin/newsletter` desk (counts, status filter, email search, status badges) + `/admin/newsletter/export` CSV behind `requireAdmin()`; Newsletter link in desk chrome. Public subscribe duplicate “already joined” path unchanged.
+- Docs: PAGE_INVENTORY, AUTHENTICATION_AND_AUTHORIZATION, DATABASE_SCHEMA, OPERATIONS, `.env.example`, FEATURE_MAP (`newsletter-admin` as `built`; test monitor owns tests), API, CHANGELOG.
+- Screenshot: `docs/audit/screenshots/p3-3d4-newsletter-admin.png`.
+
 ## 2026-12-24 (Phase 3 PR 3D.3 — ritual-pairing companions on PDP)
 
 - Pure helper `rankCompanionProducts` in `lib/catalog.ts`: excludes self and unpublished (`published === false`), ranks same-`ritual` ahead of same-collection fallback (by `collectionId` or `collectionSlug`), dedupes with the ritual tier winning, preserves input order within each tier, caps at 3 (or `limit`).

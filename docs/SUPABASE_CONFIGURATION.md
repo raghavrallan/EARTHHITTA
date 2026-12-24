@@ -34,6 +34,7 @@ NEXT_PUBLIC_SUPABASE_URL=https://yagjnglohlhdazcabxvv.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
 NEXT_PUBLIC_SITE_URL=
+NEWSLETTER_UNSUBSCRIBE_SECRET=
 SUPABASE_SERVICE_ROLE_KEY=
 SUPABASE_DB_URL=
 RAZORPAY_KEY_ID=
@@ -51,9 +52,9 @@ EMAIL_FROM=
 EMAIL_DRY_RUN=
 ```
 
-`NEXT_PUBLIC_SITE_URL` is optional. When unset, production SEO uses `https://earthhitta.vercel.app` and preview deployments use `VERCEL_URL`.
+`NEXT_PUBLIC_SITE_URL` is optional. When unset, production SEO uses `https://earthhitta.vercel.app` and preview deployments use `VERCEL_URL`. It is also used when building absolute newsletter unsubscribe URLs.
 
-The Razorpay, Shiprocket, jobs, and transactional email values are explained in [OPERATIONS.md](OPERATIONS.md). Leave them empty until those accounts exist. Email env **names** only: `EMAIL_PROVIDER` (default `resend`), `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DRY_RUN` (dry-run when the API key is blank, when `EMAIL_DRY_RUN` is `true`, or on Vercel preview unless `EMAIL_DRY_RUN` is `false`).
+The Razorpay, Shiprocket, jobs, and transactional email values are explained in [OPERATIONS.md](OPERATIONS.md). Leave them empty until those accounts exist. Email env **names** only: `EMAIL_PROVIDER` (default `resend`), `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DRY_RUN` (dry-run when the API key is blank, when `EMAIL_DRY_RUN` is `true`, or on Vercel preview unless `EMAIL_DRY_RUN` is `false`). Newsletter unsubscribe HMAC env **name**: `NEWSLETTER_UNSUBSCRIBE_SECRET` (never put a value in docs).
 
 `NEXT_PUBLIC_SUPABASE_ANON_KEY` is the publishable key (or set `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` instead). `SUPABASE_SERVICE_ROLE_KEY` is the secret key. The browser bundle must not contain the secret. `lib/env.ts` and `proxy.ts` read only the anon/publishable public key; missing URL or both public keys fails closed. `createServiceClient()` and scripts/tests that need elevated access read `SUPABASE_SERVICE_ROLE_KEY` on purpose (`scripts/create-admin.mjs`, `scripts/create-superadmin.mjs`, `tests/commerce.mjs`). `SUPABASE_DB_URL` is only for applying migrations.
 

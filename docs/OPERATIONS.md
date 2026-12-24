@@ -88,6 +88,7 @@ NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
 NEXT_PUBLIC_SITE_URL=
+NEWSLETTER_UNSUBSCRIBE_SECRET=
 SUPABASE_SERVICE_ROLE_KEY=
 SUPABASE_DB_URL=
 RAZORPAY_KEY_ID=
@@ -105,7 +106,11 @@ EMAIL_FROM=
 EMAIL_DRY_RUN=
 ```
 
-`NEXT_PUBLIC_SUPABASE_ANON_KEY` or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` is required for public clients and `proxy.ts` (anon first). `JOBS_URL` is optional; `scripts/run-jobs.mjs` uses `http://localhost:3000` when it is empty. Email env **names**: `EMAIL_PROVIDER` (default `resend`), `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DRY_RUN` (preview defaults to dry-run unless set to `false`). Platform vars used by SEO / ignore-build / email dry-run (`VERCEL_ENV`, `VERCEL_URL`, `VERCEL_GIT_PREVIOUS_SHA`) are set by Vercel. Full deployment list: [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md).
+`NEXT_PUBLIC_SUPABASE_ANON_KEY` or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` is required for public clients and `proxy.ts` (anon first). `JOBS_URL` is optional; `scripts/run-jobs.mjs` uses `http://localhost:3000` when it is empty. Email env **names**: `EMAIL_PROVIDER` (default `resend`), `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DRY_RUN` (preview defaults to dry-run unless set to `false`). Newsletter unsubscribe HMAC env **name**: `NEWSLETTER_UNSUBSCRIBE_SECRET` (required for `/api/newsletter/unsubscribe` to accept tokens; missing/blank secret fails closed with HTTP 400). `NEXT_PUBLIC_SITE_URL` is used when building absolute unsubscribe URLs. Platform vars used by SEO / ignore-build / email dry-run (`VERCEL_ENV`, `VERCEL_URL`, `VERCEL_GIT_PREVIOUS_SHA`) are set by Vercel. Full deployment list: [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md).
+
+## Newsletter desk & unsubscribe
+
+`/admin/newsletter` lists `newsletter_subscribers` (admin select RLS + `requireAdmin()`). Status filter `all` / `active` / `unsubscribed`, email search `q`, summary counts, and CSV export at `/admin/newsletter/export` (PII; formula-injection neutralized; `Cache-Control: no-store`). Signed-token unsubscribe is `GET`/`POST /api/newsletter/unsubscribe?token=...` — HMAC-SHA256 over the lowercased email with `NEWSLETTER_UNSUBSCRIBE_SECRET`, constant-time verify, service-role update of `unsubscribed_at` (idempotent; no public UPDATE RLS). Duplicate subscribe still returns the clean “already joined” path without weakening insert RLS.
 
 Hosted schema updates use `npx supabase db push`, or `npx supabase db push --include-all` when pending migration versions are out of order relative to remote `schema_migrations` (owner/devops). Phase 3 cutover must reconcile hosted out-of-band `20261224132042` (`customer_addresses`) against repo `20261224170000_customer_addresses.sql` with owner approval + `@earthhitta supabase` before applying the other queued Phase 3 migrations (see [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) and [phases/phase-3.md](phases/phase-3.md#wave-3a-shipped-55)).
 
