@@ -5,6 +5,10 @@
 - New migration `20261224140000_email_outbox.sql`: `email_outbox` table (`template`, `to_email`, nullable `order_id` on delete set null, `payload`, `status` queued/processing/sent/failed, `attempts`, unique `idempotency_key`, `last_error`, `run_after`, `created_at`) with claim index on `(status, run_after)` where queued. Admin-select RLS via `is_admin()`; no anon/customer select/insert/update/delete. Service-role-only `SECURITY DEFINER` `enqueue_email_outbox` (`search_path = public, pg_temp`, PUBLIC/anon/authenticated execute revoked) returns existing id on duplicate `idempotency_key`. Local/CI only until owner applies on hosted. No provider, cron, or order/payment hooks yet (3B.2–3B.5).
 - `lib/email/outbox.ts`: zod-validated `enqueueEmailOutbox` via the service-role client; exports `EmailOutboxStatus`, `EmailOutboxRow`, and enqueue input/result types. Errors stay generic (no recipient/payload/secret logging).
 
+## 2026-12-24 (Vercel git.deploymentEnabled Hobby gate)
+
+- `vercel.json` adds `git.deploymentEnabled` minimatch rules so only `main`, `shop-on-supabase`, and `release/*` create Vercel deployments; all other branches (`dev/*`, `tests/*`, `docs/*`, `cursor/*`, …) create 0 deployment records and use 0 of the Hobby 100/24h cap. `ignoreCommand` → `scripts/vercel-ignore.sh` stays as defense-in-depth on allowlisted branches (script-level branch allowlist + docs/tests-only skips still yield `CANCELED`, which previously still counted toward quota when used alone). Documented in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`. Ported from `main` (#84 / `f0c558ce`).
+
 ## 2026-12-24 (Phase 3 PR 3A.5 — admin error boundary + ops diagnostics)
 
 - New `app/admin/error.tsx` desk error boundary names the current admin section, offers Try again (`retry`/`reset`), and links back to `/admin`. Does not show stacks, Postgres text, or PII. Storefront `app/error.tsx` unchanged.
