@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { formatOrderDate, OrderCard } from "@/components/account/order-card";
+import { ReturnRequestPanel } from "@/components/account/return-request-panel";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { CancelOrderButton } from "@/components/storefront/cancel-order";
 import { Photo } from "@/components/storefront/photo";
@@ -13,20 +14,43 @@ import {
 } from "@/lib/account";
 import { requireProfile } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
-import { getAccountOrder, listAccountOrders } from "@/lib/queries/account";
+import {
+  getAccountOrder,
+  getAccountOrderReturnWindow,
+  listAccountOrders,
+  listAccountReturnRequestsForOrder,
+} from "@/lib/queries/account";
 
-export default function OrderPage({ params }: { params: Promise<{ id: string }> }) {
+export default function OrderPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ notice?: string }>;
+}) {
   return (
     <Suspense fallback={<RouteLoading label="Order" />}>
-      <Order params={params} />
+      <Order params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Order({ params }: { params: Promise<{ id: string }> }) {
+async function Order({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ notice?: string }>;
+}) {
   const profile = await requireProfile("/account/orders");
   const { id } = await params;
-  const [order, orders] = await Promise.all([getAccountOrder(profile.id, id), listAccountOrders(profile.id)]);
+  const { notice } = await searchParams;
+  const [order, orders, returnRequests, returnWindow] = await Promise.all([
+    getAccountOrder(profile.id, id),
+    listAccountOrders(profile.id),
+    listAccountReturnRequestsForOrder(profile.id, id),
+    getAccountOrderReturnWindow(profile.id, id),
+  ]);
   if (!order) {
     notFound();
   }
@@ -121,6 +145,15 @@ async function Order({ params }: { params: Promise<{ id: string }> }) {
               </div>
             ) : null}
           </section>
+          <ReturnRequestPanel
+            orderId={order.id}
+            paymentStatus={order.paymentStatus}
+            returnedAt={order.returnedAt}
+            shipmentStatus={returnWindow.shipmentStatus ?? order.shipment?.status}
+            deliveredAt={returnWindow.deliveredAt}
+            requests={returnRequests}
+            notice={notice}
+          />
         </aside>
       </div>
 

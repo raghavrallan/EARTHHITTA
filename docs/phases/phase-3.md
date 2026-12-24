@@ -117,7 +117,7 @@ Verified on `shop-on-supabase` after Wave 3B merged (`5fa76524`). Paths marked *
 | Checkout / place | `app/checkout/actions.ts` calls `place_order` RPC then `createRazorpayOrder` (`lib/payments/razorpay.ts`). **No** `lib/commerce/orders.ts`. **No** `app/api/razorpay/order/route.ts`. |
 | Account address | `app/account/profile/page.tsx` shows latest order address snapshot only—no saved-address CRUD. |
 | Wishlist | `wishlist_items` + `/account/wishlist` + PDP/shop hearts (**3C.3**). Local/CI migration until owner applies on hosted. |
-| Return requests | No `return_requests` / `/admin/returns`. |
+| Return requests | `return_requests` + `/admin/returns` + account intake on `/account/orders/[id]` (**3C.4**). Local/CI migration until owner applies on hosted. |
 | Pay-again | Failed/unpaid `placed` orders wait for expiry; no customer retry control on `app/account/orders/[id]/page.tsx`. |
 | Shop facets | `shopQuery` in `lib/catalog.ts` (`q`, `ritual`, `sort`, `page`); `listCatalog` in `lib/queries/catalog.ts` filters by `collectionSlug` when set (used by `/shop/[slug]`). `/shop` has no collection facet or `in_stock` toggle. |
 | Companions | `listCompanionProducts` in `lib/queries/catalog.ts` ranks same-`collection_id` first, capped at 3—not ritual-first. |
