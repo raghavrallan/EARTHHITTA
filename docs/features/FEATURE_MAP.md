@@ -307,7 +307,7 @@ id: vercel-ignore-script
 status: tested
 code: scripts/vercel-ignore.sh, vercel.json
 test: tests/features/vercel-ignore-script.test.ts
-assertion: Preview builds only for main, shop-on-supabase, and release/*; other branches skip; allowlisted docs/markdown/tests-only ranges skip; app or mixed ranges, missing ref or previous SHA, and production always build.
+assertion: vercel.json git.deploymentEnabled allows only main, shop-on-supabase, and release/* (default deny); ignoreCommand still skips non-allowlisted preview branches and docs/markdown/tests-only ranges since VERCEL_GIT_PREVIOUS_SHA; app or mixed ranges, missing ref or previous SHA, and production always build.
 ```
 
 ```feature
