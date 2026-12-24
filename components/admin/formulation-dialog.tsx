@@ -102,7 +102,12 @@ export function FormulationDialog({
 
   return (
     <>
-      <button type="button" className={quietButton} onClick={() => dialogRef.current?.showModal()}>
+      <button
+        type="button"
+        className={quietButton}
+        aria-label={product ? title : typeof trigger === "string" ? trigger : "New formulation"}
+        onClick={() => dialogRef.current?.showModal()}
+      >
         {trigger}
       </button>
       <dialog
@@ -214,11 +219,14 @@ export function FormulationDialog({
               {product.published ? (
                 <ConfirmSubmit
                   label="Archive"
+                  ariaLabel={`Archive ${product.name}`}
                   message={`Archive ${product.name}? It will be hidden from the shop.`}
                   className={quietButton}
                 />
               ) : (
-                <button className={quietButton}>Put back on the shop</button>
+                <button className={quietButton} aria-label={`Put ${product.name} back on the shop`}>
+                  Put back on the shop
+                </button>
               )}
             </form>
             <form action={deleteProduct}>
@@ -226,7 +234,8 @@ export function FormulationDialog({
               <input type="hidden" name="id" value={product.id} />
               <ConfirmSubmit
                 label="Delete"
-                message="Delete this formulation? If it is already on an order, it will be archived instead."
+                ariaLabel={`Delete ${product.name}`}
+                message={`Delete ${product.name}? If it is already on an order, it will be archived instead.`}
                 className={quietButton}
               />
             </form>
