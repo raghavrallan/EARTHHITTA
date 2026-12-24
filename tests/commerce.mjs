@@ -5362,14 +5362,19 @@ try {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { data: newsletterInserted, error: newsletterInsertError } = await newsletterAnonClient
+  // Plain insert (no RETURNING): anon has insert RLS but no select policy.
+  const { error: newsletterInsertError } = await newsletterAnonClient
     .from("newsletter_subscribers")
-    .insert({ email: newsletterFresh })
+    .insert({ email: newsletterFresh });
+  assert(!newsletterInsertError, newsletterInsertError?.message ?? "Anon insert of a fresh newsletter email should succeed.");
+  const { data: newsletterInserted, error: newsletterReadError } = await admin
+    .from("newsletter_subscribers")
     .select("email, unsubscribed_at")
+    .eq("email", newsletterFresh)
     .single();
   assert(
-    !newsletterInsertError && newsletterInserted,
-    newsletterInsertError?.message ?? "Anon insert of a fresh newsletter email should succeed.",
+    !newsletterReadError && newsletterInserted,
+    newsletterReadError?.message ?? "Service-role could not read back the fresh newsletter insert.",
   );
   assert(newsletterInserted.email === newsletterFresh, "Inserted newsletter email mismatch.");
   assert(
@@ -5377,13 +5382,11 @@ try {
     "Fresh newsletter subscriber must start with null unsubscribed_at.",
   );
 
-  const { data: newsletterDupInserted, error: newsletterDupInsertError } = await newsletterAnonClient
+  const { error: newsletterDupInsertError } = await newsletterAnonClient
     .from("newsletter_subscribers")
-    .insert({ email: newsletterDup })
-    .select("email")
-    .single();
+    .insert({ email: newsletterDup });
   assert(
-    !newsletterDupInsertError && newsletterDupInserted,
+    !newsletterDupInsertError,
     newsletterDupInsertError?.message ?? "First insert of duplicate-probe email should succeed.",
   );
   const newsletterDupAgain = await newsletterAnonClient
