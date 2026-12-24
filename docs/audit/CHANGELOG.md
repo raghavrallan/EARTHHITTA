@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3C.4 — Customer return-request intake + admin queue)
+
+- New migration `20261224190000_return_requests.sql`: separate `return_requests` table (never on `profiles`/`orders`), reason 1..1000, status `open`/`approved`/`rejected`/`completed`, optional admin note ≤1000, partial unique one open per order, indexes on user/status/order + created_at, owner SELECT + eligible INSERT RLS (paid + shipment delivered within 7 days of `shipments.updated_at`, `returned_at` null, no approved/completed sibling), admin SELECT via `is_admin()`, no customer UPDATE/DELETE, anon denied. Admin RPCs `approve_return_request` / `reject_return_request` / `complete_return_request` (`SECURITY DEFINER`, `search_path = public, pg_temp`, PUBLIC/anon execute revoked); complete calls `mark_order_returned` once. Extends `get_own_order_shipment` to return `updated_at` for the return window. Local/CI until the owner applies on hosted.
+- Pure helpers in `lib/returns.ts` (eligibility, 7-day window, status filter, transition guards) + zod schemas in `lib/validation.ts`.
+- Customer Server Action `submitReturnRequest` on account order detail; admin actions on `/admin/returns` (approve/reject/complete; complete best-effort enqueues `order_returned` after success).
+- UI: return-request panel on `/account/orders/[id]`; new `/admin/returns` queue with status filter; desk nav **Returns** link.
+- Docs: BUSINESS_LOGIC, DATABASE_SCHEMA, PAGE_INVENTORY, APPLICATION_WORKFLOWS, APPLICATION_ARCHITECTURE, AUTH, API, FEATURE_MAP (`return-requests` as `built`; test monitor owns tests), CHANGELOG.
+- Screenshots: `docs/audit/screenshots/p3-3c4-account-return-intake.png`, `docs/audit/screenshots/p3-3c4-admin-returns.png`.
+
 ## 2026-12-24 (Phase 3 PR 3C.3 — Wishlist / saved items)
 
 - New migration `20261224180000_wishlist_items.sql`: separate `wishlist_items` table (never on `profiles`), unique `(user_id, product_id)`, index `(user_id, created_at desc)`, owner-only SELECT/INSERT/DELETE RLS (`(select auth.uid()) = user_id`), anon denied. Local/CI until the owner applies on hosted. Wishlist never reserves stock.

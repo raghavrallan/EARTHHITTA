@@ -95,11 +95,19 @@ assertion: Owner can save and remove published products on /account/wishlist wit
 ```
 
 ```feature
+id: return-requests
+status: built
+code: supabase/migrations/20261224190000_return_requests.sql, lib/returns.ts, lib/validation.ts, lib/queries/account.ts, app/account/orders/actions.ts, app/account/orders/[id]/page.tsx, components/account/return-request-panel.tsx, app/admin/returns/page.tsx, app/admin/returns/actions.ts, app/admin/desk-chrome.tsx
+test:
+assertion: Owner can submit one open return request on a paid delivered order within 7 days of shipments.updated_at; admin approve/reject/complete on /admin/returns; complete calls mark_order_returned once; stock restore only via that RPC.
+```
+
+```feature
 id: customer-order-shipment
 status: tested
 code: supabase/migrations/20261217110000_customer_order_shipment.sql, lib/queries/account.ts
 test: tests/commerce.mjs
-assertion: get_own_order_shipment returns only status/courier/awb for the owner's latest shipment by created_at; non-owner gets no row; anon execute is denied; customer select on shipments stays empty under shipments_admin.
+assertion: get_own_order_shipment returns status/courier/awb/updated_at for the owner's latest shipment by created_at (never last_error/label_url); non-owner gets no row; anon execute is denied; customer select on shipments stays empty under shipments_admin.
 ```
 
 ```feature
