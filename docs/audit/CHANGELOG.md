@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3C.1 — customer_addresses table, RLS & /account CRUD)
+
+- New migration `20261224170000_customer_addresses.sql`: separate `customer_addresses` table (never on `profiles`), phone CHECK ≥10 digits, partial unique one-default-per-user, owner-only CRUD RLS, `updated_at` trigger, clear-other-defaults trigger, and `set_default_customer_address` (`SECURITY DEFINER`, `search_path = public, pg_temp`, PUBLIC/anon execute revoked, authenticated execute). Local/CI only until owner applies on hosted.
+- `lib/validation.ts`: create/update/delete/set-default zod schemas plus `parseCustomerAddressCreateInput` / `parseCustomerAddressUpdateInput` and phone digit helpers matching checkout.
+- `/account/addresses` CRUD UI + account nav / header menu link; profile Delivery section links to saved addresses. Actions revalidate account paths.
+- Docs: DATABASE_SCHEMA, PAGE_INVENTORY, APPLICATION_WORKFLOWS, FEATURE_MAP (`built` block; test monitor owns tests).
+- Screenshot: `docs/audit/screenshots/p3-3c1-account-addresses.png`.
+
 ## 2026-12-24 (Phase 3 PR 3B.5 — shipping/AWB, cancel & return hooks + admin outbox view)
 
 - `lib/email/hooks.ts`: ship/cancel/return builders (`order:{id}:shipment` / `:cancelled` / `:returned`) plus best-effort enqueue wrappers for `shipment_booked`, `order_cancelled`, and `order_returned`. Logs stay template + order id + sanitized error only.

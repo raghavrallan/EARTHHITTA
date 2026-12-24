@@ -197,3 +197,67 @@ export async function listAccountReviews(userId: string): Promise<AccountReview[
     };
   });
 }
+
+export interface CustomerAddress {
+  id: string;
+  label: string;
+  fullName: string;
+  line1: string;
+  city: string;
+  region: string;
+  postalCode: string;
+  country: string;
+  phone: string;
+  isDefault: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface RawCustomerAddress {
+  id: string;
+  label: string;
+  full_name: string;
+  line1: string;
+  city: string;
+  region: string;
+  postal_code: string;
+  country: string;
+  phone: string;
+  is_default: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+function mapCustomerAddress(row: RawCustomerAddress): CustomerAddress {
+  return {
+    id: row.id,
+    label: row.label,
+    fullName: row.full_name,
+    line1: row.line1,
+    city: row.city,
+    region: row.region,
+    postalCode: row.postal_code,
+    country: row.country,
+    phone: row.phone,
+    isDefault: row.is_default,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+/** Owner-only via RLS; defaults first, then newest. */
+export async function listCustomerAddresses(userId: string): Promise<CustomerAddress[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("customer_addresses")
+    .select(
+      "id, label, full_name, line1, city, region, postal_code, country, phone, is_default, created_at, updated_at",
+    )
+    .eq("user_id", userId)
+    .order("is_default", { ascending: false })
+    .order("created_at", { ascending: false });
+  if (error) {
+    throw new Error(error.message);
+  }
+  return ((data ?? []) as RawCustomerAddress[]).map(mapCustomerAddress);
+}
