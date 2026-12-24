@@ -47,6 +47,14 @@ assertion: /shop collection facet and in_stock filter parse via shopFacetsQuery/
 ```
 
 ```feature
+id: ritual-companions
+status: built
+code: lib/catalog.ts, lib/queries/catalog.ts, app/products/[slug]/page.tsx, components/storefront/product-detail.tsx
+test:
+assertion: rankCompanionProducts excludes self and unpublished, ranks same-ritual ahead of same-collection fallback, dedupes with ritual winning, and caps at 3; listCompanionProducts fetches published ritual-or-collection candidates; PDP ritual-pairing section hides when empty.
+```
+
+```feature
 id: collection-pages
 status: tested
 code: app/shop/[slug]/page.tsx, components/storefront/collection-view.tsx, components/storefront/collection-faq.tsx, lib/collection-pages.ts, lib/queries/catalog.ts
