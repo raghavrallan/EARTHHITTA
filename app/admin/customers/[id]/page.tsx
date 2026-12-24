@@ -6,7 +6,7 @@ import {
   addCustomerNote,
   deleteCustomerNote,
 } from "@/app/admin/customers/[id]/actions";
-import { customerPhoneLabel, isPaidRevenueOrder } from "@/app/admin/desk";
+import { customerPhoneLabel, fetchAllCsvRows, isPaidRevenueOrder } from "@/app/admin/desk";
 import { DeskNotice, DeskPanel, EmptyNote, MetricCard } from "@/app/admin/desk-ui";
 import { formatOrderDate } from "@/components/account/order-card";
 import { RouteLoading } from "@/components/storefront/route-loading";
@@ -83,7 +83,8 @@ async function CustomerDetail({
     .maybeSingle();
 
   if (profileError) {
-    throw new Error(profileError.message);
+    console.error(profileError);
+    throw new Error("The customer could not load.");
   }
   if (!profile) {
     notFound();
@@ -92,12 +93,14 @@ async function CustomerDetail({
   const person = profile as CustomerProfile;
 
   const [ordersResult, notesResult] = await Promise.all([
-    supabase
-      .from("orders")
-      .select("id, phone, created_at, status, payment_status, total_cents, returned_at")
-      .eq("user_id", customerId)
-      .order("created_at", { ascending: false })
-      .range(0, RECENT_ORDERS_LIMIT - 1),
+    fetchAllCsvRows<CustomerOrderRow>((from, to) =>
+      supabase
+        .from("orders")
+        .select("id, phone, created_at, status, payment_status, total_cents, returned_at")
+        .eq("user_id", customerId)
+        .order("created_at", { ascending: false })
+        .range(from, to),
+    ),
     supabase
       .from("customer_notes")
       .select("id, body, created_at, author_id")
@@ -106,14 +109,16 @@ async function CustomerDetail({
   ]);
 
   if (ordersResult.error) {
-    throw new Error(ordersResult.error.message);
+    console.error(ordersResult.error);
+    throw new Error("The customer orders could not load.");
   }
   if (notesResult.error) {
     console.error(notesResult.error);
     throw new Error("The customer notes could not load.");
   }
 
-  const orders = (ordersResult.data ?? []) as CustomerOrderRow[];
+  const orders = ordersResult.data;
+  const recentOrders = orders.slice(0, RECENT_ORDERS_LIMIT);
   const notes = (notesResult.data ?? []) as CustomerNoteRow[];
 
   const nonCancelled = orders.filter((order) => order.status !== "cancelled");
@@ -170,7 +175,7 @@ async function CustomerDetail({
       </DeskPanel>
 
       <dl className="grid gap-3 sm:grid-cols-3">
-        <MetricCard label="Checkouts" value={String(nonCancelled.length)} detail="Non-cancelled on this page sample" />
+        <MetricCard label="Checkouts" value={String(nonCancelled.length)} detail="Non-cancelled" />
         <MetricCard label="Paid spend" value={formatMoney(spentCents)} detail="Paid, non-returned" />
         <MetricCard
           label="Last order"
@@ -191,11 +196,11 @@ async function CustomerDetail({
             All orders for this email
           </Link>
         </div>
-        {orders.length === 0 ? (
+        {recentOrders.length === 0 ? (
           <EmptyNote className="mt-4">No orders yet for this account.</EmptyNote>
         ) : (
           <ul className="mt-4 flex flex-col gap-3">
-            {orders.map((order) => (
+            {recentOrders.map((order) => (
               <li
                 key={order.id}
                 className="flex flex-wrap items-baseline justify-between gap-2 border-t border-outline-variant/60 pt-3 first:border-t-0 first:pt-0"

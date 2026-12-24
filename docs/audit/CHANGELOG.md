@@ -4,7 +4,7 @@
 
 - New migration `20261225010000_customer_notes.sql`: `customer_notes` (`customer_id`, optional `author_id`, trimmed `body` 1..2000, `created_at`); index `(customer_id, created_at desc)`; admin-only SELECT/INSERT/UPDATE/DELETE via `is_admin()`; anon revoked. Notes never live on `profiles` (Owner decision 1). `set_customer_role` untouched. Local/CI only until the owner applies on hosted.
 - Pure helpers in `lib/customer-notes.ts` for the test monitor (no `tests/` edits in this PR): `parseCustomerUuid`, `customerNoteBodySchema` / add+delete Zod schemas, `ordersHrefForCustomer`, `mapCustomerNotesError` (never leaks raw SQL).
-- `/admin/customers/[id]` behind `requireAdmin()`: profile summary, paid spend / checkout metrics, recent orders, prominent deep-link to `/admin/orders?q=<email>`, and admin-only internal notes timeline with add/delete (`app/admin/customers/[id]/actions.ts` uses the cookie-session client). Customers list names link to the detail page.
+- `/admin/customers/[id]` behind `requireAdmin()`: profile summary, paid spend / checkout metrics from **all** of that customer's orders (paged past `max_rows`), recent-eight list, prominent deep-link to `/admin/orders?q=<email>`, and admin-only internal notes timeline with add/delete (`app/admin/customers/[id]/actions.ts` uses the cookie-session client). Customers list names link to the detail page. Load failures use generic desk copy (no raw PostgREST messages).
 - Docs: PAGE_INVENTORY, DATABASE_SCHEMA, AUTHENTICATION_AND_AUTHORIZATION, FEATURE_MAP (`customer-detail` as `built`), APPLICATION_WORKFLOWS, ADMIN_ROADMAP §2.4 / §3.7, CHANGELOG. Screenshot: `docs/audit/screenshots/p3-3f3-customer-detail.png`.
 
 ## 2026-12-24 (Phase 3 PR 3F.2 — Home botanicals, craft steps & editorial CMS editors)
