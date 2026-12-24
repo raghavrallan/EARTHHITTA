@@ -116,6 +116,10 @@ EMAIL_DRY_RUN=
 
 Hosted schema updates use `npx supabase db push`, or `npx supabase db push --include-all` when pending migration versions are out of order relative to remote `schema_migrations` (owner/devops). Phase 3 cutover must reconcile hosted out-of-band `20261224132042` (`customer_addresses`) against repo `20261224170000_customer_addresses.sql` with owner approval + `@earthhitta supabase` before applying the other queued Phase 3 migrations (see [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) and [phases/phase-3.md](phases/phase-3.md#wave-3a-shipped-55)).
 
+## Vercel Web Analytics & Speed Insights
+
+Root `app/layout.tsx` renders `<Analytics />` from `@vercel/analytics/next` and `<SpeedInsights />` from `@vercel/speed-insights/next`. Enable **Web Analytics** and **Speed Insights** for the project in the Vercel dashboard. No extra env vars; this repo does not set a Content-Security-Policy in `next.config.ts` or middleware, so Vercel script endpoints are not blocked. See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#project-setup).
+
 ## Vercel deployments (Hobby quota)
 
 `vercel.json` → `git.deploymentEnabled` is the primary Hobby-quota gate ([#85](https://github.com/raghavrallan/EARTHHITTA/pull/85) / [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)): Vercel evaluates the branch allowlist at the Git webhook before creating any deployment record. Rules: `"*": false`, `"**/*": false`, then `"main": true`, `"shop-on-supabase": true`, `"release/*": true`. Only those three patterns trigger deployments; all other branches (`dev/*`, `tests/*`, `docs/*`, `cursor/*`, and the rest) create **0** Vercel deployments and use **0** of the 100/24h cap. `CANCELED` deployments from `ignoreCommand` alone still counted toward that cap, which is why the allowlist must run before a deployment is created. GitHub Actions still runs the full **7/7** CI gate (Lint, Type Check, Build, Feature Tests, Migration Tests, Database Tests, status-check) on PRs independently of this allowlist.
