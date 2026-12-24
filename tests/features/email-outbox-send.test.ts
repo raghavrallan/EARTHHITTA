@@ -318,6 +318,40 @@ test("fifth live failure marks the row failed with sanitized last_error", async 
   );
 });
 
+test("unsupported EMAIL_PROVIDER fails closed with zero HTTP and sanitized last_error", async () => {
+  const updates: UpdateCall[] = [];
+  let fetchCalls = 0;
+
+  const result = await sendOutboxRow(baseRow({ status: "queued", attempts: 0 }), {
+    supabase: outboxUpdateStub({ updates }) as never,
+    env: {
+      EMAIL_PROVIDER: "sendgrid",
+      RESEND_API_KEY: API_KEY,
+      EMAIL_FROM: FROM,
+      EMAIL_DRY_RUN: "false",
+    },
+    fetch: async () => {
+      fetchCalls += 1;
+      throw new Error("fetch must not run for unsupported provider");
+    },
+    now: () => NOW_MS,
+  });
+
+  assert.equal(result.outcome, "failed");
+  if (result.outcome === "failed") {
+    assert.equal(result.dryRun, false);
+    assert.equal(result.status, "queued");
+    assert.equal(result.lastError, "Unsupported email provider.");
+  }
+  assert.equal(fetchCalls, 0);
+  assert.deepEqual(updates[0]?.patch, {
+    status: "queued",
+    last_error: "Unsupported email provider.",
+    run_after: new Date(NOW_MS + 60_000).toISOString(),
+    attempts: 1,
+  });
+});
+
 test("unknown template failure uses sanitized last_error and the retry contract", async () => {
   const updates: UpdateCall[] = [];
 

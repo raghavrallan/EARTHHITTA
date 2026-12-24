@@ -159,6 +159,33 @@ test("dynamic payload values are HTML-escaped in html output but remain literal 
   }
 });
 
+test("CR and LF in payload strings are stripped so subjects stay single-line", () => {
+  const rendered = renderEmailTemplate("order_confirmation", {
+    fullName: "Asha\r\nRao",
+    orderIdText: "EH-\n1001\r",
+  });
+
+  assert.equal(rendered.subject.includes("\n"), false);
+  assert.equal(rendered.subject.includes("\r"), false);
+  assert.equal(rendered.subject, "Your Earthhitta order EH- 1001 is confirmed");
+  assert.equal(rendered.html.includes("Dear Asha Rao,"), true);
+  assert.equal(rendered.html.includes("<strong>EH- 1001</strong>"), true);
+  assert.equal(rendered.text.includes("Dear Asha Rao,"), true);
+  assert.equal(rendered.text.includes("EH- 1001"), true);
+
+  for (const template of ALL_TEMPLATES) {
+    const subject = renderEmailTemplate(template, {
+      orderIdText: "EH\r\n-77",
+      fullName: "Dev\nUser",
+      awb: "AWB\n1",
+      courier: "Fast\rCourier",
+    }).subject;
+    assert.equal(subject.includes("\n"), false, `${template} subject has LF`);
+    assert.equal(subject.includes("\r"), false, `${template} subject has CR`);
+    assert.equal(subject.includes("EH -77"), true);
+  }
+});
+
 test("unknown templates throw a generic error that does not dump the payload", () => {
   const secret = "rzp_live_should_never_appear";
   assert.throws(

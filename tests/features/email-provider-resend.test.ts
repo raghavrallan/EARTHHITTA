@@ -96,6 +96,7 @@ test("preview defaults to dry-run unless EMAIL_DRY_RUN is explicitly false", () 
 test("parseEmailProviderConfig defaults provider to resend and mirrors dry-run", () => {
   const dry = parseEmailProviderConfig({ EMAIL_FROM: FROM });
   assert.equal(dry.provider, "resend");
+  assert.equal(dry.supported, true);
   assert.equal(dry.apiKey, null);
   assert.equal(dry.from, FROM);
   assert.equal(dry.dryRun, true);
@@ -107,11 +108,62 @@ test("parseEmailProviderConfig defaults provider to resend and mirrors dry-run",
     EMAIL_DRY_RUN: "false",
   });
   assert.equal(live.provider, "resend");
+  assert.equal(live.supported, true);
   assert.equal(live.apiKey, API_KEY);
   assert.equal(live.from, FROM);
   assert.equal(live.dryRun, false);
 });
 
+test("unknown EMAIL_PROVIDER fails closed with Unsupported email provider and zero HTTP", async () => {
+  const unsupported = parseEmailProviderConfig({
+    EMAIL_PROVIDER: "sendgrid",
+    RESEND_API_KEY: API_KEY,
+    EMAIL_FROM: FROM,
+    EMAIL_DRY_RUN: "false",
+  });
+  assert.equal(unsupported.provider, "resend");
+  assert.equal(unsupported.supported, false);
+
+  let fetchCalls = 0;
+  const result = await sendEmail(baseInput(), {
+    env: {
+      EMAIL_PROVIDER: "postmark",
+      RESEND_API_KEY: API_KEY,
+      EMAIL_FROM: FROM,
+      EMAIL_DRY_RUN: "false",
+    },
+    fetch: async () => {
+      fetchCalls += 1;
+      throw new Error("fetch must not run for unsupported provider");
+    },
+  });
+
+  assert.deepEqual(result, {
+    ok: false,
+    dryRun: false,
+    error: "Unsupported email provider.",
+  });
+  assert.equal(fetchCalls, 0);
+
+  // Fail-closed runs before dry-run, so blank keys still reject unknown providers.
+  const dryBlocked = await sendEmail(baseInput(), {
+    env: {
+      EMAIL_PROVIDER: "mailgun",
+      RESEND_API_KEY: "",
+      EMAIL_FROM: FROM,
+    },
+    fetch: async () => {
+      fetchCalls += 1;
+      throw new Error("fetch must not run");
+    },
+  });
+  assert.deepEqual(dryBlocked, {
+    ok: false,
+    dryRun: false,
+    error: "Unsupported email provider.",
+  });
+  assert.equal(fetchCalls, 0);
+});
 // --- Dry-run send path -------------------------------------------------------
 
 test("sendEmail dry-run performs zero HTTP and logs only template plus outbox id", async () => {
