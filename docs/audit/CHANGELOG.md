@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-24 (devops — CI migrations verify Wave 3B.3 email outbox cron)
+
+- `.github/workflows/ci.yml` `jobs.migrations` `verify_database()` now asserts `cron.job` contains all three pg_cron jobs: `earthhitta-email-outbox`, `earthhitta-expire-stale-orders`, and `earthhitta-ops-jobs` (alphabetical `string_agg`). Matches Wave 3B.3 migration `20261224150000_email_outbox_cron.sql`. Docs: `TESTING_STRATEGY.md` verification line updated.
+
 ## 2026-12-24 (Phase 3 PR 3B.5 — shipping/AWB, cancel & return hooks + admin outbox view)
 
 - `lib/email/hooks.ts`: ship/cancel/return builders (`order:{id}:shipment` / `:cancelled` / `:returned`) plus best-effort enqueue wrappers for `shipment_booked`, `order_cancelled`, and `order_returned`. Logs stay template + order id + sanitized error only.

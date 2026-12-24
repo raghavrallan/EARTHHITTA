@@ -64,11 +64,11 @@ This document describes the testing approach for Earthhitta.
 **Coverage**:
 - Every file in `supabase/migrations/` (29 migrations on `shop-on-supabase`, including Wave 3A `order_refund_notes` + `mark_order_returned`)
 - Schema, functions, RLS, and grants
-- `pg_cron` / `pg_net` jobs from `20261210050000_schedule_ops_crons.sql`
+- `pg_cron` / `pg_net` jobs from `20261210050000_schedule_ops_crons.sql` and `20261224150000_email_outbox_cron.sql`
 
 **Environment**: `supabase/setup-cli@v1` pinned to `v4.0.0-next.100`. The job runs `supabase start`, then `supabase db reset` so the same files apply again to an empty database. `psql` uses `ON_ERROR_STOP=1`. The script is `set -euo pipefail` and does not hide a failed command.
 
-**Verification**: After start and again after reset, `public.place_order` exists exactly once (8 arguments), and `cron.job` contains `earthhitta-expire-stale-orders` and `earthhitta-ops-jobs`.
+**Verification**: After start and again after reset, `public.place_order` exists exactly once (8 arguments), and `cron.job` contains `earthhitta-email-outbox`, `earthhitta-expire-stale-orders`, and `earthhitta-ops-jobs`.
 
 **CI**: Runs on every PR and push, **required for merge**
 
