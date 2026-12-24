@@ -21,6 +21,8 @@ lib/checkout-ux.ts  Wave 3E.5: shared cart/checkout stock + ₹199 / post-discou
 lib/content-cms.ts  Wave 3F.2: botanicals / craft_steps / editorial_pages validation (no z.coerce.number), error mapping; desk `/admin/content`
 lib/customer-notes.ts Wave 3F.3: UUID parse, note-body Zod, orders deep-link, error mapping; desk `/admin/customers/[id]`
 app/admin/desk.ts   Wave 3F.4: Asia/Kolkata IST civil-day bounds (`istCalendarDay`, `windowBounds`, `ordersDateIsoBounds`) for dashboard + orders + CSV
+lib/orphan-media.ts Wave 3F.5: path extract / orphan find / deletable filter + `productRowActionLabel` / `orderRowActionLabel`
+lib/orphan-media-scan.ts Wave 3F.5: admin Storage scan under `products/` + `journal/` vs image URL columns; feeds `deleteOrphanMedia`
 lib/desk-helpers.ts desk list paging (DESK_PAGE_SIZE 100), search or-filters, draft cookies
 lib/commerce.ts     cart and order actions shared by the UI
 lib/validation.ts   Zod schemas
@@ -78,7 +80,7 @@ Tailwind 4 tokens live in `app/globals.css` under `@theme inline`. Stitch spacin
 
 - Bucket `product-images` is created by migration `20261216193240_product_images_bucket.sql` on `storage.buckets` (not via `supabase/config.jsonc`). Objects are reachable via public HTTPS URLs for shop `next/image` (SELECT dropped in `20261216193245_product_images_drop_list_select.sql`, then admin-only SELECT in `20261216193400_product_images_admin_select.sql`), with a 5 MB cap and MIME allow-list `image/jpeg`, `image/png`, `image/webp`, `image/avif`.
 - Storage RLS on `storage.objects`: admin-only select/insert/update/delete via `is_admin()`. Public URLs still serve shop images; anon cannot list keys. Journal and formulation uploads share the bucket under `journal/` and `products/` prefixes.
-- Admin desk upload uses browser-direct Storage: `createCatalogImageUpload` (`requireAdmin()`) validates metadata with zod (JPEG/PNG/WebP/AVIF, max 5 MB) and returns a signed upload URL; the client calls `uploadToSignedUrl`. Save actions receive `imageStoragePath`, re-check the prefix, confirm the object exists, and store the public HTTPS URL. On failed saves, only paths that already passed folder validation are removed; remove errors surface a safe message (never a raw client path that failed the check). **Carried minor:** if the admin uploads then closes the dialog without saving, the object can remain orphaned in `product-images` (no automatic delete on dismiss). `validateImageUrl` still allows only `lh3.googleusercontent.com` and the hostname of `NEXT_PUBLIC_SUPABASE_URL`.
+- Admin desk upload uses browser-direct Storage: `createCatalogImageUpload` (`requireAdmin()`) validates metadata with zod (JPEG/PNG/WebP/AVIF, max 5 MB) and returns a signed upload URL; the client calls `uploadToSignedUrl`. Save actions receive `imageStoragePath`, re-check the prefix, confirm the object exists, and store the public HTTPS URL. On failed saves, only paths that already passed folder validation are removed; remove errors surface a safe message (never a raw client path that failed the check). **Carried minor:** if the admin uploads then closes the dialog without saving, the object can remain orphaned in `product-images` (no automatic delete on dismiss). `/admin/operations` offers an admin-only orphan scan + confirmed `deleteOrphanMedia` that re-checks references against `products`, `product_images`, `journal_posts`, `editorial_pages`, and `collections` before remove. `validateImageUrl` still allows only `lh3.googleusercontent.com` and the hostname of `NEXT_PUBLIC_SUPABASE_URL`.
 
 ## SEO
 

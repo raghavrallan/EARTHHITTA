@@ -18,7 +18,7 @@ export type BuildSecurityHeadersOptions = {
   reportOnly?: boolean;
 };
 
-const CONTROL_OR_SPACE = /[\u0000-\u001f\u007f\s]/;
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 
 /** Default image hosts mirrored from next.config.ts remotePatterns. */
 export const DEFAULT_IMAGE_HOSTS = [
@@ -37,8 +37,15 @@ export function imageHostsFromEnv(
   const hosts = new Set<string>(["lh3.googleusercontent.com"]);
   if (supabaseUrl) {
     try {
-      hosts.add(new URL(supabaseUrl).hostname);
-      return [...hosts];
+      const parsed = new URL(supabaseUrl);
+      // next/image remotePatterns in this app are https-only; skip local http.
+      if (parsed.protocol === "https:") {
+        hosts.add(parsed.hostname);
+        return [...hosts];
+      }
+      if (parsed.protocol === "http:") {
+        return [...hosts];
+      }
     } catch {
       // fall through
     }
@@ -48,9 +55,36 @@ export function imageHostsFromEnv(
 }
 
 /**
+ * Exact Supabase origin (and matching ws/wss) for CSP. Includes local HTTP
+ * stacks such as `http://127.0.0.1:54321` with the port preserved.
+ */
+export function supabaseCspSources(
+  supabaseUrl: string | undefined = process.env.NEXT_PUBLIC_SUPABASE_URL,
+): { img: string[]; connect: string[] } {
+  const img = ["https://*.supabase.co"];
+  const connect = ["https://*.supabase.co", "wss://*.supabase.co"];
+  if (!supabaseUrl) {
+    return { img, connect };
+  }
+  try {
+    const parsed = new URL(supabaseUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return { img, connect };
+    }
+    img.push(parsed.origin);
+    connect.push(parsed.origin);
+    connect.push(`${parsed.protocol === "https:" ? "wss" : "ws"}://${parsed.host}`);
+  } catch {
+    // Unparsable URL: hosted wildcards remain.
+  }
+  return { img, connect };
+}
+
+/**
  * Whether a post-auth `next` / `redirectTo` value is a same-app relative path.
  * Rejects protocol-relative URLs, absolute URLs, backslash tricks, scheme
  * injections, control characters / CR-LF, and encoded variants of the same.
+ * Spaces in query strings (including `%20`) remain allowed.
  */
 export function isSafeRedirectPath(value: unknown): value is string {
   if (typeof value !== "string" || value.length === 0 || value.length > 2048) {
@@ -62,7 +96,7 @@ export function isSafeRedirectPath(value: unknown): value is string {
   if (value.startsWith("//") || value.includes("\\") || value.includes("://")) {
     return false;
   }
-  if (CONTROL_OR_SPACE.test(value)) {
+  if (CONTROL_CHARS.test(value) || pathHasWhitespace(value)) {
     return false;
   }
   // Block scheme-like prefixes after the leading slash (javascript:, data:, …).
@@ -83,7 +117,8 @@ export function isSafeRedirectPath(value: unknown): value is string {
       decoded.startsWith("//") ||
       decoded.includes("\\") ||
       decoded.includes("://") ||
-      CONTROL_OR_SPACE.test(decoded) ||
+      CONTROL_CHARS.test(decoded) ||
+      pathHasWhitespace(decoded) ||
       /^\/[a-z][a-z0-9+.-]*:/i.test(decoded)
     ) {
       return false;
@@ -91,6 +126,12 @@ export function isSafeRedirectPath(value: unknown): value is string {
   }
 
   return true;
+}
+
+/** Spaces are allowed in query/hash (`/shop?q=neem%20oil`); not in the path. */
+function pathHasWhitespace(value: string): boolean {
+  const pathOnly = value.split(/[?#]/, 1)[0] ?? value;
+  return /\s/.test(pathOnly);
 }
 
 /**
@@ -167,19 +208,19 @@ export function buildContentSecurityPolicy(options: BuildSecurityHeadersOptions 
   const imageHosts = options.imageHosts?.length
     ? options.imageHosts
     : imageHostsFromEnv();
-  const imgHosts = imageHosts.map((host) => `https://${host}`).join(" ");
+  const imgHosts = imageHosts.map((host) => (host.includes("://") ? host : `https://${host}`)).join(" ");
+  const supabase = supabaseCspSources();
 
   const directives = [
     "default-src 'self'",
     // Next hydration + Tailwind inline styles need unsafe-inline.
     "script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://va.vercel-scripts.com",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    `img-src 'self' data: blob: ${imgHosts} https://*.supabase.co`,
+    `img-src 'self' data: blob: ${imgHosts} ${supabase.img.join(" ")}`,
     "font-src 'self' data: https://fonts.gstatic.com",
     [
       "connect-src 'self'",
-      "https://*.supabase.co",
-      "wss://*.supabase.co",
+      ...supabase.connect,
       "https://api.razorpay.com",
       "https://lumberjack.razorpay.com",
       "https://va.vercel-scripts.com",
@@ -228,9 +269,8 @@ export function buildPermissionsPolicy(): string {
 export function buildSecurityHeaders(
   options: BuildSecurityHeadersOptions = {},
 ): SecurityHeader[] {
-  const includeHsts =
-    options.includeHsts ??
-    (process.env.VERCEL === "1" || process.env.NODE_ENV === "production");
+  // Vercel terminates TLS; local `pnpm start` is production NODE_ENV over HTTP.
+  const includeHsts = options.includeHsts ?? process.env.VERCEL === "1";
 
   const csp = buildContentSecurityPolicy({
     ...options,

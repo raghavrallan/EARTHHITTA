@@ -12,7 +12,7 @@ Headers are built by pure helpers in `lib/security-headers.ts` and applied in `n
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
 | `X-Frame-Options` | `DENY` (defense in depth with CSP `frame-ancestors`) |
 | `Permissions-Policy` | Camera, microphone, geolocation, browsing-topics, and related features locked down; `payment=(self "https://api.razorpay.com" "https://checkout.razorpay.com")` for Razorpay Checkout |
-| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains` when `VERCEL=1` or `NODE_ENV=production` |
+| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains` when `VERCEL=1` (HTTPS at the edge). Local `pnpm start` over HTTP omits HSTS and `upgrade-insecure-requests`. |
 | `Content-Security-Policy` | **Enforceable** (not Report-Only) for 3G.1 |
 
 ### CSP allow-list
@@ -23,9 +23,9 @@ Enforceable CSP is used because Next.js 16 hydration and Tailwind 4 need `'unsaf
 | --- | --- |
 | `script-src` | `'self' 'unsafe-inline'` · `https://checkout.razorpay.com` · `https://va.vercel-scripts.com` |
 | `style-src` | `'self' 'unsafe-inline'` · `https://fonts.googleapis.com` |
-| `img-src` | `'self' data: blob:` · hosts from `images.remotePatterns` (Google LH3 + Supabase Storage hostname from `NEXT_PUBLIC_SUPABASE_URL`, with hosted fallback) · `https://*.supabase.co` |
+| `img-src` | `'self' data: blob:` · hosts from `images.remotePatterns` (Google LH3 + Supabase Storage hostname from `NEXT_PUBLIC_SUPABASE_URL`, with hosted fallback) · `https://*.supabase.co` · exact origin of `NEXT_PUBLIC_SUPABASE_URL` (including local `http://127.0.0.1:54321`) |
 | `font-src` | `'self' data:` · `https://fonts.gstatic.com` |
-| `connect-src` | `'self'` · `https://*.supabase.co` · `wss://*.supabase.co` · `https://api.razorpay.com` · `https://lumberjack.razorpay.com` · Vercel vitals / scripts |
+| `connect-src` | `'self'` · `https://*.supabase.co` · `wss://*.supabase.co` · exact origin and matching `ws:`/`wss:` of `NEXT_PUBLIC_SUPABASE_URL` · `https://api.razorpay.com` · `https://lumberjack.razorpay.com` · Vercel vitals / scripts |
 | `frame-src` | `https://api.razorpay.com` · `https://checkout.razorpay.com` |
 | `object-src` | `'none'` |
 | `base-uri` | `'self'` |
@@ -43,8 +43,10 @@ Rejected (fallback to a relative default such as `/account` or `/reset-password`
 - Absolute external URLs (`https://evil.example`)
 - Backslash tricks (`/\evil.example`)
 - Scheme injections (`/javascript:…`)
-- Control characters / CR-LF / whitespace (including after one `decodeURIComponent` pass)
+- Control characters / CR-LF (including after one `decodeURIComponent` pass)
 - Encoded open-redirect shapes (`/%2f%2fevil.example`)
+
+Query strings may include percent-encoded spaces (`/shop?q=neem%20oil`); those stay in-app and are allowed. Whitespace in the path itself is rejected.
 
 ## Bearer / HMAC / CSRF posture
 
