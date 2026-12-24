@@ -2,7 +2,7 @@
 
 **Status:** Approved (owner sign-off 2026-12-24) for all thirty-five PRs across seven waves. Spec (docs only). Dev builds each PR against this document. The auditor reviews each PR against it. The test monitor turns the expected-behavior lists into tests. Auditor approval of the spec text is separate from this owner sign-off.
 
-**Wave progress:** **3A complete (5/5)**, **3B complete (5/5)**, and **3C complete (5/5)** — merged into `shop-on-supabase` through tip `47b133c2` (2026-12-24; Wave 3C feature PRs through `f4f21a68`, docs sync #108). Wave **3D** in progress (3D.1 shop facets). Waves **3E–3G** are not started. See [Wave 3A shipped](#wave-3a-shipped-55), [Wave 3B shipped](#wave-3b-shipped-55), and [Wave 3C shipped](#wave-3c-shipped-55).
+**Wave progress:** **3A complete (5/5)**, **3B complete (5/5)**, **3C complete (5/5)**, and **3D complete (5/5)** — merged into `shop-on-supabase` through tip `de036589` (2026-12-24; Wave 3D feature PRs through `de036589`). Phase 3 is now **20/35** PRs merged. Waves **3E–3G** are not started. See [Wave 3A shipped](#wave-3a-shipped-55), [Wave 3B shipped](#wave-3b-shipped-55), [Wave 3C shipped](#wave-3c-shipped-55), and [Wave 3D shipped](#wave-3d-shipped-55).
 
 **Base branch:** `shop-on-supabase`
 
@@ -98,7 +98,7 @@ Anything not listed in the wave tables above stays out of Phase 3, including fut
 
 ## Current behavior anchors (do not guess)
 
-Verified on `shop-on-supabase` after Wave 3C merged (`f4f21a68`). Paths marked **(new)** for later waves do not exist yet. Wave 3A / 3B / 3C rows below reflect **shipped** code (not the pre-wave snapshot from the original spec draft).
+Verified on `shop-on-supabase` after Wave 3D merged (`de036589`). Paths marked **(new)** for later waves do not exist yet. Wave 3A / 3B / 3C / 3D rows below reflect **shipped** code (not the pre-wave snapshot from the original spec draft).
 
 | Concern | Code today |
 | --- | --- |
@@ -122,9 +122,9 @@ Verified on `shop-on-supabase` after Wave 3C merged (`f4f21a68`). Paths marked *
 | Pay-again | Own `placed` + `unpaid`/`failed` with `expired_at` null and age &lt;30m show **Pay again** on `app/account/orders/[id]/page.tsx` via `resumeOrderPayment` / `lib/payments/pay-again.ts` (reuses `razorpay_order_id`, zero stock change). Shipped in **3C.5**. |
 | Shop facets | `shopFacetsQuery` / `shopPageHref` / `shopClearHref` in `lib/catalog.ts` (`q`, `ritual`, `collection`, `in_stock`, `sort`, `page`); `listCatalog` filters by `collectionSlug` and optional `inStock` (`products.stock > 0`). `/shop` has collection facet chips/select + in-stock toggle (shipped in **3D.1**). |
 | Companions | `listCompanionProducts` in `lib/queries/catalog.ts` ranks same-`ritual` first via `rankCompanionProducts` (`lib/catalog.ts`), then same-collection fallback, capped at 3 (PR **3D.3**). |
-| Reviews | `submit_review` tightened in `20261224200000_verified_buyer_reviews.sql` to `payment_status = 'paid'` and `status <> 'cancelled'`; `list_reviews` returns `verified_buyer`; `delete_review` hard-deletes; desk at `app/admin/reviews/page.tsx` shows order/payment context (**3D.2** on branch when merged). |
-| Newsletter | `newsletter_subscribers` + admin select RLS exist (`20261206180000_earthhitta.sql`); public insert via `app/api/newsletter/route.ts` / `app/actions.ts`. No desk list, no `unsubscribed_at`, no unsubscribe route. |
-| Inquiries | No `inquiries` table / contact form / admin inbox. |
+| Reviews | `submit_review` tightened in `20261224200000_verified_buyer_reviews.sql` to `payment_status = 'paid'` and `status <> 'cancelled'`; `list_reviews` returns `verified_buyer`; `delete_review` hard-deletes; desk at `app/admin/reviews/page.tsx` shows order/payment context; PDP verified-buyer badge (**3D.2**). |
+| Newsletter | `newsletter_subscribers` + nullable `unsubscribed_at` (`20261224210000_newsletter_unsubscribe.sql`); public insert via `app/api/newsletter/route.ts` / `app/actions.ts`; `/admin/newsletter` + `/admin/newsletter/export`; signed-token `GET`/`POST /api/newsletter/unsubscribe` (`NEWSLETTER_UNSUBSCRIBE_SECRET` env **name**); no public UPDATE policy (**3D.4**). |
+| Inquiries | `inquiries` + `inquiry_attempts` + `submit_inquiry` / `check_inquiry_rate_limit` / `inquiry_client_ip_from_headers` (`20261224220000_inquiries.sql`); public `/contact`; `/admin/inquiries` inbox (**3D.5**). |
 | Stock | `products.stock` overwritten in place by RPCs / desk saves—no `stock_ledger`. Formulations desk is **`/admin/products`** (`app/admin/products/page.tsx` + `saveProduct` in `app/admin/actions.ts`), not `/admin/catalog`. |
 | Discounts | No `discount_codes` / `discount_redemptions`. `quote_amounts(p_subtotal)` in SQL (`20261206180000_*`, hardened in `20261209180000_*`)—no promo arg. |
 | Settings copy | DB has `sanctuary_*`, `footer_*`, `newsletter_*` on `store_settings` (read by `lib/queries/home.ts` / `lib/queries/frame.ts`). `settingsFormSchema` / `saveSettings` in `lib/validation.ts` + `app/admin/actions.ts` omit those fields; `currency` must stay non-writable. |
@@ -166,7 +166,7 @@ Merged into `shop-on-supabase` (newest first on the branch tip `4b27abc7`):
 
 **Hosted Supabase (`yagjnglohlhdazcabxvv`) today:** **28** `schema_migrations` rows = the **27** `main` migrations **plus** out-of-band `20261224132042` (`customer_addresses`, applied during 3C.1 verification; additive table + owner-only RLS + `set_default_customer_address(uuid)`; 0 health lints; no prod impact). That hosted version **differs** from repo file `20261224170000_customer_addresses.sql` and uses non-idempotent `create table` / `create policy`, so Phase 3 hosted cutover must **reconcile `20261224132042` vs `20261224170000_customer_addresses.sql`** with owner approval + `@earthhitta supabase` alongside the other queued Phase 3 migrations.
 
-**Queued Phase 3 migrations on `shop-on-supabase` (8 files through `20261224190000_return_requests.sql`; local/CI-only until Phase 3 finishes and the owner explicitly approves hosted apply):**
+**Queued Phase 3 migrations on `shop-on-supabase` (11 files through `20261224220000_inquiries.sql`; local/CI-only until Phase 3 finishes and the owner explicitly approves hosted apply):**
 
 | Migration | Wave | Hosted note |
 | --- | --- | --- |
@@ -178,14 +178,17 @@ Merged into `shop-on-supabase` (newest first on the branch tip `4b27abc7`):
 | `20261224170000_customer_addresses.sql` | 3C.1 | Reconcile vs hosted `20261224132042` (do not blind `create table` / `create policy`) |
 | `20261224180000_wishlist_items.sql` | 3C.3 | Not on hosted |
 | `20261224190000_return_requests.sql` | 3C.4 | Not on hosted |
+| `20261224200000_verified_buyer_reviews.sql` | 3D.2 | Not on hosted |
+| `20261224210000_newsletter_unsubscribe.sql` | 3D.4 | Not on hosted |
+| `20261224220000_inquiries.sql` | 3D.5 | Not on hosted |
 
-Do not `db push` these to hosted as part of Wave 3A / 3B / 3C merge.
+Do not `db push` these to hosted as part of Wave 3A / 3B / 3C / 3D merge.
 
 **Production cutover (`www.earthhitta.com`):** Deferred until Phase 3 completes (owner decision 2026-12-24). Checklist lives in [DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md#wwwearthhittacom-production-cutover-deferred) and [OPERATIONS.md](../OPERATIONS.md#wwwearthhittacom-production-cutover-deferred). Summary:
 
 1. Hosted Supabase Vault (**pending** owner confirmation in 1:1 chat with `@earthhitta supabase`): switch `earthhitta_site_url` (used by `earthhitta-ops-jobs` / `earthhitta-email-outbox` pg_cron) from `https://earthhitta.vercel.app` to `https://www.earthhitta.com`.
 2. Hosted Supabase Auth (**pending** owner confirmation in 1:1 chat with `@earthhitta supabase`): update Site URL and redirect URLs to `https://www.earthhitta.com`.
-3. Hosted migration reconcile (**pending** owner + `@earthhitta supabase`): `20261224132042` vs repo `20261224170000_customer_addresses.sql`, then apply the remaining Phase 3 migrations above.
+3. Hosted migration reconcile (**pending** owner + `@earthhitta supabase`): `20261224132042` vs repo `20261224170000_customer_addresses.sql`, then apply the remaining Phase 3 migrations above (through `20261224220000_inquiries.sql`).
 4. Vercel production bake (**done** on `main` at `f0c558ce`, [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)): `NEXT_PUBLIC_SITE_URL=https://www.earthhitta.com` is already live in the prod build.
 5. Optional DNS cleanup: GoDaddy `www` CNAME can be pointed from `earthhitta.com.` to Vercel’s rank-1 target `f7a8aad3f118220a.vercel-dns-017.com.`.
 
@@ -244,6 +247,34 @@ Merged into `shop-on-supabase` (newest first on the branch tip `f4f21a68`). Feat
 | Pay-again | `lib/payments/pay-again.ts` (`PAY_AGAIN_WINDOW_MS`, `isOrderPayAgainEligible`); `resumeOrderPayment` in `app/checkout/actions.ts` (owner-only via service client + `user_id`, reuses `razorpay_order_id`, conditional stamp + race re-read, zero stock decrement, UUID before `requireProfile`); `lib/payments/open-checkout.ts`; `PayAgainButton` on `/account/orders/[id]` |
 
 **FEATURE_MAP (test monitor):** `customer-addresses`, `checkout-address-picker`, `wishlist`, `return-requests`, and `pay-again` are `tested` (do not edit `FEATURE_MAP.md` from docs-only syncs).
+
+---
+
+## Wave 3D shipped (5/5)
+
+Merged into `shop-on-supabase` (newest first on the branch tip `de036589`). Feature PRs and their test-monitor companions:
+
+| PR id | Feature PR | Tests PR | Merge SHA | Title | Migration |
+| --- | --- | --- | --- | --- | --- |
+| **3D.1** | [#109](https://github.com/raghavrallan/EARTHHITTA/pull/109) | [#110](https://github.com/raghavrallan/EARTHHITTA/pull/110) | `0c4d247e` | `/shop` collection facet, in-stock filter & pagination polish | None |
+| **3D.2** | [#111](https://github.com/raghavrallan/EARTHHITTA/pull/111) | [#112](https://github.com/raghavrallan/EARTHHITTA/pull/112) | `b401e8f9` | Verified-buyer review tightening + moderation polish | `20261224200000_verified_buyer_reviews.sql` |
+| **3D.3** | [#113](https://github.com/raghavrallan/EARTHHITTA/pull/113) | [#114](https://github.com/raghavrallan/EARTHHITTA/pull/114) | `6b27a8ab` | Ritual-pairing recommendations on PDP | None |
+| **3D.4** | [#115](https://github.com/raghavrallan/EARTHHITTA/pull/115) | [#116](https://github.com/raghavrallan/EARTHHITTA/pull/116) | `2923bc85` | Newsletter admin list, CSV export & unsubscribe | `20261224210000_newsletter_unsubscribe.sql` |
+| **3D.5** | [#118](https://github.com/raghavrallan/EARTHHITTA/pull/118) | [#119](https://github.com/raghavrallan/EARTHHITTA/pull/119) | `de036589` | Contact / apothecary inquiry form + rate limit + admin inbox | `20261224220000_inquiries.sql` |
+
+**Shipped symbols / paths (verified on tip `de036589`):**
+
+| Area | Paths / symbols |
+| --- | --- |
+| Shop facets | `shopFacetsQuery` / `shopCollectionParam` / `shopInStockParam` / `shopPageHref` / `shopClearHref` in `lib/catalog.ts`; `listCatalog` `inStock` (`products.stock > 0`); `/shop` collection chips/select + **In stock only** |
+| Verified reviews | `submit_review` / `list_reviews` (`verified_buyer`); `lib/reviews.ts`; PDP Verified buyer badge; `/admin/reviews` order/payment context |
+| Ritual companions | `rankCompanionProducts` (`lib/catalog.ts`); `listCompanionProducts` (`lib/queries/catalog.ts`); PDP **Ritual pairing** / **Designed to Pair** (≤3, exclude self) |
+| Newsletter desk | `unsubscribed_at`; `lib/newsletter.ts` (HMAC with env **name** `NEWSLETTER_UNSUBSCRIBE_SECRET`); `/admin/newsletter` + `/admin/newsletter/export`; `GET`/`POST /api/newsletter/unsubscribe` |
+| Inquiries | `inquiries` + `inquiry_attempts`; `submit_inquiry` / `check_inquiry_rate_limit` / `inquiry_client_ip_from_headers` (`SECURITY DEFINER`, `search_path = public, pg_temp`); `lib/inquiries.ts`; `/contact`; `/admin/inquiries` |
+
+**Env var names (never values):** `NEWSLETTER_UNSUBSCRIBE_SECRET` (plus existing `NEXT_PUBLIC_SITE_URL` for absolute unsubscribe URLs). Missing/blank secret fails closed (HTTP 400) on the unsubscribe route.
+
+**FEATURE_MAP (test monitor):** `shop-facets`, `reviews` (verified-buyer), `ritual-companions`, `newsletter-admin`, and `inquiries` are `tested` (do not edit `FEATURE_MAP.md` from docs-only syncs).
 
 ---
 
@@ -1032,6 +1063,8 @@ Failed payments stay `placed` for 30 min with no way for the customer to retry p
 
 ## Wave 3D — Storefront discovery, search & engagement (PRs 16–20)
 
+**Status:** Shipped (see [Wave 3D shipped](#wave-3d-shipped-55)). Spec text below is retained as the acceptance record; checkboxes stay historical where still open in the draft, or marked complete when verified on tip.
+
 ### PR 3D.1 — `/shop` collection facet, in-stock filter & pagination polish
 
 **Branch:** `dev/p3-3d1-shop-facets`
@@ -1066,7 +1099,7 @@ Failed payments stay `placed` for 30 min with no way for the customer to retry p
 
 #### Expected behavior (tests)
 
-- Facet fallbacks; pagination param preservation; unpublished never listed. (Test monitor owns `tests/` — `shop-facets` stays `built` until companion coverage lands.)
+- Facet fallbacks; pagination param preservation; unpublished never listed. (`shop-facets` is `tested` via [#110](https://github.com/raghavrallan/EARTHHITTA/pull/110).)
 
 #### Business rules touched
 
@@ -1116,7 +1149,7 @@ Failed payments stay `placed` for 30 min with no way for the customer to retry p
 
 #### Expected behavior (tests)
 
-**test:db:** unpaid/expired rejected; paid once; delete excludes from averages. *(test monitor owns `tests/commerce.mjs` / feature tests — see PR note for lines that still assume expired-order eligibility.)*
+**test:db:** unpaid/expired rejected; paid once; delete excludes from averages. (`reviews` is `tested` via [#112](https://github.com/raghavrallan/EARTHHITTA/pull/112).)
 
 #### Business rules touched
 
@@ -1162,7 +1195,7 @@ Failed payments stay `placed` for 30 min with no way for the customer to retry p
 
 #### Expected behavior (tests)
 
-- Cap 3; exclude self; ritual-before-collection ordering. (Test monitor owns `tests/` — `ritual-companions` stays `built` until companion coverage lands.)
+- Cap 3; exclude self; ritual-before-collection ordering. (`ritual-companions` is `tested` via [#114](https://github.com/raghavrallan/EARTHHITTA/pull/114).)
 
 #### Business rules touched
 
@@ -1192,9 +1225,10 @@ Failed payments stay `placed` for 30 min with no way for the customer to retry p
 
 | Path | Role |
 | --- | --- |
-| New migration | `unsubscribed_at` **(new)** |
-| `app/admin/newsletter/page.tsx` | **(new)** list + CSV |
-| `app/api/newsletter/unsubscribe/route.ts` | **(new)** signed-token |
+| `supabase/migrations/20261224210000_newsletter_unsubscribe.sql` | `unsubscribed_at` (shipped) |
+| `app/admin/newsletter/page.tsx` + `export/route.ts` | List + CSV (shipped) |
+| `app/api/newsletter/unsubscribe/route.ts` | Signed-token (shipped) |
+| `lib/newsletter.ts` | HMAC helpers + CSV builder (shipped) |
 | `app/admin/desk-chrome.tsx` | Nav |
 | `app/api/newsletter/route.ts` / `app/actions.ts` | Preserve duplicate “already joined” |
 
@@ -1207,14 +1241,14 @@ Failed payments stay `placed` for 30 min with no way for the customer to retry p
 
 #### Acceptance criteria
 
-- [ ] Non-admin blocked from list/CSV.
-- [ ] Valid signed token unsubscribes; tampered token returns 400.
-- [ ] Duplicate subscribe behaves cleanly.
-- [ ] Docs: PAGE_INVENTORY, AUTH, FEATURE_MAP, CHANGELOG; env **names** only.
+- [x] Non-admin blocked from list/CSV.
+- [x] Valid signed token unsubscribes; tampered token returns 400.
+- [x] Duplicate subscribe behaves cleanly.
+- [x] Docs: PAGE_INVENTORY, AUTH, FEATURE_MAP, CHANGELOG; env **names** only (`NEWSLETTER_UNSUBSCRIBE_SECRET`).
 
 #### Expected behavior (tests)
 
-- Non-admin denied; token happy/tamper paths; duplicate subscribe.
+- Non-admin denied; token happy/tamper paths; duplicate subscribe. (`newsletter-admin` is `tested` via [#116](https://github.com/raghavrallan/EARTHHITTA/pull/116).)
 
 #### Business rules touched
 
@@ -1222,7 +1256,7 @@ Failed payments stay `placed` for 30 min with no way for the customer to retry p
 
 #### Infra needed
 
-- **1 new migration**; env **names** `NEXT_PUBLIC_SITE_URL` + a signing-secret env **name** (document the chosen name in the PR—never a value).
+- **1 new migration** (`20261224210000_newsletter_unsubscribe.sql`); env **names** `NEXT_PUBLIC_SITE_URL` + `NEWSLETTER_UNSUBSCRIBE_SECRET` (never a value).
 
 #### Risk / blast radius
 
@@ -1244,11 +1278,12 @@ No structured customer support/inquiry intake.
 
 | Path | Role |
 | --- | --- |
-| New migration | `inquiries` + rate-limit pattern **(new)** |
-| `app/contact/page.tsx` **(new)** (or `/inquire`) | Public form |
-| `app/admin/inquiries/page.tsx` | **(new)** inbox |
+| `supabase/migrations/20261224220000_inquiries.sql` | `inquiries` + `inquiry_attempts` + RPCs (shipped) |
+| `app/contact/page.tsx` + `actions.ts` | Public form (shipped) |
+| `app/admin/inquiries/page.tsx` + `actions.ts` | Inbox (shipped) |
+| `lib/inquiries.ts` | Pure helpers (shipped) |
 | `app/admin/desk-chrome.tsx` | Nav |
-| Optional | Outbox ack email via **3B** |
+| Optional | Outbox ack email via **3B** — **not shipped** (no inquiry template in the 3B outbox set) |
 
 #### Scope
 
@@ -1259,21 +1294,21 @@ No structured customer support/inquiry intake.
 
 #### Acceptance criteria
 
-- [ ] Valid submit inserts; over-limit rejected.
-- [ ] Anon/customer cannot select; admin reads and marks resolved.
-- [ ] Docs: PAGE_INVENTORY, DATABASE_SCHEMA, FEATURE_MAP, CHANGELOG.
+- [x] Valid submit inserts; over-limit rejected.
+- [x] Anon/customer cannot select; admin reads and marks resolved.
+- [x] Docs: PAGE_INVENTORY, DATABASE_SCHEMA, FEATURE_MAP, CHANGELOG.
 
 #### Expected behavior (tests)
 
-- Insert OK; rate-limit reject; RLS denials; admin resolve.
+- Insert OK; rate-limit reject; RLS denials; admin resolve. (`inquiries` is `tested` via [#119](https://github.com/raghavrallan/EARTHHITTA/pull/119).)
 
 #### Business rules touched
 
-- None beyond spam protection.
+- None beyond spam protection (5 / 10 min per derived IP key and per email key; caller-supplied `p_rate_key` ignored).
 
 #### Infra needed
 
-- **1 new migration** + RLS.
+- **1 new migration** + RLS (`20261224220000_inquiries.sql`).
 
 #### Risk / blast radius
 
@@ -2082,7 +2117,7 @@ Owner sign-off **2026-12-24**. Each call below is **approved by owner 2026-12-24
 
 ## Code vs docs conflicts
 
-Wave **3A**, **3B**, and **3C** conflicts from the original draft are **resolved** in code (and mirrored in OPERATIONS / BUSINESS_LOGIC / DATABASE_SCHEMA / PAGE_INVENTORY / APPLICATION_WORKFLOWS / SUPABASE_CONFIGURATION / DEPLOYMENT_GUIDE), except the hosted `customer_addresses` version skew below. Remaining open conflicts for later waves:
+Wave **3A**, **3B**, **3C**, and **3D** conflicts from the original draft are **resolved** in code (and mirrored in OPERATIONS / BUSINESS_LOGIC / DATABASE_SCHEMA / PAGE_INVENTORY / APPLICATION_WORKFLOWS / SUPABASE_CONFIGURATION / DEPLOYMENT_GUIDE), except the hosted `customer_addresses` version skew below. Remaining open conflicts for later waves:
 
 | Topic | Code today | Docs / roadmap wording |
 | --- | --- | --- |
@@ -2090,13 +2125,14 @@ Wave **3A**, **3B**, and **3C** conflicts from the original draft are **resolved
 | Order fulfill/cancel vs refund/return actions | Fulfill/cancel: `app/admin/actions.ts`. Refund notes + `markOrderReturnedAction`: `app/admin/orders/actions.ts` (exists after 3A.3 / 3A.4) | Older drafts assumed one actions module or none |
 | Commerce helpers | `app/checkout/actions.ts`, `lib/queries/commerce.ts`, SQL RPCs—**no** `lib/commerce/orders.ts` | Some drafts assumed that module |
 | Razorpay create / pay-again | No `app/api/razorpay/order/route.ts`; create + `resumeOrderPayment` live in checkout actions + `lib/payments/{razorpay,pay-again,open-checkout}.ts` (**3C.5**) | Draft allowed a dedicated route; shipped path extends checkout |
-| `submit_review` | Any non-cancelled order | 3D.2 tightens to paid-only |
+| `submit_review` | Paid non-cancelled only (`payment_status = 'paid'` AND `status <> 'cancelled'`) via `20261224200000_verified_buyer_reviews.sql` (**3D.2**) | Resolved — docs match Owner decision 6 |
 | Settings copy columns | Present in DB; omitted from `settingsFormSchema` / settings form | 3F.1 |
 | Reporting TZ | UTC `Z` day bounds | Open BUGS (1.14) → 3F.4 |
 | Security headers | None in `next.config.ts` / `vercel.json` | 3G.1 |
 | Favicon | `app/favicon.ico` is the default Next.js “N” | 3G.4 replaces with Earthhitta brand icons |
-| Hosted Phase 3 migrations | Hosted has **28** rows (27 `main` + out-of-band `20261224132042` for addresses). Repo has **8** Phase 3 migration files through `20261224190000_return_requests.sql`; `20261224170000` must be reconciled with hosted `20261224132042` before blind push | Owner + `@earthhitta supabase` must approve hosted apply / reconcile after Phase 3 finishes |
+| Hosted Phase 3 migrations | Hosted has **28** rows (27 `main` + out-of-band `20261224132042` for addresses). Repo has **11** Phase 3 migration files through `20261224220000_inquiries.sql`; `20261224170000` must be reconciled with hosted `20261224132042` before blind push | Owner + `@earthhitta supabase` must approve hosted apply / reconcile after Phase 3 finishes |
 | Account cancel action path | `cancelOrder` lives in `app/account/actions.ts` (storefront cancel); desk uses `cancelOrderAction` in `app/admin/actions.ts` | Older API docs incorrectly listed `cancelOrder` under `app/checkout/actions.ts` (corrected in Wave 3B docs sync) |
+| Inquiry ack email | No inquiry template in the 3B outbox set; `/contact` success is confirmation-only | Draft allowed optional outbox ack — **not shipped** in 3D.5 |
 
 ---
 
@@ -2119,8 +2155,10 @@ Use these real paths on `shop-on-supabase` when implementing. **(new)** = create
 | `wishlist_items` / `/account/wishlist` | Shipped in Wave 3C.3 |
 | `return_requests` / `/admin/returns` | Shipped in Wave 3C.4 |
 | Pay-again control | Shipped in Wave 3C.5 on `/account/orders/[id]` |
-| `listCatalog` | `lib/queries/catalog.ts` |
-| `shopQuery` | `lib/catalog.ts` |
+| `listCatalog` / companions | `lib/queries/catalog.ts` (`listCompanionProducts`); ranking in `lib/catalog.ts` (`rankCompanionProducts`) — shipped 3D.3 |
+| `shopQuery` / facets | `lib/catalog.ts` (`shopFacetsQuery`, `shopPageHref`, `shopClearHref`) — shipped 3D.1 |
+| Newsletter desk / unsubscribe | `/admin/newsletter`, `/admin/newsletter/export`, `/api/newsletter/unsubscribe`, `lib/newsletter.ts` — shipped 3D.4 |
+| Contact / inquiries | `/contact`, `/admin/inquiries`, `lib/inquiries.ts`, `submit_inquiry` — shipped 3D.5 |
 
 ---
 

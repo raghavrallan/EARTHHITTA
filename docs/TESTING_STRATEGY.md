@@ -22,6 +22,8 @@ This document describes the testing approach for Earthhitta.
 - Weight validation
 - Admin desk helpers (including Wave 3A: `orderStatusParam`/`expired`, `isPaidRevenueOrder` + `returned_at`, ops Retry/Run now, refund notes, `mark_order_returned`, admin `error.tsx`, ops diagnostics strip — see `docs/features/FEATURE_MAP.md`)
 - Wave 3B transactional email (outbox enqueue/send/runner, Resend dry-run, templates, payment/expiry/ship/cancel/return hooks, `/admin/email` resend — see `docs/features/FEATURE_MAP.md`)
+- Wave 3C customer self-serve (addresses, checkout picker, wishlist, return requests, pay-again — see `docs/features/FEATURE_MAP.md`)
+- Wave 3D discovery & engagement (`shop-facets`, verified-buyer `reviews`, `ritual-companions`, `newsletter-admin`, `inquiries` — see `docs/features/FEATURE_MAP.md`)
 
 **Verification**: `tests/check-feature-map.mjs` ensures all features in `docs/features/FEATURE_MAP.md` have:
 - Code paths listed
@@ -63,7 +65,7 @@ This document describes the testing approach for Earthhitta.
 **Purpose**: Verify all migrations apply cleanly from scratch on the real local Supabase stack
 
 **Coverage**:
-- Every file in `supabase/migrations/` (**35** migrations on `shop-on-supabase`, including Wave 3A `order_refund_notes` + `mark_order_returned`, Wave 3B `email_outbox` + `email_outbox_cron` + `expire_stale_orders_email`, and Wave 3C `customer_addresses` + `wishlist_items` + `return_requests`)
+- Every file in `supabase/migrations/` (**38** migrations on `shop-on-supabase`, including Wave 3A `order_refund_notes` + `mark_order_returned`, Wave 3B `email_outbox` + `email_outbox_cron` + `expire_stale_orders_email`, Wave 3C `customer_addresses` + `wishlist_items` + `return_requests`, and Wave 3D `verified_buyer_reviews` + `newsletter_unsubscribe` + `inquiries`)
 - Schema, functions, RLS, and grants
 - `pg_cron` / `pg_net` jobs from `20261210050000_schedule_ops_crons.sql` and `20261224150000_email_outbox_cron.sql`
 
