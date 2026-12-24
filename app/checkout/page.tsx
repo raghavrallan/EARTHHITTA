@@ -10,9 +10,19 @@ import { primaryButton } from "@/components/ui/forms";
 import { requireProfile } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
 import { checkoutChargesCard } from "@/lib/payments/checkout";
+import { listCustomerAddresses, type CustomerAddress } from "@/lib/queries/account";
 import { getCart, getShippingRule, type CartLine } from "@/lib/queries/commerce";
 import { getSeo } from "@/lib/queries/home";
 import { privatePageMetadata } from "@/lib/seo";
+
+/** Defaults first, then newest. Empty when none saved or the load fails. */
+async function loadSavedAddresses(userId: string): Promise<CustomerAddress[]> {
+  try {
+    return await listCustomerAddresses(userId);
+  } catch {
+    return [];
+  }
+}
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getSeo("/checkout");
@@ -63,10 +73,11 @@ function BagRecap({ lines }: { lines: CartLine[] }) {
 
 async function Checkout() {
   const profile = await requireProfile("/checkout");
-  const [{ lines, quote }, rule, chargesCard] = await Promise.all([
+  const [{ lines, quote }, rule, chargesCard, savedAddresses] = await Promise.all([
     getCart(),
     getShippingRule(),
     checkoutChargesCard(),
+    loadSavedAddresses(profile.id),
   ]);
 
   return (
@@ -137,6 +148,7 @@ async function Checkout() {
                   defaultName={profile.full_name}
                   chargesCard={chargesCard}
                   totalCents={quote.totalCents}
+                  savedAddresses={savedAddresses}
                 />
               )}
             </div>

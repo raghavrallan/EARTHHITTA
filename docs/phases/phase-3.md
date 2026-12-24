@@ -819,14 +819,14 @@ Returning buyers retype full address every checkout.
 
 #### Acceptance criteria
 
-- [ ] Selecting saved address populates inputs.
-- [ ] Editing before submit sends edited snapshot.
-- [ ] `place_order` validation unchanged (₹199 min, stock reservation).
-- [ ] Docs: APPLICATION_WORKFLOWS, FEATURE_MAP, CHANGELOG.
+- [x] Selecting saved address populates inputs.
+- [x] Editing before submit sends edited snapshot.
+- [x] `place_order` validation unchanged (₹199 min, stock reservation).
+- [x] Docs: APPLICATION_WORKFLOWS, FEATURE_MAP, CHANGELOG.
 
 #### Expected behavior (tests)
 
-- Prefill / edit-before-submit; validation regressions unchanged.
+- Prefill / edit-before-submit; validation regressions unchanged. (Feature test owned by test monitor; map status `built` until then.)
 
 #### Business rules touched
 

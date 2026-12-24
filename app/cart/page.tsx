@@ -9,9 +9,20 @@ import { StoreFrame } from "@/components/storefront/store-frame";
 import { primaryButton } from "@/components/ui/forms";
 import { getProfile } from "@/lib/auth";
 import { checkoutChargesCard } from "@/lib/payments/checkout";
+import { listCustomerAddresses, type CustomerAddress } from "@/lib/queries/account";
 import { getCart, getShippingRule } from "@/lib/queries/commerce";
 import { getSeo } from "@/lib/queries/home";
 import { privatePageMetadata } from "@/lib/seo";
+
+/** Defaults first, then newest. Empty when signed out, none saved, or the load fails. */
+async function loadSavedAddresses(userId: string | undefined): Promise<CustomerAddress[]> {
+  if (!userId) return [];
+  try {
+    return await listCustomerAddresses(userId);
+  } catch {
+    return [];
+  }
+}
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getSeo("/cart");
@@ -32,9 +43,12 @@ export default function CartPage() {
 
 async function Cart() {
   const profile = await getProfile();
-  const { lines, quote } = await getCart();
-  const rule = await getShippingRule();
-  const chargesCard = await checkoutChargesCard();
+  const [{ lines, quote }, rule, chargesCard, savedAddresses] = await Promise.all([
+    getCart(),
+    getShippingRule(),
+    checkoutChargesCard(),
+    loadSavedAddresses(profile?.id),
+  ]);
   const minimumCents = 19900;
 
   return (
@@ -88,6 +102,7 @@ async function Cart() {
                   defaultName={profile.full_name}
                   chargesCard={chargesCard}
                   totalCents={quote.totalCents}
+                  savedAddresses={savedAddresses}
                 />
               ) : (
                 <p className="font-body text-body text-on-surface-variant">
