@@ -6515,6 +6515,202 @@ try {
     .eq("product_id", stockLedgerProductId);
   assert((leftoverLedger ?? []).length === 0, "stock_ledger rows remained after product delete.");
 
+  // Phase 3 PR 3E.2: bulk-catalog — RLS deny non-admin bulk stock/status; admin bulk reason + selected-only.
+  const bulkSelectedId = "b9999999-9999-4999-8999-999999999991";
+  const bulkSiblingId = "b9999999-9999-4999-8999-999999999992";
+  const bulkSelectedSlug = `bulk-selected-${stamp}`;
+  const bulkSiblingSlug = `bulk-sibling-${stamp}`;
+  const bulkStartStock = 12;
+  const bulkTargetStock = 20;
+
+  const { error: bulkSelectedInsertError } = await admin.from("products").insert({
+    ...productRow,
+    id: bulkSelectedId,
+    name: "Bulk Catalog Selected",
+    slug: bulkSelectedSlug,
+    price_cents: 2100,
+    stock: bulkStartStock,
+    published: false,
+  });
+  assert(!bulkSelectedInsertError, bulkSelectedInsertError?.message ?? "Could not insert bulk selected fixture.");
+  const { error: bulkSiblingInsertError } = await admin.from("products").insert({
+    ...productRow,
+    id: bulkSiblingId,
+    name: "Bulk Catalog Sibling",
+    slug: bulkSiblingSlug,
+    price_cents: 2200,
+    stock: bulkStartStock,
+    published: false,
+  });
+  assert(!bulkSiblingInsertError, bulkSiblingInsertError?.message ?? "Could not insert bulk sibling fixture.");
+
+  const bulkAnon = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  // Non-admin customer denied: admin_adjust_product_stock reason=bulk.
+  const customerBulkRpc = await buyer.rpc("admin_adjust_product_stock", {
+    p_product_id: bulkSelectedId,
+    p_new_stock: bulkTargetStock,
+    p_reason: "bulk",
+  });
+  assert(customerBulkRpc.error, "Authenticated customer can call admin_adjust_product_stock with reason bulk.");
+  assert(
+    String(customerBulkRpc.error.message).toLowerCase().includes("insufficient_privilege") ||
+      String(customerBulkRpc.error.message).toLowerCase().includes("42501") ||
+      String(customerBulkRpc.error.code ?? "").includes("42501"),
+    `Customer bulk RPC error unexpected: ${customerBulkRpc.error.message}`,
+  );
+
+  // Anonymous denied: admin_adjust_product_stock reason=bulk.
+  const anonBulkRpc = await bulkAnon.rpc("admin_adjust_product_stock", {
+    p_product_id: bulkSelectedId,
+    p_new_stock: bulkTargetStock,
+    p_reason: "bulk",
+  });
+  assert(anonBulkRpc.error, "Anonymous visitors can call admin_adjust_product_stock with reason bulk.");
+
+  // Non-admin customer denied: bulk update products.published via RLS.
+  const customerBulkPublish = await buyer
+    .from("products")
+    .update({ published: true })
+    .in("id", [bulkSelectedId])
+    .select("id");
+  assert(
+    customerBulkPublish.error || (customerBulkPublish.data ?? []).length === 0,
+    "Authenticated customer can bulk-update products.published.",
+  );
+  const anonBulkPublish = await bulkAnon
+    .from("products")
+    .update({ published: true })
+    .in("id", [bulkSelectedId])
+    .select("id");
+  assert(
+    anonBulkPublish.error || (anonBulkPublish.data ?? []).length === 0,
+    "Anonymous visitors can bulk-update products.published.",
+  );
+  const { data: bulkAfterDeniedPublish } = await admin
+    .from("products")
+    .select("id, published, stock")
+    .in("id", [bulkSelectedId, bulkSiblingId])
+    .order("id", { ascending: true });
+  assert((bulkAfterDeniedPublish ?? []).length === 2, "Bulk fixtures missing after denied publish attempts.");
+  for (const row of bulkAfterDeniedPublish) {
+    assert(row.published === false, `Denied publish mutated published for ${row.id}.`);
+    assert(row.stock === bulkStartStock, `Denied bulk RPC mutated stock for ${row.id}.`);
+  }
+
+  // Admin bulk stock adjust: updates products.stock + stock_ledger reason=bulk with accurate delta/before/after/actor.
+  const { data: bulkAdjustResult, error: bulkAdjustError } = await other.rpc("admin_adjust_product_stock", {
+    p_product_id: bulkSelectedId,
+    p_new_stock: bulkTargetStock,
+    p_reason: "bulk",
+  });
+  assert(!bulkAdjustError, bulkAdjustError?.message ?? "Admin bulk admin_adjust_product_stock failed.");
+  assert(
+    bulkAdjustResult?.old_stock === bulkStartStock,
+    `bulk RPC old_stock (before) should be ${bulkStartStock}, saw ${JSON.stringify(bulkAdjustResult)}.`,
+  );
+  assert(
+    bulkAdjustResult?.new_stock === bulkTargetStock,
+    `bulk RPC new_stock (after) should be ${bulkTargetStock}, saw ${JSON.stringify(bulkAdjustResult)}.`,
+  );
+  assert(
+    bulkAdjustResult?.delta === bulkTargetStock - bulkStartStock,
+    `bulk RPC delta should be ${bulkTargetStock - bulkStartStock}, saw ${JSON.stringify(bulkAdjustResult)}.`,
+  );
+  const { data: bulkStockRow } = await admin.from("products").select("stock").eq("id", bulkSelectedId).single();
+  assert(
+    bulkStockRow?.stock === bulkTargetStock,
+    `Admin bulk adjust should set stock to ${bulkTargetStock}, saw ${bulkStockRow?.stock}.`,
+  );
+  const { data: bulkLedgerRows, error: bulkLedgerRowsError } = await admin
+    .from("stock_ledger")
+    .select("id, product_id, delta, reason, order_id, actor")
+    .eq("product_id", bulkSelectedId)
+    .eq("reason", "bulk")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  assert(!bulkLedgerRowsError && (bulkLedgerRows ?? []).length === 1, bulkLedgerRowsError?.message ?? "bulk ledger row missing.");
+  assert(bulkLedgerRows[0].delta === bulkTargetStock - bulkStartStock, `bulk ledger delta mismatch: ${bulkLedgerRows[0].delta}.`);
+  assert(bulkLedgerRows[0].order_id == null, "bulk ledger order_id must be null.");
+  assert(
+    bulkLedgerRows[0].actor === created[1] || bulkLedgerRows[0].actor === "admin",
+    `bulk ledger actor (actor_user_id) unexpected: ${bulkLedgerRows[0].actor}.`,
+  );
+  const { data: siblingStockUnchanged } = await admin.from("products").select("stock").eq("id", bulkSiblingId).single();
+  assert(
+    siblingStockUnchanged?.stock === bulkStartStock,
+    `Sibling stock must stay ${bulkStartStock} after selected-only bulk adjust, saw ${siblingStockUnchanged?.stock}.`,
+  );
+
+  // Zero-delta bulk writes no additional ledger row.
+  const { data: zeroBulk, error: zeroBulkError } = await other.rpc("admin_adjust_product_stock", {
+    p_product_id: bulkSelectedId,
+    p_new_stock: bulkTargetStock,
+    p_reason: "bulk",
+  });
+  assert(!zeroBulkError, zeroBulkError?.message ?? "zero-delta bulk adjust failed.");
+  assert(zeroBulk?.delta === 0, `zero-delta bulk should return delta 0, saw ${JSON.stringify(zeroBulk)}.`);
+  const { data: bulkLedgerAfterZero, error: bulkLedgerAfterZeroError } = await admin
+    .from("stock_ledger")
+    .select("id")
+    .eq("product_id", bulkSelectedId)
+    .eq("reason", "bulk");
+  assert(!bulkLedgerAfterZeroError, bulkLedgerAfterZeroError?.message ?? "Could not recount bulk ledger rows.");
+  assert(
+    (bulkLedgerAfterZero ?? []).length === 1,
+    `zero-delta bulk must not write another ledger row, saw ${(bulkLedgerAfterZero ?? []).length}.`,
+  );
+
+  // Admin bulk status (published) updates selected fixture only; sibling untouched.
+  const adminBulkPublish = await other
+    .from("products")
+    .update({ published: true })
+    .in("id", [bulkSelectedId])
+    .select("id, published");
+  assert(!adminBulkPublish.error, adminBulkPublish.error?.message ?? "Admin bulk publish failed.");
+  assert(
+    (adminBulkPublish.data ?? []).length === 1 && adminBulkPublish.data[0].id === bulkSelectedId,
+    `Admin bulk publish should touch only selected id, saw ${JSON.stringify(adminBulkPublish.data)}.`,
+  );
+  const { data: bulkStatusRows } = await admin
+    .from("products")
+    .select("id, published")
+    .in("id", [bulkSelectedId, bulkSiblingId]);
+  const selectedStatus = (bulkStatusRows ?? []).find((row) => row.id === bulkSelectedId);
+  const siblingStatus = (bulkStatusRows ?? []).find((row) => row.id === bulkSiblingId);
+  assert(selectedStatus?.published === true, "Selected fixture should be published after admin bulk update.");
+  assert(siblingStatus?.published === false, "Sibling fixture must remain unpublished after selected-only bulk publish.");
+
+  // Negative resulting stock rejected by DB RPC.
+  const negativeBulk = await other.rpc("admin_adjust_product_stock", {
+    p_product_id: bulkSelectedId,
+    p_new_stock: -1,
+    p_reason: "bulk",
+  });
+  assert(negativeBulk.error, "Admin bulk adjust accepted negative stock.");
+  assert(
+    String(negativeBulk.error.message).toLowerCase().includes("negative"),
+    `Negative bulk stock error unexpected: ${negativeBulk.error.message}`,
+  );
+  const { data: stockAfterNegative } = await admin.from("products").select("stock").eq("id", bulkSelectedId).single();
+  assert(
+    stockAfterNegative?.stock === bulkTargetStock,
+    `Negative bulk attempt must leave stock at ${bulkTargetStock}, saw ${stockAfterNegative?.stock}.`,
+  );
+
+  // Cleanup bulk-catalog fixtures (product CASCADE clears ledger rows).
+  await admin.from("products").delete().in("id", [bulkSelectedId, bulkSiblingId]);
+  const { data: leftoverBulkLedger } = await admin
+    .from("stock_ledger")
+    .select("id")
+    .in("product_id", [bulkSelectedId, bulkSiblingId]);
+  assert((leftoverBulkLedger ?? []).length === 0, "bulk stock_ledger rows remained after product delete.");
+  const { data: leftoverBulkProducts } = await admin
+    .from("products")
+    .select("id")
+    .in("id", [bulkSelectedId, bulkSiblingId]);
+  assert((leftoverBulkProducts ?? []).length === 0, "bulk fixture products remained after cleanup.");
+
   // Demote the desk account: pack reads of other people's orders must fail again.
   const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
   assert(!demoteError, demoteError?.message ?? "Could not demote the desk role.");
@@ -6548,6 +6744,8 @@ try {
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999999");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999998");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999990");
+  await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999991");
+  await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999992");
   await admin.from("botanicals").delete().eq("name", "RLS Botanical Probe");
   await admin.from("botanicals").delete().eq("name", "Admin Botanical Probe");
   await admin.from("products").delete().eq("id", "b9999999-9999-4999-8999-999999999997");
