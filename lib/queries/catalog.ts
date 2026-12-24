@@ -15,6 +15,13 @@ export interface CatalogQuery {
   q?: string;
   sort?: "featured" | "price-asc" | "price-desc" | "name";
   page?: number;
+  /** When true, only products with `products.stock > 0` (variants do not carry stock). */
+  inStock?: boolean;
+}
+
+export interface ShopCollectionOption {
+  slug: string;
+  name: string;
 }
 
 export interface CatalogPage {
@@ -114,6 +121,9 @@ export async function listCatalog(query: CatalogQuery): Promise<CatalogPage> {
   }
   if (query.ritual === "skincare" || query.ritual === "teas") {
     request = request.eq("ritual", query.ritual);
+  }
+  if (query.inStock) {
+    request = request.gt("stock", 0);
   }
   if (query.q) {
     const term = catalogSearchTerm(query.q);
@@ -243,6 +253,16 @@ export async function getProductBySlug(slug: string) {
 }
 
 /** Published formulations for editorial asides, ordered by shop sort. */
+/** Nav collections for `/shop` facet pills (same public read as the storefront frame). */
+export async function listShopCollections(): Promise<ShopCollectionOption[]> {
+  const supabase = createPublicClient();
+  const { data, error } = await supabase.from("collections").select("slug, name").order("sort_order");
+  if (error) {
+    throw new Error(error.message);
+  }
+  return (data ?? []).map((row) => ({ slug: row.slug, name: row.name }));
+}
+
 export async function listPublishedProducts(limit = 3): Promise<Product[]> {
   const supabase = createPublicClient();
   const { data, error } = await supabase

@@ -2,6 +2,15 @@ export type ShopRitual = "" | "skincare" | "teas";
 
 export type ShopSort = "featured" | "price-asc" | "price-desc" | "name";
 
+export type ShopQuery = {
+  q: string;
+  ritual: ShopRitual;
+  sort: ShopSort;
+  page: number;
+  collection: string;
+  inStock: boolean;
+};
+
 export function averageRating(ratings: { rating: number }[]): number | null {
   if (ratings.length === 0) {
     return null;
@@ -27,6 +36,32 @@ export function catalogSearchTerm(value: string): string {
   return value.replace(/[%_,]/g, "").trim();
 }
 
+/** Sanitize a collection slug; strip search wildcards and unsafe characters. */
+export function shopCollectionParam(
+  value: string | undefined,
+  knownCollections?: readonly string[],
+): string {
+  const cleaned = catalogSearchTerm(value ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, "");
+  if (!cleaned) {
+    return "";
+  }
+  if (knownCollections && !knownCollections.includes(cleaned)) {
+    return "";
+  }
+  return cleaned;
+}
+
+/** `in_stock=1` / `in_stock=true` → true; anything else → false. */
+export function shopInStockParam(value: string | undefined): boolean {
+  if (value == null) {
+    return false;
+  }
+  const normalized = value.trim().toLowerCase();
+  return normalized === "1" || normalized === "true";
+}
+
 export function catalogPage(page: number | undefined): number {
   return Math.max(1, page ?? 1);
 }
@@ -35,12 +70,17 @@ export function catalogPageCount(total: number, pageSize: number): number {
   return Math.max(1, Math.ceil(total / pageSize));
 }
 
-export function shopQuery(params: { q?: string; ritual?: string; sort?: string; page?: string }): {
-  q: string;
-  ritual: ShopRitual;
-  sort: ShopSort;
-  page: number;
-} {
+export function shopQuery(
+  params: {
+    q?: string;
+    ritual?: string;
+    sort?: string;
+    page?: string;
+    collection?: string;
+    in_stock?: string;
+  },
+  options?: { knownCollections?: readonly string[] },
+): ShopQuery {
   const ritual: ShopRitual = params.ritual === "skincare" || params.ritual === "teas" ? params.ritual : "";
   const sort: ShopSort =
     params.sort === "price-asc" || params.sort === "price-desc" || params.sort === "name" ? params.sort : "featured";
@@ -49,10 +89,19 @@ export function shopQuery(params: { q?: string; ritual?: string; sort?: string; 
     ritual,
     sort,
     page: Number(params.page) || 1,
+    collection: shopCollectionParam(params.collection, options?.knownCollections),
+    inStock: shopInStockParam(params.in_stock),
   };
 }
 
-export function shopPageHref(input: { q?: string; ritual: string; sort: string; page: number }): string {
+export function shopPageHref(input: {
+  q?: string;
+  ritual: string;
+  sort: string;
+  page: number;
+  collection?: string;
+  inStock?: boolean;
+}): string {
   const search = new URLSearchParams();
   if (input.q) {
     search.set("q", input.q);
@@ -60,9 +109,20 @@ export function shopPageHref(input: { q?: string; ritual: string; sort: string; 
   if (input.ritual) {
     search.set("ritual", input.ritual);
   }
+  if (input.collection) {
+    search.set("collection", input.collection);
+  }
+  if (input.inStock) {
+    search.set("in_stock", "1");
+  }
   if (input.sort !== "featured") {
     search.set("sort", input.sort);
   }
   search.set("page", String(input.page));
   return `/shop?${search}`;
+}
+
+/** Clear all shop facets — clean `/shop` URL. */
+export function shopClearHref(): string {
+  return "/shop";
 }
