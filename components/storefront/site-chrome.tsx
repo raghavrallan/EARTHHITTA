@@ -52,6 +52,7 @@ export function SiteChrome({
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const drawer = drawerRef.current;
+    const menuButton = menuButtonRef.current;
     const previouslyFocused = document.activeElement as HTMLElement | null;
 
     queueMicrotask(() => {
@@ -86,7 +87,7 @@ export function SiteChrome({
     return () => {
       document.body.style.overflow = previous;
       document.removeEventListener("keydown", onKeyDown);
-      const restore = menuButtonRef.current ?? previouslyFocused;
+      const restore = menuButton ?? previouslyFocused;
       restore?.focus?.();
     };
   }, [open]);
