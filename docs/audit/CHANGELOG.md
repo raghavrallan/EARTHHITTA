@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3F.1 — store_settings sanctuary/footer/newsletter copy editors)
+
+- `/admin/settings` adds Sanctuary, Newsletter, and Footer copy sections for every `sanctuary_*`, `newsletter_*`, and `footer_*` column already on `store_settings` (read by `lib/queries/home.ts` / `lib/queries/frame.ts`). Currency stays read-only; announcement keeps the `{{minimum_order}}` hint.
+- `settingsFormSchema` / `settingsWrite` in `lib/validation.ts` accept optional trimmed length-bounded copy fields and only emit those columns when provided (existing callers that omit them keep the same write keys). `saveSettings` persists them behind `requireAdmin()` and revalidates `/` layout plus `/admin/settings`.
+- Docs: PAGE_INVENTORY, FEATURE_MAP (`settings-copy` as `built`; test monitor owns tests), ADMIN_ROADMAP §2.3, CHANGELOG. Screenshot: `docs/audit/screenshots/p3-3f1-settings-copy.png`. No migration.
+
 ## 2026-12-24 (Phase 3 PR 3E.5 — Cart & checkout stock/promo UX guardrails)
 
 - Pure helpers in `lib/checkout-ux.ts` (`evaluateCartLineIssues`, `evaluateCheckoutGate`, SQL-matching minimum copy) shared by bag and checkout so unpublished / OOS / insufficient-stock lines and a below-₹199 total block Place order before Razorpay opens; quantities are never silently truncated. `evaluateCheckoutGate` checks merchandise subtotal against the minimum first, then the post-discount total when a promo is active.

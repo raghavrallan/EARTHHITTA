@@ -771,9 +771,21 @@ export async function saveSettings(formData: FormData): Promise<void> {
     minimumOrder: formData.get("minimumOrder"),
     taxRateBps: formData.get("taxRateBps"),
     lowStockThreshold: formData.get("lowStockThreshold"),
+    sanctuaryEyebrow: formData.get("sanctuaryEyebrow"),
+    sanctuaryTitle: formData.get("sanctuaryTitle"),
+    sanctuaryBody: formData.get("sanctuaryBody"),
+    sanctuaryNote: formData.get("sanctuaryNote"),
+    footerBlurb: formData.get("footerBlurb"),
+    footerOriginLabel: formData.get("footerOriginLabel"),
+    footerOrigin: formData.get("footerOrigin"),
+    newsletterTitle: formData.get("newsletterTitle"),
+    newsletterBody: formData.get("newsletterBody"),
   });
   if (!parsed.success) {
-    notice("/admin/settings", "Check the announcement, shipping, minimum order, tax, and low-stock fields.");
+    notice(
+      "/admin/settings",
+      "Check the announcement, shipping, minimum order, tax, low-stock, and storefront copy fields.",
+    );
   }
   const freeShipping = parseMoneyCents(parsed.data.freeShipping);
   const shipping = parseMoneyCents(parsed.data.shipping);
@@ -797,6 +809,15 @@ export async function saveSettings(formData: FormData): Promise<void> {
         minimumOrderCents: minimumOrder,
         taxRateBps: parsed.data.taxRateBps,
         lowStockThreshold: parsed.data.lowStockThreshold,
+        sanctuaryEyebrow: parsed.data.sanctuaryEyebrow,
+        sanctuaryTitle: parsed.data.sanctuaryTitle,
+        sanctuaryBody: parsed.data.sanctuaryBody,
+        sanctuaryNote: parsed.data.sanctuaryNote,
+        footerBlurb: parsed.data.footerBlurb,
+        footerOriginLabel: parsed.data.footerOriginLabel,
+        footerOrigin: parsed.data.footerOrigin,
+        newsletterTitle: parsed.data.newsletterTitle,
+        newsletterBody: parsed.data.newsletterBody,
       }),
     )
     .eq("id", 1)
@@ -805,6 +826,7 @@ export async function saveSettings(formData: FormData): Promise<void> {
     notice("/admin/settings", "Settings could not be saved.");
   }
   revalidatePath("/", "layout");
+  revalidatePath("/admin/settings");
   notice("/admin/settings", "Settings saved.");
 }
 

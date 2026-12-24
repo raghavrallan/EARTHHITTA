@@ -319,6 +319,14 @@ assertion: Settings saves the announcement, free-shipping threshold, shipping am
 ```
 
 ```feature
+id: settings-copy
+status: built
+code: app/admin/settings/page.tsx, app/admin/actions.ts, lib/validation.ts
+test:
+assertion: Admin settings edits sanctuary, footer, and newsletter store_settings copy behind requireAdmin; optional copy keys are omitted from settingsWrite when not provided so currency stays non-writable and existing callers keep working; announcement {{minimum_order}} stays intact.
+```
+
+```feature
 id: announcement
 status: tested
 code: lib/announcement.ts, lib/queries/frame.ts, lib/queries/home.ts, app/admin/settings/page.tsx

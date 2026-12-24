@@ -386,6 +386,11 @@ export const seoFormSchema = z.object({
   description: z.string().trim().min(2).max(200),
 });
 
+/** Optional sanctuary/footer/newsletter copy — omitted keys stay valid for existing callers. */
+const settingsCopyShort = z.string().trim().min(1).max(120);
+const settingsCopyMedium = z.string().trim().min(1).max(200);
+const settingsCopyLong = z.string().trim().min(1).max(2000);
+
 export const settingsFormSchema = z.object({
   announcement: z.string().trim().min(1).max(2000),
   freeShipping: z.string().trim(),
@@ -393,6 +398,15 @@ export const settingsFormSchema = z.object({
   minimumOrder: z.string().trim(),
   taxRateBps: z.coerce.number().int().min(0).max(10000),
   lowStockThreshold: z.coerce.number().int().min(0).max(100000),
+  sanctuaryEyebrow: settingsCopyShort.optional(),
+  sanctuaryTitle: settingsCopyMedium.optional(),
+  sanctuaryBody: settingsCopyLong.optional(),
+  sanctuaryNote: settingsCopyLong.optional(),
+  footerBlurb: settingsCopyLong.optional(),
+  footerOriginLabel: settingsCopyShort.optional(),
+  footerOrigin: settingsCopyMedium.optional(),
+  newsletterTitle: settingsCopyMedium.optional(),
+  newsletterBody: settingsCopyLong.optional(),
 });
 
 export function settingsWrite(input: {
@@ -402,6 +416,15 @@ export function settingsWrite(input: {
   minimumOrderCents: number;
   taxRateBps: number;
   lowStockThreshold: number;
+  sanctuaryEyebrow?: string;
+  sanctuaryTitle?: string;
+  sanctuaryBody?: string;
+  sanctuaryNote?: string;
+  footerBlurb?: string;
+  footerOriginLabel?: string;
+  footerOrigin?: string;
+  newsletterTitle?: string;
+  newsletterBody?: string;
 }) {
   return {
     announcement: input.announcement,
@@ -410,5 +433,14 @@ export function settingsWrite(input: {
     minimum_order_cents: input.minimumOrderCents,
     tax_rate_bps: input.taxRateBps,
     low_stock_threshold: input.lowStockThreshold,
+    ...(input.sanctuaryEyebrow !== undefined ? { sanctuary_eyebrow: input.sanctuaryEyebrow } : {}),
+    ...(input.sanctuaryTitle !== undefined ? { sanctuary_title: input.sanctuaryTitle } : {}),
+    ...(input.sanctuaryBody !== undefined ? { sanctuary_body: input.sanctuaryBody } : {}),
+    ...(input.sanctuaryNote !== undefined ? { sanctuary_note: input.sanctuaryNote } : {}),
+    ...(input.footerBlurb !== undefined ? { footer_blurb: input.footerBlurb } : {}),
+    ...(input.footerOriginLabel !== undefined ? { footer_origin_label: input.footerOriginLabel } : {}),
+    ...(input.footerOrigin !== undefined ? { footer_origin: input.footerOrigin } : {}),
+    ...(input.newsletterTitle !== undefined ? { newsletter_title: input.newsletterTitle } : {}),
+    ...(input.newsletterBody !== undefined ? { newsletter_body: input.newsletterBody } : {}),
   };
 }
