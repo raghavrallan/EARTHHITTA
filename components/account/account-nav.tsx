@@ -10,6 +10,7 @@ export const accountLinks = [
   { href: "/account/orders", label: "Orders" },
   { href: "/account/profile", label: "Profile" },
   { href: "/account/addresses", label: "Addresses" },
+  { href: "/account/wishlist", label: "Saved" },
   { href: "/cart", label: "Bag" },
   { href: "/shop", label: "Shop" },
 ];

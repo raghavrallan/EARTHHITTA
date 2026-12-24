@@ -3,6 +3,7 @@ import { AddButton } from "@/components/storefront/add-button";
 import { Icon } from "@/components/storefront/icon";
 import { Photo } from "@/components/storefront/photo";
 import { ReviewForm } from "@/components/storefront/review-form";
+import { WishlistButton } from "@/components/storefront/wishlist-button";
 import { formatMoney } from "@/lib/money";
 import type { FormulationNotes } from "@/lib/queries/product-page";
 import type { CraftStep, Product } from "@/lib/types";
@@ -28,6 +29,7 @@ interface ProductDetailProps {
   notes: FormulationNotes;
   canReview: boolean;
   signedIn: boolean;
+  wishlistSaved: boolean;
 }
 
 const band = "px-5 md:px-10 lg:px-16";
@@ -111,6 +113,7 @@ export function ProductDetail({
   notes,
   canReview,
   signedIn,
+  wishlistSaved,
 }: ProductDetailProps) {
   const howTo = instructions(product.summary, product.description);
   const quote = notes.quote;
@@ -207,7 +210,17 @@ export function ProductDetail({
               <p className="mt-1 font-body text-body text-on-surface-variant">{product.latin}</p>
             </div>
 
-            <AddButton productId={product.id} stock={product.stock} showQuantity />
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+              <div className="min-w-0 flex-1">
+                <AddButton productId={product.id} stock={product.stock} showQuantity />
+              </div>
+              <WishlistButton
+                productId={product.id}
+                saved={wishlistSaved}
+                signedIn={signedIn}
+                variant="detail"
+              />
+            </div>
 
             {productFacts.length > 0 ? (
               <div className={`grid grid-cols-1 gap-3 ${productFacts.length >= 3 ? "sm:grid-cols-3" : productFacts.length === 2 ? "sm:grid-cols-2" : ""}`}>

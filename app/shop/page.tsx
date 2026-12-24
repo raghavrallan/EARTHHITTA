@@ -6,9 +6,12 @@ import { NewsletterForm } from "@/components/storefront/newsletter-form";
 import { Photo } from "@/components/storefront/photo";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
+import { WishlistButton } from "@/components/storefront/wishlist-button";
 import { PageIntro, fieldClass, primaryButton } from "@/components/ui/forms";
+import { getProfile } from "@/lib/auth";
 import { catalogPageCount, shopPageHref, shopQuery, type ShopRitual, type ShopSort } from "@/lib/catalog";
 import { formatMoney } from "@/lib/money";
+import { listWishlistProductIds } from "@/lib/queries/account";
 import { listCatalog } from "@/lib/queries/catalog";
 import { getSeo } from "@/lib/queries/home";
 import { publicPageMetadata } from "@/lib/seo";
@@ -56,12 +59,16 @@ async function Shop({
 }) {
   const params = await searchParams;
   const query = shopQuery(params);
-  const catalog = await listCatalog({
-    q: query.q,
-    ritual: query.ritual,
-    sort: query.sort,
-    page: query.page,
-  });
+  const profile = await getProfile();
+  const [catalog, savedIds] = await Promise.all([
+    listCatalog({
+      q: query.q,
+      ritual: query.ritual,
+      sort: query.sort,
+      page: query.page,
+    }),
+    listWishlistProductIds(profile?.id),
+  ]);
   // catalogPageCount floors at 1; hide the pager when the result set is empty.
   const pages = Math.max(1, catalogPageCount(catalog.total, catalog.pageSize));
   const currentPage = Math.min(Math.max(1, catalog.page), pages);
@@ -69,6 +76,7 @@ async function Shop({
   const hasNext = currentPage < pages;
   const showPagination = catalog.total > 0;
   const activeRitual: ShopRitual | "all" = query.ritual || "all";
+  const signedIn = Boolean(profile);
 
   return (
     <StoreFrame>
@@ -168,9 +176,19 @@ async function Shop({
             ) : null}
             {catalog.products.map((product) => (
               <article key={product.id} className="flex flex-col overflow-hidden rounded-xl bg-surface-low shadow-sm">
-                <Link href={`/products/${product.slug}`} className="relative block h-72 bg-surface-container">
-                  <Photo src={product.image} alt={product.imageAlt} sizes="33vw" />
-                </Link>
+                <div className="relative">
+                  <Link href={`/products/${product.slug}`} className="relative block h-72 bg-surface-container">
+                    <Photo src={product.image} alt={product.imageAlt} sizes="33vw" />
+                  </Link>
+                  <div className="absolute top-3 right-3 z-10">
+                    <WishlistButton
+                      productId={product.id}
+                      saved={savedIds.has(product.id)}
+                      signedIn={signedIn}
+                      variant="card"
+                    />
+                  </div>
+                </div>
                 <div className="flex flex-1 flex-col gap-3 p-4">
                   <p className="font-body text-label-sm uppercase text-secondary">{product.latin}</p>
                   <h2 className="font-display text-headline-sm text-primary">
