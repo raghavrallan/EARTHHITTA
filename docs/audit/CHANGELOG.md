@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3G.1 follow-up — redirect spaces, local Supabase CSP, HSTS on Vercel only)
+
+- `sanitizeNextPath` / `isSafeRedirectPath` still reject control characters and CR-LF, but allow spaces in query strings (`/shop?q=neem%20oil`) so post-login return paths are not dropped to `/account`.
+- CSP `img-src` / `connect-src` include the exact `NEXT_PUBLIC_SUPABASE_URL` origin (and matching `ws:`/`wss:`), so a local HTTP Supabase stack is not rewritten to `https://127.0.0.1`.
+- HSTS and `upgrade-insecure-requests` default to `VERCEL=1` only, so local `pnpm start` over HTTP does not advertise HSTS. Hosted Vercel responses still send HSTS.
+
 ## 2026-12-24 (Phase 3 PR 3G.1 — Security headers, CSP, redirect & CSRF audit)
 
 - Pure helpers in `lib/security-headers.ts`: `buildSecurityHeaders` / `buildContentSecurityPolicy` / `buildPermissionsPolicy`, `sanitizeNextPath` / `isSafeRedirectPath`, and `isSameOriginMutation`. Wired via `next.config.ts` `async headers()` for `/(.*)` (Vercel Hobby). `vercel.json` `git.deploymentEnabled` + `ignoreCommand` left intact.
