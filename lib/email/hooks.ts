@@ -1,7 +1,8 @@
 /**
- * Payment / expiry transactional email hooks (Phase 3 Wave 3B PR 3B.4).
- * Pure key/payload builders + best-effort enqueue so webhook and expiry paths
- * never fail when the outbox write fails. Never logs recipients, payloads, or secrets.
+ * Transactional email hooks (Phase 3 Wave 3B PR 3B.4 + 3B.5).
+ * Pure key/payload builders + best-effort enqueue so webhook, expiry, ship,
+ * cancel, and return paths never fail when the outbox write fails.
+ * Never logs recipients, payloads, or secrets.
  */
 
 // Relative import so feature-test stubs for `@/lib/email/outbox` (ops/email route)
@@ -15,11 +16,19 @@ import {
 
 export type OrderEmailKind = "confirmation" | "failed" | "expired";
 
+/** Ship / cancel / return hook kinds (Phase 3B.5). */
+export type OpsOrderEmailKind = "shipment" | "cancelled" | "returned";
+
 export type OrderEmailOrderFields = {
   id: string;
   email: string;
   full_name?: string | null;
   id_text?: string | null;
+};
+
+export type ShipmentEmailFields = OrderEmailOrderFields & {
+  awb?: string | null;
+  courier?: string | null;
 };
 
 export type EmailHookLogger = {
@@ -140,4 +149,102 @@ export async function enqueueOrderExpiredEmail(
   deps: EnqueueEmailOutboxBestEffortDeps = {},
 ): Promise<EnqueueEmailOutboxResult | null> {
   return enqueueEmailOutboxBestEffort(buildOrderEmailEnqueueInput(order, "expired"), deps);
+}
+
+/**
+ * Idempotency keys for ship/cancel/return hooks:
+ * `order:{id}:shipment` | `order:{id}:cancelled` | `order:{id}:returned`.
+ */
+export function opsOrderEmailIdempotencyKey(orderId: string, kind: OpsOrderEmailKind): string {
+  return `order:${orderId}:${kind}`;
+}
+
+/** Template name for a ship/cancel/return hook kind. */
+export function opsOrderEmailTemplate(
+  kind: OpsOrderEmailKind,
+): "shipment_booked" | "order_cancelled" | "order_returned" {
+  switch (kind) {
+    case "shipment":
+      return "shipment_booked";
+    case "cancelled":
+      return "order_cancelled";
+    case "returned":
+      return "order_returned";
+  }
+}
+
+/**
+ * Payload for shipment_booked (order fields + optional awb/courier).
+ * Keys match `lib/email/templates.ts`.
+ */
+export function buildShipmentEmailPayload(
+  order: Pick<ShipmentEmailFields, "id" | "full_name" | "id_text" | "awb" | "courier">,
+): Record<string, unknown> {
+  const payload = buildOrderEmailPayload(order);
+  const awb = typeof order.awb === "string" ? order.awb.trim() : "";
+  if (awb) {
+    payload.awb = awb;
+  }
+  const courier = typeof order.courier === "string" ? order.courier.trim() : "";
+  if (courier) {
+    payload.courier = courier;
+  }
+  return payload;
+}
+
+/** Build a validated enqueue input for shipment_booked. */
+export function buildShipmentEmailEnqueueInput(order: ShipmentEmailFields): EnqueueEmailOutboxInput {
+  return {
+    template: opsOrderEmailTemplate("shipment"),
+    toEmail: order.email,
+    idempotencyKey: opsOrderEmailIdempotencyKey(order.id, "shipment"),
+    orderId: order.id,
+    payload: buildShipmentEmailPayload(order),
+  };
+}
+
+/** Build a validated enqueue input for order_cancelled. */
+export function buildOrderCancelledEnqueueInput(order: OrderEmailOrderFields): EnqueueEmailOutboxInput {
+  return {
+    template: opsOrderEmailTemplate("cancelled"),
+    toEmail: order.email,
+    idempotencyKey: opsOrderEmailIdempotencyKey(order.id, "cancelled"),
+    orderId: order.id,
+    payload: buildOrderEmailPayload(order),
+  };
+}
+
+/** Build a validated enqueue input for order_returned. */
+export function buildOrderReturnedEnqueueInput(order: OrderEmailOrderFields): EnqueueEmailOutboxInput {
+  return {
+    template: opsOrderEmailTemplate("returned"),
+    toEmail: order.email,
+    idempotencyKey: opsOrderEmailIdempotencyKey(order.id, "returned"),
+    orderId: order.id,
+    payload: buildOrderEmailPayload(order),
+  };
+}
+
+/** Enqueue shipment booked / AWB tracking (`order:{id}:shipment`) best-effort. */
+export async function enqueueShipmentBookedEmail(
+  order: ShipmentEmailFields,
+  deps: EnqueueEmailOutboxBestEffortDeps = {},
+): Promise<EnqueueEmailOutboxResult | null> {
+  return enqueueEmailOutboxBestEffort(buildShipmentEmailEnqueueInput(order), deps);
+}
+
+/** Enqueue order cancelled (`order:{id}:cancelled`) best-effort. */
+export async function enqueueOrderCancelledEmail(
+  order: OrderEmailOrderFields,
+  deps: EnqueueEmailOutboxBestEffortDeps = {},
+): Promise<EnqueueEmailOutboxResult | null> {
+  return enqueueEmailOutboxBestEffort(buildOrderCancelledEnqueueInput(order), deps);
+}
+
+/** Enqueue order returned (`order:{id}:returned`) best-effort — only after mark_order_returned succeeds. */
+export async function enqueueOrderReturnedEmail(
+  order: OrderEmailOrderFields,
+  deps: EnqueueEmailOutboxBestEffortDeps = {},
+): Promise<EnqueueEmailOutboxResult | null> {
+  return enqueueEmailOutboxBestEffort(buildOrderReturnedEnqueueInput(order), deps);
 }

@@ -1,4 +1,5 @@
 import { createShiprocketOrder, shiprocketConfigured, shiprocketTrack } from "@/lib/delivery/shiprocket";
+import { enqueueShipmentBookedEmail } from "@/lib/email/hooks";
 import { createServiceClient } from "@/lib/supabase/service";
 
 interface OpsJob {
@@ -33,6 +34,7 @@ async function existingShipmentAwb(orderId: string): Promise<string | null> {
 async function bookShipment(orderId: string): Promise<void> {
   const supabase = createServiceClient();
   // Idempotency: never re-book Shiprocket when an airway bill already exists.
+  // Do not touch orders/settings here — short-circuit must stay free of extra reads.
   if (await existingShipmentAwb(orderId)) {
     return;
   }
@@ -51,7 +53,7 @@ async function bookShipment(orderId: string): Promise<void> {
 
   const { data: order, error } = await supabase
     .from("orders")
-    .select("id, email, full_name, line1, city, region, postal_code, country, phone, payment_status, status, subtotal_cents, created_at, order_items(name, quantity, unit_price_cents, product_id, products(weight_grams))")
+    .select("id, email, full_name, id_text, line1, city, region, postal_code, country, phone, payment_status, status, subtotal_cents, created_at, order_items(name, quantity, unit_price_cents, product_id, products(weight_grams))")
     .eq("id", orderId)
     .single();
   if (error || !order) throw new Error(error?.message ?? "Order not found.");
@@ -120,6 +122,15 @@ async function bookShipment(orderId: string): Promise<void> {
       p_kind: "sync_tracking",
       p_payload: { orderId: order.id },
       p_run_after: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+    });
+    // After AWB is persisted — never roll back booking if outbox enqueue fails.
+    await enqueueShipmentBookedEmail({
+      id: order.id,
+      email: order.email,
+      full_name: order.full_name,
+      id_text: order.id_text,
+      awb: booked.awb,
+      courier: booked.courier,
     });
   }
 }

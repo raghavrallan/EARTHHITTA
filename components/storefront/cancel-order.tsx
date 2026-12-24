@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { cancelOrder } from "@/app/checkout/actions";
+import { cancelOrder } from "@/app/account/actions";
 import { quietButton } from "@/components/ui/forms";
 
 export function CancelOrderButton({ orderId }: { orderId: string }) {

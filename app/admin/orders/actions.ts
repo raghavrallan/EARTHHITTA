@@ -6,6 +6,7 @@ import { parseAdminOrderId } from "@/app/admin/orders/detail";
 import { mapOrderActionError, withQuery } from "@/app/admin/desk";
 import { requireAdmin } from "@/lib/auth";
 import { firstZodMessage } from "@/lib/desk-helpers";
+import { enqueueOrderReturnedEmail } from "@/lib/email/hooks";
 import { rupeesToPaise } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 import { markOrderReturnedFormSchema, orderRefundNoteFormSchema } from "@/lib/validation";
@@ -87,6 +88,7 @@ export async function markOrderReturnedAction(formData: FormData): Promise<void>
 
   if (error) {
     console.error(error);
+    // Owner decision 5: never enqueue return mail when mark_order_returned fails.
     notice(parsed.data.orderId, mapOrderActionError(error.message));
   }
 
@@ -95,6 +97,21 @@ export async function markOrderReturnedAction(formData: FormData): Promise<void>
     typeof data === "object" &&
     !Array.isArray(data) &&
     (data as { already_returned?: unknown }).already_returned === true;
+
+  // Return notice only after mark_order_returned succeeds (including idempotent no-op).
+  // Best-effort: load/enqueue failures must not fail the desk action.
+  try {
+    const { data: returnedOrder } = await supabase
+      .from("orders")
+      .select("id, email, full_name, id_text")
+      .eq("id", parsed.data.orderId)
+      .maybeSingle();
+    if (returnedOrder?.email) {
+      await enqueueOrderReturnedEmail(returnedOrder);
+    }
+  } catch {
+    // Swallow — return confirm already succeeded.
+  }
 
   revalidatePath(`/admin/orders/${parsed.data.orderId}`);
   revalidatePath("/admin/orders");

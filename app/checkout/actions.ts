@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { dbMessage } from "@/lib/errors";
 import { requireProfile } from "@/lib/auth";
+import { dbMessage } from "@/lib/errors";
 import { checkoutChargesCard } from "@/lib/payments/checkout";
 import { createRazorpayOrder } from "@/lib/payments/razorpay";
 import { createClient } from "@/lib/supabase/server";
@@ -197,16 +197,6 @@ export async function markPaymentFailed(orderId: string): Promise<CheckoutState>
 export async function refreshAfterCheckout(): Promise<void> {
   await requireProfile("/checkout");
   revalidatePath("/", "layout");
-}
-
-export async function cancelOrder(orderId: string): Promise<SubscribeState> {
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("cancel_order", { p_order: orderId });
-  if (error) {
-    return { status: "error", message: dbMessage(error) };
-  }
-  revalidatePath("/", "layout");
-  return { status: "success", message: "The order was cancelled and the stock returned." };
 }
 
 export async function submitReview(
