@@ -45,7 +45,7 @@ Example tag message shape: `vX.Y.Z — Earthhitta production release (…)`.
 
 ## Prerequisites
 
-Before deployment, ensure the hosted Supabase project has these migrations applied in order:
+Before deployment, ensure the hosted Supabase project has the migrations under `supabase/migrations/` applied in filename order. The repo on `shop-on-supabase` currently includes:
 
 - `20261206180000_earthhitta.sql` — Base schema
 - `20261207233000_operations.sql` — Jobs queue and operations
@@ -53,16 +53,39 @@ Before deployment, ensure the hosted Supabase project has these migrations appli
 - `20261208040000_catalog_inr.sql` — INR currency
 - `20261209120000_atomic_cart_increment.sql` — Cart atomic ops
 - `20261209180000_checkout_hardening.sql` — Checkout hardening
-- `20261209200000_idempotency_expiry_rate_limit.sql` — Expiry and rate limits
+- `20261209200000_idempotency_expiry_rate_limit.sql` — Idempotency, `order_attempts` rate limit, unpaid expiry
 - `20261210000000_minimum_order_value.sql` — Minimum order
 - `20261210010000_fix_overlapping_policies.sql` — RLS policy fixes
 - `20261210020000_admin_security_fixes.sql` — Admin security
 - `20261210030000_admin_audit_complete.sql` — Admin audit complete
+- `20261210040000_orders_user_id_nullable.sql` — Orders survive profile delete
+- `20261210050000_schedule_ops_crons.sql` — `earthhitta-expire-stale-orders` + `earthhitta-ops-jobs`
+- `20261210120000_cancel_order_nonblocking_shipment.sql` — Unpaid cancel past pre-booking shipments
+- `20261210130000_product_units_sold.sql` — Admin paid-only units sold RPC
+- `20261210140000_product_images.sql` / `20261210150000_product_variants.sql` — PDP gallery and variants
+- `20261210160000_products_ritual_steps.sql` / `20261210170000_products_results_panel.sql` — PDP jsonb
+- `20261210180000_orders_id_text.sql` — Generated `orders.id_text` for desk search
+- `20261216193240_product_images_bucket.sql` / `20261216193245_…` / `20261216193400_…` — Storage bucket `product-images` + admin SELECT
+- `20261217100000_expire_failed_payment_orders.sql` — Expire failed as well as unpaid
+- `20261217110000_customer_order_shipment.sql` — `get_own_order_shipment`
+- `20261224000000_journal_posts_author.sql` / `20261224010000_collections_headline.sql` — Journal author + collection headline
+- `20261224120000_order_refund_notes.sql` — Admin-only `order_refund_notes` ledger for manual / out-of-band refund notes
 
-Apply them with:
+### Applying pending hosted migrations
+
+Owner / devops applies migrations to the hosted project (this repo does not push to hosted from CI). Prefer:
+
 ```bash
 npx supabase db push
 ```
+
+When the CLI reports pending migrations that were applied out of band (or versions that exist on remote under a different history), use:
+
+```bash
+npx supabase db push --include-all
+```
+
+`--include-all` includes every local migration version that is missing from remote `schema_migrations`, including out-of-order versions. Confirm the pending list before running it. Filenames for the `product-images` bucket trio (`93240` / `93245` / `93400`) must match hosted versions—do not fold those three files together. Never put key values or database URLs into docs or commits.
 
 ## Vercel Deployment
 
@@ -104,14 +127,16 @@ Configure these environment variables in Vercel for each environment (Production
 | Variable | Purpose | Required | Example |
 | --- | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL | Yes | `https://yagjnglohlhdazcabxvv.supabase.co` |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase publishable/anon key (from project settings) | Yes | `eyJhbGc...` |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase publishable/anon key (from project settings) | Yes | Env **name** only in docs; or use `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Alternate public key name accepted by `lib/env.ts` / `proxy.ts` | No | Used only when anon key is unset |
 | `NEXT_PUBLIC_SITE_URL` | Canonical storefront origin for sitemap, robots, and metadata | No | Leave unset to use `https://earthhitta.vercel.app` in production; previews fall back to `VERCEL_URL` |
 
 #### Server-Only Secrets
 
 | Variable | Purpose | Required | Notes |
 | --- | --- | --- | --- |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase service role key for server operations | Yes | Never expose to client |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase service role key for server operations | Yes | Never expose to client; webhook / checkout stamp / ops jobs |
+| `SUPABASE_DB_URL` | Direct Postgres URL for local/scripts migration apply | No | Not used by the Vercel runtime |
 | `RAZORPAY_KEY_ID` | Razorpay account key ID | Yes | Payment processing |
 | `RAZORPAY_KEY_SECRET` | Razorpay account secret | Yes | Payment processing |
 | `RAZORPAY_WEBHOOK_SECRET` | Razorpay webhook signature verification | Yes | Webhook security |
@@ -119,9 +144,10 @@ Configure these environment variables in Vercel for each environment (Production
 | `SHIPROCKET_PASSWORD` | Shiprocket API user password | Yes | Shipping integration |
 | `SHIPROCKET_PICKUP_LOCATION` | Pickup location name in Shiprocket account | Yes | Must match account |
 | `JOBS_SECRET` | Authorization for ops jobs endpoint (backward compat) | Optional | For POST callers |
+| `JOBS_URL` | Base URL for `scripts/run-jobs.mjs` | Optional | Defaults to `http://localhost:3000` |
 | `CRON_SECRET` | Authorization for ops jobs HTTP endpoint | Yes | Must match Vault secret `earthhitta_cron_secret` |
-| `SUPERADMIN_EMAIL` | First admin account email (scripts only, not runtime) | No | Used by create-superadmin.mjs |
-| `SUPERADMIN_PASSWORD` | First admin account password (scripts only, not runtime) | No | Used by create-superadmin.mjs |
+| `VERCEL_ENV` / `VERCEL_URL` | Platform SEO / ignore-build inputs | Platform | Set by Vercel; not configured by hand |
+| `VERCEL_GIT_PREVIOUS_SHA` | Last successful deploy SHA for ignore-build | Platform | Used by `scripts/vercel-ignore.sh` |
 
 **Security Note:** Never commit secret values to git. Never put service role keys in public client code.
 
@@ -180,13 +206,13 @@ select vault.create_secret('your-random-secure-cron-secret', 'earthhitta_cron_se
 
 ### Applying the Migration
 
-After creating the Vault secrets, apply the migration:
+After creating the Vault secrets, apply the migration (and any later pending files) with `npx supabase db push`, or `npx supabase db push --include-all` when the CLI lists out-of-order pending versions (see Prerequisites):
 
 ```bash
 npx supabase db push
 ```
 
-The migration:
+The cron migration:
 - Enables `pg_cron` and `pg_net` extensions
 - Grants vault access to postgres role
 - Schedules both jobs (idempotent - safe to re-run)

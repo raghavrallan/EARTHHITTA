@@ -63,7 +63,15 @@ In production, pg_cron hits that URL once a minute via `pg_net` (see `docs/DEPLO
 
 ## Environment
 
+Env **names** only (never values) for commerce and ops:
+
 ```
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+NEXT_PUBLIC_SITE_URL=
+SUPABASE_SERVICE_ROLE_KEY=
+SUPABASE_DB_URL=
 RAZORPAY_KEY_ID=
 RAZORPAY_KEY_SECRET=
 RAZORPAY_WEBHOOK_SECRET=
@@ -72,10 +80,12 @@ SHIPROCKET_PASSWORD=
 SHIPROCKET_PICKUP_LOCATION=
 JOBS_SECRET=
 CRON_SECRET=
-SUPABASE_SERVICE_ROLE_KEY=
+JOBS_URL=
 ```
 
-`JOBS_URL` is optional. The script uses `http://localhost:3000` when it is empty.
+`NEXT_PUBLIC_SUPABASE_ANON_KEY` or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` is required for public clients and `proxy.ts` (anon first). `JOBS_URL` is optional; `scripts/run-jobs.mjs` uses `http://localhost:3000` when it is empty. Platform vars used by SEO / ignore-build (`VERCEL_ENV`, `VERCEL_URL`, `VERCEL_GIT_PREVIOUS_SHA`) are set by Vercel. Full deployment list: [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md).
+
+Hosted schema updates use `npx supabase db push`, or `npx supabase db push --include-all` when pending migration versions are out of order relative to remote `schema_migrations` (owner/devops).
 
 ## Vercel preview builds (Hobby quota)
 
