@@ -2,7 +2,7 @@
 
 ## 2026-12-24 (Phase 3 PR 3F.4 — Asia/Kolkata IST reporting window)
 
-- Desk civil days for `/admin` dashboard range, daily revenue bars, `/admin/orders` date filter, and CSV export now use Asia/Kolkata (`UTC+5:30`, fixed; no DST). Helpers: `istCalendarDay`, `istDayStartIso`, `istDayEndIso`, plus updated `dashboardRange` / `windowBounds` / `ordersDateIsoBounds` in `app/admin/desk.ts`. From/To controls labeled `(IST)`.
+- Desk civil days for `/admin` dashboard range, daily revenue bars, `/admin/orders` date filter and Date column, CSV `Date` column, and customer Last order dates now use Asia/Kolkata (`UTC+5:30`, fixed; no DST) via `istCalendarDay`. Helpers: `istCalendarDay`, `istDayStartIso`, `istDayEndIso`, plus updated `dashboardRange` / `windowBounds` / `ordersDateIsoBounds` in `app/admin/desk.ts`. From/To controls labeled `(IST)`. Malformed `created_at` falls back to the prior UTC `YYYY-MM-DD` prefix.
 - **One-time historical bar shift:** orders created between 00:00 and 05:29 IST (prior UTC evening `18:30`–`23:59`) move from the previous UTC calendar day onto their IST civil day in dashboard bars and date filters. Revenue eligibility unchanged (`payment_status = paid`, `status <> cancelled`, `returned_at` null).
 - Docs: BUGS (UTC reporting row closed), ISSUES_AND_RESOLUTIONS, FEATURE_MAP (`ist-reporting` as `built`; test monitor owns tests), ADMIN_ROADMAP §1.14, PAGE_INVENTORY, APPLICATION_WORKFLOWS, APPLICATION_ARCHITECTURE, CHANGELOG. No migration.
 

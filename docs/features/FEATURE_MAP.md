@@ -345,9 +345,9 @@ assertion: Admin /admin/customers/[id] shows profile summary, deep-links to /adm
 ```feature
 id: ist-reporting
 status: built
-code: app/admin/desk.ts, app/admin/page.tsx, app/admin/orders/page.tsx, app/admin/orders/export/route.ts
+code: app/admin/desk.ts, app/admin/page.tsx, app/admin/orders/page.tsx, app/admin/orders/export/route.ts, app/admin/customers/[id]/page.tsx
 test:
-assertion: Desk dashboardRange, windowBounds, ordersDateIsoBounds, and daily revenue bars use Asia/Kolkata (UTC+5:30) civil days so an order at 01:00 IST lands on the IST calendar day across /admin, /admin/orders, and CSV export; From/To controls are labeled (IST); revenue eligibility stays paid non-cancelled non-returned.
+assertion: Desk dashboardRange, windowBounds, ordersDateIsoBounds, daily revenue bars, orders Date column, CSV Date column, and customer lastOrder use Asia/Kolkata (UTC+5:30) civil days so an order at 01:00 IST lands on the IST calendar day across /admin, /admin/orders, and CSV export; From/To controls are labeled (IST); revenue eligibility stays paid non-cancelled non-returned.
 ```
 
 ```feature

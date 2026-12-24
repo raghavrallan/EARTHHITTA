@@ -6,6 +6,7 @@ import {
   applyOrdersDateWindow,
   canCancelOrder,
   canFulfillOrder,
+  istCalendarDay,
   ordersDateWindow,
   parseOrdersDeskQuery,
   shipmentDeskLabel,
@@ -267,7 +268,7 @@ async function AdminOrders({
               const shortId = order.id.slice(0, 8);
               return (
                 <tr key={order.id}>
-                  <td className={`${deskCell} whitespace-nowrap`}>{order.created_at.slice(0, 10)}</td>
+                  <td className={`${deskCell} whitespace-nowrap`}>{istCalendarDay(order.created_at) || order.created_at.slice(0, 10)}</td>
                   <td className={deskCell}><Link href={`/admin/orders/${order.id}`} className="text-primary underline-offset-2 hover:underline">{order.full_name}</Link></td>
                   <td className={deskCell}>{order.email}</td>
                   <td className={`${deskCell} max-w-56`}>

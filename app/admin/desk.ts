@@ -334,7 +334,7 @@ export function ordersCsv(rows: OrdersCsvRow[]): string {
     const totalRupees = (row.total_cents / 100).toFixed(2);
     lines.push(
       [
-        row.created_at.slice(0, 10),
+        istCalendarDay(row.created_at) || row.created_at.slice(0, 10),
         row.full_name,
         row.email,
         row.phone?.trim() ?? "",
@@ -464,7 +464,7 @@ export function customerOrderStats(
     if (!current.hasOrder) {
       current.hasOrder = true;
       current.phone = order.phone;
-      current.lastOrder = order.created_at.slice(0, 10);
+      current.lastOrder = istCalendarDay(order.created_at) || order.created_at.slice(0, 10);
     }
     if (order.status !== "cancelled") {
       current.orderCount += 1;
