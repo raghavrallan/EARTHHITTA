@@ -2480,6 +2480,283 @@ try {
   const ownDelete = await buyer.rpc("delete_review", { p_review: ownReviewId });
   assert(!ownDelete.error, ownDelete.error?.message ?? "Author could not delete own review.");
 
+  // Phase 3 PR 3A.4: mark_order_returned — idempotent stock restore + revenue exclusion.
+  // Fresh fixture buyer so place_order rate limits on earlier accounts are not hit.
+  const returnEmail = `return.${stamp}@earthhitta.test`;
+  const { data: returnAuth, error: returnAuthError } = await admin.auth.admin.createUser({
+    email: returnEmail,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: "Return Fixture" },
+  });
+  assert(!returnAuthError && returnAuth?.user, returnAuthError?.message ?? "Could not create return fixture buyer.");
+  created.push(returnAuth.user.id);
+  const returnBuyer = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const returnSignIn = await returnBuyer.auth.signInWithPassword({ email: returnEmail, password });
+  assert(!returnSignIn.error, returnSignIn.error?.message ?? "Return fixture buyer could not sign in.");
+  const { data: returnCart, error: returnCartError } = await returnBuyer.from("carts").select("id").single();
+  assert(!returnCartError && returnCart, "Return fixture buyer did not receive a bag.");
+  const returnAddress = { ...address, p_full_name: "Return Fixture" };
+
+  const markReturnProsecdef = pgScalar(`
+    SELECT prosecdef::text
+    FROM pg_proc
+    WHERE proname = 'mark_order_returned'
+      AND pronamespace = 'public'::regnamespace
+      AND pg_get_function_identity_arguments(oid) = 'p_order uuid'
+  `);
+  assert(
+    markReturnProsecdef === "t" || markReturnProsecdef === "true",
+    `mark_order_returned must be SECURITY DEFINER, saw '${markReturnProsecdef}'.`,
+  );
+  const markReturnSearchPath = pgScalar(`
+    SELECT coalesce(array_to_string(proconfig, ','), '')
+    FROM pg_proc
+    WHERE proname = 'mark_order_returned'
+      AND pronamespace = 'public'::regnamespace
+      AND pg_get_function_identity_arguments(oid) = 'p_order uuid'
+  `);
+  assert(
+    markReturnSearchPath.toLowerCase().includes("search_path=public") ||
+      markReturnSearchPath.toLowerCase().includes("search_path = public"),
+    `mark_order_returned must pin search_path, saw '${markReturnSearchPath}'.`,
+  );
+  const markReturnAnonExec = pgScalar(`
+    SELECT has_function_privilege('anon', 'public.mark_order_returned(uuid)', 'EXECUTE')::text
+  `);
+  assert(
+    markReturnAnonExec === "f" || markReturnAnonExec === "false",
+    `anon must not EXECUTE mark_order_returned, saw '${markReturnAnonExec}'.`,
+  );
+  const markReturnPublicExec = pgScalar(`
+    SELECT has_function_privilege('public', 'public.mark_order_returned(uuid)', 'EXECUTE')::text
+  `);
+  assert(
+    markReturnPublicExec === "f" || markReturnPublicExec === "false",
+    `PUBLIC must not EXECUTE mark_order_returned, saw '${markReturnPublicExec}'.`,
+  );
+
+  await admin.from("order_attempts").delete().eq("user_id", returnAuth.user.id);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+
+  async function placeReturnFixtureOrder(keySuffix, quantity = 7) {
+    await admin.from("order_attempts").delete().eq("user_id", returnAuth.user.id);
+    await returnBuyer.from("cart_items").delete().eq("cart_id", returnCart.id);
+    await returnBuyer.from("cart_items").insert({ cart_id: returnCart.id, product_id: productId, quantity });
+    const { data: id, error } = await returnBuyer.rpc("place_order", {
+      ...returnAddress,
+      p_phone: "9000000088",
+      p_idempotency_key: `p3-3a4-${keySuffix}-${stamp}`,
+    });
+    assert(!error && id, error?.message ?? `Could not place return fixture ${keySuffix}.`);
+    return id;
+  }
+
+  // Unpaid order rejected (even with eligible shipment).
+  const unpaidReturnId = await placeReturnFixtureOrder("unpaid");
+  await admin.from("shipments").upsert({
+    order_id: unpaidReturnId,
+    provider: "shiprocket",
+    status: "booked",
+    awb: null,
+    updated_at: new Date().toISOString(),
+  });
+  const unpaidReturn = await other.rpc("mark_order_returned", { p_order: unpaidReturnId });
+  assert(unpaidReturn.error, "Unpaid order must not be marked returned.");
+  assert(
+    String(unpaidReturn.error.message).includes("paid"),
+    `Unpaid return message unexpected: ${unpaidReturn.error.message}`,
+  );
+  const { data: unpaidReturnRow } = await admin
+    .from("orders")
+    .select("returned_at, payment_status")
+    .eq("id", unpaidReturnId)
+    .single();
+  assert(unpaidReturnRow?.returned_at == null, "Unpaid reject must leave returned_at null.");
+  assert(unpaidReturnRow?.payment_status === "unpaid", "Unpaid reject must leave payment unpaid.");
+  await returnBuyer.rpc("cancel_order", { p_order: unpaidReturnId });
+
+  // Paid but unshipped / non-eligible shipment (queued) rejected.
+  const queuedReturnId = await placeReturnFixtureOrder("queued");
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", queuedReturnId);
+  await admin.from("shipments").upsert({
+    order_id: queuedReturnId,
+    provider: "shiprocket",
+    status: "queued",
+    awb: null,
+    updated_at: new Date().toISOString(),
+  });
+  const { data: stockBeforeQueuedReturn } = await admin.from("products").select("stock").eq("id", productId).single();
+  const queuedReturn = await other.rpc("mark_order_returned", { p_order: queuedReturnId });
+  assert(queuedReturn.error, "Paid queued (unshipped) order must not be marked returned.");
+  assert(
+    String(queuedReturn.error.message).includes("shipped"),
+    `Unshipped return message unexpected: ${queuedReturn.error.message}`,
+  );
+  const { data: stockAfterQueuedReturn } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterQueuedReturn.stock === stockBeforeQueuedReturn.stock,
+    "Unshipped return reject must not change stock.",
+  );
+  const { data: queuedReturnRow } = await admin.from("orders").select("returned_at").eq("id", queuedReturnId).single();
+  assert(queuedReturnRow?.returned_at == null, "Unshipped reject must leave returned_at null.");
+  await admin.from("orders").delete().eq("id", queuedReturnId);
+
+  // Customer / non-admin denied; anon execute denied at privilege + RPC layer.
+  const denyReturnId = await placeReturnFixtureOrder("deny");
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", denyReturnId);
+  await admin.from("shipments").upsert({
+    order_id: denyReturnId,
+    provider: "shiprocket",
+    status: "delivered",
+    awb: null,
+    updated_at: new Date().toISOString(),
+  });
+  const customerReturn = await returnBuyer.rpc("mark_order_returned", { p_order: denyReturnId });
+  assert(customerReturn.error, "Customer must not mark an order returned.");
+  assert(
+    String(customerReturn.error.message).includes("administrator") ||
+      String(customerReturn.error.message).toLowerCase().includes("permission"),
+    `Customer return message unexpected: ${customerReturn.error.message}`,
+  );
+  const anonReturnClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const anonReturn = await anonReturnClient.rpc("mark_order_returned", { p_order: denyReturnId });
+  assert(anonReturn.error, "Anon must not call mark_order_returned.");
+  assert(
+    /permission denied|not granted|403|42501|administrator/i.test(String(anonReturn.error.message)),
+    `Anon return error unexpected: ${anonReturn.error.message}`,
+  );
+  const { data: denyReturnRow } = await admin.from("orders").select("returned_at").eq("id", denyReturnId).single();
+  assert(denyReturnRow?.returned_at == null, "Denied return must leave returned_at null.");
+  await admin.from("orders").delete().eq("id", denyReturnId);
+
+  // Idempotent stock restore: first call restores once; second call is a clean no-op.
+  const returnQty = 7;
+  const idempotentReturnId = await placeReturnFixtureOrder("idempotent", returnQty);
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", idempotentReturnId);
+  await admin.from("shipments").upsert({
+    order_id: idempotentReturnId,
+    provider: "shiprocket",
+    status: "in_transit",
+    awb: "RTO-TEST-1",
+    updated_at: new Date().toISOString(),
+  });
+  const { data: stockBeforeReturn } = await admin.from("products").select("stock").eq("id", productId).single();
+  const firstReturn = await other.rpc("mark_order_returned", { p_order: idempotentReturnId });
+  assert(!firstReturn.error, firstReturn.error?.message ?? "Admin mark_order_returned failed.");
+  assert(firstReturn.data?.ok === true, `First return should ok=true, saw ${JSON.stringify(firstReturn.data)}`);
+  assert(
+    firstReturn.data?.already_returned === false,
+    `First return should already_returned=false, saw ${JSON.stringify(firstReturn.data)}`,
+  );
+  assert(firstReturn.data?.returned_at, "First return must include returned_at.");
+  const { data: stockAfterFirstReturn } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterFirstReturn.stock === stockBeforeReturn.stock + returnQty,
+    `First return should restore ${returnQty} units, was ${stockBeforeReturn.stock}, now ${stockAfterFirstReturn.stock}.`,
+  );
+  const { data: returnedOrder } = await admin
+    .from("orders")
+    .select("returned_at, payment_status, status")
+    .eq("id", idempotentReturnId)
+    .single();
+  assert(returnedOrder?.returned_at != null, "First return must set returned_at.");
+  assert(returnedOrder?.payment_status === "paid", "Return must leave payment_status paid.");
+  const { data: returnedShipment } = await admin
+    .from("shipments")
+    .select("status")
+    .eq("order_id", idempotentReturnId)
+    .single();
+  assert(returnedShipment?.status === "returned", `Shipment should be returned, saw ${returnedShipment?.status}.`);
+
+  const secondReturn = await other.rpc("mark_order_returned", { p_order: idempotentReturnId });
+  assert(!secondReturn.error, secondReturn.error?.message ?? "Second mark_order_returned failed.");
+  assert(secondReturn.data?.ok === true, `Second return should ok=true, saw ${JSON.stringify(secondReturn.data)}`);
+  assert(
+    secondReturn.data?.already_returned === true,
+    `Second return should already_returned=true, saw ${JSON.stringify(secondReturn.data)}`,
+  );
+  const { data: stockAfterSecondReturn } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterSecondReturn.stock === stockAfterFirstReturn.stock,
+    `Second return must not double-restore stock (was ${stockAfterFirstReturn.stock}, now ${stockAfterSecondReturn.stock}).`,
+  );
+  const { data: returnedOrderAgain } = await admin.from("orders").select("returned_at").eq("id", idempotentReturnId).single();
+  assert(
+    returnedOrderAgain?.returned_at === returnedOrder?.returned_at,
+    "Second return must keep the original returned_at.",
+  );
+
+  // product_units_sold excludes returned orders (returned_at IS NOT NULL).
+  const unitsWithReturned = await other.rpc("product_units_sold");
+  assert(!unitsWithReturned.error, unitsWithReturned.error?.message ?? "product_units_sold failed with returned fixture.");
+  const teaUnitsReturned = (rows) => {
+    const row = (rows ?? []).find((entry) => entry.product_id === productId);
+    return Number(row?.units ?? 0);
+  };
+  const unitsBeforeDeleteReturned = teaUnitsReturned(unitsWithReturned.data);
+  await admin.from("orders").delete().eq("id", idempotentReturnId);
+  const unitsAfterDeleteReturned = await other.rpc("product_units_sold");
+  assert(
+    !unitsAfterDeleteReturned.error,
+    unitsAfterDeleteReturned.error?.message ?? "product_units_sold failed after deleting returned fixture.",
+  );
+  assert(
+    teaUnitsReturned(unitsAfterDeleteReturned.data) === unitsBeforeDeleteReturned,
+    `Returned order must not contribute to product_units_sold (before delete ${unitsBeforeDeleteReturned}, after ${teaUnitsReturned(unitsAfterDeleteReturned.data)}).`,
+  );
+
+  // Also verify a fresh paid+shipped order counts, then drops out after return.
+  const unitsBaseline = teaUnitsReturned((await other.rpc("product_units_sold")).data);
+  const countReturnId = await placeReturnFixtureOrder("units-count", returnQty);
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", countReturnId);
+  await admin.from("shipments").upsert({
+    order_id: countReturnId,
+    provider: "shiprocket",
+    status: "delivered",
+    awb: null,
+    updated_at: new Date().toISOString(),
+  });
+  const unitsPaidShipped = await other.rpc("product_units_sold");
+  assert(!unitsPaidShipped.error, unitsPaidShipped.error?.message ?? "product_units_sold failed for paid+shipped.");
+  assert(
+    teaUnitsReturned(unitsPaidShipped.data) === unitsBaseline + returnQty,
+    `Paid shipped order should add ${returnQty} units, baseline ${unitsBaseline}, saw ${teaUnitsReturned(unitsPaidShipped.data)}.`,
+  );
+  const countMark = await other.rpc("mark_order_returned", { p_order: countReturnId });
+  assert(!countMark.error, countMark.error?.message ?? "mark_order_returned failed for units-count fixture.");
+  const unitsAfterMark = await other.rpc("product_units_sold");
+  assert(!unitsAfterMark.error, unitsAfterMark.error?.message ?? "product_units_sold failed after mark returned.");
+  assert(
+    teaUnitsReturned(unitsAfterMark.data) === unitsBaseline,
+    `After return, units should return to ${unitsBaseline}, saw ${teaUnitsReturned(unitsAfterMark.data)}.`,
+  );
+  await admin.from("orders").delete().eq("id", countReturnId);
+
+  // Paid-cancel regression: cancel_order still refuses a paid order (3A.4 must not weaken this).
+  const paidCancelRegId = await placeReturnFixtureOrder("paid-cancel-reg");
+  const { data: stockBeforePaidCancelReg } = await admin.from("products").select("stock").eq("id", productId).single();
+  await admin.from("orders").update({ payment_status: "paid" }).eq("id", paidCancelRegId);
+  const paidCancelReg = await returnBuyer.rpc("cancel_order", { p_order: paidCancelRegId });
+  assert(paidCancelReg.error, "Paid order cancel must still be refused after 3A.4.");
+  assert(String(paidCancelReg.error.message).includes("paid"), paidCancelReg.error.message);
+  const { data: paidCancelRegOrder } = await admin
+    .from("orders")
+    .select("status, payment_status, returned_at")
+    .eq("id", paidCancelRegId)
+    .single();
+  assert(paidCancelRegOrder?.status === "placed", `Paid cancel refuse left status ${paidCancelRegOrder?.status}.`);
+  assert(paidCancelRegOrder?.payment_status === "paid", `Paid cancel refuse left payment ${paidCancelRegOrder?.payment_status}.`);
+  assert(paidCancelRegOrder?.returned_at == null, "Paid cancel refuse must not set returned_at.");
+  const { data: stockAfterPaidCancelReg } = await admin.from("products").select("stock").eq("id", productId).single();
+  assert(
+    stockAfterPaidCancelReg.stock === stockBeforePaidCancelReg.stock,
+    "Paid cancel refuse must not change stock.",
+  );
+  await admin.from("orders").delete().eq("id", paidCancelRegId);
+  await returnBuyer.from("cart_items").delete().eq("cart_id", returnCart.id);
+  await admin.from("products").update({ stock: startingStock }).eq("id", productId);
+
   // Demote the desk account: pack reads of other people's orders must fail again.
   const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
   assert(!demoteError, demoteError?.message ?? "Could not demote the desk role.");

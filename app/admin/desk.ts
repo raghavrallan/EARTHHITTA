@@ -343,18 +343,29 @@ export function previousWindow(from: string, to: string): { from: string; to: st
 
 /**
  * Paid revenue / spend / unitsSold predicate used by the desk.
- * Requires payment_status = paid (same paid flag as fulfill_order / bookShipment / webhook)
- * and status <> cancelled (phase-1 B4; matches the desk feature fixtures).
+ * Requires payment_status = paid (same paid flag as fulfill_order / bookShipment / webhook),
+ * status <> cancelled (phase-1 B4), and returned_at null (phase-3 3A.4).
+ * `returned_at` is optional so older callers without the column still work.
  */
 export function isPaidRevenueOrder(order: {
   status?: string;
   payment_status?: string | null;
+  returned_at?: string | null;
 }): boolean {
-  return order.status !== "cancelled" && order.payment_status === "paid";
+  return (
+    order.status !== "cancelled" &&
+    order.payment_status === "paid" &&
+    order.returned_at == null
+  );
 }
 
 export function dashboardFigures(
-  orders: { status: string; total_cents: number; payment_status?: string | null }[],
+  orders: {
+    status: string;
+    total_cents: number;
+    payment_status?: string | null;
+    returned_at?: string | null;
+  }[],
 ) {
   const active = orders.filter((order) => order.status !== "cancelled");
   const paid = orders.filter(isPaidRevenueOrder);
@@ -399,6 +410,7 @@ export function customerOrderStats(
     status: string;
     total_cents: number;
     payment_status?: string | null;
+    returned_at?: string | null;
   }[],
 ): Map<string, CustomerOrderStats> {
   const map = new Map<string, CustomerOrderStats>();
@@ -439,7 +451,7 @@ export function customerPhoneLabel(row: CustomerOrderStats | undefined): string 
 }
 
 export function unitsSold(
-  orders: { id: string; status: string; payment_status?: string | null }[],
+  orders: { id: string; status: string; payment_status?: string | null; returned_at?: string | null }[],
   items: { product_id: string | null; quantity: number; order_id: string }[],
 ): Map<string, number> {
   const paidOrders = new Set(orders.filter(isPaidRevenueOrder).map((order) => order.id));
@@ -493,6 +505,27 @@ export function canCancelOrder(
 
 export function canQueueShipment(order: { status: string; payment_status: string }): boolean {
   return order.status === "placed" && order.payment_status === "paid";
+}
+
+/** Shipment statuses that allow admin return confirmation (post-ship / RTO). */
+const RETURNABLE_SHIPMENT_STATUSES = new Set(["booked", "in_transit", "delivered", "returned"]);
+
+/**
+ * True when the desk may offer Confirm return & restore stock.
+ * Paid + eligible shipment + not yet confirmed (returned_at null).
+ */
+export function canMarkOrderReturned(
+  order: { payment_status: string; returned_at?: string | null },
+  shipment: DeskShipment | null | undefined,
+): boolean {
+  if (order.returned_at != null) {
+    return false;
+  }
+  if (order.payment_status !== "paid") {
+    return false;
+  }
+  const status = (shipment?.status ?? "").trim();
+  return RETURNABLE_SHIPMENT_STATUSES.has(status);
 }
 
 export function shipmentDeskLabel(shipment: DeskShipment | null | undefined): string {
@@ -568,6 +601,15 @@ export function mapOrderActionError(message: string): string {
   }
   if (/only an administrator can fulfill/i.test(text)) {
     return "Only an administrator can fulfill an order.";
+  }
+  if (/only an administrator can mark an order returned/i.test(text)) {
+    return "Only an administrator can mark an order returned.";
+  }
+  if (/only a paid order can be marked returned/i.test(text)) {
+    return "Only a paid order can be marked returned.";
+  }
+  if (/only a shipped order can be marked returned/i.test(text)) {
+    return "Only a shipped order can be marked returned.";
   }
   return "The order could not be updated.";
 }

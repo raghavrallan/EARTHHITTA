@@ -30,11 +30,12 @@ Server Actions are not in that file. Next.js posts them as a flight body with an
 | `saveWeight`, `queueShipment` | `app/admin/operations/actions.ts` | Operations desk. Admin only (`requireAdmin()`). `queueShipment` for placed+paid. |
 | `retryFailedJob`, `runJobsNow` | `app/admin/operations/job-actions.ts` | Operations desk. Admin only (`requireAdmin()`). `retryFailedJob` re-queues a failed `ops_jobs` row (or marks done when shipment `awb` exists — no Shiprocket re-book). `runJobsNow` calls `runOpsJobs(10)` via the service-role runner. |
 | `appendOrderRefundNote` | `app/admin/orders/actions.ts` | Admin only. Zod-validated amount (rupees → paise) and note; inserts into `order_refund_notes` with `created_by`. Does not call Razorpay and does not change `payment_status`. |
+| `markOrderReturnedAction` | `app/admin/orders/actions.ts` | Admin only. Zod-validated order id; calls `mark_order_returned`. Maps RPC errors to desk sentences; revalidates order detail, orders list, and dashboard. Idempotent stock restore. |
 
 
 ## SQL functions
 
-`cart_quote`, `increment_cart_quantity`, `upsert_cart_item`, `check_order_rate_limit`, `place_order`, `cancel_order`, `get_own_order_shipment`, `fulfill_order`, `expire_stale_orders`, `submit_review`, `delete_review`, `list_reviews`, `review_rating_rows`, `set_customer_role`, `product_units_sold`.
+`cart_quote`, `increment_cart_quantity`, `upsert_cart_item`, `check_order_rate_limit`, `place_order`, `cancel_order`, `mark_order_returned`, `get_own_order_shipment`, `fulfill_order`, `expire_stale_orders`, `submit_review`, `delete_review`, `list_reviews`, `review_rating_rows`, `set_customer_role`, `product_units_sold`.
 
 ### upsert_cart_item
 

@@ -61,6 +61,8 @@ In production, pg_cron hits that URL once a minute via `pg_net` (see `docs/DEPLO
 
 `book_shipment` reads the order and refuses unless the currency is INR, `payment_status` is `paid`, the phone has at least 10 digits, and `SHIPROCKET_EMAIL`, `SHIPROCKET_PASSWORD`, and `SHIPROCKET_PICKUP_LOCATION` are set. It then creates the Shiprocket order unless a shipment `awb` already exists for that order. A booked airway bill queues `sync_tracking` for 30 minutes later. Tracking keeps re-queueing until the status is delivered, returned, or cancelled.
 
+When tracking maps to returned (RTO / return wording), `sync_tracking` only sets `shipments.status = 'returned'`. It does **not** restore stock. An admin confirms the return on `/admin/orders/[id]` with **Confirm return & restore stock**, which calls `mark_order_returned` (`20261224130000_mark_order_returned.sql`): locks the order row, requires `payment_status = paid` and a shipment in `booked` | `in_transit` | `delivered` | `returned`, sets `orders.returned_at`, marks eligible shipments `returned`, and restores `order_items` quantities to `products.stock` once. A second call is a no-op (idempotent on `returned_at`). Returned orders are excluded from paid revenue / units sold. Local/CI migration only until owner applies on hosted.
+
 ## Environment
 
 Env **names** only (never values) for commerce and ops:
