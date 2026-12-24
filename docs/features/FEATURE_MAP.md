@@ -88,9 +88,9 @@ assertion: Sign-in stays on an in-app next path, account checkout cart and the d
 
 ```feature
 id: oauth-consent
-status: built
+status: tested
 code: lib/oauth.ts, app/oauth/consent/page.tsx, app/oauth/consent/actions.ts, app/oauth/consent/consent-form.tsx, lib/seo.ts, lib/navigation.ts, lib/supabase/server.ts, components/auth/auth-panel.tsx
-test:
+test: tests/features/oauth-consent.test.ts
 assertion: /oauth/consent validates authorization_id, redirects unauthenticated users through /login?next= back to consent, loads auth.oauth.getAuthorizationDetails on the session client, auto-redirects only to a safe Supabase redirect_url, and Approve/Deny call approveAuthorization/denyAuthorization with the same redirect gate; /oauth is privatePrefixes noindex and robots disallow.
 ```
 
