@@ -118,6 +118,7 @@ async function Operations({ searchParams }: { searchParams: Promise<{ notice?: s
       .from("ops_jobs")
       .select("created_at, locked_at")
       .eq("status", "failed")
+      .order("locked_at", { ascending: false, nullsFirst: false })
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle(),

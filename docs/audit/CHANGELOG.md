@@ -3,7 +3,7 @@
 ## 2026-12-24 (Phase 3 PR 3A.5 — admin error boundary + ops diagnostics)
 
 - New `app/admin/error.tsx` desk error boundary names the current admin section, offers Try again (`retry`/`reset`), and links back to `/admin`. Does not show stacks, Postgres text, or PII. Storefront `app/error.tsx` unchanged.
-- `/admin/operations` adds a read-only Ops diagnostics strip: open failed count (+ last-24h failed), queued, running, latest failure timestamp, latest run (`locked_at`). No secrets, env values, or stack traces in the strip. Coordinates with existing Jobs Retry / Run now controls.
+- `/admin/operations` adds a read-only Ops diagnostics strip: open failed count (+ last-24h failed), queued, running, latest failure timestamp (newest failed `locked_at`, else `created_at`), latest run (`locked_at`). No secrets, env values, or stack traces in the strip. Coordinates with existing Jobs Retry / Run now controls.
 - `GET`/`POST /api/ops/jobs` 5xx body is now `{ error: "Failed to process ops jobs" }` (no `error.message` leak); details logged server-side. Bearer 401 unchanged. Razorpay webhook 5xx bodies already plain/`{ error }` only (verified, no change).
 
 ## 2026-12-23 (Phase 3 PR 3A.1 — ops jobs desk controls)
