@@ -1,6 +1,6 @@
 # Admin desk roadmap
 
-**Date:** 2026-12-09 (walk). **Status update:** 2026-12-24 on `shop-on-supabase` (Waves 3A–3C complete; tip `f4f21a68`).
+**Date:** 2026-12-09 (walk). **Status update:** 2026-12-24 on `shop-on-supabase` (Waves 3A–3D complete; tip `de036589`; Phase 3 **20/35**).
 **Branch reviewed:** `shop-on-supabase`
 **Scope:** product and UX of the admin desk. Catalog prices are seeded placeholders. This review does not propose price changes.
 
@@ -40,7 +40,17 @@ Phase 3 Wave **3C** shipped 5/5 into `shop-on-supabase` (customer self-serve; de
 | Customer return-request intake + `/admin/returns` queue (complete → `mark_order_returned`) | [#103](https://github.com/raghavrallan/EARTHHITTA/pull/103) (3C.4) |
 | Pay again for unpaid/failed placed orders (&lt;30m) | [#106](https://github.com/raghavrallan/EARTHHITTA/pull/106) (3C.5) |
 
-**Still open from this roadmap:** §1.12–1.14 (phone layout, a11y names, IST reporting) and remaining §2 / §3 items not covered by Waves 3A–3C (newsletter desk, stock ledger, promos, settings copy, customer detail/notes, etc. → Phase 3 waves 3D–3G).
+Phase 3 Wave **3D** shipped 5/5 into `shop-on-supabase` (storefront discovery + desk engagement; see [phase-3.md](../phases/phase-3.md#wave-3d-shipped-55)):
+
+| Item | Shipped |
+| --- | --- |
+| Shop collection / in-stock facets (storefront `/shop`) | [#109](https://github.com/raghavrallan/EARTHHITTA/pull/109) (3D.1) |
+| Verified-buyer reviews + `/admin/reviews` order/payment context | [#111](https://github.com/raghavrallan/EARTHHITTA/pull/111) (3D.2) |
+| Ritual-pairing companions on PDP (storefront) | [#113](https://github.com/raghavrallan/EARTHHITTA/pull/113) (3D.3) |
+| 3.6 Newsletter desk + CSV export + signed unsubscribe | [#115](https://github.com/raghavrallan/EARTHHITTA/pull/115) (3D.4) |
+| Contact inquiries + `/admin/inquiries` inbox | [#118](https://github.com/raghavrallan/EARTHHITTA/pull/118) (3D.5) |
+
+**Still open from this roadmap:** §1.12–1.14 (phone layout, a11y names, IST reporting) and remaining §2 / §3 items not covered by Waves 3A–3D (stock ledger, promos, settings copy, customer detail/notes, home CMS, etc. → Phase 3 waves 3E–3G).
 
 Security findings that are already fixed (payment check on fulfill, self-role and last-admin guards, minimum order on the settings form, image host checks, `enqueue_ops_job` limited to the service role) stay in [ADMIN_AUDIT.md](ADMIN_AUDIT.md). Sections below keep the original walk wording as the historical record.
 
@@ -48,7 +58,7 @@ Security findings that are already fixed (payment check on fulfill, self-role an
 
 The desk was walked in a browser against the local Supabase stack and `next dev` on `localhost:3000`. No hosted project keys were used. Screenshots are in [admin-screens/](admin-screens/). The red **N** mark in some shots is the local Next.js dev indicator.
 
-Routes that existed and were opened on the walk: `/admin`, `/admin/products` (new, edit, validation, slug clash, stock), `/admin/orders` (list, search, fulfill, cancel), `/admin/operations` (weights, queue shipment, jobs), `/admin/customers` (role change), `/admin/settings`, `/admin/journal`, `/admin/seo`, plus the same desk at 390px wide. At walk time there was no `/admin/orders/[id]`, no reviews screen, and no sign-out control in the desk chrome. **Today on `shop-on-supabase`:** reviews, sign-out, `/admin/orders/[id]` pack slip + print (#58), expired filter + query preserve (#75), refund notes (#73), return confirm (#78), ops Retry/Run now + diagnostics (#72 / #80), desk `error.tsx` (#80), `/admin/email` outbox (#93), and `/admin/returns` queue (#103) shipped.
+Routes that existed and were opened on the walk: `/admin`, `/admin/products` (new, edit, validation, slug clash, stock), `/admin/orders` (list, search, fulfill, cancel), `/admin/operations` (weights, queue shipment, jobs), `/admin/customers` (role change), `/admin/settings`, `/admin/journal`, `/admin/seo`, plus the same desk at 390px wide. At walk time there was no `/admin/orders/[id]`, no reviews screen, and no sign-out control in the desk chrome. **Today on `shop-on-supabase`:** reviews (verified-buyer context #111), sign-out, `/admin/orders/[id]` pack slip + print (#58), expired filter + query preserve (#75), refund notes (#73), return confirm (#78), ops Retry/Run now + diagnostics (#72 / #80), desk `error.tsx` (#80), `/admin/email` outbox (#93), `/admin/returns` queue (#103), `/admin/newsletter` + CSV (#115), and `/admin/inquiries` (#118) shipped.
 
 Effort: **S** is one screen, a label, or a query filter, with no migration. **M** is a new screen or a careful change to an existing RPC. **L** is a new table, a checkout change, or new RLS.
 
