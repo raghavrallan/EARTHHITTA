@@ -179,6 +179,7 @@ async function AdminOrders({
             <option value="placed">Placed</option>
             <option value="fulfilled">Fulfilled</option>
             <option value="cancelled">Cancelled</option>
+            <option value="expired">Expired</option>
           </select>
         </label>
         <label className="font-body text-label-sm uppercase tracking-wider text-primary">
@@ -287,6 +288,13 @@ async function AdminOrders({
                         {showFulfill ? (
                           <form action={fulfillOrderAction}>
                             <input type="hidden" name="orderId" value={order.id} />
+                            <OrdersActionReturnFields
+                              status={status}
+                              query={query}
+                              from={dateWindow?.from}
+                              to={dateWindow?.to}
+                              page={page}
+                            />
                             <ConfirmSubmit
                               label="Fulfill"
                               message={`Mark ${order.full_name}'s order ${shortId} fulfilled?`}
@@ -297,6 +305,13 @@ async function AdminOrders({
                         {showCancel ? (
                           <form action={cancelOrderAction}>
                             <input type="hidden" name="orderId" value={order.id} />
+                            <OrdersActionReturnFields
+                              status={status}
+                              query={query}
+                              from={dateWindow?.from}
+                              to={dateWindow?.to}
+                              page={page}
+                            />
                             <ConfirmSubmit
                               label="Cancel"
                               message={`Cancel ${order.full_name}'s order ${shortId} and return the stock?`}
@@ -314,6 +329,30 @@ async function AdminOrders({
         </DeskTable>
       )}
     </div>
+  );
+}
+
+function OrdersActionReturnFields({
+  status,
+  query,
+  from,
+  to,
+  page,
+}: {
+  status: string;
+  query: string;
+  from?: string;
+  to?: string;
+  page: number;
+}) {
+  return (
+    <>
+      {status ? <input type="hidden" name="status" value={status} /> : null}
+      {query ? <input type="hidden" name="q" value={query} /> : null}
+      {from ? <input type="hidden" name="from" value={from} /> : null}
+      {to ? <input type="hidden" name="to" value={to} /> : null}
+      {page > 1 ? <input type="hidden" name="page" value={String(page)} /> : null}
+    </>
   );
 }
 

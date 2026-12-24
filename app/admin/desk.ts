@@ -68,7 +68,9 @@ export function dashboardRange(params: { from?: string; to?: string }, today: Da
   return { from, to };
 }
 
-const orderStatusSchema = z.enum(["placed", "fulfilled", "cancelled"]);
+const orderStatusSchema = z.enum(["placed", "fulfilled", "cancelled", "expired"]);
+
+export type OrdersDeskStatus = "" | z.infer<typeof orderStatusSchema>;
 
 /** Parse orders desk query params with zod; odd values become clean unset defaults (never throws). */
 export function parseOrdersDeskQuery(input: {
@@ -78,15 +80,14 @@ export function parseOrdersDeskQuery(input: {
   to?: string | null;
 }): {
   q: string;
-  status: "" | "placed" | "fulfilled" | "cancelled";
+  status: OrdersDeskStatus;
   from: string | undefined;
   to: string | undefined;
 } {
   const q = parseDeskSearchQ(input.q);
-  const statusParsed = orderStatusSchema.safeParse(input.status ?? "");
   return {
     q,
-    status: statusParsed.success ? statusParsed.data : "",
+    status: orderStatusParam(input.status ?? undefined),
     from: dayParam(input.from ?? undefined),
     to: dayParam(input.to ?? undefined),
   };
@@ -388,11 +389,9 @@ export function atOrUnderStock<T extends { stock: number }>(products: T[], thres
   return products.filter((product) => isAtOrUnderStock(product.stock, threshold));
 }
 
-export function orderStatusParam(status: string | undefined): "" | "placed" | "fulfilled" | "cancelled" {
-  if (status === "placed" || status === "fulfilled" || status === "cancelled") {
-    return status;
-  }
-  return "";
+export function orderStatusParam(status: string | undefined): OrdersDeskStatus {
+  const parsed = orderStatusSchema.safeParse(status);
+  return parsed.success ? parsed.data : "";
 }
 
 export interface CustomerOrderStats {
@@ -544,8 +543,37 @@ export function shipmentDeskLabel(shipment: DeskShipment | null | undefined): st
   return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
-export function orderActionNotice(path: "/admin/orders", message: string): string {
-  return `${path}?notice=${encodeURIComponent(message)}`;
+/** Build `/admin/orders` redirect with notice plus optional active list filters. */
+export function orderActionNotice(
+  path: "/admin/orders",
+  message: string,
+  query: Record<string, string | undefined> = {},
+): string {
+  const base = withQuery(path, query);
+  const sep = base.includes("?") ? "&" : "?";
+  return `${base}${sep}notice=${encodeURIComponent(message)}`;
+}
+
+/**
+ * Read list filters from a fulfill/cancel form so the post-action redirect
+ * keeps `status`, `q`, `from`, `to`, and `page` (page 1 omitted).
+ */
+export function ordersActionReturnQuery(formData: FormData): Record<string, string | undefined> {
+  const { q, status, from, to } = parseOrdersDeskQuery({
+    q: String(formData.get("q") ?? ""),
+    status: String(formData.get("status") ?? ""),
+    from: String(formData.get("from") ?? ""),
+    to: String(formData.get("to") ?? ""),
+  });
+  const pageRaw = String(formData.get("page") ?? "").trim();
+  const page = Number(pageRaw);
+  return {
+    status: status || undefined,
+    q: q || undefined,
+    from,
+    to,
+    page: Number.isInteger(page) && page > 1 ? String(page) : undefined,
+  };
 }
 
 export function mapOrderActionError(message: string): string {
