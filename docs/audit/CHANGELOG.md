@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-24 (Vercel git.deploymentEnabled Hobby gate)
+
+- `vercel.json` adds `git.deploymentEnabled` minimatch rules so only `main`, `shop-on-supabase`, and `release/*` create Vercel deployments; all other branches (`dev/*`, `tests/*`, `docs/*`, `cursor/*`, …) create 0 deployment records and use 0 of the Hobby 100/24h cap. `ignoreCommand` → `scripts/vercel-ignore.sh` stays as defense-in-depth on allowlisted branches (script-level branch allowlist + docs/tests-only skips still yield `CANCELED`, which previously still counted toward quota when used alone). Documented in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`. Ported from `main` (#84 / `f0c558ce`).
+
 ## 2026-12-24 (Phase 3 PR 3A.5 — admin error boundary + ops diagnostics)
 
 - New `app/admin/error.tsx` desk error boundary names the current admin section, offers Try again (`retry`/`reset`), and links back to `/admin`. Does not show stacks, Postgres text, or PII. Storefront `app/error.tsx` unchanged.

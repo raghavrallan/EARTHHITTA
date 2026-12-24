@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -14,6 +15,7 @@ import { afterEach, test } from "node:test";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const scriptPath = join(repoRoot, "scripts", "vercel-ignore.sh");
+const vercelJsonPath = join(repoRoot, "vercel.json");
 
 /** Vercel ignoreCommand: exit 0 = skip build, exit 1 = build. */
 const SKIP = 0;
@@ -121,6 +123,21 @@ function runIgnore(
 
 /** Allowlisted preview branch so existing SHA/docs checks still run. */
 const ALLOWED_REF = "shop-on-supabase";
+
+test("vercel.json gates deployments with git.deploymentEnabled allowlist", () => {
+  const config = JSON.parse(readFileSync(vercelJsonPath, "utf8")) as {
+    git?: { deploymentEnabled?: Record<string, boolean> };
+    ignoreCommand?: string;
+  };
+  assert.deepEqual(config.git?.deploymentEnabled, {
+    "*": false,
+    "**/*": false,
+    main: true,
+    "shop-on-supabase": true,
+    "release/*": true,
+  });
+  assert.equal(config.ignoreCommand, "bash scripts/vercel-ignore.sh");
+});
 
 test("docs-only range (only .md under docs/) skips the build", () => {
   const cwd = createThrowawayRepo();
