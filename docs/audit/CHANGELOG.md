@@ -1,9 +1,19 @@
 # Changelog
 
+## 2026-12-24 (devops — Vercel branch allowlist)
+
+- `scripts/vercel-ignore.sh` skips preview builds unless `VERCEL_GIT_COMMIT_REF` is `main`, `shop-on-supabase`, or `release/*` (PR/feature branches rely on GitHub Actions CI). Allowlisted previews still skip docs/markdown/tests-only ranges since `VERCEL_GIT_PREVIOUS_SHA`. Production always builds; empty `VERCEL_GIT_COMMIT_REF` fails open to a build. Documented in `DEPLOYMENT_GUIDE.md` and `OPERATIONS.md`.
+
 ## 2026-12-23 (Phase 3 PR 3A.3 — manual refund notes)
 
 - New migration `20261224120000_order_refund_notes.sql`: `order_refund_notes` table (`amount_paise`, `note`, `created_by`, `created_at`) with admin-only select/insert RLS via `is_admin()`; anon/customer denied; no update/delete policies. Local/CI only until owner applies on hosted.
 - `/admin/orders/[id]` shows a newest-first manual refund notes ledger and append form (amount in ₹ + note). `appendOrderRefundNote` requires `requireAdmin()`, validates with zod (amount capped at Postgres `int4` max), inserts via the cookie-session client. UI copy states the ledger is out-of-band and does not trigger a Razorpay refund. `created_by` uses `on delete set null`. `cancel_order` unpaid/paid rules unchanged.
+
+## 2026-12-10 (Shop dispensary layout)
+
+- `/shop` matches the Stitch Shop All Catalog composition: dispensary h1, left Dispensary Filters column, ritual chip row, Batch 04 featured card, pagination when results exist (`1 of 1` with disabled prev/next when a single page; hidden when there are no results), micro-brew pull quote, and inbox newsletter via existing `NewsletterForm` banner / `subscribeToSanctuary`.
+- Merged `origin/shop-on-supabase` (`84be350`) into `design/shop-page` so PR #17 is mergeable and `pull_request` CI can run. Kept both CHANGELOG, BUGS, architecture, workflows, page inventory, issues, and design.md sides.
+- No catalog query, `pageSize`, schema, or commerce logic changes.
 
 ## 2026-12-10 (Collection pages design)
 
@@ -260,6 +270,12 @@
 - Added `docs/design.md`: Stitch project as storefront UI source of truth, business-logic-over-design rule, verified design tokens with code citations, screen-to-route map, and first parity audit (0 of 14 screens → 13 in scope after `/journal` pick). Owner exceptions later recorded; open decisions cleared.
 - Linked `docs/design.md` from `docs/README.md`.
 - Corrected G2 as a false gap: announcement bar is `text-label-sm` (11px / 500 / `0.1em`) in Stitch and live. Dropped false h1/button tracking gaps: live uses `tracking-tight` (`-0.025em`) and `tracking-wider` (`0.05em`), matching Stitch. G1 section padding resolved via #14.
+
+## 2026-12-10 (Ingredients Stitch layout)
+
+- `/ingredients` follows Stitch Our Ingredients (Botanical Library): hero with four-stat row and specimen band, botanical-type filter chips, richer cards from existing botanical fields, six Ritus matrix, dark Clean Alchemy Standard band, and closing CTA to shop and FAQ.
+- No schema, migration, cart, checkout, or auth changes. The h1 and botanical cards stay database rows (seed now includes Living Pharmacopoeia title and Amla from #31). Dosha chips and per-card energetics remain waiting on owner schema. Sections use `py-space-xl` after G1 landed the token. FAQ CTA label is **Ask us**.
+
 
 ## 2026-12-10 (Design G1)
 
