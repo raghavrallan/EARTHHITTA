@@ -3347,7 +3347,6 @@ try {
   const lockB = (lockRows ?? []).find((row) => row.idempotency_key === `${claimPrefix}-lock-b`);
   assert(lockA?.id && lockB?.id, "SKIP LOCKED fixture ids missing.");
 
-  const dbUrl = resolveDbUrl();
   const lockHolder = spawn(
     "psql",
     [dbUrl, "-v", "ON_ERROR_STOP=1", "-q"],
