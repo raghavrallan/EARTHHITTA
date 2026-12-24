@@ -5,16 +5,15 @@ import { formatOrderDate, OrderCard } from "@/components/account/order-card";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { CancelOrderButton } from "@/components/storefront/cancel-order";
 import { Photo } from "@/components/storefront/photo";
-import { orderIsPlaced, paymentLabel, shownPhone } from "@/lib/account";
+import {
+  canCancelAccountOrder,
+  orderStatusLabel,
+  paymentLabel,
+  shownPhone,
+} from "@/lib/account";
 import { requireProfile } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
 import { getAccountOrder, listAccountOrders } from "@/lib/queries/account";
-
-const statusLabel = {
-  placed: "Placed",
-  fulfilled: "Fulfilled",
-  cancelled: "Cancelled",
-} as const;
 
 export default function OrderPage({ params }: { params: Promise<{ id: string }> }) {
   return (
@@ -33,6 +32,7 @@ async function Order({ params }: { params: Promise<{ id: string }> }) {
   }
   const others = orders.filter((row) => row.id !== order.id);
   const lead = order.items[0];
+  const showCancel = canCancelAccountOrder(order, order.shipment);
 
   return (
     <div className="flex flex-col gap-10">
@@ -71,7 +71,7 @@ async function Order({ params }: { params: Promise<{ id: string }> }) {
         <aside className="flex flex-col gap-5">
           <section className="border border-outline-variant/80 bg-surface-low p-5">
             <p className="font-body text-label uppercase text-secondary">
-              {statusLabel[order.status]} · {paymentLabel(order)}
+              {orderStatusLabel(order.status)} · {paymentLabel(order)}
             </p>
             <h2 className="mt-2 font-display text-headline-sm text-primary">{formatOrderDate(order.createdAt)}</h2>
             <p className="mt-2 font-body text-label-sm uppercase text-on-surface-variant">{order.id.slice(0, 8)}</p>
@@ -90,6 +90,19 @@ async function Order({ params }: { params: Promise<{ id: string }> }) {
               {shownPhone(order.phone)}
             </p>
           </section>
+          {order.shipment ? (
+            <section className="border border-outline-variant/80 bg-surface-low p-5">
+              <h2 className="font-display text-headline-sm text-primary">Shipment</h2>
+              <dl className="mt-3 grid grid-cols-2 gap-y-2 font-body text-body">
+                <dt className="text-on-surface-variant">Status</dt>
+                <dd className="text-right capitalize text-on-surface">{order.shipment.status}</dd>
+                <dt className="text-on-surface-variant">Courier</dt>
+                <dd className="text-right text-on-surface">{order.shipment.courier?.trim() || "—"}</dd>
+                <dt className="text-on-surface-variant">Airway bill</dt>
+                <dd className="text-right text-on-surface">{order.shipment.awb?.trim() || "—"}</dd>
+              </dl>
+            </section>
+          ) : null}
           <section className="border border-outline-variant/80 bg-surface-low p-5">
             <h2 className="font-display text-headline-sm text-primary">Amount</h2>
             <dl className="mt-3 grid grid-cols-2 gap-y-2 font-body text-body">
@@ -102,7 +115,7 @@ async function Order({ params }: { params: Promise<{ id: string }> }) {
               <dt className="text-primary">Total</dt>
               <dd className="text-right font-body text-title text-primary">{formatMoney(order.totalCents)}</dd>
             </dl>
-            {orderIsPlaced(order.status) ? (
+            {showCancel ? (
               <div className="mt-5">
                 <CancelOrderButton orderId={order.id} />
               </div>

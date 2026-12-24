@@ -1,0 +1,2025 @@
+# Phase 3 — Major release (ops, email, accounts, discovery, ledger, CMS, readiness)
+
+**Status:** Approved (owner sign-off 2026-12-24) for all thirty-five PRs across seven waves. Spec (docs only). Dev builds each PR against this document. The auditor reviews each PR against it. The test monitor turns the expected-behavior lists into tests. Auditor approval of the spec text is separate from this owner sign-off.
+
+**Base branch:** `shop-on-supabase`
+
+**Release alignment:** Targets `release/v2.0.0` under devops Scheme A (`v1.0.0` live on `main` at `9f0cc1ca` → `v1.1.0` Phase 2 finish + Stitch PRs → `v2.0.0` Phase 3). The owner may optionally relabel Phase 3 as `v3.0.0`. Release-tagging and branch workflow live in [DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md) and [OPERATIONS.md](../OPERATIONS.md)—this phase doc does not redefine them.
+
+**Source of scope:** Deferred Phase 2 / [ADMIN_ROADMAP.md](../audit/ADMIN_ROADMAP.md) items (jobs retry 1.16, expired filter + filter retention 1.11, refund notes 3.3, returns 3.9, transactional email, customer addresses/wishlist/pay-again, shop facets, reviews tighten, newsletter desk, inquiries, stock ledger 3.8, bulk catalog 3.10, discount codes 3.11, settings/CMS editors 2.3 / 3.12, customer detail + notes 2.4 / 3.7, Asia/Kolkata window 1.14, desk phone/a11y 1.12–1.13, security headers, RLS audit, CWV, FEATURE_MAP parity). Current behavior was confirmed against `app/admin/**`, `app/account/**`, `app/api/**`, `lib/**`, `components/storefront/**`, and `supabase/migrations/**` on `shop-on-supabase`.
+
+**Owner ask:** Docs writes `phase-3.md`. Owner signed off 2026-12-24 for all thirty-five PRs, the [Owner decisions](#owner-decisions), and the wave gating below. Each Dev PR branches off `shop-on-supabase` as `dev/p3-<wave><n>-...` (example: `dev/p3-3a1-ops-jobs-retry`).
+
+**Prerequisite:** Phase 2 PR4 ([#58](https://github.com/raghavrallan/EARTHHITTA/pull/58) — `/admin/orders/[id]` pack slip) must land before **3A.1**, **3A.3**, and **3A.4** start (those PRs extend the order-detail page that #58 introduces).
+
+---
+
+## Scope
+
+Phase 3 is exactly **thirty-five** PRs into `shop-on-supabase`, shipped in **seven waves** (`3A`–`3G`, five PRs each) so Dev, auditor, and test monitor work in 5-PR batches:
+
+| Wave | Focus | PRs |
+| --- | --- | --- |
+| **3A** | Ops resilience, jobs, post-ship returns | 3A.1–3A.5 |
+| **3B** | Transactional email pipeline | 3B.1–3B.5 |
+| **3C** | Customer accounts, addresses, self-serve | 3C.1–3C.5 |
+| **3D** | Storefront discovery, search, engagement | 3D.1–3D.5 |
+| **3E** | Inventory ledger, promotions, checkout guardrails | 3E.1–3E.5 |
+| **3F** | Admin CMS, settings, customer desk, reporting | 3F.1–3F.5 |
+| **3G** | Security, performance, a11y, release readiness | 3G.1–3G.5 |
+
+| PR | Branch prefix | Priority | Title |
+| --- | --- | --- | --- |
+| 3A.1 | `dev/p3-3a1-ops-jobs-retry` | P0 | Ops jobs payload link, retry failed, run-now |
+| 3A.2 | `dev/p3-3a2-orders-expired-filter` | P0 | `/admin/orders` expired filter + preserve query on actions |
+| 3A.3 | `dev/p3-3a3-refund-notes` | P0 | Manual refund notes ledger on `/admin/orders/[id]` |
+| 3A.4 | `dev/p3-3a4-mark-order-returned` | P0 | Post-ship `mark_order_returned` + idempotent stock restore |
+| 3A.5 | `dev/p3-3a5-admin-error-diagnostics` | P1 | Admin `error.tsx` + webhook/ops diagnostics strip |
+| 3B.1 | `dev/p3-3b1-email-outbox-schema` | P0 | `email_outbox` schema, RLS & idempotent enqueue |
+| 3B.2 | `dev/p3-3b2-resend-provider` | P0 | Email provider adapter (Resend) + dry-run mode |
+| 3B.3 | `dev/p3-3b3-email-cron` | P0 | `pg_cron` outbox runner + retries |
+| 3B.4 | `dev/p3-3b4-payment-email-hooks` | P1 | Order confirmation, payment-failed & expired email hooks |
+| 3B.5 | `dev/p3-3b5-ship-cancel-return-email` | P1 | Shipping/AWB, cancel & return hooks + admin outbox view |
+| 3C.1 | `dev/p3-3c1-customer-addresses` | P1 | `customer_addresses` table, RLS & `/account` CRUD |
+| 3C.2 | `dev/p3-3c2-checkout-address-picker` | P1 | Checkout saved-address picker |
+| 3C.3 | `dev/p3-3c3-wishlist` | P2 | Wishlist / saved items |
+| 3C.4 | `dev/p3-3c4-return-requests` | P1 | Customer return-request intake + admin queue |
+| 3C.5 | `dev/p3-3c5-pay-again` | P0 | “Pay again” for unpaid/failed `placed` orders before 30-min expiry |
+| 3D.1 | `dev/p3-3d1-shop-facets` | P1 | `/shop` collection facet, in-stock filter & pagination polish |
+| 3D.2 | `dev/p3-3d2-verified-reviews` | P1 | Verified-buyer review tightening + moderation polish |
+| 3D.3 | `dev/p3-3d3-ritual-companions` | P2 | Ritual-pairing recommendations on PDP |
+| 3D.4 | `dev/p3-3d4-newsletter-admin` | P1 | Newsletter admin list, CSV export & unsubscribe |
+| 3D.5 | `dev/p3-3d5-inquiries` | P2 | Contact / apothecary inquiry form + rate limit + admin inbox |
+| 3E.1 | `dev/p3-3e1-stock-ledger` | P0 | Immutable `stock_ledger` wired into all stock movers |
+| 3E.2 | `dev/p3-3e2-bulk-catalog` | P1 | Bulk publish & stock adjust on `/admin/products` |
+| 3E.3 | `dev/p3-3e3-discount-codes` | P0 | `discount_codes` in `quote_amounts` & `place_order` (respect ₹199 min) |
+| 3E.4 | `dev/p3-3e4-promo-desk` | P1 | Admin promo CRUD + usage limits |
+| 3E.5 | `dev/p3-3e5-checkout-promo-ux` | P1 | Cart & checkout stock/promo UX guardrails |
+| 3F.1 | `dev/p3-3f1-settings-copy` | P1 | `store_settings` sanctuary/footer/newsletter copy editors |
+| 3F.2 | `dev/p3-3f2-home-cms` | P1 | Home botanicals, craft steps & editorial CMS editors |
+| 3F.3 | `dev/p3-3f3-customer-detail` | P1 | Customer detail page, orders deep-link & admin-only notes |
+| 3F.4 | `dev/p3-3f4-ist-reporting` | P2 | `Asia/Kolkata` IST reporting window |
+| 3F.5 | `dev/p3-3f5-desk-phone-a11y` | P1 | Desk phone layout, a11y labels & orphan `product-images` cleanup |
+| 3G.1 | `dev/p3-3g1-security-headers` | P0 | Security headers, CSP, redirect & CSRF audit |
+| 3G.2 | `dev/p3-3g2-rls-audit` | P0 | Full RLS & `SECURITY DEFINER` audit + negative DB tests |
+| 3G.3 | `dev/p3-3g3-storefront-a11y` | P1 | Storefront mobile, keyboard & a11y audit |
+| 3G.4 | `dev/p3-3g4-cwv-caching` | P1 | Core Web Vitals, brand icons/favicon, image sizing & caching on Vercel Hobby |
+| 3G.5 | `dev/p3-3g5-docs-parity` | P0 | `FEATURE_MAP.md` & docs/changelog parity for release tag |
+
+Hard constraints for every PR in this phase:
+
+- Do not weaken RLS. Prefer narrow `SECURITY DEFINER` RPCs (fixed `search_path`, `PUBLIC` execute revoked) over broadening table policies.
+- Admin-only mutations stay behind `requireAdmin()` in server actions and `is_admin()` in SQL.
+- Minimum order remains `store_settings.minimum_order_cents` with migration default **19900** paise (₹199). Post-discount order total must still be ≥ **19900** paise (Owner decision 4).
+- Catalog / seed dummy prices stay untouched. No price redesign in Phase 3.
+- Cron continues via Supabase `pg_cron` (Vercel Hobby has no reliable long-running cron). No external email workers.
+- Env var **names** only in docs and code comments—never values or secrets.
+- Separate tables for new domains (`email_outbox`, `order_refund_notes`, `customer_addresses`, `wishlist_items`, `return_requests`, `stock_ledger`, `discount_codes`, `discount_redemptions`, `inquiries`, `customer_notes`)—never overload `profiles` or `orders` (Owner decision 1).
+- Manual refund notes only—**no** Razorpay Refund API (Owner decision 5).
+- Skip Supabase leaked-password protection (Pro feature).
+
+## Explicit non-goals
+
+- No dummy-price or seed-amount changes ([PRICING_FINDINGS.md](../PRICING_FINDINGS.md)).
+- No Supabase leaked-password protection (Pro).
+- Never weaken RLS.
+- No secrets in code, docs, PRs, or chat (env **names** only).
+- Stay on Vercel Hobby + Supabase `pg_cron` (no external email workers, no always-on side services).
+- No Razorpay Refund API integration.
+- Do not stack discount codes; single code per order only.
+
+## Out of scope (not in the 35 PRs)
+
+Anything not listed in the wave tables above stays out of Phase 3, including future pricing redesign, multi-warehouse inventory, and marketplace connectors.
+
+---
+
+## Current behavior anchors (do not guess)
+
+Verified on `shop-on-supabase` at the time this spec was written. Paths marked **(new)** do not exist yet and are created by the named PR. Paths that differ from older roadmap wording are called out.
+
+| Concern | Code today |
+| --- | --- |
+| Ops jobs desk | `app/admin/operations/page.tsx` selects `ops_jobs` as `id, kind, status, attempts, last_error, created_at`—**no `payload`**. No Retry / Run-now UI. |
+| Ops job runner | `lib/ops/jobs.ts` (`bookShipment`, `syncTracking`, `runOpsJobs`, `enqueueShipment`); `app/api/ops/jobs/route.ts` bearer-gates with `JOBS_SECRET` / `CRON_SECRET` and returns raw `error.message` on 5xx today. |
+| `ops_jobs` schema | `supabase/migrations/20261207233000_operations.sql`: `payload jsonb`, `claim_ops_jobs`, admin RLS. |
+| Shiprocket RTO | `lib/ops/jobs.ts` `shipmentStatus`: RTO/return → `shipments.status = 'returned'`; **no** stock restore; no `mark_order_returned` RPC. |
+| Orders desk filter | `orderStatusParam` in `app/admin/desk.ts` allows only `placed` \| `fulfilled` \| `cancelled`; `orderStatusParam("expired")` returns `""` (locked in `tests/features/admin-desk.test.ts`). |
+| Order actions | `fulfillOrderAction` / `cancelOrderAction` live in **`app/admin/actions.ts`** (not `app/admin/orders/actions.ts`). Redirects use `orderActionNotice` / `notice()` from `app/admin/desk.ts` / `actions.ts` and can drop `status` / `q` / `from` / `to` / `page`. |
+| Admin order detail | **No** `app/admin/orders/[id]/page.tsx` on this branch yet—open Phase 2 PR4 [#58](https://github.com/raghavrallan/EARTHHITTA/pull/58). Prerequisite for 3A.1 / 3A.3 / 3A.4. |
+| Refund notes | No `order_refund_notes` table. Late capture on expired orders still logs refund-required in `app/api/razorpay/webhook/route.ts`. |
+| Revenue rule | `isPaidRevenueOrder` in `app/admin/desk.ts`: `payment_status = 'paid'` AND `status <> 'cancelled'`. Does **not** yet exclude returned orders. |
+| Admin errors | Throws under `/admin` fall through to storefront `app/error.tsx`. No `app/admin/error.tsx`. |
+| Transactional email | **No** `email_outbox`, no `lib/email/**`, no `/api/ops/email`. |
+| Expiry cron pattern | `supabase/migrations/20261210050000_schedule_ops_crons.sql`: vault secrets `earthhitta_site_url`, `earthhitta_cron_secret`; jobs hit `/api/ops/jobs`. |
+| Checkout / place | `app/checkout/actions.ts` calls `place_order` RPC then `createRazorpayOrder` (`lib/payments/razorpay.ts`). **No** `lib/commerce/orders.ts`. **No** `app/api/razorpay/order/route.ts`. |
+| Account address | `app/account/profile/page.tsx` shows latest order address snapshot only—no saved-address CRUD. |
+| Wishlist | No `wishlist_items` / `/account/wishlist`. |
+| Return requests | No `return_requests` / `/admin/returns`. |
+| Pay-again | Failed/unpaid `placed` orders wait for expiry; no customer retry control on `app/account/orders/[id]/page.tsx`. |
+| Shop facets | `shopQuery` in `lib/catalog.ts` (`q`, `ritual`, `sort`, `page`); `listCatalog` in `lib/queries/catalog.ts` filters by `collectionSlug` when set (used by `/shop/[slug]`). `/shop` has no collection facet or `in_stock` toggle. |
+| Companions | `listCompanionProducts` in `lib/queries/catalog.ts` ranks same-`collection_id` first, capped at 3—not ritual-first. |
+| Reviews | `submit_review` in `20261206180000_earthhitta.sql` accepts any non-cancelled order (including unpaid/expired); `delete_review` hard-deletes; desk at `app/admin/reviews/page.tsx`. |
+| Newsletter | `newsletter_subscribers` + admin select RLS exist (`20261206180000_earthhitta.sql`); public insert via `app/api/newsletter/route.ts` / `app/actions.ts`. No desk list, no `unsubscribed_at`, no unsubscribe route. |
+| Inquiries | No `inquiries` table / contact form / admin inbox. |
+| Stock | `products.stock` overwritten in place by RPCs / desk saves—no `stock_ledger`. Formulations desk is **`/admin/products`** (`app/admin/products/page.tsx` + `saveProduct` in `app/admin/actions.ts`), not `/admin/catalog`. |
+| Discounts | No `discount_codes` / `discount_redemptions`. `quote_amounts(p_subtotal)` in SQL (`20261206180000_*`, hardened in `20261209180000_*`)—no promo arg. |
+| Settings copy | DB has `sanctuary_*`, `footer_*`, `newsletter_*` on `store_settings` (read by `lib/queries/home.ts` / `lib/queries/frame.ts`). `settingsFormSchema` / `saveSettings` in `lib/validation.ts` + `app/admin/actions.ts` omit those fields; `currency` must stay non-writable. |
+| Home CMS | `botanicals`, `craft_steps`, `editorial_pages` have admin write RLS; no desk UI under `app/admin/content`. |
+| Customers | `app/admin/customers/page.tsx` list only—no `[id]` detail, no `customer_notes`. |
+| Reporting TZ | `dashboardRange` / `windowBounds` / `ordersDateIsoBounds` in `app/admin/desk.ts` bound civil days with `T00:00:00.000Z` / `T23:59:59.999Z` (UTC). Open in [BUGS.md](../BUGS.md) (ADMIN_ROADMAP 1.14). |
+| Security headers | `next.config.ts` and `vercel.json` define **zero** security headers/CSP. `vercel.json` only has `ignoreCommand`. |
+| Favicon / brand icons | `app/favicon.ico` exists (default Next.js “N” icon resource). No `app/icon.svg` / `app/icon.png` / `app/apple-icon.png` yet—**3G.4** replaces them with Earthhitta brand marks. |
+| Rate limit precedent | `check_order_rate_limit` in `20261209200000_idempotency_expiry_rate_limit.sql` (5 / 10 min)—template for inquiry inserts. |
+
+---
+
+## Dependency order (wave gating)
+
+| Gate | Blocks |
+| --- | --- |
+| Phase 2 PR4 [#58](https://github.com/raghavrallan/EARTHHITTA/pull/58) | **3A.1**, **3A.3**, **3A.4** |
+| **3A.4** (`mark_order_returned`) | **3C.4** (return completion wires to that RPC) |
+| **3B.1**–**3B.3** (outbox + provider + cron) | **3B.4**–**3B.5** (hooks + admin view) |
+| **3E.1** (`stock_ledger`) | **3E.2** and any return ledger writes from **3A.4** / **3C.4** that must emit ledger rows (coordinate: 3A.4 may land first with a follow-up ledger wire in 3E.1, or 3E.1 lands before return stock movers—auditor enforces same-txn ledger rows for every stock mover that ships in Phase 3) |
+| **3E.3** (discount SQL) | **3E.4**–**3E.5** (desk + checkout UX) |
+| All new Phase 3 tables/RPCs | **3G.2** runs **last** across them (hard release gate) |
+
+Preferred merge cadence: finish a wave’s P0s before starting the next wave’s commerce-critical P0s when they share tables/RPCs. Parallel waves are allowed when file ownership does not collide (e.g. 3D storefront vs 3F settings) after rebase onto the latest `shop-on-supabase`.
+
+---
+
+## Wave 3A — Ops resilience, jobs & post-ship returns (PRs 1–5)
+
+### PR 3A.1 — Ops jobs payload link, retry failed, run-now
+
+**Branch:** `dev/p3-3a1-ops-jobs-retry`
+
+**Priority:** P0
+
+#### Problem and value
+
+Failed `book_shipment` / `sync_tracking` jobs hide which order failed and cannot be recovered from the desk. Operators need an order deep-link, a safe Retry, and a Run-now trigger.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `app/admin/operations/page.tsx` | Jobs table; today omits `payload` |
+| `app/admin/operations/actions.ts` | Desk mutations (`queueShipment` today) |
+| `lib/ops/jobs.ts` | `runOpsJobs`, `bookShipment`, `enqueueShipment` |
+| `app/api/ops/jobs/route.ts` | Bearer runner |
+| `ops_jobs` | `supabase/migrations/20261207233000_operations.sql` |
+| `app/admin/orders/[id]/page.tsx` | Deep-link target after [#58](https://github.com/raghavrallan/EARTHHITTA/pull/58) |
+
+#### Scope
+
+- Select `payload` jsonb on the ops jobs query; render a link when `payload.orderId` is present → `/admin/orders/[id]`.
+- Admin-only **Retry**: re-queue a failed row (`status = 'queued'`, reset `run_after`); **short-circuit** (no re-book) if a shipment `awb` already exists for that order.
+- Admin-only **Run now**: invoke the job runner via the existing service-role / bearer contract (`CRON_SECRET` / `JOBS_SECRET`).
+- No migration.
+
+#### Acceptance criteria
+
+- [ ] Failed job row shows an order link when `orderId` is in payload.
+- [ ] Retry moves a failed row into the claimable set; Retry skips re-booking when `awb` exists.
+- [ ] Run now claims ≤10 jobs (same batch size as `claim_ops_jobs` / runner today).
+- [ ] Non-admin cannot retry or run-now.
+- [ ] Docs: OPERATIONS / FEATURE_MAP / CHANGELOG as touched; no secrets.
+
+#### Expected behavior (tests)
+
+- Failed job renders order link from payload.
+- Retry moves row to claimable set; retry with existing `awb` does not call Shiprocket book again.
+- Run-now claims ≤10; missing/bad bearer on `/api/ops/jobs` still 401; non-admin desk actions denied.
+
+#### Business rules touched
+
+- Paid-only booking, 5 attempts / 1-min backoff unchanged (`lib/ops/jobs.ts` / `runOpsJobs`).
+
+#### Infra needed
+
+- Existing env **names**: `CRON_SECRET`, `JOBS_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`. No migration. No new env vars.
+
+#### Risk / blast radius
+
+- **High** if Retry double-books Shiprocket without the `awb` guard.
+
+---
+
+### PR 3A.2 — `/admin/orders` expired filter + preserve query on actions
+
+**Branch:** `dev/p3-3a2-orders-expired-filter`
+
+**Priority:** P0
+
+#### Problem and value
+
+Operators cannot isolate `expired` orders, and fulfill/cancel redirects wipe `status` / `q` / `from` / `to` / `page`.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `app/admin/desk.ts` (`orderStatusParam`) | Today rejects `"expired"` |
+| `app/admin/orders/page.tsx` | Filter `<option>` + list query |
+| `app/admin/actions.ts` (`fulfillOrderAction`, `cancelOrderAction`) | Redirects via `orderActionNotice` / `notice()` |
+| `app/admin/orders/export/**` | CSV export status filter (keep in sync) |
+| `tests/features/admin-desk.test.ts` | `orderStatusParam("expired")` currently expects `""` |
+
+#### Scope
+
+- Allow `expired` in `orderStatusParam`, the filter `<option>`, and CSV export.
+- Preserve filter/search/page params across fulfill/cancel redirects.
+
+#### Acceptance criteria
+
+- [ ] `?status=expired` returns only expired orders.
+- [ ] Fulfill/cancel under `?status=placed&q=foo` lands back on a URL that still has those params (plus notice).
+- [ ] Order status transitions themselves unchanged.
+- [ ] Docs: PAGE_INVENTORY / FEATURE_MAP / CHANGELOG as touched.
+
+#### Expected behavior (tests)
+
+- `status=expired` filter helper + list fixture.
+- Fulfill/cancel under `?status=placed&q=foo` preserves query on redirect.
+- Update existing `orderStatusParam("expired")` expectation from `""` to `"expired"`.
+
+#### Business rules touched
+
+- None beyond filter visibility. Transitions stay as live RPCs.
+
+#### Infra needed
+
+- None.
+
+#### Risk / blast radius
+
+- **Low.**
+
+---
+
+### PR 3A.3 — Manual refund notes ledger on `/admin/orders/[id]`
+
+**Branch:** `dev/p3-3a3-refund-notes`
+
+**Priority:** P0
+
+#### Problem and value
+
+Late capture on expired orders logs “refund required” with nowhere on the desk to record out-of-band refunds.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `app/admin/orders/[id]/page.tsx` | After [#58](https://github.com/raghavrallan/EARTHHITTA/pull/58)—append UI |
+| `app/api/razorpay/webhook/route.ts` | Late-capture refund-required path (context only) |
+| New migration | `order_refund_notes` **(new)** |
+
+#### Scope
+
+- Separate `order_refund_notes` table: `id`, `order_id`, `amount_paise`, `note`, `created_by`, `created_at`.
+- Admin-only RLS (select + insert); no public/customer access.
+- Append form on order detail; **no** Razorpay Refund API call.
+- UI copy must not imply Razorpay already refunded.
+
+#### Acceptance criteria
+
+- [ ] Admin can append and read notes on the order detail page.
+- [ ] Anon/customer select & insert denied (`pnpm test:db`).
+- [ ] `cancel_order` still refuses paid orders (regression).
+- [ ] Docs: DATABASE_SCHEMA, BUSINESS_LOGIC, FEATURE_MAP, CHANGELOG; no secrets.
+
+#### Expected behavior (tests)
+
+**test:db:** admin insert/select; anon/customer denied; paid cancel still refused.
+
+**UI:** form appends a row; copy says manual/out-of-band.
+
+#### Business rules touched
+
+- Refunds stay manual/out-of-band; ledger is audit log only (Owner decision 5).
+
+#### Infra needed
+
+- **1 new migration** + RLS. No new env vars.
+
+#### Risk / blast radius
+
+- **Medium** (schema + PII in notes; UI must not imply automated Razorpay refund).
+
+---
+
+### PR 3A.4 — Post-ship `mark_order_returned` + idempotent stock restore
+
+**Branch:** `dev/p3-3a4-mark-order-returned`
+
+**Priority:** P0
+
+#### Problem and value
+
+Shiprocket RTO sets `shipments.status = 'returned'` in `lib/ops/jobs.ts` without restoring stock, and `cancel_order` blocks paid/shipped orders.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `lib/ops/jobs.ts` | RTO → `returned` (no stock restore today) |
+| `app/admin/orders/[id]/page.tsx` | Confirm button after [#58](https://github.com/raghavrallan/EARTHHITTA/pull/58) |
+| New migration | `mark_order_returned` RPC + `orders.returned_at` **(new)** |
+| `app/admin/desk.ts` (`isPaidRevenueOrder`) | Exclude returned from revenue |
+
+#### Scope
+
+- `SECURITY DEFINER` `mark_order_returned(order_id)`: admin-only, fixed `search_path`, `PUBLIC` execute revoked.
+- Requires paid + shipment in `booked` \| `in_transit` \| `delivered` \| `returned`.
+- Sets shipment `returned` and restores `order_items` stock **once** via idempotent guard (`orders.returned_at`).
+- Confirm button on order detail.
+- Returned orders excluded from revenue (`isPaidRevenueOrder` and any SQL aggregates that mirror it).
+
+#### Acceptance criteria
+
+- [ ] First call restores exact `order_items` qty; second call is a no-op.
+- [ ] Unpaid / unshipped rejected; customer denied.
+- [ ] Returned order excluded from revenue figures.
+- [ ] Paid cancel still refused (regression).
+- [ ] Docs: BUSINESS_LOGIC, OPERATIONS, DATABASE_SCHEMA, FEATURE_MAP, CHANGELOG, BUGS if tracked.
+
+#### Expected behavior (tests)
+
+**test:db:** first restore exact qty; second no-op; unpaid/unshipped rejected; customer execute denied; revenue exclusion.
+
+**test:features:** `isPaidRevenueOrder` false for returned (once `returned_at` / status shape is chosen—document in PR).
+
+#### Business rules touched
+
+- Paid cancel still refused; Shiprocket RTO requires **admin confirmation** before restoring stock; returned orders excluded from revenue (Owner decision 5).
+
+#### Infra needed
+
+- **1 new migration** + RPC grants/revokes.
+
+#### Risk / blast radius
+
+- **High** commerce (double stock restore if idempotency guard is missed).
+
+---
+
+### PR 3A.5 — Admin `error.tsx` + webhook/ops diagnostics strip
+
+**Branch:** `dev/p3-3a5-admin-error-diagnostics`
+
+**Priority:** P1
+
+#### Problem and value
+
+Admin throws fall back to storefront `app/error.tsx` copy; ops failures are hard to triage.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `app/admin/error.tsx` | **(new)** desk error boundary |
+| `app/error.tsx` | Storefront—must stay unchanged |
+| `app/admin/operations/page.tsx` | Read-only diagnostics strip |
+| `app/api/razorpay/webhook/route.ts` | 5xx body must stay generic |
+| `app/api/ops/jobs/route.ts` | Today returns `error.message` on 5xx—genericize |
+
+#### Scope
+
+- Admin error boundary naming the desk section + reload control.
+- Read-only diagnostics strip on operations (recent failed job counts/timestamps—**no secrets**).
+- Verify webhook/ops 5xx responses never leak Postgres/internal messages.
+
+#### Acceptance criteria
+
+- [ ] Forced desk error renders admin boundary; storefront `app/error.tsx` unchanged.
+- [ ] Webhook/ops 5xx body stays generic.
+- [ ] Docs: PAGE_INVENTORY / CHANGELOG as touched.
+
+#### Expected behavior (tests)
+
+- Forced desk error → admin boundary copy.
+- Storefront error path regression.
+- Webhook/ops 5xx body has no raw DB/`error.message` leak.
+
+#### Business rules touched
+
+- None.
+
+#### Infra needed
+
+- None.
+
+#### Risk / blast radius
+
+- **Low.**
+
+---
+
+## Wave 3B — Transactional email pipeline (PRs 6–10)
+
+### PR 3B.1 — `email_outbox` schema, RLS & idempotent enqueue
+
+**Branch:** `dev/p3-3b1-email-outbox-schema`
+
+**Priority:** P0
+
+#### Problem and value
+
+No transactional email table or enqueue path exists.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| New migration | `email_outbox` + enqueue RPC **(new)** |
+| `lib/email/outbox.ts` | **(new)** typed enqueue helper |
+
+#### Scope
+
+- Table: `email_outbox(id, template, to_email, order_id, payload, status, attempts, idempotency_key unique, last_error, run_after, created_at)`.
+- RLS: admin-select only; no anon/customer insert/select.
+- `SECURITY DEFINER` service-role-only enqueue returning existing id on duplicate `idempotency_key`.
+- No hooks wired yet (3B.4 / 3B.5).
+
+#### Acceptance criteria
+
+- [ ] Duplicate key returns existing row without extra insert.
+- [ ] Anon/customer select & insert denied; admin can select.
+- [ ] Docs: DATABASE_SCHEMA, FEATURE_MAP, CHANGELOG.
+
+#### Expected behavior (tests)
+
+**test:db:** duplicate idempotency; RLS denials; admin select.
+
+#### Business rules touched
+
+- None yet (pipeline only).
+
+#### Infra needed
+
+- **1 new migration** + RLS + grants.
+
+#### Risk / blast radius
+
+- **Medium.**
+
+---
+
+### PR 3B.2 — Email provider adapter (Resend) + dry-run mode
+
+**Branch:** `dev/p3-3b2-resend-provider`
+
+**Priority:** P0
+
+#### Problem and value
+
+Previews and local runs must never send real customer emails.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `lib/email/provider.ts` | **(new)** Resend adapter |
+| `lib/email/templates.ts` | **(new)** template bodies |
+| `lib/email/outbox.ts` | `sendOutboxRow` (from 3B.1) |
+
+#### Scope
+
+- Resend provider adapter + `sendOutboxRow`.
+- When `RESEND_API_KEY` is unset **or** `EMAIL_DRY_RUN=true` (default `true` on previews), mark `sent` without HTTP and log template+id only (**no PII/secrets**).
+- Env **names** only: `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DRY_RUN` (Owner decision 3).
+
+#### Acceptance criteria
+
+- [ ] Dry-run advances `queued` → `sent` with zero HTTP calls.
+- [ ] Live mode invokes provider once and records `last_error` on failure.
+- [ ] Logs never include secrets or full bodies.
+- [ ] Docs: OPERATIONS / SUPABASE_CONFIGURATION env **names** only; CHANGELOG.
+
+#### Expected behavior (tests)
+
+- Dry-run: no HTTP; status `sent`.
+- Live failure: `last_error` set; attempts incremented by runner contract (shared with 3B.3).
+
+#### Business rules touched
+
+- Never log secrets or full email bodies.
+
+#### Infra needed
+
+- Env var **names**: `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DRY_RUN`. Resend on Vercel Hobby (Owner decision 3).
+
+#### Risk / blast radius
+
+- **Medium.**
+
+---
+
+### PR 3B.3 — `pg_cron` outbox runner + retries
+
+**Branch:** `dev/p3-3b3-email-cron`
+
+**Priority:** P0
+
+#### Problem and value
+
+Scheduled delivery on Vercel Hobby without an external worker.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `app/api/ops/email/route.ts` | **(new)** bearer runner |
+| New migration | Schedule mirroring `20261210050000_schedule_ops_crons.sql` **(new)** |
+| `lib/email/**` | Claim + send |
+
+#### Scope
+
+- Bearer-protected `GET`/`POST /api/ops/email` (`CRON_SECRET`).
+- Atomic `FOR UPDATE SKIP LOCKED` claim (batch ≤10).
+- Retry ≤5 with backoff matching `ops_jobs`.
+- `pg_cron` job `earthhitta-email-outbox` every minute using existing vault secret **names** (`earthhitta_site_url`, `earthhitta_cron_secret`).
+
+#### Acceptance criteria
+
+- [ ] Missing/bad bearer returns 401.
+- [ ] Concurrent claims do not double-send.
+- [ ] 5th failure marks `failed`.
+- [ ] Docs: OPERATIONS, CHANGELOG; vault secret **names** only.
+
+#### Expected behavior (tests)
+
+- 401 without bearer; concurrent claim exclusivity; failure → `failed` after 5.
+
+#### Business rules touched
+
+- Matches `ops_jobs` retry/backoff model.
+
+#### Infra needed
+
+- **1 new migration** (`pg_cron`); reuses `CRON_SECRET` and vault secret **names**. Keep batch ≤10 for Vercel Hobby timeout.
+
+#### Risk / blast radius
+
+- **Medium.**
+
+---
+
+### PR 3B.4 — Order confirmation, payment-failed & expired email hooks
+
+**Branch:** `dev/p3-3b4-payment-email-hooks`
+
+**Priority:** P1
+
+#### Problem and value
+
+Buyers get zero notice when payment succeeds, fails, or an unpaid order expires.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `app/api/razorpay/webhook/route.ts` | `payment.captured` / `payment.failed` |
+| `app/checkout/actions.ts` | Place / fail paths (context) |
+| `expire_stale_orders` | Caller + migration chain (`20261209200000_*`, `20261217100000_*`, …) |
+| `lib/email/outbox.ts` | Enqueue |
+
+#### Scope
+
+- Enqueue `order:{id}:confirmation` on `payment.captured`, `order:{id}:failed` on `payment.failed`, `order:{id}:expired` on expiry.
+- Best-effort enqueue so email errors **never** break webhook/expiry transactions (webhook must still 200-ack on payment success path).
+
+#### Acceptance criteria
+
+- [ ] Duplicate capture webhook enqueues 1 confirmation.
+- [ ] Double expiry run enqueues 1 expired email.
+- [ ] Unpaid `place_order` sends nothing.
+- [ ] Paid orders never receive expired mail.
+- [ ] Docs: APPLICATION_WORKFLOWS, OPERATIONS, FEATURE_MAP, CHANGELOG.
+
+#### Expected behavior (tests)
+
+- Idempotent confirmation / expired keys; no mail on unpaid place; webhook still acks when enqueue fails.
+
+#### Business rules touched
+
+- Paid orders never receive expired mail.
+
+#### Infra needed
+
+- Builds on **3B.1**–**3B.3**. No new env vars.
+
+#### Risk / blast radius
+
+- **Medium** (must not break payment webhook 200 ack).
+
+---
+
+### PR 3B.5 — Shipping/AWB, cancel & return hooks + admin outbox view
+
+**Branch:** `dev/p3-3b5-ship-cancel-return-email`
+
+**Priority:** P1
+
+#### Problem and value
+
+Customers do not receive AWB/cancel/return updates and admins cannot inspect delivery failures.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `lib/ops/jobs.ts` (`bookShipment`) | AWB booked enqueue |
+| Cancel / return handlers | `cancel_order` callers; `mark_order_returned` (3A.4) |
+| `app/admin/email/page.tsx` **(new)** or section in `app/admin/operations/page.tsx` | Outbox table |
+| `app/admin/desk-chrome.tsx` | Nav link if new page |
+
+#### Scope
+
+- Enqueue on AWB booked, order cancelled, order returned.
+- Admin outbox table with status filter and admin-only resend (new row / new idempotency key).
+- Return notice only **after** `mark_order_returned` succeeds.
+
+#### Acceptance criteria
+
+- [ ] AWB booked enqueues tracking mail.
+- [ ] Return mail fires only after `mark_order_returned` succeeds.
+- [ ] Non-admin blocked from outbox view / resend.
+- [ ] Docs: PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
+
+#### Expected behavior (tests)
+
+- AWB → tracking enqueue; return path gated on 3A.4; non-admin denied.
+
+#### Business rules touched
+
+- Return notice only post-`mark_order_returned` (Owner decision 5).
+
+#### Infra needed
+
+- None beyond **3B.1**–**3B.3**.
+
+#### Risk / blast radius
+
+- **Low** (PII email list strictly admin-only).
+
+---
+
+## Wave 3C — Customer accounts, saved addresses & self-serve (PRs 11–15)
+
+### PR 3C.1 — `customer_addresses` table, RLS & `/account` CRUD
+
+**Branch:** `dev/p3-3c1-customer-addresses`
+
+**Priority:** P1
+
+#### Problem and value
+
+`app/account/profile/page.tsx` only shows the latest order’s address snapshot and cannot save/edit addresses.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| New migration | `customer_addresses` **(new)** |
+| `app/account/addresses/page.tsx` **(new)** (or extend `/account/profile`) | CRUD UI |
+| `lib/validation.ts` | Address / phone validation |
+
+#### Scope
+
+- `customer_addresses(user_id, label, full_name, line1, city, region, postal_code, country, phone, is_default)`.
+- Owner-only CRUD RLS; single default per user.
+- Phone ≥10 digits (matches checkout / Shiprocket).
+- Separate table—never on `profiles` (Owner decision 1).
+
+#### Acceptance criteria
+
+- [ ] Owner create/edit/delete/set-default works.
+- [ ] Another signed-in user sees 0 rows and cannot mutate.
+- [ ] Phone &lt;10 digits rejected.
+- [ ] Docs: DATABASE_SCHEMA, PAGE_INVENTORY, APPLICATION_WORKFLOWS, FEATURE_MAP, CHANGELOG.
+
+#### Expected behavior (tests)
+
+**test:db:** owner CRUD; other-user empty/denied; phone validation.
+
+#### Business rules touched
+
+- Phone ≥10 digits; separate table (Owner decision 1).
+
+#### Infra needed
+
+- **1 new migration** + RLS.
+
+#### Risk / blast radius
+
+- **Low.**
+
+---
+
+### PR 3C.2 — Checkout saved-address picker
+
+**Branch:** `dev/p3-3c2-checkout-address-picker`
+
+**Priority:** P1
+
+#### Problem and value
+
+Returning buyers retype full address every checkout.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `components/storefront/checkout-form.tsx` | Form UI |
+| `app/checkout/page.tsx` | Load saved addresses |
+| `app/checkout/actions.ts` | Still submits plain-text snapshot into `place_order` |
+
+#### Scope
+
+- Picker prefills form from `customer_addresses` (auto-selects default).
+- Still submits plain-text snapshot into `place_order` (**no FK** on `orders`).
+- Coordinate with current storefront styling; open Stitch PRs as they merge (Owner decision 2).
+
+#### Acceptance criteria
+
+- [ ] Selecting saved address populates inputs.
+- [ ] Editing before submit sends edited snapshot.
+- [ ] `place_order` validation unchanged (₹199 min, stock reservation).
+- [ ] Docs: APPLICATION_WORKFLOWS, FEATURE_MAP, CHANGELOG.
+
+#### Expected behavior (tests)
+
+- Prefill / edit-before-submit; validation regressions unchanged.
+
+#### Business rules touched
+
+- Min order ₹199 (`19900`) and stock reservation unchanged.
+
+#### Infra needed
+
+- None beyond **3C.1**.
+
+#### Risk / blast radius
+
+- **Low.**
+
+---
+
+### PR 3C.3 — Wishlist / saved items
+
+**Branch:** `dev/p3-3c3-wishlist`
+
+**Priority:** P2
+
+#### Problem and value
+
+No save-for-later outside the active cart.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| New migration | `wishlist_items` **(new)** |
+| `app/account/wishlist/page.tsx` | **(new)** |
+| `components/storefront/product-detail.tsx` | Toggle |
+| `app/shop/page.tsx` | Optional heart on cards |
+
+#### Scope
+
+- `wishlist_items(user_id, product_id)` unique; owner-only RLS.
+- Toggle heart on PDP/shop; `/account/wishlist` with add-to-bag.
+- Unpublished products hidden on read.
+- Wishlist **never** reserves stock.
+
+#### Acceptance criteria
+
+- [ ] Owner add/remove works; other users denied.
+- [ ] Unpublished item excluded; stock unchanged on wishlist.
+- [ ] Docs: PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
+
+#### Expected behavior (tests)
+
+- Owner add/remove; other-user denied; unpublished excluded; stock unchanged.
+
+#### Business rules touched
+
+- Wishlist never reserves stock.
+
+#### Infra needed
+
+- **1 new migration** + RLS.
+
+#### Risk / blast radius
+
+- **Low.**
+
+---
+
+### PR 3C.4 — Customer return-request intake + admin queue
+
+**Branch:** `dev/p3-3c4-return-requests`
+
+**Priority:** P1
+
+#### Problem and value
+
+Customers have no self-serve way to request a return.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| New migration | `return_requests` **(new)** |
+| `app/account/orders/[id]/page.tsx` | Intake UI |
+| `app/admin/returns/page.tsx` | **(new)** queue |
+| `app/admin/desk-chrome.tsx` | Nav |
+| `mark_order_returned` | From **3A.4** |
+
+#### Scope
+
+- `return_requests(order_id, user_id, reason, status open\|approved\|rejected\|completed, created_at)`.
+- Customer inserts only for own `paid` + `delivered` orders within **7 days** of delivery; max 1 open request per order.
+- Admin queue to approve/reject/complete; completion wires to `mark_order_returned` (**3A.4**).
+- Stock restored only on admin-confirmed `mark_order_returned`.
+
+#### Acceptance criteria
+
+- [ ] Unpaid / expired / undelivered / &gt;7d / other-user order rejected.
+- [ ] Duplicate open request rejected.
+- [ ] Admin approve/complete calls `mark_order_returned` once.
+- [ ] Docs: BUSINESS_LOGIC, PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
+
+#### Expected behavior (tests)
+
+**test:db:** eligibility matrix; duplicate open; complete → RPC once.
+
+#### Business rules touched
+
+- 7-day delivered window; stock restore only via **3A.4** (Owner decision 5).
+
+#### Infra needed
+
+- **1 new migration** + RLS. Depends on **3A.4**.
+
+#### Risk / blast radius
+
+- **Medium.**
+
+---
+
+### PR 3C.5 — “Pay again” for unpaid/failed `placed` orders before 30-min expiry
+
+**Branch:** `dev/p3-3c5-pay-again`
+
+**Priority:** P0
+
+#### Problem and value
+
+Failed payments stay `placed` for 30 min with no way for the customer to retry payment without abandoning stock.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `app/account/orders/[id]/page.tsx` | “Pay again” control |
+| `app/checkout/actions.ts` / `lib/payments/razorpay.ts` | Reuse create / stamp paths |
+| Resume route `app/api/razorpay/order/route.ts` | **(new)** only if a dedicated route is clearer than extending checkout actions—prefer extending existing checkout/Razorpay helpers when possible |
+| `lib/queries/account.ts` | Order fields (`razorpay_order_id`, payment/status) |
+
+#### Scope
+
+- Show “Pay again” on own `placed` + `unpaid`\|`failed` order with `expired_at is null` and age &lt;30m.
+- Reuse existing unpaid `razorpay_order_id` when present under the 30-min expiry window (via service client)—Owner decision 6.
+- Zero extra stock decrement.
+- Guard double-click so a second Razorpay order is not created when one already exists.
+
+#### Acceptance criteria
+
+- [ ] Expired or ≥30m order refused; paid order hides button.
+- [ ] Stock count unchanged on retry.
+- [ ] Race with expiry still hits webhook refund-required path.
+- [ ] Docs: APPLICATION_WORKFLOWS, BUSINESS_LOGIC, FEATURE_MAP, CHANGELOG.
+
+#### Expected behavior (tests)
+
+- Eligibility matrix; stock unchanged; reuse existing `razorpay_order_id`; race with expiry.
+
+#### Business rules touched
+
+- ₹199 min and stock already enforced on original `place_order`.
+
+#### Infra needed
+
+- Existing Razorpay env var **names** only. No new secrets.
+
+#### Risk / blast radius
+
+- **High** commerce (avoid duplicate Razorpay orders on double-click).
+
+---
+
+## Wave 3D — Storefront discovery, search & engagement (PRs 16–20)
+
+### PR 3D.1 — `/shop` collection facet, in-stock filter & pagination polish
+
+**Branch:** `dev/p3-3d1-shop-facets`
+
+**Priority:** P1
+
+#### Problem and value
+
+`/shop` supports `q`, `ritual`, `sort`, but collection filtering only works on `/shop/[slug]` and there is no in-stock filter.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `app/shop/page.tsx` | Facets UI |
+| `lib/catalog.ts` (`shopQuery`) | Param parsing |
+| `lib/queries/catalog.ts` (`listCatalog`) | Query |
+| `tests/features/shop-search.test.ts` | Helpers |
+| Open Stitch [#17](https://github.com/raghavrallan/EARTHHITTA/pull/17) | Coordinate as it merges (Owner decision 2) |
+
+#### Scope
+
+- Add collection facet + `in_stock` toggle on `/shop`.
+- Preserve all active params in pagination links; clear empty-state reset.
+- Published-only via RLS + query; no pricing changes.
+
+#### Acceptance criteria
+
+- [ ] Unknown ritual/sort/collection fall back cleanly; wildcard chars stay stripped.
+- [ ] Pagination preserves facets; unpublished products never appear.
+- [ ] Docs: PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
+
+#### Expected behavior (tests)
+
+- Facet fallbacks; pagination param preservation; unpublished never listed.
+
+#### Business rules touched
+
+- Published-only; no pricing changes.
+
+#### Infra needed
+
+- None.
+
+#### Risk / blast radius
+
+- **Low.**
+
+---
+
+### PR 3D.2 — Verified-buyer review tightening + moderation polish
+
+**Branch:** `dev/p3-3d2-verified-reviews`
+
+**Priority:** P1
+
+#### Problem and value
+
+`submit_review` (`20261206180000_*`) accepts any non-cancelled order (including unpaid/expired); desk shows minimal order context.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| New migration | Replace `submit_review` / update `list_reviews` **(new)** |
+| `app/admin/reviews/page.tsx` | Order/payment context |
+| `components/storefront/product-detail.tsx` | Review form / verified flag |
+| `delete_review` | Keep hard delete (Owner decision / Phase 1) |
+
+#### Scope
+
+- Tighten `submit_review` to `payment_status = 'paid'` only (Owner decision 6).
+- Expose verified-buyer flag in `list_reviews`.
+- Show order/payment context on `/admin/reviews`.
+- Keep `delete_review` hard-delete; never weaken RLS.
+
+#### Acceptance criteria
+
+- [ ] Unpaid/expired buyer rejected; paid buyer succeeds once per product.
+- [ ] Deleted review excluded from public averages.
+- [ ] Docs: BUSINESS_LOGIC, FEATURE_MAP, CHANGELOG, DATABASE_SCHEMA.
+
+#### Expected behavior (tests)
+
+**test:db:** unpaid/expired rejected; paid once; delete excludes from averages.
+
+#### Business rules touched
+
+- 1 review per user per product; paid-only; hard delete (Owner decision 6).
+
+#### Infra needed
+
+- **1 new migration** (replace functions; never edit old migration files).
+
+#### Risk / blast radius
+
+- **Medium.**
+
+---
+
+### PR 3D.3 — Ritual-pairing recommendations on PDP
+
+**Branch:** `dev/p3-3d3-ritual-companions`
+
+**Priority:** P2
+
+#### Problem and value
+
+`listCompanionProducts` (`lib/queries/catalog.ts`) only picks same-collection top-3 instead of matching ritual pairings.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `lib/queries/catalog.ts` | Ranking |
+| `components/storefront/product-detail.tsx` | Render |
+| Open Stitch [#21](https://github.com/raghavrallan/EARTHHITTA/pull/21) | Coordinate as it merges (Owner decision 2) |
+
+#### Scope
+
+- Rank same-`ritual` published products first, then same collection, capped at 3, excluding self.
+
+#### Acceptance criteria
+
+- [ ] Always ≤3 published items; never includes current product.
+- [ ] Ritual matches rank ahead of fallback collection items.
+- [ ] Docs: FEATURE_MAP, CHANGELOG.
+
+#### Expected behavior (tests)
+
+- Cap 3; exclude self; ritual-before-collection ordering.
+
+#### Business rules touched
+
+- Published-only.
+
+#### Infra needed
+
+- None.
+
+#### Risk / blast radius
+
+- **Low.**
+
+---
+
+### PR 3D.4 — Newsletter admin list, CSV export & unsubscribe
+
+**Branch:** `dev/p3-3d4-newsletter-admin`
+
+**Priority:** P1
+
+#### Problem and value
+
+`newsletter_subscribers` has admin select RLS (ADMIN_ROADMAP 3.6) but no desk view and no unsubscribe path.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| New migration | `unsubscribed_at` **(new)** |
+| `app/admin/newsletter/page.tsx` | **(new)** list + CSV |
+| `app/api/newsletter/unsubscribe/route.ts` | **(new)** signed-token |
+| `app/admin/desk-chrome.tsx` | Nav |
+| `app/api/newsletter/route.ts` / `app/actions.ts` | Preserve duplicate “already joined” |
+
+#### Scope
+
+- `/admin/newsletter` list + admin-only CSV export (`requireAdmin()` on PII export).
+- Signed-token unsubscribe route setting `unsubscribed_at`.
+- Preserve duplicate subscribe behavior without weakening insert RLS.
+- Lowercased unique email unchanged.
+
+#### Acceptance criteria
+
+- [ ] Non-admin blocked from list/CSV.
+- [ ] Valid signed token unsubscribes; tampered token returns 400.
+- [ ] Duplicate subscribe behaves cleanly.
+- [ ] Docs: PAGE_INVENTORY, AUTH, FEATURE_MAP, CHANGELOG; env **names** only.
+
+#### Expected behavior (tests)
+
+- Non-admin denied; token happy/tamper paths; duplicate subscribe.
+
+#### Business rules touched
+
+- Lowercased unique email; `requireAdmin()` on PII export.
+
+#### Infra needed
+
+- **1 new migration**; env **names** `NEXT_PUBLIC_SITE_URL` + a signing-secret env **name** (document the chosen name in the PR—never a value).
+
+#### Risk / blast radius
+
+- **Low.**
+
+---
+
+### PR 3D.5 — Contact / apothecary inquiry form + rate limit + admin inbox
+
+**Branch:** `dev/p3-3d5-inquiries`
+
+**Priority:** P2
+
+#### Problem and value
+
+No structured customer support/inquiry intake.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| New migration | `inquiries` + rate-limit pattern **(new)** |
+| `app/contact/page.tsx` **(new)** (or `/inquire`) | Public form |
+| `app/admin/inquiries/page.tsx` | **(new)** inbox |
+| `app/admin/desk-chrome.tsx` | Nav |
+| Optional | Outbox ack email via **3B** |
+
+#### Scope
+
+- `inquiries(id, name, email, order_number, message, status open\|resolved, created_at)`.
+- Rate-limited public insert (follow `place_order` / `check_order_rate_limit` precedent in `20261209200000_*`).
+- Admin inbox to view/resolve; optional outbox ack email.
+- Anon/customer cannot select `inquiries`.
+
+#### Acceptance criteria
+
+- [ ] Valid submit inserts; over-limit rejected.
+- [ ] Anon/customer cannot select; admin reads and marks resolved.
+- [ ] Docs: PAGE_INVENTORY, DATABASE_SCHEMA, FEATURE_MAP, CHANGELOG.
+
+#### Expected behavior (tests)
+
+- Insert OK; rate-limit reject; RLS denials; admin resolve.
+
+#### Business rules touched
+
+- None beyond spam protection.
+
+#### Infra needed
+
+- **1 new migration** + RLS.
+
+#### Risk / blast radius
+
+- **Medium** (spam if rate limit missing).
+
+---
+
+## Wave 3E — Inventory ledger, promotions & checkout guardrails (PRs 21–25)
+
+### PR 3E.1 — Immutable `stock_ledger` wired into all stock movers
+
+**Branch:** `dev/p3-3e1-stock-ledger`
+
+**Priority:** P0
+
+#### Problem and value
+
+`products.stock` is overwritten in place with zero audit trail (ADMIN_ROADMAP 3.8).
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| New migration | `stock_ledger` + updates to `place_order`, `cancel_order`, `expire_stale_orders`, `mark_order_returned` **(new)** |
+| `app/admin/actions.ts` (`saveProduct`) | Admin stock save → ledger `adjust` |
+| `app/admin/products/page.tsx` | Formulations desk (roadmap “catalog”) |
+
+#### Scope
+
+- Append-only `stock_ledger(id, product_id, delta, reason, order_id, actor, created_at)` with `reason in ('place','cancel','expire','return','adjust','bulk')`.
+- Written atomically inside each RPC and admin stock save.
+- Service-role / definer write only; admin-select RLS.
+- Direct client insert/update/delete denied.
+
+#### Acceptance criteria
+
+- [ ] Every place/cancel/expire/return/adjust inserts exact delta row in same txn.
+- [ ] Direct client insert/update/delete denied.
+- [ ] Docs: DATABASE_SCHEMA, BUSINESS_LOGIC, OPERATIONS, FEATURE_MAP, CHANGELOG.
+
+#### Expected behavior (tests)
+
+**test:db (`pnpm test:db`):** each mover writes exact delta; client writes denied.
+
+#### Business rules touched
+
+- Stock transitions remain atomic.
+
+#### Infra needed
+
+- **1 new migration** + updated RPCs (new file; never edit old migrations).
+
+#### Risk / blast radius
+
+- **High** commerce.
+
+---
+
+### PR 3E.2 — Bulk publish & stock adjust on `/admin/products`
+
+**Branch:** `dev/p3-3e2-bulk-catalog`
+
+**Priority:** P1
+
+#### Problem and value
+
+Formulations desk only edits one product at a time (ADMIN_ROADMAP 3.10).
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `app/admin/products/page.tsx` | Multi-select UI (not `app/admin/catalog/`) |
+| `app/admin/actions.ts` | Bulk actions + existing zod validation |
+
+#### Scope
+
+- Multi-select publish/archive and bulk stock set with confirmation listing affected product names.
+- Every stock delta writes `stock_ledger` with `reason = 'bulk'`.
+- Stock ≥0; FK archive-on-delete preserved.
+
+#### Acceptance criteria
+
+- [ ] Bulk archive/publish updates selected rows only.
+- [ ] Negative stock rejected; ledger rows written; non-admin denied.
+- [ ] Docs: PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
+
+#### Expected behavior (tests)
+
+- Bulk update selected only; negative rejected; ledger rows; non-admin denied.
+
+#### Business rules touched
+
+- Stock ≥0; archive-on-delete preserved.
+
+#### Infra needed
+
+- Depends on **3E.1**.
+
+#### Risk / blast radius
+
+- **Medium.**
+
+---
+
+### PR 3E.3 — `discount_codes` in `quote_amounts` & `place_order` (respect ₹199 min)
+
+**Branch:** `dev/p3-3e3-discount-codes`
+
+**Priority:** P0
+
+#### Problem and value
+
+No coupon/promo support, and any discount must be computed in SQL so totals match Razorpay (ADMIN_ROADMAP 3.11).
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| New migration | `discount_codes`, `discount_redemptions`, updated `quote_amounts` & `place_order` **(new)** |
+| `app/checkout/actions.ts` | Pass code into RPC / surface errors |
+| `lib/payments/razorpay.ts` | Amount must match SQL total |
+
+#### Scope
+
+- SQL-enforced fixed/percent codes with active window, `max_uses`, `per_user_limit`, and min subtotal.
+- Single code per order (**no stacking**).
+- Atomic usage increment inside `place_order`.
+- Post-discount order total must remain ≥ **19900** paise (Owner decision 4).
+- Never edit catalog dummy prices.
+- RLS: admin write; no public listing of codes.
+
+#### Acceptance criteria
+
+- [ ] Invalid/expired/exhausted/per-user-exceeded code rejected.
+- [ ] Discount applied server-side matches Razorpay amount.
+- [ ] Post-discount total &lt; `19900` rejected; client cannot forge discount.
+- [ ] Docs: BUSINESS_LOGIC, DATABASE_SCHEMA, FEATURE_MAP, CHANGELOG.
+
+#### Expected behavior (tests)
+
+**test:db:** rejection matrix; SQL total = Razorpay amount; forge attempts fail; min total enforced.
+
+#### Business rules touched
+
+- Dummy prices untouched; post-discount total ≥ `19900`; single code, no stacking (Owner decision 4).
+
+#### Infra needed
+
+- **1 new migration** + RLS.
+
+#### Risk / blast radius
+
+- **High** commerce.
+
+---
+
+### PR 3E.4 — Admin promo CRUD + usage limits
+
+**Branch:** `dev/p3-3e4-promo-desk`
+
+**Priority:** P1
+
+#### Problem and value
+
+Operators need to create/disable promo codes without SQL.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `app/admin/promos/page.tsx` | **(new)** |
+| `app/admin/promos/actions.ts` | **(new)** (or `app/admin/actions.ts` if desk pattern prefers a single actions module) |
+| `app/admin/desk-chrome.tsx` | Nav |
+
+#### Scope
+
+- `/admin/promos` create/edit/toggle active for `discount_codes` (code, type, value, max_uses, per_user_limit, starts_at/ends_at, min_subtotal_paise) + live redemption count.
+
+#### Acceptance criteria
+
+- [ ] Admin CRUD works; duplicate code rejected cleanly; non-admin denied.
+- [ ] Docs: PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
+
+#### Expected behavior (tests)
+
+- Admin CRUD; duplicate rejected; non-admin denied.
+
+#### Business rules touched
+
+- Same as **3E.3**.
+
+#### Infra needed
+
+- Depends on **3E.3**.
+
+#### Risk / blast radius
+
+- **Low.**
+
+---
+
+### PR 3E.5 — Cart & checkout stock/promo UX guardrails
+
+**Branch:** `dev/p3-3e5-checkout-promo-ux`
+
+**Priority:** P1
+
+#### Problem and value
+
+Cart/checkout can surprise buyers at submit when stock, min-order, or promo validation fails.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `components/storefront/checkout-form.tsx` | Promo input + submit gate |
+| `app/cart/page.tsx` / `components/storefront/cart-editor.tsx` | Stock / qty surfacing |
+| `lib/validation.ts` | Client messages aligned with SQL |
+| `quote_amounts` / `place_order` | Live quote (from **3E.3**) |
+
+#### Scope
+
+- Promo code input calling live `quote_amounts` (post-**3E.3** signature).
+- Disable place button below ₹199 min with SQL-matching message.
+- Surface unpublished/low-stock line errors before Razorpay opens; no silent quantity truncation.
+- Qty 1–10 and ₹199 min unchanged.
+
+#### Acceptance criteria
+
+- [ ] Below-min disables submit; valid code updates live quote.
+- [ ] Bad code shows inline error without losing form state.
+- [ ] Out-of-stock line blocks Razorpay init.
+- [ ] Docs: APPLICATION_WORKFLOWS, FEATURE_MAP, CHANGELOG.
+
+#### Expected behavior (tests)
+
+- Below-min disable; live quote; bad code inline; OOS blocks Razorpay.
+
+#### Business rules touched
+
+- Qty 1–10 and ₹199 min unchanged.
+
+#### Infra needed
+
+- Depends on **3E.3**.
+
+#### Risk / blast radius
+
+- **Low.**
+
+---
+
+## Wave 3F — Admin CMS, settings, customer desk & reporting (PRs 26–30)
+
+### PR 3F.1 — `store_settings` sanctuary/footer/newsletter copy editors
+
+**Branch:** `dev/p3-3f1-settings-copy`
+
+**Priority:** P1
+
+#### Problem and value
+
+`store_settings` already has `sanctuary_*`, `footer_*`, `newsletter_*` columns (`20261206180000_*`) read by `lib/queries/home.ts` and `lib/queries/frame.ts`, but `/admin/settings` omits them (ADMIN_ROADMAP 2.3).
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `app/admin/settings/page.tsx` | Form fields |
+| `app/admin/actions.ts` (`saveSettings`) | Persist (not a separate `settings/actions.ts`) |
+| `lib/validation.ts` (`settingsFormSchema`, `settingsWrite`) | Zod |
+
+#### Scope
+
+- Add form fields + zod validation for sanctuary/footer/newsletter copy.
+- Keep `currency` non-writable.
+- Announcement `{{minimum_order}}` intact.
+
+#### Acceptance criteria
+
+- [ ] Admin save updates storefront home/footer.
+- [ ] `currency` cannot be overwritten.
+- [ ] Docs: PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
+
+#### Expected behavior (tests)
+
+- Settings save reflects on home/footer; currency protected; announcement token intact (`tests/features/settings.test.ts`).
+
+#### Business rules touched
+
+- `currency` read-only.
+
+#### Infra needed
+
+- None.
+
+#### Risk / blast radius
+
+- **Low.**
+
+---
+
+### PR 3F.2 — Home botanicals, craft steps & editorial CMS editors
+
+**Branch:** `dev/p3-3f2-home-cms`
+
+**Priority:** P1
+
+#### Problem and value
+
+Admin write RLS already exists for `botanicals`, `craft_steps`, and `editorial_pages` (ADMIN_ROADMAP 3.12), but there is no desk UI.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `app/admin/content/**` | **(new)** or sub-tabs for botanicals, craft, editorial |
+| `app/admin/desk-chrome.tsx` | Nav |
+| Journal save patterns | `app/admin/actions.ts` / `components/admin/essay-form.tsx` as UX reference |
+
+#### Scope
+
+- Admin CRUD dialogs/pages matching journal save patterns; validate slugs/sort order; keep anon read-only.
+
+#### Acceptance criteria
+
+- [ ] Admin edits reflect on home; non-admin writes denied by RLS.
+- [ ] Docs: PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
+
+#### Expected behavior (tests)
+
+- Admin write → home reflects; non-admin denied.
+
+#### Business rules touched
+
+- None.
+
+#### Infra needed
+
+- None (tables/policies already exist).
+
+#### Risk / blast radius
+
+- **Low.**
+
+---
+
+### PR 3F.3 — Customer detail page, orders deep-link & admin-only notes
+
+**Branch:** `dev/p3-3f3-customer-detail`
+
+**Priority:** P1
+
+#### Problem and value
+
+`/admin/customers` has no detail view, no click-through to a customer’s orders, and no internal notes (ADMIN_ROADMAP 2.4 / 3.7).
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| New migration | `customer_notes` **(new)** |
+| `app/admin/customers/page.tsx` | Link to detail |
+| `app/admin/customers/[id]/page.tsx` | **(new)** |
+| `set_customer_role` | Unchanged |
+
+#### Scope
+
+- `/admin/customers/[id]` with profile summary, link to `/admin/orders?q=<email>`, and separate `customer_notes` table with admin-only RLS (**never** on `profiles`, which has self-select—Owner decision 1).
+- `set_customer_role` unchanged.
+
+#### Acceptance criteria
+
+- [ ] Admin reads/writes notes; customer session cannot select `customer_notes`.
+- [ ] `set_customer_role` unchanged.
+- [ ] Docs: PAGE_INVENTORY, AUTH, DATABASE_SCHEMA, FEATURE_MAP, CHANGELOG.
+
+#### Expected behavior (tests)
+
+**test:db:** admin notes R/W; customer denied; role RPC regression.
+
+#### Business rules touched
+
+- `set_customer_role` unchanged; notes never on `profiles`.
+
+#### Infra needed
+
+- **1 new migration** + RLS.
+
+#### Risk / blast radius
+
+- **Medium** if notes ever touched `profiles`—keep separate table.
+
+---
+
+### PR 3F.4 — `Asia/Kolkata` IST reporting window
+
+**Branch:** `dev/p3-3f4-ist-reporting`
+
+**Priority:** P2
+
+#### Problem and value
+
+`dashboardRange`, `windowBounds`, and `ordersDateIsoBounds` in `app/admin/desk.ts` bound civil days in UTC `Z` (ADMIN_ROADMAP 1.14; open [BUGS.md](../BUGS.md) item).
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `app/admin/desk.ts` | Bounds helpers |
+| `app/admin/page.tsx` | Dashboard |
+| `app/admin/orders/page.tsx` + export | Filter + CSV |
+| `tests/features/admin-desk.test.ts` | Fixtures |
+
+#### Scope
+
+- Compute day boundaries in `Asia/Kolkata` (`UTC+5:30`) consistently across dashboard, orders filter, and CSV export.
+- Note one-time historical bar shift in `docs/audit/CHANGELOG.md` **when this PR ships** (not in this phase-spec PR).
+- Revenue eligibility unchanged except returned exclusion already required by **3A.4**.
+
+#### Acceptance criteria
+
+- [ ] Order at 01:00 IST (`19:30 UTC` prior day) lands on the IST calendar day in dashboard + orders + CSV.
+- [ ] Open BUGS row closed when shipped.
+- [ ] Docs: BUGS, ISSUES_AND_RESOLUTIONS, FEATURE_MAP, CHANGELOG.
+
+#### Expected behavior (tests)
+
+- IST day boundary fixture across dashboard/orders/CSV helpers.
+
+#### Business rules touched
+
+- Revenue eligibility: `payment_status = 'paid'` AND `status <> 'cancelled'` AND not returned per **3A.4**.
+
+#### Infra needed
+
+- None.
+
+#### Risk / blast radius
+
+- **Low** (one-time historical bar shift—document in CHANGELOG when shipping).
+
+---
+
+### PR 3F.5 — Desk phone layout, a11y labels & orphan `product-images` cleanup
+
+**Branch:** `dev/p3-3f5-desk-phone-a11y`
+
+**Priority:** P1
+
+#### Problem and value
+
+Desk nav/tables clip on phones, repeated “Edit” buttons lack accessible names (ADMIN_ROADMAP 1.12/1.13), and unreferenced `product-images` uploads accumulate.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `app/admin/desk-chrome.tsx` | Responsive nav |
+| `app/admin/orders/page.tsx` | Stacked mobile actions |
+| `app/admin/products/page.tsx` | Unique `aria-label`s |
+| `app/admin/operations/page.tsx` | Mobile layout |
+| `app/admin/actions.ts` | Orphan scan/delete actions |
+
+#### Scope
+
+- Responsive wrapping nav + stacked mobile order actions.
+- Unique `aria-label`s including row name.
+- Admin-only scan + confirmed delete for unreferenced objects under `products/` and `journal/` in `product-images`.
+- Bucket rules unchanged: public-read, admin-write, 5 MB, jpeg/png/webp/avif only.
+
+#### Acceptance criteria
+
+- [ ] Unique button labels on formulations/orders.
+- [ ] Orphan scan never deletes any URL referenced by `products` or `journal_posts`.
+- [ ] Non-admin denied.
+- [ ] Docs: PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
+
+#### Expected behavior (tests)
+
+- Unique labels; orphan safety; non-admin denied.
+
+#### Business rules touched
+
+- `product-images` constraints unchanged.
+
+#### Infra needed
+
+- Existing `product-images` bucket + `SUPABASE_SERVICE_ROLE_KEY` env **name**.
+
+#### Risk / blast radius
+
+- **Medium** (accidental media delete).
+
+---
+
+## Wave 3G — Security, performance, a11y & release readiness (PRs 31–35)
+
+### PR 3G.1 — Security headers, CSP, redirect & CSRF audit
+
+**Branch:** `dev/p3-3g1-security-headers`
+
+**Priority:** P0
+
+#### Problem and value
+
+`next.config.ts` and `vercel.json` define zero security headers/CSP.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `next.config.ts` | Headers |
+| `proxy.ts` | Redirect allow-list / session |
+| `vercel.json` | Confirm ignoreCommand preserved; headers preferably via Next config for Hobby |
+| `docs/SECURITY.md` | **(new)** preferred—avoid editing `docs/OPERATIONS.md` if devops #68 is still open when this PR lands |
+
+#### Scope
+
+- Add `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options` + CSP allowing Razorpay Checkout.js, Supabase, and allowed image hosts (report-only first if needed).
+- Verify `next` redirect allow-list and bearer/HMAC guards.
+- Skip leaked-password protection (Pro).
+
+#### Acceptance criteria
+
+- [ ] HTML responses include security headers.
+- [ ] Open-redirect attempts rejected.
+- [ ] Razorpay/Supabase assets load without CSP block.
+- [ ] Docs: SECURITY (new) and/or OPERATIONS; CHANGELOG; no secrets.
+
+#### Expected behavior (tests)
+
+- Headers present on HTML; open-redirect rejected; CSP does not block Checkout.js / Supabase / allow-listed images.
+
+#### Business rules touched
+
+- Skip leaked-password protection.
+
+#### Infra needed
+
+- `next.config.ts` headers (Vercel Hobby compatible).
+
+#### Risk / blast radius
+
+- **Medium** (over-strict CSP can break checkout).
+
+---
+
+### PR 3G.2 — Full RLS & `SECURITY DEFINER` audit + negative DB tests
+
+**Branch:** `dev/p3-3g2-rls-audit`
+
+**Priority:** P0
+
+#### Problem and value
+
+Phase 3 introduces 8+ new tables/RPCs; any tenancy or `search_path` slip is a release blocker.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `tests/commerce.mjs` | Extend `pnpm test:db` |
+| `supabase/migrations/*` | All Phase 3 tables/RPCs |
+
+#### Scope
+
+- Extend `pnpm test:db` with anon/auth/other-user negative tests for: `email_outbox`, `order_refund_notes`, `customer_addresses`, `wishlist_items`, `return_requests`, `stock_ledger`, `discount_codes`, `discount_redemptions`, `inquiries`, `customer_notes`, and `mark_order_returned`.
+- Verify fixed `search_path` and revoked `PUBLIC` execute on every `SECURITY DEFINER` function.
+- Runs **last** across all new Phase 3 tables/RPCs.
+- Never weaken RLS.
+
+#### Acceptance criteria
+
+- [ ] `pnpm test:db` passes with explicit denial assertions for every new table and RPC.
+- [ ] Docs: TESTING_STRATEGY / FEATURE_MAP / CHANGELOG as needed.
+
+#### Expected behavior (tests)
+
+- Explicit denial assertions for every new table/RPC; search_path + PUBLIC revoke checks.
+
+#### Business rules touched
+
+- Never weaken RLS.
+
+#### Infra needed
+
+- Existing CI local Supabase.
+
+#### Risk / blast radius
+
+- **High** if skipped—hard release gate.
+
+---
+
+### PR 3G.3 — Storefront mobile, keyboard & a11y audit
+
+**Branch:** `dev/p3-3g3-storefront-a11y`
+
+**Priority:** P1
+
+#### Problem and value
+
+Storefront forms/controls across shop, PDP, cart, checkout, and account need a consistent keyboard/focus/label pass.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `app/shop/page.tsx` | Facets / grid |
+| `components/storefront/*` | Controls |
+| `app/cart/page.tsx` | Qty editors |
+| `app/checkout/page.tsx` | Form |
+| `app/account/*` | Account flows |
+
+#### Scope
+
+- Fix unlabeled inputs/buttons, logical focus order, dialog focus traps, and image `alt` coverage without altering the visual system.
+
+#### Acceptance criteria
+
+- [ ] Critical flows (shop → PDP → cart → checkout → account) keyboard-navigable with zero unlabeled interactive controls.
+- [ ] Docs: CHANGELOG / FEATURE_MAP as needed.
+
+#### Expected behavior (tests)
+
+- Keyboard path assertions / a11y checks on critical controls.
+
+#### Business rules touched
+
+- None.
+
+#### Infra needed
+
+- None.
+
+#### Risk / blast radius
+
+- **Low.**
+
+---
+
+### PR 3G.4 — Core Web Vitals, brand icons/favicon, image sizing & caching on Vercel Hobby
+
+**Branch:** `dev/p3-3g4-cwv-caching`
+
+**Priority:** P1
+
+#### Problem and value
+
+Botanical imagery drives LCP and Hobby function/bandwidth quotas need protection. The shipped tab icon is still the default Next.js “N” (`app/favicon.ico`), which reads as unbranded on every browser tab and home-screen bookmark.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `next.config.ts` | Images / cache |
+| `components/storefront/*` (`Photo`) | `sizes` / `priority` |
+| `scripts/vercel-ignore.sh` | Keep intact |
+| Public catalog/home pages | Segment caching |
+| `app/favicon.ico` | Exists today (default Next.js “N”)—**replace** |
+| `app/icon.svg` or `app/icon.png` | **(new/replaced)** App Router metadata icon |
+| `app/apple-icon.png` | **(new)** Apple touch icon |
+
+#### Scope
+
+- Tune `sizes`/`priority` on LCP hero images.
+- Audit dynamic vs cached segments (**never** cache personalized cart/checkout/account).
+- Keep `scripts/vercel-ignore.sh` intact; zero extra always-on services.
+- Stay on Vercel Hobby.
+- Replace the default Next.js “N” favicon with Earthhitta botanical apothecary brand icons (`app/icon.svg` / `app/icon.png`, `app/favicon.ico`, `app/apple-icon.png`) matching the Earthhitta brand mark and palette.
+
+#### Acceptance criteria
+
+- [ ] Build passes with `cacheComponents` / `partialPrefetching` as configured.
+- [ ] Cart/account stay dynamic; hero images use allow-listed hosts.
+- [ ] `/favicon.ico` and the browser tab icon render the Earthhitta brand icon after `pnpm build` + browser check—**zero** default Next.js “N” icon.
+- [ ] Docs: DEPLOYMENT_GUIDE / OPERATIONS / CHANGELOG / PAGE_INVENTORY as touched when that PR ships.
+
+#### Expected behavior (tests)
+
+- Build green; dynamic segments for cart/account; image host allow-list.
+- **Verification:** `pnpm build` + browser check that `/favicon.ico` and the tab icon show the Earthhitta brand mark (not the Next.js “N”).
+
+#### Business rules touched
+
+- Stay on Vercel Hobby. Brand mark/palette must match Earthhitta (reuse storefront wordmark / design tokens—do not invent a second logo language).
+
+#### Infra needed
+
+- Vercel Hobby only. No new env vars.
+
+#### Risk / blast radius
+
+- **Medium** (CWV/caching); favicon swap itself is **low** blast radius but highly visible if the default “N” ships to prod.
+
+---
+
+### PR 3G.5 — `FEATURE_MAP.md` & docs/changelog parity for release tag
+
+**Branch:** `dev/p3-3g5-docs-parity`
+
+**Priority:** P0
+
+#### Problem and value
+
+Every new Phase 3 feature must have a verified `FEATURE_MAP.md` block + release notes before tagging the major release.
+
+#### Affected code paths (real)
+
+| Path | Role |
+| --- | --- |
+| `docs/phases/phase-3.md` | Record final shipped decisions |
+| `docs/features/FEATURE_MAP.md` | Blocks for every new feature |
+| `docs/BUGS.md` | Close fixed items |
+| `docs/audit/CHANGELOG.md` | Release notes (when that PR ships) |
+| `docs/DATABASE_SCHEMA.md` | New tables/RPCs |
+| `docs/BUSINESS_LOGIC.md` | New rules |
+| `docs/OPERATIONS.md` | Email/jobs/headers as shipped |
+| `docs/PAGE_INVENTORY.md` | New routes |
+
+#### Scope
+
+- Sync all docs to the 35 shipped PRs; record final owner decisions; verify `tests/check-feature-map.mjs` passes with zero drift; draft release notes (**no secrets**).
+- Docs reflect shipped code only.
+
+#### Acceptance criteria
+
+- [ ] `pnpm test:features` + `tests/check-feature-map.mjs` green.
+- [ ] Every new table/RPC documented.
+- [ ] Release notes drafted without secrets.
+
+#### Expected behavior (tests)
+
+- `pnpm test:features` green; feature-map check zero drift.
+
+#### Business rules touched
+
+- Docs reflect shipped code only.
+
+#### Infra needed
+
+- None.
+
+#### Risk / blast radius
+
+- **Low** (run checklist per wave).
+
+---
+
+## Build order
+
+Build (and merge into `shop-on-supabase`) wave-by-wave. Within a wave, prefer P0 before P1/P2 unless a dependency says otherwise.
+
+1. **Wave 3A** after [#58](https://github.com/raghavrallan/EARTHHITTA/pull/58) for 3A.1 / 3A.3 / 3A.4; 3A.2 and 3A.5 may proceed in parallel once they do not fight order-detail files.
+2. **Wave 3B** — schema → provider → cron → hooks → admin view.
+3. **Wave 3C** — addresses before checkout picker; **3A.4** before return completion (**3C.4**); pay-again is P0 and may parallelize with addresses if file ownership is clean.
+4. **Wave 3D** — coordinate Stitch [#17](https://github.com/raghavrallan/EARTHHITTA/pull/17), [#19](https://github.com/raghavrallan/EARTHHITTA/pull/19)–[#22](https://github.com/raghavrallan/EARTHHITTA/pull/22) as they merge (Owner decision 2); reuse current storefront styling until those land.
+5. **Wave 3E** — ledger before bulk; discount SQL before desk/checkout UX.
+6. **Wave 3F** — mostly independent of 3E; IST reporting documents CHANGELOG bar shift when it ships.
+7. **Wave 3G** — headers/CSP early enough to catch regressions; **3G.2 last**; **3G.5** after all feature PRs for the release tag.
+
+Each Phase 3 PR branches off `shop-on-supabase` as `dev/p3-<wave><n>-...`. Do not open parallel merges that edit the same RPC without rebasing onto the previous merged PR.
+
+---
+
+## Testing note (CI triggers)
+
+`.github/workflows/ci.yml` runs on pull requests into **`main`**, **`shop-on-supabase`**, or **`dev/**`**. Phase 3 Dev PRs should target `shop-on-supabase` so the full suite—including `pnpm test:db`—runs on each synchronize. Commerce PRs (**3A.4**, **3C.5**, **3E.1**, **3E.3**, **3G.2**) are blocked on green `test-db`. Feature-map PRs are blocked on `pnpm test:features` / `tests/check-feature-map.mjs`.
+
+---
+
+## Merge gate
+
+Phase 3 does **not** merge to `main` / cut `release/v2.0.0` (or owner-relabeled `v3.0.0`) until all of the following are true:
+
+| Gate | Requirement |
+| --- | --- |
+| Owner approval | Status is **Approved (owner sign-off 2026-12-24)** for all 35 PRs; Owner decisions below are locked. Auditor sign-off on the spec text is separate. |
+| Hosted migrations | Every Phase 3 migration is applied on **hosted** Supabase; **devops confirms**. |
+| Owner yes for prod | Owner explicitly yes’s production cutover / `main` merge / release tag. |
+| CI green per PR | Per [TESTING_STRATEGY.md](../TESTING_STRATEGY.md) / `.github/workflows/ci.yml`: `lint`, `typecheck`, `build`, `test-features`, `migrations`, `test-db` (aggregate `status-check`). |
+| Spec compliance | Diff matches this phase doc’s scope for that PR id; non-goals absent. |
+| Docs | BUGS / ISSUES_AND_RESOLUTIONS / FEATURE_MAP / workflows / page inventory / DATABASE_SCHEMA / BUSINESS_LOGIC / OPERATIONS / CHANGELOG as touched by each shipping PR. |
+| Security | No weakened RLS; no secrets or `.env` values in docs or commits; **3G.2** green. |
+| Business rules | 19900 paise minimum (post-discount inclusive); paid cancel refusal; stock restore exactly once on return; dummy/seed prices unchanged; single discount code; manual refunds only. |
+| Release docs | [DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md) / [OPERATIONS.md](../OPERATIONS.md) release-tagging workflow followed by devops. |
+
+Each of the 35 PRs is also blocked on merge into `shop-on-supabase` until CI is green and the auditor signs off against this spec.
+
+---
+
+## Owner decisions
+
+Owner sign-off **2026-12-24**. Each call below is **approved by owner 2026-12-24**. There is no open-questions list left in this doc.
+
+1. **Schema shapes:** Separate tables (`email_outbox`, `order_refund_notes`, `customer_addresses`, `wishlist_items`, `return_requests`, `stock_ledger`, `discount_codes`, `discount_redemptions`, `inquiries`, `customer_notes`)—never overload `profiles` or `orders`. *Approved by owner 2026-12-24.*
+2. **Design direction:** Reuse current storefront styling for **3C** / **3D** now and coordinate with open Stitch PRs ([#17](https://github.com/raghavrallan/EARTHHITTA/pull/17), [#19](https://github.com/raghavrallan/EARTHHITTA/pull/19)–[#22](https://github.com/raghavrallan/EARTHHITTA/pull/22)) as they merge; [#58](https://github.com/raghavrallan/EARTHHITTA/pull/58) lands before **3A.1** / **3A.3** / **3A.4**. *Approved by owner 2026-12-24.*
+3. **Email provider (3B.2):** Resend on Vercel Hobby; env var **names** `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DRY_RUN` (default `true` on previews). *Approved by owner 2026-12-24.*
+4. **Discount × ₹199 minimum (3E.3):** Post-discount order total must remain ≥ `19900` paise (₹199); percent + fixed types; single code per order (no stacking); dummy catalog prices untouched. *Approved by owner 2026-12-24.*
+5. **Returns & refunds (3A.3 / 3A.4 / 3C.4):** Customer return requests eligible on own `paid` + `delivered` orders within 7 days; returned orders excluded from revenue (`isPaidRevenueOrder`); Shiprocket RTO sets `shipments.status = 'returned'` and requires admin confirmation via `mark_order_returned` before restoring stock; manual refund notes only (no Razorpay Refund API). *Approved by owner 2026-12-24.*
+6. **Reviews (3D.2) & pay-again (3C.5):** Tighten `submit_review` to `payment_status = 'paid'` only; keep hard delete via `delete_review`. Pay-again reuses existing unpaid `razorpay_order_id` when present under the 30-min expiry window. *Approved by owner 2026-12-24.*
+
+---
+
+## Code vs docs conflicts
+
+Do **not** resolve these in this docs-only PR beyond listing them. Shipping PRs reconcile deliberately.
+
+| Topic | Code today | Docs / roadmap wording |
+| --- | --- | --- |
+| Admin order detail | Missing on `shop-on-supabase`; open [#58](https://github.com/raghavrallan/EARTHHITTA/pull/58) | Phase 2 PR4 / ADMIN_ROADMAP §2.1 |
+| Formulations desk path | `/admin/products` (`app/admin/products/page.tsx`, `saveProduct` in `app/admin/actions.ts`) | Older notes say “catalog” |
+| Order fulfill/cancel actions | `app/admin/actions.ts` | Some drafts said `app/admin/orders/actions.ts` (does not exist) |
+| Commerce helpers | `app/checkout/actions.ts`, `lib/queries/commerce.ts`, SQL RPCs—**no** `lib/commerce/orders.ts` | Some drafts assumed that module |
+| Razorpay create route | No `app/api/razorpay/order/route.ts`; create lives in checkout actions + `lib/payments/razorpay.ts` | Pay-again may add a route **(new)** or extend checkout |
+| Ops jobs payload | Selected columns omit `payload` on Delivery desk | 3A.1 adds select + link |
+| `orderStatusParam("expired")` | Returns `""` | 3A.2 flips to allow `expired` |
+| `isPaidRevenueOrder` | Paid + not cancelled only | 3A.4 must also exclude returned |
+| `submit_review` | Any non-cancelled order | 3D.2 tightens to paid-only |
+| Settings copy columns | Present in DB; omitted from `settingsFormSchema` / settings form | 3F.1 |
+| Reporting TZ | UTC `Z` day bounds | Open BUGS (1.14) → 3F.4 |
+| Security headers | None in `next.config.ts` / `vercel.json` | 3G.1 |
+| Favicon | `app/favicon.ico` is the default Next.js “N” | 3G.4 replaces with Earthhitta brand icons |
+| Transactional email | Absent | Wave 3B |
+
+---
+
+## Path legend (repo vs draft names)
+
+Use these real paths on `shop-on-supabase` when implementing. **(new)** = create in the named PR.
+
+| Draft / roadmap name | Actual on `shop-on-supabase` |
+| --- | --- |
+| `app/admin/catalog/*` | `app/admin/products/page.tsx` + `app/admin/actions.ts` |
+| `app/admin/orders/actions.ts` | `app/admin/actions.ts` (`fulfillOrderAction`, `cancelOrderAction`, …) |
+| `app/admin/settings/actions.ts` | `app/admin/actions.ts` (`saveSettings`) |
+| `lib/commerce/orders.ts` | Does not exist → `app/checkout/actions.ts` + SQL RPCs + `lib/queries/*` |
+| `app/api/razorpay/order/route.ts` | Does not exist → extend checkout / Razorpay helpers, or add **(new)** if needed |
+| `app/admin/orders/[id]/page.tsx` | **(new)** via [#58](https://github.com/raghavrallan/EARTHHITTA/pull/58), then extended by 3A.* |
+| `lib/email/**`, `app/api/ops/email/route.ts` | **(new)** in Wave 3B |
+| `listCatalog` | `lib/queries/catalog.ts` |
+| `shopQuery` | `lib/catalog.ts` |
+
+---
+
+## References
+
+- [ADMIN_ROADMAP.md](../audit/ADMIN_ROADMAP.md)
+- [BUGS.md](../BUGS.md) (IST reporting window; other open desk items)
+- [FEATURE_MAP.md](../features/FEATURE_MAP.md)
+- [TESTING_STRATEGY.md](../TESTING_STRATEGY.md)
+- [OPERATIONS.md](../OPERATIONS.md) (payments, shipments, expiry, release tagging)
+- [DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md) (release tags / branch workflow)
+- [phases/phase-1.md](phase-1.md) / [phases/phase-2.md](phase-2.md) (prior gates this phase must not contradict)
+- Open prerequisite / design PRs: [#58](https://github.com/raghavrallan/EARTHHITTA/pull/58), [#17](https://github.com/raghavrallan/EARTHHITTA/pull/17), [#19](https://github.com/raghavrallan/EARTHHITTA/pull/19)–[#22](https://github.com/raghavrallan/EARTHHITTA/pull/22)

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { deleteProduct, saveProduct, setProductListed } from "@/app/admin/actions";
+import { ImageUrlField } from "@/components/admin/image-url-field";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { fieldClass, primaryButton, quietButton } from "@/components/ui/forms";
 import { PRODUCT_DRAFT_STORAGE } from "@/lib/desk-helpers";
@@ -194,7 +195,7 @@ export function FormulationDialog({
             Description
             <textarea name="description" required defaultValue={values.description} rows={4} className={fieldClass} />
           </label>
-          <Field label="Image URL" name="imageUrl" type="url" defaultValue={values.imageUrl} required className="md:col-span-2" />
+          <ImageUrlField folder="products" defaultValue={values.imageUrl || product?.image_url} className="md:col-span-2" />
           <Field label="Image description" name="imageAlt" defaultValue={values.imageAlt} required className="md:col-span-2" />
           <label className="flex items-center gap-2 font-body text-body text-on-surface md:col-span-2">
             <input type="checkbox" name="published" defaultChecked={values.published ?? true} />

@@ -8,7 +8,6 @@ import {
   isPaidRevenueOrder,
   previousWindow,
   windowBounds,
-  withQuery,
 } from "@/app/admin/desk";
 import { DeskTable, deskCell, deskHead, EmptyNote, IncompleteNote, LowMark, MetricCard } from "@/app/admin/desk-ui";
 import { RouteLoading } from "@/components/storefront/route-loading";
@@ -266,7 +265,7 @@ async function AdminHome({
               {orders.map((order) => (
                 <tr key={order.id}>
                   <td className={deskCell}>
-                    <Link href={withQuery("/admin/orders", { q: order.full_name })} className="text-primary underline-offset-2 hover:underline">
+                    <Link href={`/admin/orders/${order.id}`} className="text-primary underline-offset-2 hover:underline">
                       {order.full_name}
                     </Link>
                   </td>
@@ -289,7 +288,7 @@ async function AdminHome({
           <ul className="flex flex-col gap-2 font-body text-body">
             {low.map((product) => (
               <li key={product.id}>
-                <Link href="/admin/products" className="text-primary underline-offset-2 hover:underline">
+                <Link href="/admin/products?stock=low" className="text-primary underline-offset-2 hover:underline">
                   {product.name}
                 </Link>
                 <span className="text-on-surface-variant">

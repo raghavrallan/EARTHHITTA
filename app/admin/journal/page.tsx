@@ -62,7 +62,7 @@ async function AdminJournal({
     .order("created_at", { ascending: false })
     .range(from, to);
   if (query) {
-    request = request.or([orIlike("title", query), orIlike("slug", query)].join(","));
+    request = request.or([orIlike("title", query), orIlike("slug", query), orIlike("author", query)].join(","));
   }
   const { data, error, count } = await request;
   if (error) {
@@ -126,6 +126,7 @@ async function AdminJournal({
           <thead>
             <tr>
               <th scope="col" className={deskHead}>Title</th>
+              <th scope="col" className={deskHead}>Author</th>
               <th scope="col" className={deskHead}>Published</th>
               <th scope="col" className={deskHead}>
                 <span className="sr-only">Edit</span>
@@ -138,6 +139,7 @@ async function AdminJournal({
               return (
                 <tr key={post.id} className={open ? "bg-surface-container" : undefined}>
                   <td className={deskCell}>{post.title}</td>
+                  <td className={deskCell}>{post.author ?? "—"}</td>
                   <td className={deskCell}>{post.published ? "Published" : "Draft"}</td>
                   <td className={deskCell}>
                     <Link

@@ -11,10 +11,15 @@ import { catalogPageCount, shopPageHref, shopQuery, type ShopRitual, type ShopSo
 import { formatMoney } from "@/lib/money";
 import { listCatalog } from "@/lib/queries/catalog";
 import { getSeo } from "@/lib/queries/home";
+import { publicPageMetadata } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getSeo("/shop");
-  return { title: seo?.title ?? "Shop", description: seo?.description };
+  return publicPageMetadata({
+    path: "/shop",
+    title: seo?.title ?? "Shop",
+    description: seo?.description,
+  });
 }
 
 const ritualChips: { id: ShopRitual | "all"; label: string }[] = [

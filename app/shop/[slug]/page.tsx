@@ -3,12 +3,17 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AddButton } from "@/components/storefront/add-button";
+import { CollectionView } from "@/components/storefront/collection-view";
 import { Photo } from "@/components/storefront/photo";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { PageIntro } from "@/components/ui/forms";
+import { collectionPageCopy, faqEntriesFromBody } from "@/lib/collection-pages";
 import { formatMoney } from "@/lib/money";
 import { listCatalog } from "@/lib/queries/catalog";
+import { getEditorial } from "@/lib/queries/content";
+import { getSeo } from "@/lib/queries/home";
+import { publicPageMetadata } from "@/lib/seo";
 
 export async function generateMetadata({
   params,
@@ -16,11 +21,15 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const catalog = await listCatalog({ collectionSlug: slug });
-  return {
-    title: catalog.collection ? `${catalog.collection.name} — EARTHHITTA` : "Collection",
-    description: catalog.collection?.description,
-  };
+  const path = `/shop/${slug}`;
+  const [catalog, seo] = await Promise.all([listCatalog({ collectionSlug: slug }), getSeo(path)]);
+  return publicPageMetadata({
+    path,
+    title:
+      seo?.title ??
+      (catalog.collection ? `${catalog.collection.name} — EARTHHITTA` : "Collection"),
+    description: seo?.description ?? catalog.collection?.description,
+  });
 }
 
 export default function CollectionPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -33,17 +42,40 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
 
 async function Collection({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const catalog = await listCatalog({ collectionSlug: slug });
+  const [catalog, faqPage] = await Promise.all([
+    listCatalog({ collectionSlug: slug }),
+    getEditorial("faq"),
+  ]);
   if (!catalog.collection) {
     notFound();
   }
 
+  const copy = collectionPageCopy(slug);
+  if (copy) {
+    return (
+      <StoreFrame>
+        <CollectionView
+          collection={catalog.collection}
+          copy={copy}
+          products={catalog.products}
+          faqEntries={faqEntriesFromBody(faqPage?.body ?? "")}
+        />
+      </StoreFrame>
+    );
+  }
+
   return (
     <StoreFrame>
-      <PageIntro eyebrow="Collection" title={catalog.collection.name} lede={catalog.collection.description} />
+      <PageIntro
+        eyebrow={catalog.collection.eyebrow}
+        title={catalog.collection.name}
+        lede={catalog.collection.description}
+      />
       <section className="mx-auto grid max-w-7xl gap-8 px-5 pb-16 sm:grid-cols-2 lg:grid-cols-3 md:px-10 lg:px-16">
         {catalog.products.length === 0 ? (
-          <p className="font-body text-body text-on-surface-variant">This collection has no published formulations.</p>
+          <p className="font-body text-body text-on-surface-variant">
+            This collection has no published formulations.
+          </p>
         ) : null}
         {catalog.products.map((product) => (
           <article key={product.id} className="flex flex-col overflow-hidden rounded-xl bg-surface-low shadow-sm">

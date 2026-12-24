@@ -249,14 +249,14 @@ Low stock is visible on the dashboard then disappears when the operator leaves. 
 ### Scope
 
 - **Low-stock alert (roadmap 3.1 + 2.2):** Badge on Formulations when `atOrUnderStock` is non-empty. Dashboard low-stock links use `/admin/products?stock=low` (or equivalent) filtered with `atOrUnderStock`, not `?q=`.
-- **Order search + CSV (roadmap 3.2):** Ensure id search works (if PR2 already added id to `qFields`, verify and extend). **Required** date filter on `/admin/orders` using `from` / `to` (`YYYY-MM-DD`; dashboard already has dates—ADMIN_ROADMAP 3.2 lists the filter as missing but does **not** define blank-param behavior). When both ends are valid, reuse `windowBounds` and limit `created_at`. Invalid day strings are ignored (treated as unset for that end). **Blank `from`/`to` behavior is Open question 9** (no date limit vs `dashboardRange`’s 30-day default)—do not pick one in this spec. CSV download of the **currently filtered** on-screen rows (status + `q` + date window when set) with pack-relevant columns (date, name, email, phone, address fields, items, total, payment, status, airway bill). Read-only; `requireAdmin()`.
+- **Order search + CSV (roadmap 3.2):** Ensure id search works (if PR2 already added id to `qFields`, verify and extend). **Required** date filter on `/admin/orders` using `from` / `to` (`YYYY-MM-DD`; dashboard already has dates). Each blank (or invalid) end is open on its own side—not `dashboardRange`’s 30-day default (Open question 9, resolved 2026-12-10): both blank/invalid → no date limit (full packing list); `from` set and `to` blank → from that day onward (no upper bound); `to` set and `from` blank → up to and including that day (no lower bound); both set and valid → that window (day bounds via `ordersDateIsoBounds` / same inclusive UTC ends as `windowBounds`). An invalid day string counts as blank for that end only. Same rule in the UI, CSV export, and tests. **Shipped in #23** on `shop-on-supabase`: `ordersDateWindow` returns `null` only when both ends are blank/invalid, otherwise keeps each valid end (`app/admin/desk.ts`); the orders page and CSV export both call `applyOrdersDateWindow` so the list and download cannot drift. CSV download of the **currently filtered** on-screen rows (status + `q` + date bounds when set) with pack-relevant columns (date, name, email, phone, address fields, items, total, payment, status, airway bill). Read-only; `requireAdmin()`.
 
 ### Acceptance criteria
 
 - [ ] Formulations nav (or section chrome) shows a low-stock badge when any product stock ≤ threshold.
 - [ ] `/admin/products?stock=low` shows only at-or-under-threshold rows.
 - [ ] Orders can be found by id (regression if PR2 shipped first).
-- [ ] Orders page accepts `from` / `to`; when both are valid, limits the list to that created_at window; invalid day strings are treated as unset for that end; blank-param behavior matches Open question 9 (same rule in UI, CSV, and tests).
+- [ ] Orders page accepts `from` / `to`; each blank/invalid end is open on its own side (both blank → no date limit; only `from` → onward; only `to` → through that day; both valid → `windowBounds`); invalid day strings count as blank for that end only—same rule in UI, CSV, and tests.
 - [ ] CSV export matches the filtered set (including the date window when set) and includes the columns above.
 - [ ] Export and badge remain admin-gated.
 - [ ] Docs: PAGE_INVENTORY, APPLICATION_WORKFLOWS, FEATURE_MAP, CHANGELOG.
@@ -268,7 +268,12 @@ Low stock is visible on the dashboard then disappears when the operator leaves. 
 - `atOrUnderStock` includes stock equal to threshold (already true—keep).
 - Helper that builds CSV rows: given fixture orders, output contains header + escaped fields; unpaid rows appear only if they are in the filtered input set.
 - Query helper: `stock=low` filter predicate.
-- Date window helper: given orders spanning two days and valid `from`/`to` covering one day, only in-window rows remain; invalid day strings behave like unset; blank `from`/`to` asserts whichever rule Open question 9 picks (either keep all rows, or apply `dashboardRange`’s 30-day default)—AC and tests must stay aligned with that choice.
+- Date window helper (each blank/invalid end open on its own side; AC and tests stay aligned):
+  - both `from` and `to` blank or invalid → no date limit (all fixture rows remain).
+  - `from` set, `to` blank/invalid → rows from that day onward (no upper bound).
+  - `to` set, `from` blank/invalid → rows up to and including that day (no lower bound).
+  - both set and valid covering one day among fixtures spanning two days → only in-window rows remain (reuse `windowBounds`); swap if `from` > `to`.
+  - an invalid day string on one end alone behaves like blank for that end only.
 
 **test:db**
 
@@ -458,7 +463,7 @@ Owner decisions recorded 2026-12-10 (earthhitta dev on the owner’s delegation)
 6. **PR5 local config — decided.** Bucket declared in a SQL migration on `storage.buckets` (plus policies); no `config.jsonc` bucket.
 7. **Units-sold aggregate (B9) — decided.** SQL aggregate RPC, `SECURITY DEFINER` with an admin check, fixed `search_path`, `PUBLIC` execute revoked.
 8. **OWNER_DECISIONS.md unpaid stock hold — decided.** Mark resolved (`expire_stale_orders` + `pg_cron`).
-9. **PR3 blank date params — decided.** No date limit (full packing list) when `from`/`to` are blank.
+9. **PR3 blank date params — decided (Open question 9, resolved 2026-12-10).** Each blank (or invalid) end is open on its own side—not the dashboard `dashboardRange` 30-day default. Both blank/invalid → no date limit (full packing list); only `from` → that day onward; only `to` → through that day; both valid → that window. Same rule in UI, CSV, and tests. Shipped in #23 (`ordersDateWindow` / `applyOrdersDateWindow` on `shop-on-supabase`).
 
 Schema shape and visual design direction for new screens (reviews table, upload control) are owner/design calls; Dev should reuse `desk-ui` / `ConfirmSubmit` patterns rather than invent a second desk language.
 

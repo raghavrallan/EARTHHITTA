@@ -2,7 +2,16 @@
 
 Inventory, payment, and delivery stay in this app. There is no second worker process. Postgres holds the queue. The Next.js server does the HTTP calls to Razorpay and Shiprocket.
 
-**CI**: `.github/workflows/ci.yml` runs on pull requests into any base branch (and on pushes to `shop-on-supabase`). See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) and [TESTING_STRATEGY.md](TESTING_STRATEGY.md).
+**CI**: `.github/workflows/ci.yml` runs on pull requests into any base branch, and on pushes to `main`, `shop-on-supabase`, and `release/**`. See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) and [TESTING_STRATEGY.md](TESTING_STRATEGY.md).
+
+### Release branching and tagging
+
+Ops and deploy follow the same release cut as [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#release-branching-and-tagging):
+
+- Production tag **`v1.0.0`** is the annotated tag on `main` at `9f0cc1ca` (PR #65); hotfix work for that cut lives on **`release/v1.0.0`**.
+- Phase 3 major work integrates on **`release/v2.0.0`** and ships as **`v2.0.0`**.
+- Semver: **`v1.x.y`** for Phase 2 completion / minor & patch fixes; **`v2.0.0`** for the Phase 3 major release. Every production release to `main` gets a `release/vX.Y.Z` branch and an annotated `vX.Y.Z` tag.
+- **Hosted Supabase migrations must be applied and verified before merging to `main`.**
 
 `20261207233000_operations.sql`, `20261208013000_place_order_phone.sql`, and `20261208040000_catalog_inr.sql` are applied on the hosted database. Checkout calls `place_order`, which stores the delivery phone and leaves `payment_status` at `unpaid`. `store_settings.currency` is `INR`. Prices, shipping, and order totals are the stored paise shown as rupees. Checkout opens Razorpay only when both `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are set. Until then the page says no card is charged. `book_shipment` refuses unless the currency is `INR`, `payment_status` is `paid`, the phone has at least 10 digits, and the Shiprocket settings below are set.
 
@@ -74,11 +83,15 @@ Preview pushes that only touch `docs/**`, markdown (`**/*.md`, including root `R
 
 ## Order Expiry
 
-Orders that remain unpaid for 30+ minutes automatically expire and their stock is restored. This is handled by the `expire_stale_orders()` function, which:
+Orders that remain `placed` with `payment_status` `unpaid` **or** `failed` for 30+ minutes automatically expire and their stock is restored exactly once. Paid orders are never expired. There is no separate retry-payment window after failure—the same 30-minute age gate applies. This is handled by `expire_stale_orders()` (replaced in `20261217100000_expire_failed_payment_orders.sql`), which:
 
+- Selects only `status = 'placed'` and `payment_status in ('unpaid','failed')` with `expired_at is null` and `created_at` older than 30 minutes (row lock / WHERE re-check so a concurrent capture that already set `paid` cannot expire)
+- Restores line quantities to `products.stock` once, then sets `status = 'expired'` and `expired_at`
 - Runs opportunistically during each checkout (before `place_order` completes)
-- Runs via pg_cron every 15 minutes in production (scheduled by migration `20261210050000_schedule_ops_crons.sql`)
-- Is idempotent and safe to run frequently
+- Runs via the existing pg_cron job every 15 minutes in production (`20261210050000_schedule_ops_crons.sql`)—no new schedule
+- Is idempotent and safe to run frequently (`expired_at` prevents a second stock restore)
+
+`payment.failed` and `markPaymentFailed` only flip `payment_status` to `failed`; stock release is owned by expiry after the age gate. A capture that lands while the order is still `placed` and under 30 minutes (including failed → paid) remains valid and still enqueues shipment.
 
 **Production expiry:**
 
@@ -88,7 +101,7 @@ The pg_cron job `earthhitta-expire-stale-orders` calls `expire_stale_orders()` d
 
 The function runs opportunistically during checkout. Manual invocation via RPC is not needed in local dev.
 
-If a customer attempts to pay for an expired order, the Razorpay webhook will reject the payment and log it for manual refund.
+If a customer attempts to pay for an expired order, the Razorpay webhook will reject the payment and log it for manual refund. If expiry (or cancel) wins the race between the webhook’s fetch and its `placed`-only capture update, the handler re-reads the order, logs REFUND REQUIRED, and returns 400—never a silent `{ ok: true }`. Webhook 500 responses return a plain error body (no Postgres `details` / `error.message`); details are logged server-side only.
 
 ## Security Configuration
 
