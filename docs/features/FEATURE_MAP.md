@@ -159,6 +159,14 @@ assertion: Admin newsletter desk lists subscribers with counts, status filter, e
 ```
 
 ```feature
+id: inquiries
+status: tested
+code: lib/inquiries.ts, app/contact/page.tsx, app/contact/actions.ts, components/storefront/inquiry-form.tsx, app/admin/inquiries/page.tsx, app/admin/inquiries/actions.ts, app/admin/desk-chrome.tsx, lib/navigation.ts, supabase/migrations/20261224220000_inquiries.sql
+test: tests/features/inquiries.test.ts
+assertion: Public /contact validates with inquiryInputSchema and inserts via rate-limited submit_inquiry; anon cannot select inquiries; admin inbox lists, filters, searches, and marks resolved/reopened behind requireAdmin; DB coverage in tests/commerce.mjs for submit_inquiry rate limit, RLS, and admin resolve/reopen.
+```
+
+```feature
 id: journal
 status: tested
 code: app/journal/page.tsx, app/journal/[slug]/page.tsx, app/admin/journal/page.tsx, app/admin/actions.ts, app/admin/desk.ts, lib/validation.ts, lib/journal.ts, components/storefront/editorial-article.tsx, lib/editorial.ts, lib/queries/content.ts, lib/queries/catalog.ts

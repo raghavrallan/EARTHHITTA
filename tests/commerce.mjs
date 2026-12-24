@@ -5467,6 +5467,465 @@ try {
     `Service-role unsubscribed_at mismatch, saw ${serviceUnsubscribed.unsubscribed_at}.`,
   );
 
+  // Phase 3 PR 3D.5: inquiries + inquiry_attempts — submit_inquiry rate limit, strict RLS, admin resolve/reopen.
+  const inquiriesTableExists = pgScalar(`
+    SELECT to_regclass('public.inquiries') IS NOT NULL
+  `);
+  assert(
+    inquiriesTableExists === "t" || inquiriesTableExists === "true",
+    "inquiries table must exist.",
+  );
+  const inquiryAttemptsTableExists = pgScalar(`
+    SELECT to_regclass('public.inquiry_attempts') IS NOT NULL
+  `);
+  assert(
+    inquiryAttemptsTableExists === "t" || inquiryAttemptsTableExists === "true",
+    "inquiry_attempts table must exist.",
+  );
+  const inquiriesRls = pgScalar(`
+    SELECT relrowsecurity::text
+    FROM pg_class
+    WHERE oid = 'public.inquiries'::regclass
+  `);
+  assert(
+    inquiriesRls === "t" || inquiriesRls === "true",
+    `inquiries must enable RLS, saw '${inquiriesRls}'.`,
+  );
+  const inquiryAttemptsRls = pgScalar(`
+    SELECT relrowsecurity::text
+    FROM pg_class
+    WHERE oid = 'public.inquiry_attempts'::regclass
+  `);
+  assert(
+    inquiryAttemptsRls === "t" || inquiryAttemptsRls === "true",
+    `inquiry_attempts must enable RLS, saw '${inquiryAttemptsRls}'.`,
+  );
+
+  const submitInquiryFn = "public.submit_inquiry(text, text, text, text, text)";
+  const checkInquiryRateLimitFn = "public.check_inquiry_rate_limit(text)";
+  const inquiryClientIpFn = "public.inquiry_client_ip_from_headers()";
+
+  assert(
+    pgScalar(`
+      SELECT COUNT(*)::text
+      FROM pg_proc
+      WHERE proname = 'submit_inquiry'
+        AND pronamespace = 'public'::regnamespace
+    `) === "1",
+    "Expected exactly one public.submit_inquiry overload.",
+  );
+  assert(
+    pgScalar(`
+      SELECT COUNT(*)::text
+      FROM pg_proc
+      WHERE proname = 'check_inquiry_rate_limit'
+        AND pronamespace = 'public'::regnamespace
+    `) === "1",
+    "Expected exactly one public.check_inquiry_rate_limit overload.",
+  );
+  assert(
+    pgScalar(`
+      SELECT COUNT(*)::text
+      FROM pg_proc
+      WHERE proname = 'inquiry_client_ip_from_headers'
+        AND pronamespace = 'public'::regnamespace
+    `) === "1",
+    "Expected exactly one public.inquiry_client_ip_from_headers overload.",
+  );
+
+  function assertInquiryRpcContract(label, fnSignature, { anonMayExecute, authMayExecute }) {
+    const prosecdef = pgScalar(`
+      SELECT prosecdef::text
+      FROM pg_proc
+      WHERE oid = '${fnSignature}'::regprocedure
+    `);
+    assert(
+      prosecdef === "t" || prosecdef === "true",
+      `${label} must be SECURITY DEFINER, saw '${prosecdef}'.`,
+    );
+    const searchPath = pgScalar(`
+      SELECT coalesce(array_to_string(proconfig, ','), '')
+      FROM pg_proc
+      WHERE oid = '${fnSignature}'::regprocedure
+    `);
+    assert(
+      searchPath.toLowerCase().includes("search_path=public") ||
+        searchPath.toLowerCase().includes("search_path = public"),
+      `${label} must pin search_path, saw '${searchPath}'.`,
+    );
+    const publicExec = pgScalar(`
+      SELECT has_function_privilege('public', '${fnSignature}', 'EXECUTE')::text
+    `);
+    assert(
+      publicExec === "f" || publicExec === "false",
+      `PUBLIC must not EXECUTE ${label}, saw '${publicExec}'.`,
+    );
+    const anonExec = pgScalar(`
+      SELECT has_function_privilege('anon', '${fnSignature}', 'EXECUTE')::text
+    `);
+    if (anonMayExecute) {
+      assert(
+        anonExec === "t" || anonExec === "true",
+        `anon must EXECUTE ${label}, saw '${anonExec}'.`,
+      );
+    } else {
+      assert(
+        anonExec === "f" || anonExec === "false",
+        `anon must not EXECUTE ${label}, saw '${anonExec}'.`,
+      );
+    }
+    const authExec = pgScalar(`
+      SELECT has_function_privilege('authenticated', '${fnSignature}', 'EXECUTE')::text
+    `);
+    if (authMayExecute) {
+      assert(
+        authExec === "t" || authExec === "true",
+        `authenticated must EXECUTE ${label}, saw '${authExec}'.`,
+      );
+    } else {
+      assert(
+        authExec === "f" || authExec === "false",
+        `authenticated must not EXECUTE ${label}, saw '${authExec}'.`,
+      );
+    }
+  }
+
+  assertInquiryRpcContract("submit_inquiry", submitInquiryFn, {
+    anonMayExecute: true,
+    authMayExecute: true,
+  });
+  assertInquiryRpcContract("check_inquiry_rate_limit", checkInquiryRateLimitFn, {
+    anonMayExecute: false,
+    authMayExecute: false,
+  });
+  assertInquiryRpcContract("inquiry_client_ip_from_headers", inquiryClientIpFn, {
+    anonMayExecute: false,
+    authMayExecute: false,
+  });
+
+  for (const privilege of ["SELECT", "INSERT", "UPDATE", "DELETE"]) {
+    const anonPriv = pgScalar(`
+      SELECT has_table_privilege('anon', 'public.inquiries', '${privilege}')::text
+    `);
+    assert(
+      anonPriv === "f" || anonPriv === "false",
+      `anon must not ${privilege} inquiries, saw '${anonPriv}'.`,
+    );
+    const anonAttemptsPriv = pgScalar(`
+      SELECT has_table_privilege('anon', 'public.inquiry_attempts', '${privilege}')::text
+    `);
+    assert(
+      anonAttemptsPriv === "f" || anonAttemptsPriv === "false",
+      `anon must not ${privilege} inquiry_attempts, saw '${anonAttemptsPriv}'.`,
+    );
+  }
+  for (const privilege of ["INSERT", "DELETE"]) {
+    const authPriv = pgScalar(`
+      SELECT has_table_privilege('authenticated', 'public.inquiries', '${privilege}')::text
+    `);
+    assert(
+      authPriv === "f" || authPriv === "false",
+      `authenticated must not ${privilege} inquiries, saw '${authPriv}'.`,
+    );
+  }
+  for (const privilege of ["SELECT", "INSERT", "UPDATE", "DELETE"]) {
+    const authAttemptsPriv = pgScalar(`
+      SELECT has_table_privilege('authenticated', 'public.inquiry_attempts', '${privilege}')::text
+    `);
+    assert(
+      authAttemptsPriv === "f" || authAttemptsPriv === "false",
+      `authenticated must not ${privilege} inquiry_attempts, saw '${authAttemptsPriv}'.`,
+    );
+  }
+  const authSelectInquiries = pgScalar(`
+    SELECT has_table_privilege('authenticated', 'public.inquiries', 'SELECT')::text
+  `);
+  assert(
+    authSelectInquiries === "t" || authSelectInquiries === "true",
+    `authenticated must SELECT inquiries (admin RLS), saw '${authSelectInquiries}'.`,
+  );
+  const authUpdateInquiries = pgScalar(`
+    SELECT has_table_privilege('authenticated', 'public.inquiries', 'UPDATE')::text
+  `);
+  assert(
+    authUpdateInquiries === "t" || authUpdateInquiries === "true",
+    `authenticated must UPDATE inquiries (admin RLS), saw '${authUpdateInquiries}'.`,
+  );
+
+  const inquiryAnonClient = createClient(url, anon, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const inquiryEmailA = `inq.a.${stamp}@earthhitta.test`;
+  const inquiryEmailB = `inq.b.${stamp}@earthhitta.test`;
+  const inquiryEmailRate = `inq.rate.${stamp}@earthhitta.test`;
+  const inquiryCallerRateKey = `caller-supplied-${stamp}`;
+  const inquiryEmailRateKey = `email:${inquiryEmailRate}`;
+
+  async function resetInquiryAttempts() {
+    // SQL derives ip:/email: keys and ignores p_rate_key; wipe the ledger for this isolated table.
+    const { error } = await admin.from("inquiry_attempts").delete().not("id", "is", null);
+    assert(!error, error?.message ?? "Could not reset inquiry_attempts.");
+  }
+
+  await resetInquiryAttempts();
+  await admin.from("inquiries").delete().like("email", `inq.%.${stamp}@earthhitta.test`);
+
+  const inquiryPayload = {
+    p_name: "Inquiry Fixture",
+    p_email: inquiryEmailA,
+    p_order_number: null,
+    p_message: "Please advise on the Kumkumadi ritual oil shelf life.",
+    p_rate_key: inquiryCallerRateKey,
+  };
+
+  const { data: anonInquiryId, error: anonInquiryError } = await inquiryAnonClient.rpc(
+    "submit_inquiry",
+    inquiryPayload,
+  );
+  assert(!anonInquiryError && anonInquiryId, anonInquiryError?.message ?? "Anon submit_inquiry failed.");
+
+  const { data: anonInquiryRow, error: anonInquiryReadError } = await admin
+    .from("inquiries")
+    .select("id, name, email, order_number, message, status, resolved_at")
+    .eq("id", anonInquiryId)
+    .single();
+  assert(
+    !anonInquiryReadError && anonInquiryRow,
+    anonInquiryReadError?.message ?? "Service-role could not read back anon inquiry.",
+  );
+  assert(anonInquiryRow.email === inquiryEmailA, "Anon inquiry email mismatch.");
+  assert(anonInquiryRow.status === "open", `Anon inquiry should start open, saw '${anonInquiryRow.status}'.`);
+  assert(anonInquiryRow.resolved_at == null, "Open inquiry must have null resolved_at.");
+  assert(anonInquiryRow.order_number == null, "Null order_number should persist as null.");
+
+  const { data: authInquiryId, error: authInquiryError } = await buyer.rpc("submit_inquiry", {
+    ...inquiryPayload,
+    p_email: inquiryEmailB,
+    p_order_number: "ORD-3D5",
+    p_rate_key: `rotated-${inquiryCallerRateKey}`,
+  });
+  assert(
+    !authInquiryError && authInquiryId,
+    authInquiryError?.message ?? "Authenticated non-admin submit_inquiry failed.",
+  );
+  const { data: authInquiryRow, error: authInquiryReadError } = await admin
+    .from("inquiries")
+    .select("id, email, order_number, status")
+    .eq("id", authInquiryId)
+    .single();
+  assert(
+    !authInquiryReadError && authInquiryRow,
+    authInquiryReadError?.message ?? "Service-role could not read back authenticated inquiry.",
+  );
+  assert(authInquiryRow.email === inquiryEmailB, "Authenticated inquiry email mismatch.");
+  assert(authInquiryRow.order_number === "ORD-3D5", "Authenticated inquiry order_number mismatch.");
+  assert(authInquiryRow.status === "open", "Authenticated inquiry should start open.");
+
+  // Rate limit: 5 / 10 min. SQL ignores p_rate_key and derives ip:/email: keys.
+  // Reset the ledger so earlier loopback anon/non-admin calls do not pre-consume attempts.
+  await resetInquiryAttempts();
+  for (let i = 0; i < 5; i += 1) {
+    const { data: rateOkId, error: rateOkError } = await inquiryAnonClient.rpc("submit_inquiry", {
+      ...inquiryPayload,
+      p_email: inquiryEmailRate,
+      p_name: `Rate Ok ${i + 1}`,
+      p_message: `Rate-limit success probe message number ${i + 1}.`,
+      p_rate_key: `rotated-success-${i}-${stamp}`,
+    });
+    assert(
+      !rateOkError && rateOkId,
+      rateOkError?.message ?? `Rate-limit attempt ${i + 1}/5 should succeed.`,
+    );
+  }
+  const { error: rateBlockedError } = await inquiryAnonClient.rpc("submit_inquiry", {
+    ...inquiryPayload,
+    p_email: inquiryEmailRate,
+    p_name: "Rate Blocked",
+    p_message: "This sixth inquiry on the same derived rate key must fail.",
+    p_rate_key: `rotated-blocked-${stamp}`,
+  });
+  assert(rateBlockedError, "6th submit_inquiry should be rate-limited.");
+  assert(
+    /too many inquiries/i.test(String(rateBlockedError.message)),
+    `Rate limit message should mention too many inquiries, got: ${rateBlockedError.message}`,
+  );
+  const { error: rotatedKeyBypassError } = await inquiryAnonClient.rpc("submit_inquiry", {
+    ...inquiryPayload,
+    p_email: inquiryEmailRate,
+    p_name: "Rate Bypass",
+    p_message: "Rotating p_rate_key must not bypass the sixth-attempt limit.",
+    p_rate_key: `completely-different-rate-key-${stamp}`,
+  });
+  assert(
+    rotatedKeyBypassError,
+    "Rotating p_rate_key must not bypass the inquiry rate limit.",
+  );
+  assert(
+    /too many inquiries/i.test(String(rotatedKeyBypassError.message)),
+    `Rotated p_rate_key bypass should still raise too many inquiries, got: ${rotatedKeyBypassError.message}`,
+  );
+
+  const anonSelectInquiries = await inquiryAnonClient
+    .from("inquiries")
+    .select("id, email")
+    .eq("email", inquiryEmailA);
+  assert(
+    anonSelectInquiries.error || (anonSelectInquiries.data ?? []).length === 0,
+    "Anonymous visitors can SELECT inquiries.",
+  );
+  const buyerSelectInquiries = await buyer
+    .from("inquiries")
+    .select("id, email")
+    .eq("email", inquiryEmailA);
+  assert(
+    buyerSelectInquiries.error || (buyerSelectInquiries.data ?? []).length === 0,
+    "Authenticated non-admin customers can SELECT inquiries.",
+  );
+
+  const anonInsertInquiry = await inquiryAnonClient.from("inquiries").insert({
+    name: "Direct Insert",
+    email: `inq.direct.${stamp}@earthhitta.test`,
+    message: "Direct insert must be denied under RLS and grants.",
+  });
+  assert(anonInsertInquiry.error, "Anonymous direct INSERT on inquiries must fail.");
+  const buyerInsertInquiry = await buyer.from("inquiries").insert({
+    name: "Direct Insert",
+    email: `inq.direct.${stamp}@earthhitta.test`,
+    message: "Direct insert must be denied under RLS and grants.",
+  });
+  assert(buyerInsertInquiry.error, "Authenticated non-admin direct INSERT on inquiries must fail.");
+
+  const anonUpdateInquiry = await inquiryAnonClient
+    .from("inquiries")
+    .update({ status: "resolved", resolved_at: new Date().toISOString() })
+    .eq("id", anonInquiryId)
+    .select("id");
+  assert(
+    anonUpdateInquiry.error || (anonUpdateInquiry.data ?? []).length === 0,
+    "Anonymous visitors can UPDATE inquiries.",
+  );
+  const buyerUpdateInquiry = await buyer
+    .from("inquiries")
+    .update({ status: "resolved", resolved_at: new Date().toISOString() })
+    .eq("id", anonInquiryId)
+    .select("id");
+  assert(
+    buyerUpdateInquiry.error || (buyerUpdateInquiry.data ?? []).length === 0,
+    "Authenticated non-admin customers can UPDATE inquiries.",
+  );
+
+  const anonDeleteInquiry = await inquiryAnonClient.from("inquiries").delete().eq("id", anonInquiryId).select("id");
+  assert(
+    anonDeleteInquiry.error || (anonDeleteInquiry.data ?? []).length === 0,
+    "Anonymous visitors can DELETE inquiries.",
+  );
+  const buyerDeleteInquiry = await buyer.from("inquiries").delete().eq("id", anonInquiryId).select("id");
+  assert(
+    buyerDeleteInquiry.error || (buyerDeleteInquiry.data ?? []).length === 0,
+    "Authenticated non-admin customers can DELETE inquiries.",
+  );
+
+  const anonSelectAttempts = await inquiryAnonClient
+    .from("inquiry_attempts")
+    .select("id, rate_key")
+    .eq("rate_key", inquiryEmailRateKey);
+  assert(
+    anonSelectAttempts.error || (anonSelectAttempts.data ?? []).length === 0,
+    "Anonymous visitors can SELECT inquiry_attempts.",
+  );
+  const buyerSelectAttempts = await buyer
+    .from("inquiry_attempts")
+    .select("id, rate_key")
+    .eq("rate_key", inquiryEmailRateKey);
+  assert(
+    buyerSelectAttempts.error || (buyerSelectAttempts.data ?? []).length === 0,
+    "Authenticated non-admin customers can SELECT inquiry_attempts.",
+  );
+  const anonInsertAttempt = await inquiryAnonClient.from("inquiry_attempts").insert({
+    rate_key: `probe.${stamp}`,
+  });
+  assert(anonInsertAttempt.error, "Anonymous direct INSERT on inquiry_attempts must fail.");
+  const buyerInsertAttempt = await buyer.from("inquiry_attempts").insert({
+    rate_key: `probe.${stamp}`,
+  });
+  assert(buyerInsertAttempt.error, "Authenticated non-admin direct INSERT on inquiry_attempts must fail.");
+  const anonUpdateAttempt = await inquiryAnonClient
+    .from("inquiry_attempts")
+    .update({ rate_key: `hacked.${stamp}` })
+    .eq("rate_key", inquiryEmailRateKey)
+    .select("id");
+  assert(
+    anonUpdateAttempt.error || (anonUpdateAttempt.data ?? []).length === 0,
+    "Anonymous visitors can UPDATE inquiry_attempts.",
+  );
+  const buyerUpdateAttempt = await buyer
+    .from("inquiry_attempts")
+    .update({ rate_key: `hacked.${stamp}` })
+    .eq("rate_key", inquiryEmailRateKey)
+    .select("id");
+  assert(
+    buyerUpdateAttempt.error || (buyerUpdateAttempt.data ?? []).length === 0,
+    "Authenticated non-admin customers can UPDATE inquiry_attempts.",
+  );
+  const anonDeleteAttempt = await inquiryAnonClient
+    .from("inquiry_attempts")
+    .delete()
+    .eq("rate_key", inquiryEmailRateKey)
+    .select("id");
+  assert(
+    anonDeleteAttempt.error || (anonDeleteAttempt.data ?? []).length === 0,
+    "Anonymous visitors can DELETE inquiry_attempts.",
+  );
+  const buyerDeleteAttempt = await buyer
+    .from("inquiry_attempts")
+    .delete()
+    .eq("rate_key", inquiryEmailRateKey)
+    .select("id");
+  assert(
+    buyerDeleteAttempt.error || (buyerDeleteAttempt.data ?? []).length === 0,
+    "Authenticated non-admin customers can DELETE inquiry_attempts.",
+  );
+
+  // Admin (other is still promoted) can SELECT and UPDATE resolve/reopen transitions.
+  const { data: adminListed, error: adminListError } = await other
+    .from("inquiries")
+    .select("id, status, resolved_at, email")
+    .eq("id", anonInquiryId)
+    .single();
+  assert(!adminListError && adminListed, adminListError?.message ?? "Admin SELECT of inquiries failed.");
+  assert(adminListed.status === "open", "Admin should still see the inquiry as open before resolve.");
+  assert(adminListed.resolved_at == null, "Admin-listed open inquiry must have null resolved_at.");
+
+  const resolveAt = new Date(Date.now() - 2_000).toISOString();
+  const { data: resolvedRow, error: resolveError } = await other
+    .from("inquiries")
+    .update({ status: "resolved", resolved_at: resolveAt })
+    .eq("id", anonInquiryId)
+    .eq("status", "open")
+    .select("id, status, resolved_at")
+    .single();
+  assert(!resolveError && resolvedRow, resolveError?.message ?? "Admin resolve UPDATE failed.");
+  assert(resolvedRow.status === "resolved", `Resolved status mismatch, saw '${resolvedRow.status}'.`);
+  assert(resolvedRow.resolved_at != null, "Resolved inquiry must set resolved_at.");
+  assert(
+    new Date(resolvedRow.resolved_at).getTime() === new Date(resolveAt).getTime(),
+    `Resolved_at mismatch, saw ${resolvedRow.resolved_at}.`,
+  );
+
+  const { data: reopenedRow, error: reopenError } = await other
+    .from("inquiries")
+    .update({ status: "open", resolved_at: null })
+    .eq("id", anonInquiryId)
+    .eq("status", "resolved")
+    .select("id, status, resolved_at")
+    .single();
+  assert(!reopenError && reopenedRow, reopenError?.message ?? "Admin reopen UPDATE failed.");
+  assert(reopenedRow.status === "open", `Reopened status mismatch, saw '${reopenedRow.status}'.`);
+  assert(reopenedRow.resolved_at == null, "Reopened inquiry must clear resolved_at.");
+
+  await admin.from("inquiries").delete().like("email", `inq.%.${stamp}@earthhitta.test`);
+  await resetInquiryAttempts();
+
   // Demote the desk account: pack reads of other people's orders must fail again.
   const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
   assert(!demoteError, demoteError?.message ?? "Could not demote the desk role.");
@@ -5485,6 +5944,8 @@ try {
   await admin.from("email_outbox").delete().like("idempotency_key", "order:%:failed");
 
   await admin.from("newsletter_subscribers").delete().like("email", `nl.%.${stamp}@earthhitta.test`);
+  await admin.from("inquiries").delete().like("email", `inq.%.${stamp}@earthhitta.test`);
+  await admin.from("inquiry_attempts").delete().not("id", "is", null);
 
   if (created.length > 0) {
     await admin.from("return_requests").delete().in("user_id", created);
