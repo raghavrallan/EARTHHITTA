@@ -33,6 +33,9 @@ export function ReviewForm({ productId }: { productId: string }) {
           <Notice tone={state.status === "success" ? "ok" : "error"}>{state.message}</Notice>
         </div>
       ) : null}
+      <p className="font-body text-label-sm text-on-surface-variant md:col-span-2">
+        Only a paid, non-cancelled order for this formulation can publish a review.
+      </p>
       <button className={`${primaryButton} md:col-span-2 md:justify-self-start`} disabled={pending}>
         {pending ? "Saving" : "Publish review"}
       </button>

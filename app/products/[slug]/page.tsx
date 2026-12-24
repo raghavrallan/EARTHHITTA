@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ProductDetail, type ProductReview } from "@/components/storefront/product-detail";
+import { ProductDetail } from "@/components/storefront/product-detail";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { getProfile } from "@/lib/auth";
@@ -9,6 +9,7 @@ import { getProductBySlug, listCompanionProducts } from "@/lib/queries/catalog";
 import { listWishlistProductIds } from "@/lib/queries/account";
 import { getSeo } from "@/lib/queries/home";
 import { getFormulationNotes } from "@/lib/queries/product-page";
+import { mapListReviewRow } from "@/lib/reviews";
 import { productJsonLd, publicPageMetadata, serializeJsonLd } from "@/lib/seo";
 import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
@@ -58,14 +59,23 @@ async function Product({ params }: { params: Promise<{ slug: string }> }) {
   if (reviewResponse.error) {
     throw new Error(reviewResponse.error.message);
   }
-  const reviews = (reviewResponse.data ?? []) as ProductReview[];
+  type ListReviewRow = {
+    id: string;
+    reviewer?: string | null;
+    rating: number;
+    location?: string | null;
+    body: string;
+    verified_buyer?: boolean | null;
+  };
+  const reviews = ((reviewResponse.data ?? []) as ListReviewRow[]).map((row) => mapListReviewRow(row));
   const savedIds = await listWishlistProductIds(profile?.id);
   let canReview = false;
   if (profile) {
     const session = await createClient();
     const { data: orders } = await session
       .from("orders")
-      .select("status, order_items(product_id)")
+      .select("status, payment_status, order_items(product_id)")
+      .eq("payment_status", "paid")
       .neq("status", "cancelled");
     const bought = (orders ?? []).some((order) =>
       (order.order_items as { product_id: string }[]).some((item) => item.product_id === product.id),
