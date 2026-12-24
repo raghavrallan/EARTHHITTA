@@ -20,7 +20,7 @@ export type EmailOutboxRow = {
 
 export const enqueueEmailOutboxSchema = z.object({
   template: z.string().trim().min(1, "template is required.").max(120),
-  toEmail: z.email().trim().toLowerCase(),
+  toEmail: z.string().trim().toLowerCase().pipe(z.email()),
   idempotencyKey: z.string().trim().min(1, "idempotencyKey is required.").max(240),
   orderId: z.uuid().nullable().optional(),
   payload: z.record(z.string(), z.unknown()).optional().default({}),
