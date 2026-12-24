@@ -8,6 +8,10 @@ import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { primaryButton } from "@/components/ui/forms";
 import { requireProfile } from "@/lib/auth";
+import {
+  DEFAULT_MINIMUM_ORDER_CENTS,
+  evaluateCheckoutGate,
+} from "@/lib/checkout-ux";
 import { formatMoney } from "@/lib/money";
 import { checkoutChargesCard } from "@/lib/payments/checkout";
 import { listCustomerAddresses, type CustomerAddress } from "@/lib/queries/account";
@@ -79,6 +83,20 @@ async function Checkout() {
     checkoutChargesCard(),
     loadSavedAddresses(profile.id),
   ]);
+  const minimumCents = DEFAULT_MINIMUM_ORDER_CENTS;
+  const gateLines = lines.map((line) => ({
+    id: line.id,
+    name: line.name,
+    quantity: line.quantity,
+    stock: line.stock,
+    published: line.published,
+  }));
+  const gate = evaluateCheckoutGate({
+    lines: gateLines,
+    subtotalCents: quote.subtotalCents,
+    totalCents: quote.totalCents,
+    minimumOrderCents: minimumCents,
+  });
 
   return (
     <StoreFrame>
@@ -125,14 +143,19 @@ async function Checkout() {
             ) : (
               <BagRecap lines={lines} />
             )}
-            <BagTotals quote={quote} />
+            <BagTotals
+              quote={quote}
+              minimumCents={minimumCents}
+              gateMessage={gate.lineIssues.length > 0 ? gate.blockingReason : null}
+            />
           </section>
           <aside className="rounded-xl bg-surface-low p-5 shadow-sm lg:col-span-5 lg:p-7">
             <header className="border-b border-primary/10 pb-4">
               <p className="font-body text-label-sm uppercase text-secondary">Checkout</p>
               <h2 className="mt-1 font-display text-headline-sm text-primary">Delivery</h2>
               <p className="mt-2 font-body text-xs text-on-surface-variant">
-                The total is calculated from the shop settings when the order is placed.
+                Apply a promo for a live quote. The final total is calculated in SQL when the order
+                is placed.
               </p>
             </header>
             <div className="mt-5">
@@ -147,7 +170,9 @@ async function Checkout() {
                 <CheckoutForm
                   defaultName={profile.full_name}
                   chargesCard={chargesCard}
-                  totalCents={quote.totalCents}
+                  quote={quote}
+                  lines={gateLines}
+                  minimumOrderCents={minimumCents}
                   savedAddresses={savedAddresses}
                 />
               )}

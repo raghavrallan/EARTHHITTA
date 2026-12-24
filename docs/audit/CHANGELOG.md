@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3E.5 — Cart & checkout stock/promo UX guardrails)
+
+- Pure helpers in `lib/checkout-ux.ts` (`evaluateCartLineIssues`, `evaluateCheckoutGate`, SQL-matching minimum copy) shared by bag and checkout so unpublished / OOS / insufficient-stock lines and a below-₹199 total block Place order before Razorpay opens; quantities are never silently truncated. `evaluateCheckoutGate` checks merchandise subtotal against the minimum first, then the post-discount total when a promo is active.
+- Review follow-up: a live promo quote is tagged with the bag snapshot; bag edits drop stale promo totals / `discountCode` until the buyer re-applies. Promo apply errors reset pending state; duplicate gate notices are suppressed.
+- `previewCheckoutQuote` in `app/checkout/actions.ts` calls 4-arg `quote_amounts` for the signed-in cart (normalize + `mapDiscountError`); checkout form promo Apply/Remove updates the live order summary without a full-page reload or losing address fields; applied `discountCode` is passed into `place_order`.
+- Cart lines surface unpublished / OOS / low-stock warnings; bag and checkout show the ₹199 minimum clearly and disable submit when the gate blocks. `CartLine` now exposes `published` separately from live `stock`.
+- Docs: APPLICATION_WORKFLOWS, FEATURE_MAP (`checkout-promo-ux` as `built`), CHANGELOG. Screenshot: `docs/audit/screenshots/p3-3e5-checkout-promo-ux.png`. No migration (uses 3E.3 RPCs).
+
 ## 2026-12-24 (Phase 3 PR 3E.4 — Admin promo CRUD + usage limits)
 
 - New desk at `/admin/promos` (`app/admin/promos/page.tsx`) behind `requireAdmin()`: lists `discount_codes` with type/value label, active badge, live `used_count` vs `max_uses`, per-customer limit, min subtotal, and active window; create/edit form; Toggle Active.

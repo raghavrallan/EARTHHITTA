@@ -16,6 +16,9 @@ export interface CartLine {
   slug: string;
   name: string;
   priceCents: number;
+  /** True when the product is still published for sale. */
+  published: boolean;
+  /** Live shelf units (not zeroed for unpublished — callers use `published`). */
   stock: number;
   image: string;
   imageAlt: string;
@@ -105,6 +108,7 @@ export async function getCart(): Promise<{ lines: CartLine[]; quote: Quote }> {
         slug: "",
         name: "Unknown product",
         priceCents: 0,
+        published: false,
         stock: 0,
         image: "",
         imageAlt: "",
@@ -117,7 +121,8 @@ export async function getCart(): Promise<{ lines: CartLine[]; quote: Quote }> {
       slug: product.slug,
       name: product.name,
       priceCents: product.price_cents,
-      stock: product.published ? product.stock : 0,
+      published: product.published === true,
+      stock: product.stock,
       image: product.image_url,
       imageAlt: product.image_alt,
     };
