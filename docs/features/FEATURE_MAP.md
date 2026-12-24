@@ -271,6 +271,14 @@ assertion: Admin /admin/promos lists discount_codes with live used_count, create
 ```
 
 ```feature
+id: checkout-promo-ux
+status: built
+code: lib/checkout-ux.ts, app/checkout/actions.ts, components/storefront/checkout-form.tsx, app/checkout/page.tsx, app/cart/page.tsx, components/storefront/cart-editor.tsx, components/storefront/bag-quote.tsx, lib/queries/commerce.ts
+test:
+assertion: Cart and checkout share evaluateCartLineIssues / evaluateCheckoutGate so unpublished, OOS, and insufficient-stock lines plus a below-₹199 post-discount total disable Place order with SQL-matching copy; previewCheckoutQuote applies one live quote_amounts promo without losing form state; bad codes show an inline error; quantities are never silently truncated.
+```
+
+```feature
 id: formulations-dialog
 status: tested
 code: components/admin/formulation-dialog.tsx, components/admin/image-url-field.tsx, components/admin/essay-form.tsx, components/admin/clear-desk-draft.tsx, app/admin/actions.ts, app/admin/products/page.tsx, app/admin/operations/page.tsx, lib/errors.ts, lib/desk-helpers.ts

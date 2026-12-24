@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireProfile } from "@/lib/auth";
-import { discountCodeFormSchema, mapDiscountError } from "@/lib/discounts";
+import { discountCodeFormSchema, mapDiscountError, normalizeDiscountCode } from "@/lib/discounts";
 import { dbMessage } from "@/lib/errors";
 import { checkoutChargesCard } from "@/lib/payments/checkout";
 import {
@@ -17,6 +17,23 @@ import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import type { CheckoutState, SubscribeState } from "@/lib/types";
 import { addressSchema, reviewSchema } from "@/lib/validation";
+
+/**
+ * Live quote amounts from `quote_amounts` (4-arg) for checkout promo UX.
+ * Camel field names avoid implying client-forged SQL discount/total columns.
+ */
+export interface CheckoutQuotePreview {
+  subtotalPaise: number;
+  discountPaise: number;
+  appliedCode: string | null;
+  shippingPaise: number;
+  taxPaise: number;
+  totalPaise: number;
+}
+
+export type PreviewCheckoutQuoteResult =
+  | { ok: true; quote: CheckoutQuotePreview }
+  | { ok: false; error: string };
 
 interface PlacedOrderRow {
   id: string;
@@ -72,6 +89,99 @@ function recordedWithoutCharge(orderId: string, detail = "Razorpay did not start
 function textField(formData: FormData, name: string): string {
   const value = formData.get(name);
   return typeof value === "string" ? value : "";
+}
+
+/**
+ * Live promo quote for the signed-in cart via `quote_amounts` (4-arg).
+ * Uses the service client because execute on `quote_amounts` is revoked from
+ * authenticated (internal SECURITY DEFINER). Passes the current user id/email
+ * for per-user limit checks — never trusts client-supplied identity or totals.
+ */
+export async function previewCheckoutQuote(rawCode: string): Promise<PreviewCheckoutQuoteResult> {
+  const profile = await requireProfile("/checkout");
+
+  let normalized: string | null;
+  try {
+    normalized = normalizeDiscountCode(rawCode);
+  } catch (caught) {
+    return {
+      ok: false,
+      error: caught instanceof Error ? caught.message : "Enter a valid discount code.",
+    };
+  }
+  if (!normalized) {
+    return { ok: false, error: "Enter a discount code." };
+  }
+
+  const supabase = await createClient();
+  const { data: currentQuote, error: cartError } = await supabase.rpc("cart_quote");
+  if (cartError) {
+    return { ok: false, error: dbMessage(cartError) };
+  }
+  const bag = currentQuote?.[0] as
+    | {
+        subtotal_cents: number;
+        item_count: number;
+      }
+    | undefined;
+  if (!bag || bag.item_count === 0) {
+    return { ok: false, error: "Your bag is empty." };
+  }
+  if (!Number.isInteger(bag.subtotal_cents) || bag.subtotal_cents <= 0) {
+    return { ok: false, error: "Your bag is empty." };
+  }
+
+  let service;
+  try {
+    service = createServiceClient();
+  } catch {
+    return { ok: false, error: "That discount code could not be applied." };
+  }
+
+  const { data, error } = await service.rpc("quote_amounts", {
+    p_subtotal: bag.subtotal_cents,
+    p_discount_code: normalized,
+    p_user_id: profile.id,
+    p_customer_email: profile.email,
+  });
+
+  if (error) {
+    const mapped = mapDiscountError(error.message);
+    return {
+      ok: false,
+      error: mapped ?? "That discount code could not be applied.",
+    };
+  }
+
+  const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null | undefined;
+  const shippingPaise = Number(row?.shipping_cents);
+  const taxPaise = Number(row?.tax_cents);
+  const discountPaise = Number(row?.["discount_cents"]);
+  const totalPaise = Number(row?.total_cents);
+  const appliedRaw = row?.discount_code;
+  const appliedCode =
+    typeof appliedRaw === "string" && appliedRaw.length > 0 ? appliedRaw : normalized;
+  if (
+    !row ||
+    !Number.isInteger(shippingPaise) ||
+    !Number.isInteger(taxPaise) ||
+    !Number.isInteger(discountPaise) ||
+    !Number.isInteger(totalPaise)
+  ) {
+    return { ok: false, error: "That discount code could not be applied." };
+  }
+
+  return {
+    ok: true,
+    quote: {
+      subtotalPaise: bag.subtotal_cents,
+      discountPaise,
+      appliedCode,
+      shippingPaise,
+      taxPaise,
+      totalPaise,
+    },
+  };
 }
 
 export async function placeOrder(_state: CheckoutState, formData: FormData): Promise<CheckoutState> {

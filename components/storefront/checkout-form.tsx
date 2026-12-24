@@ -2,13 +2,24 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { startTransition, useActionState, useEffect, useId, useState } from "react";
-import { markPaymentFailed, placeOrder, refreshAfterCheckout } from "@/app/checkout/actions";
+import { startTransition, useActionState, useEffect, useId, useMemo, useState } from "react";
+import {
+  markPaymentFailed,
+  placeOrder,
+  previewCheckoutQuote,
+  refreshAfterCheckout,
+} from "@/app/checkout/actions";
 import { Icon } from "@/components/storefront/icon";
-import { Field, Notice, primaryButton } from "@/components/ui/forms";
+import { Field, Notice, fieldClass, primaryButton, quietButton } from "@/components/ui/forms";
+import {
+  DEFAULT_MINIMUM_ORDER_CENTS,
+  evaluateCheckoutGate,
+  type CartLineForGate,
+} from "@/lib/checkout-ux";
 import { formatMoney } from "@/lib/money";
 import { openRazorpayCheckout } from "@/lib/payments/open-checkout";
 import type { CustomerAddress } from "@/lib/queries/account";
+import type { Quote } from "@/lib/queries/commerce";
 import type { CheckoutState } from "@/lib/types";
 
 const idle: CheckoutState = { status: "idle", message: "" };
@@ -18,7 +29,11 @@ const NEW_ADDRESS = "new";
 interface CheckoutFormProps {
   defaultName: string;
   chargesCard: boolean;
-  totalCents: number;
+  /** Base cart_quote (no promo). */
+  quote: Quote;
+  /** Lines used for stock / availability gating. */
+  lines: CartLineForGate[];
+  minimumOrderCents?: number;
   /** Owner saved addresses (default first). Empty when none or load failed. */
   savedAddresses?: CustomerAddress[];
 }
@@ -31,6 +46,28 @@ interface ShippingDefaults {
   postalCode: string;
   country: string;
   phone: string;
+}
+
+interface LiveQuote {
+  subtotalCents: number;
+  shippingCents: number;
+  taxCents: number;
+  discountCents: number;
+  discountCode: string | null;
+  totalCents: number;
+  itemCount: number;
+}
+
+function quoteFromBase(quote: Quote): LiveQuote {
+  return {
+    subtotalCents: quote.subtotalCents,
+    shippingCents: quote.shippingCents,
+    taxCents: quote.taxCents,
+    discountCents: 0,
+    discountCode: null,
+    totalCents: quote.totalCents,
+    itemCount: quote.itemCount,
+  };
 }
 
 function initialSelection(addresses: CustomerAddress[]): string {
@@ -76,24 +113,79 @@ function addressSummary(address: CustomerAddress): string {
 export function CheckoutForm({
   defaultName,
   chargesCard,
-  totalCents,
+  quote,
+  lines,
+  minimumOrderCents = DEFAULT_MINIMUM_ORDER_CENTS,
   savedAddresses = [],
 }: CheckoutFormProps) {
   const router = useRouter();
   const pickerName = useId();
+  const promoFieldId = useId();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const [state, action, pending] = useActionState(placeOrder, idle);
   const [followUp, setFollowUp] = useState<{ message: string; orderId: string } | null>(null);
   const [selection, setSelection] = useState(() => initialSelection(savedAddresses));
   const [fieldsKey, setFieldsKey] = useState(0);
+  const [promoInput, setPromoInput] = useState("");
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [promoPending, setPromoPending] = useState(false);
+  /** When set, overrides the server bag quote with a live promo preview. */
+  const [promoQuote, setPromoQuote] = useState<LiveQuote | null>(null);
+  const [submitBlock, setSubmitBlock] = useState<string | null>(null);
   const payment = state.status === "pay" ? state.payment : undefined;
   const defaults = shippingDefaults(selection, savedAddresses, defaultName);
   const showPicker = savedAddresses.length > 0;
+  const liveQuote = promoQuote ?? quoteFromBase(quote);
+
+  const gate = useMemo(
+    () =>
+      evaluateCheckoutGate({
+        lines,
+        subtotalCents: liveQuote.subtotalCents,
+        totalCents: liveQuote.totalCents,
+        hasDiscount: Boolean(liveQuote.discountCode) && liveQuote.discountCents > 0,
+        minimumOrderCents,
+      }),
+    [lines, liveQuote, minimumOrderCents],
+  );
 
   function selectAddress(next: string) {
     if (next === selection) return;
     setSelection(next);
     setFieldsKey((key) => key + 1);
+  }
+
+  function applyPromo() {
+    setPromoError(null);
+    setSubmitBlock(null);
+    setPromoPending(true);
+    startTransition(() => {
+      void previewCheckoutQuote(promoInput).then((result) => {
+        setPromoPending(false);
+        if (!result.ok) {
+          setPromoError(result.error);
+          return;
+        }
+        setPromoQuote({
+          subtotalCents: result.quote.subtotalPaise,
+          shippingCents: result.quote.shippingPaise,
+          taxCents: result.quote.taxPaise,
+          discountCents: result.quote.discountPaise,
+          discountCode: result.quote.appliedCode,
+          totalCents: result.quote.totalPaise,
+          itemCount: quote.itemCount,
+        });
+        setPromoInput(result.quote.appliedCode ?? promoInput.trim().toUpperCase());
+        setPromoError(null);
+      });
+    });
+  }
+
+  function removePromo() {
+    setPromoError(null);
+    setSubmitBlock(null);
+    setPromoInput("");
+    setPromoQuote(null);
   }
 
   useEffect(() => {
@@ -135,16 +227,37 @@ export function CheckoutForm({
 
   const message = followUp?.message || (state.status === "pay" ? "" : state.message);
   const linkedOrder = followUp?.orderId || state.orderId;
+  const placeDisabled =
+    pending ||
+    state.status === "pay" ||
+    Boolean(state.orderId) ||
+    !gate.canSubmit ||
+    promoPending;
 
   return (
     <form
       action={action}
       className="flex flex-col gap-6"
-      onSubmit={() => {
+      onSubmit={(event) => {
         setFollowUp(null);
+        setSubmitBlock(null);
+        const latest = evaluateCheckoutGate({
+          lines,
+          subtotalCents: liveQuote.subtotalCents,
+          totalCents: liveQuote.totalCents,
+          hasDiscount: Boolean(liveQuote.discountCode) && liveQuote.discountCents > 0,
+          minimumOrderCents,
+        });
+        if (!latest.canSubmit) {
+          event.preventDefault();
+          setSubmitBlock(
+            latest.blockingReason ?? "Adjust the bag before placing the order.",
+          );
+        }
       }}
     >
       <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
+      <input type="hidden" name="discountCode" value={liveQuote.discountCode ?? ""} />
       {showPicker ? (
         <fieldset className="flex flex-col gap-2">
           <legend className="font-body text-label-sm uppercase tracking-wider text-primary">
@@ -259,11 +372,112 @@ export function CheckoutForm({
           </div>
         </section>
       </div>
+      <section className="flex flex-col gap-3 border-t border-primary/10 pt-6" aria-labelledby="checkout-promo">
+        <div className="flex items-center gap-2">
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary font-body text-xs text-on-primary">
+            3
+          </span>
+          <h3 id="checkout-promo" className="font-body text-label uppercase text-primary">
+            Promo code
+          </h3>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+          <label
+            htmlFor={promoFieldId}
+            className="flex min-w-0 flex-1 flex-col gap-1.5 font-body text-label-sm uppercase tracking-wider text-primary"
+          >
+            Code
+            <input
+              id={promoFieldId}
+              className={fieldClass}
+              type="text"
+              autoComplete="off"
+              spellCheck={false}
+              value={promoInput}
+              disabled={promoPending || Boolean(liveQuote.discountCode) || pending}
+              onChange={(event) => {
+                setPromoInput(event.target.value);
+                if (promoError) setPromoError(null);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  if (!liveQuote.discountCode && !promoPending) {
+                    applyPromo();
+                  }
+                }
+              }}
+              placeholder="Enter code"
+            />
+          </label>
+          {liveQuote.discountCode ? (
+            <button
+              type="button"
+              className={quietButton}
+              disabled={pending}
+              onClick={removePromo}
+            >
+              Remove
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={quietButton}
+              disabled={promoPending || pending || promoInput.trim().length === 0}
+              onClick={applyPromo}
+            >
+              {promoPending ? "Applying" : "Apply"}
+            </button>
+          )}
+        </div>
+        {promoError ? (
+          <p role="alert" className="font-body text-xs text-tertiary">
+            {promoError}
+          </p>
+        ) : liveQuote.discountCode ? (
+          <p role="status" className="font-body text-xs text-secondary">
+            {liveQuote.discountCode} applied · −{formatMoney(liveQuote.discountCents)}
+          </p>
+        ) : null}
+      </section>
+      <section className="flex flex-col gap-3 border-t border-primary/10 pt-6" aria-labelledby="checkout-summary">
+        <h3 id="checkout-summary" className="font-body text-label uppercase text-primary">
+          Order summary
+        </h3>
+        <dl className="flex flex-col gap-2 font-body text-body">
+          <div className="flex items-baseline justify-between gap-4">
+            <dt className="text-on-surface-variant">Subtotal</dt>
+            <dd className="tabular-nums text-primary">{formatMoney(liveQuote.subtotalCents)}</dd>
+          </div>
+          {liveQuote.discountCents > 0 ? (
+            <div className="flex items-baseline justify-between gap-4">
+              <dt className="text-on-surface-variant">
+                Discount{liveQuote.discountCode ? ` (${liveQuote.discountCode})` : ""}
+              </dt>
+              <dd className="tabular-nums text-secondary">−{formatMoney(liveQuote.discountCents)}</dd>
+            </div>
+          ) : null}
+          <div className="flex items-baseline justify-between gap-4">
+            <dt className="text-on-surface-variant">Delivery</dt>
+            <dd className="tabular-nums text-primary">{formatMoney(liveQuote.shippingCents)}</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-4">
+            <dt className="text-on-surface-variant">Tax</dt>
+            <dd className="tabular-nums text-primary">{formatMoney(liveQuote.taxCents)}</dd>
+          </div>
+          <div className="mt-1 flex items-baseline justify-between gap-4 border-t border-primary/10 pt-3">
+            <dt className="font-display text-headline-sm text-primary">Total</dt>
+            <dd className="font-display text-headline-sm tabular-nums text-primary">
+              {formatMoney(liveQuote.totalCents)}
+            </dd>
+          </div>
+        </dl>
+      </section>
       <section className="flex flex-col gap-3 border-t border-primary/10 pt-6" aria-labelledby="checkout-payment">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary font-body text-xs text-on-primary">
-              3
+              4
             </span>
             <h3 id="checkout-payment" className="font-body text-label uppercase text-primary">
               Payment
@@ -280,6 +494,10 @@ export function CheckoutForm({
             : "This records the order and reserves stock. No card is charged."}
         </p>
       </section>
+      {!gate.canSubmit && gate.blockingReason ? (
+        <Notice tone="error">{gate.blockingReason}</Notice>
+      ) : null}
+      {submitBlock ? <Notice tone="error">{submitBlock}</Notice> : null}
       {state.status === "pay" && !followUp ? <Notice tone="ok">Opening Razorpay for this order.</Notice> : null}
       {message ? <Notice tone="error">{message}</Notice> : null}
       {linkedOrder ? (
@@ -298,8 +516,8 @@ export function CheckoutForm({
           View the order
         </Link>
       ) : null}
-      <button className={`${primaryButton} w-full`} disabled={pending || state.status === "pay" || Boolean(state.orderId)}>
-        {pending ? "Placing order" : `Place order · ${formatMoney(totalCents)}`}
+      <button className={`${primaryButton} w-full`} disabled={placeDisabled}>
+        {pending ? "Placing order" : `Place order · ${formatMoney(liveQuote.totalCents)}`}
       </button>
     </form>
   );
