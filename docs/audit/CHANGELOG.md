@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3D.1 — /shop collection facet, in-stock filter & pagination polish)
+
+- Pure helpers in `lib/catalog.ts`: `shopCollectionParam`, `shopInStockParam`, `shopFacetsQuery` (extends `shopQuery` with `collection` + `inStock`), `shopPageHref` preserves all active facets (omits empty/defaults), `shopClearHref` → `/shop`. Unknown ritual/sort/collection fall back cleanly; wildcard chars stay stripped.
+- `listCatalog` accepts `inStock` (`products.stock > 0`); collection slug filter unchanged (unknown slug still yields an empty published set for `/shop/[slug]`; `/shop` validates against live collection slugs first). `listShopCollections` feeds facet pills.
+- `/shop` UI: collection select + chips, **In stock only** checkbox/chip alongside ritual/sort/search; facet changes reset `page` to 1; pagination keeps `q`/`ritual`/`collection`/`in_stock`/`sort`/`page`; empty-state **Reset filters** → `/shop`. Filters form is keyed on the active query so uncontrolled defaults stay in sync after chip navigation; the in-stock chip uses `aria-current="page"` when active.
+- Docs: PAGE_INVENTORY, APPLICATION_WORKFLOWS, APPLICATION_ARCHITECTURE, FEATURE_MAP (`shop-facets` as `built`; test monitor owns tests), phase-3 3D.1 acceptance, CHANGELOG. No migration. No pricing changes.
+
 ## 2026-12-24 (docs — Phase 3 Wave 3C sync)
 
 - Docs only on `shop-on-supabase` tip `f4f21a68`: mark Wave **3C complete (5/5)** — [#97](https://github.com/raghavrallan/EARTHHITTA/pull/97)/[#98](https://github.com/raghavrallan/EARTHHITTA/pull/98) (`8a3e2f19`), [#99](https://github.com/raghavrallan/EARTHHITTA/pull/99)/[#100](https://github.com/raghavrallan/EARTHHITTA/pull/100) (`b5c9fac8`), [#101](https://github.com/raghavrallan/EARTHHITTA/pull/101)/[#102](https://github.com/raghavrallan/EARTHHITTA/pull/102) (`8d9eaa02`), [#103](https://github.com/raghavrallan/EARTHHITTA/pull/103)/[#104](https://github.com/raghavrallan/EARTHHITTA/pull/104)/[#105](https://github.com/raghavrallan/EARTHHITTA/pull/105) (`7405c366`), [#106](https://github.com/raghavrallan/EARTHHITTA/pull/106)/[#107](https://github.com/raghavrallan/EARTHHITTA/pull/107) (`f4f21a68`).

@@ -9,10 +9,18 @@ import { StoreFrame } from "@/components/storefront/store-frame";
 import { WishlistButton } from "@/components/storefront/wishlist-button";
 import { PageIntro, fieldClass, primaryButton } from "@/components/ui/forms";
 import { getProfile } from "@/lib/auth";
-import { catalogPageCount, shopPageHref, shopQuery, type ShopRitual, type ShopSort } from "@/lib/catalog";
+import {
+  catalogPageCount,
+  shopClearHref,
+  shopFacetsQuery,
+  shopPageHref,
+  type ShopQuery,
+  type ShopRitual,
+  type ShopSort,
+} from "@/lib/catalog";
 import { formatMoney } from "@/lib/money";
 import { listWishlistProductIds } from "@/lib/queries/account";
-import { listCatalog } from "@/lib/queries/catalog";
+import { listCatalog, listShopCollections } from "@/lib/queries/catalog";
 import { getSeo } from "@/lib/queries/home";
 import { publicPageMetadata } from "@/lib/seo";
 
@@ -31,10 +39,19 @@ const ritualChips: { id: ShopRitual | "all"; label: string }[] = [
   { id: "teas", label: "Teas" },
 ];
 
+type ShopSearchParams = {
+  q?: string;
+  ritual?: string;
+  sort?: string;
+  page?: string;
+  collection?: string;
+  in_stock?: string;
+};
+
 export default function ShopPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; ritual?: string; sort?: string; page?: string }>;
+  searchParams: Promise<ShopSearchParams>;
 }) {
   return (
     <Suspense fallback={<RouteLoading />}>
@@ -43,29 +60,49 @@ export default function ShopPage({
   );
 }
 
-function chipHref(input: { q: string; ritual: ShopRitual | "all"; sort: ShopSort }): string {
+function facetHref(
+  query: ShopQuery,
+  patch: {
+    ritual?: ShopRitual | "all";
+    collection?: string | "all";
+    inStock?: boolean;
+    sort?: ShopSort;
+    page?: number;
+  },
+): string {
+  const ritual =
+    patch.ritual === undefined ? query.ritual : patch.ritual === "all" ? "" : patch.ritual;
+  const collection =
+    patch.collection === undefined ? query.collection : patch.collection === "all" ? "" : patch.collection;
+  const inStock = patch.inStock === undefined ? query.inStock : patch.inStock;
   return shopPageHref({
-    q: input.q || undefined,
-    ritual: input.ritual === "all" ? "" : input.ritual,
-    sort: input.sort,
-    page: 1,
+    q: query.q || undefined,
+    ritual,
+    collection: collection || undefined,
+    inStock,
+    sort: patch.sort ?? query.sort,
+    page: patch.page ?? 1,
   });
 }
 
 async function Shop({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; ritual?: string; sort?: string; page?: string }>;
+  searchParams: Promise<ShopSearchParams>;
 }) {
   const params = await searchParams;
-  const query = shopQuery(params);
   const profile = await getProfile();
+  const collections = await listShopCollections();
+  const knownCollections = collections.map((item) => item.slug);
+  const query = shopFacetsQuery(params, { knownCollections });
   const [catalog, savedIds] = await Promise.all([
     listCatalog({
       q: query.q,
       ritual: query.ritual,
       sort: query.sort,
       page: query.page,
+      collectionSlug: query.collection || undefined,
+      inStock: query.inStock,
     }),
     listWishlistProductIds(profile?.id),
   ]);
@@ -77,6 +114,9 @@ async function Shop({
   const showPagination = catalog.total > 0;
   const activeRitual: ShopRitual | "all" = query.ritual || "all";
   const signedIn = Boolean(profile);
+  const hasActiveFacets = Boolean(
+    query.q || query.ritual || query.collection || query.inStock || query.sort !== "featured",
+  );
 
   return (
     <StoreFrame>
@@ -89,13 +129,14 @@ async function Shop({
       <div className="mx-auto grid max-w-7xl gap-10 px-5 pb-12 md:px-10 lg:grid-cols-12 lg:gap-8 lg:px-16">
         <aside className="lg:col-span-3">
           <form
+            key={`${query.q}|${query.ritual}|${query.collection}|${query.inStock}|${query.sort}`}
             method="get"
             className="flex flex-col gap-5 rounded-xl bg-surface-low p-6 shadow-sm lg:sticky lg:top-28"
           >
             <div className="flex items-center justify-between gap-3 pb-1">
               <h2 className="font-display text-headline-sm text-primary">Dispensary Filters</h2>
               <Link
-                href="/shop"
+                href={shopClearHref()}
                 className="font-body text-label-sm uppercase tracking-wider text-tertiary-container hover:underline"
               >
                 Clear
@@ -104,6 +145,17 @@ async function Shop({
             <label className="flex flex-col gap-1 font-body text-label-sm uppercase text-primary">
               Search
               <input name="q" defaultValue={query.q} className={fieldClass} />
+            </label>
+            <label className="flex flex-col gap-1 font-body text-label-sm uppercase text-primary">
+              Collection
+              <select name="collection" defaultValue={query.collection} className={fieldClass}>
+                <option value="">All collections</option>
+                {collections.map((item) => (
+                  <option key={item.slug} value={item.slug}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="flex flex-col gap-1 font-body text-label-sm uppercase text-primary">
               Ritual
@@ -122,29 +174,84 @@ async function Shop({
                 <option value="name">Name</option>
               </select>
             </label>
+            <label className="flex items-center gap-3 font-body text-label-sm uppercase text-primary">
+              <input
+                type="checkbox"
+                name="in_stock"
+                value="1"
+                defaultChecked={query.inStock}
+                className="size-4 rounded-[0.125rem] border-outline-variant text-primary accent-primary"
+              />
+              In stock only
+            </label>
             <button className={primaryButton}>Apply</button>
           </form>
         </aside>
 
         <div className="flex flex-col gap-8 lg:col-span-9">
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter formulations">
-            {ritualChips.map((item) => {
-              const active = activeRitual === item.id;
-              return (
-                <Link
-                  key={item.id}
-                  href={chipHref({ q: query.q, ritual: item.id, sort: query.sort })}
-                  aria-current={active ? "page" : undefined}
-                  className={`rounded-full px-4 py-2 font-body text-label-sm uppercase tracking-wider transition-colors ${
-                    active
-                      ? "bg-primary text-on-primary shadow-sm"
-                      : "bg-surface-container text-on-surface-variant hover:text-primary"
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by ritual">
+              {ritualChips.map((item) => {
+                const active = activeRitual === item.id;
+                return (
+                  <Link
+                    key={item.id}
+                    href={facetHref(query, { ritual: item.id })}
+                    aria-current={active ? "page" : undefined}
+                    className={`rounded-full px-4 py-2 font-body text-label-sm uppercase tracking-wider transition-colors ${
+                      active
+                        ? "bg-primary text-on-primary shadow-sm"
+                        : "bg-surface-container text-on-surface-variant hover:text-primary"
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </div>
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by collection">
+              <Link
+                href={facetHref(query, { collection: "all" })}
+                aria-current={!query.collection ? "page" : undefined}
+                className={`rounded-full px-4 py-2 font-body text-label-sm uppercase tracking-wider transition-colors ${
+                  !query.collection
+                    ? "bg-primary text-on-primary shadow-sm"
+                    : "bg-surface-container text-on-surface-variant hover:text-primary"
+                }`}
+              >
+                All collections
+              </Link>
+              {collections.map((item) => {
+                const active = query.collection === item.slug;
+                return (
+                  <Link
+                    key={item.slug}
+                    href={facetHref(query, { collection: item.slug })}
+                    aria-current={active ? "page" : undefined}
+                    className={`rounded-full px-4 py-2 font-body text-label-sm uppercase tracking-wider transition-colors ${
+                      active
+                        ? "bg-primary text-on-primary shadow-sm"
+                        : "bg-surface-container text-on-surface-variant hover:text-primary"
+                    }`}
+                  >
+                    {item.name}
+                  </Link>
+                );
+              })}
+            </div>
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Stock filter">
+              <Link
+                href={facetHref(query, { inStock: !query.inStock })}
+                aria-current={query.inStock ? "page" : undefined}
+                className={`rounded-full px-4 py-2 font-body text-label-sm uppercase tracking-wider transition-colors ${
+                  query.inStock
+                    ? "bg-primary text-on-primary shadow-sm"
+                    : "bg-surface-container text-on-surface-variant hover:text-primary"
+                }`}
+              >
+                In stock only
+              </Link>
+            </div>
           </div>
 
           <section className="grid gap-8 sm:grid-cols-2 xl:grid-cols-3">
@@ -170,9 +277,17 @@ async function Shop({
             </article>
 
             {catalog.products.length === 0 ? (
-              <p className="font-body text-body text-on-surface-variant sm:col-span-2">
-                No formulations match this search.
-              </p>
+              <div className="flex flex-col gap-4 font-body text-body text-on-surface-variant sm:col-span-2">
+                <p>No formulations match this search.</p>
+                {hasActiveFacets ? (
+                  <Link
+                    href={shopClearHref()}
+                    className="inline-flex w-fit items-center justify-center rounded-[0.125rem] bg-primary-container px-5 py-2.5 font-body text-label-sm uppercase tracking-wider text-on-primary transition hover:bg-primary"
+                  >
+                    Reset filters
+                  </Link>
+                ) : null}
+              </div>
             ) : null}
             {catalog.products.map((product) => (
               <article key={product.id} className="flex flex-col overflow-hidden rounded-xl bg-surface-low shadow-sm">
@@ -213,6 +328,8 @@ async function Shop({
                     href={shopPageHref({
                       q: query.q || undefined,
                       ritual: query.ritual,
+                      collection: query.collection || undefined,
+                      inStock: query.inStock,
                       sort: query.sort,
                       page: currentPage - 1,
                     })}
@@ -233,6 +350,8 @@ async function Shop({
                     href={shopPageHref({
                       q: query.q || undefined,
                       ritual: query.ritual,
+                      collection: query.collection || undefined,
+                      inStock: query.inStock,
                       sort: query.sort,
                       page: currentPage + 1,
                     })}

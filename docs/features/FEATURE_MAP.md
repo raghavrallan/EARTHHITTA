@@ -39,6 +39,14 @@ assertion: Shop keeps a known ritual and sort, falls back when they are unknown,
 ```
 
 ```feature
+id: shop-facets
+status: tested
+code: app/shop/page.tsx, lib/catalog.ts, lib/queries/catalog.ts
+test: tests/features/shop-facets.test.ts
+assertion: /shop collection facet and in_stock filter parse via shopFacetsQuery/shopPageHref/shopClearHref; listCatalog filters by collection slug and stock > 0; pagination and facet chips preserve active params and reset page on facet change; unknown collection falls back cleanly; unpublished products never listed.
+```
+
+```feature
 id: collection-pages
 status: tested
 code: app/shop/[slug]/page.tsx, components/storefront/collection-view.tsx, components/storefront/collection-faq.tsx, lib/collection-pages.ts, lib/queries/catalog.ts
