@@ -51,16 +51,33 @@ revoke all on public.stock_ledger from anon;
 revoke insert, update, delete on public.stock_ledger from anon, authenticated;
 
 -- =============================================================================
--- Append-only: reject any UPDATE (product ON DELETE CASCADE still removes rows)
+-- Append-only: reject UPDATE except FK order_id ON DELETE SET NULL
+-- (product ON DELETE CASCADE still removes rows)
 -- =============================================================================
 
 create or replace function public.reject_stock_ledger_mutation()
 returns trigger
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 begin
+  -- Allow only the internal UPDATE from orders ON DELETE SET NULL.
+  -- A manual SET order_id = NULL while the order still exists is rejected.
+  if tg_op = 'UPDATE'
+     and old.order_id is not null
+     and new.order_id is null
+     and new.id is not distinct from old.id
+     and new.product_id is not distinct from old.product_id
+     and new.delta is not distinct from old.delta
+     and new.reason is not distinct from old.reason
+     and new.actor is not distinct from old.actor
+     and new.created_at is not distinct from old.created_at
+     and not exists (select 1 from public.orders where id = old.order_id)
+  then
+    return new;
+  end if;
+
   raise exception 'stock_ledger is append-only';
 end;
 $$;
@@ -75,7 +92,7 @@ revoke all on function public.reject_stock_ledger_mutation() from anon;
 revoke all on function public.reject_stock_ledger_mutation() from authenticated;
 
 comment on function public.reject_stock_ledger_mutation() is
-  'BEFORE UPDATE trigger body: stock_ledger rows cannot be mutated.';
+  'BEFORE UPDATE trigger body: stock_ledger rows cannot be mutated, except the FK orders ON DELETE SET NULL that nulls order_id only after the order row is gone.';
 
 -- =============================================================================
 -- admin_adjust_product_stock — desk / service-role stock set + ledger row
@@ -394,7 +411,8 @@ begin
   insert into public.stock_ledger (product_id, delta, reason, order_id, actor)
   select i.product_id, i.quantity, 'cancel', p_order, coalesce((select auth.uid())::text, 'system')
   from public.order_items i
-  where i.order_id = p_order;
+  where i.order_id = p_order
+    and i.product_id is not null;
 
   -- Hygiene: clear pre-booking rows so a cancelled order is not left "queued".
   update public.shipments
@@ -453,6 +471,7 @@ begin
     select oi.product_id, oi.quantity, 'expire', oi.order_id, 'cron'
     from public.order_items oi
     join expired_orders eo on oi.order_id = eo.id
+    where oi.product_id is not null
     returning 1
   ),
   -- Aggregate first: a plain UPDATE ... FROM order_items would apply only one
@@ -583,7 +602,8 @@ begin
   insert into public.stock_ledger (product_id, delta, reason, order_id, actor)
   select i.product_id, i.quantity, 'return', p_order, coalesce((select auth.uid())::text, 'admin')
   from public.order_items i
-  where i.order_id = p_order;
+  where i.order_id = p_order
+    and i.product_id is not null;
 
   update public.shipments
   set status = 'returned',

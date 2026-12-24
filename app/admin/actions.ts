@@ -302,11 +302,16 @@ export async function saveProduct(formData: FormData): Promise<void> {
 
   async function failFormulationSave(
     error: { message?: string; code?: string } | string | null | undefined,
+    options?: { keepUploadedImage?: boolean },
   ): Promise<never> {
-    const cleanupError = await removeValidatedCatalogImage("products", imageStoragePath);
+    const cleanupError = options?.keepUploadedImage
+      ? null
+      : await removeValidatedCatalogImage("products", imageStoragePath);
     const stored = await storeDraft(
       PRODUCT_DRAFT_COOKIE,
-      productDraftPayload(formData, { clearImageUrl: Boolean(imageStoragePath) }),
+      productDraftPayload(formData, {
+        clearImageUrl: Boolean(imageStoragePath) && !options?.keepUploadedImage,
+      }),
     );
     const message =
       typeof error === "string"
@@ -355,7 +360,8 @@ export async function saveProduct(formData: FormData): Promise<void> {
           p_reason: "adjust",
         });
         if (adjustError) {
-          await failFormulationSave(adjustError);
+          // Product row already committed and points at the uploaded image.
+          await failFormulationSave(adjustError, { keepUploadedImage: true });
         }
       }
     }
@@ -373,7 +379,8 @@ export async function saveProduct(formData: FormData): Promise<void> {
         p_reason: "adjust",
       });
       if (adjustError) {
-        await failFormulationSave(adjustError);
+        // Product row already committed and points at the uploaded image.
+        await failFormulationSave(adjustError, { keepUploadedImage: true });
       }
     }
   }

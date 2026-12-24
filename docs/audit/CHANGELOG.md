@@ -2,7 +2,7 @@
 
 ## 2026-12-24 (Phase 3 PR 3E.1 — immutable stock_ledger wired into all stock movers)
 
-- New migration `20261224230000_stock_ledger.sql`: append-only `stock_ledger` (`delta <> 0`, reasons `place`/`cancel`/`expire`/`return`/`adjust`/`bulk`); admin SELECT via `is_admin()`; anon/authenticated INSERT/UPDATE/DELETE revoked; BEFORE UPDATE trigger rejects mutation (`stock_ledger is append-only`); product FK `ON DELETE CASCADE` kept for fixture cleanup.
+- New migration `20261224230000_stock_ledger.sql`: append-only `stock_ledger` (`delta <> 0`, reasons `place`/`cancel`/`expire`/`return`/`adjust`/`bulk`); admin SELECT via `is_admin()`; anon/authenticated INSERT/UPDATE/DELETE revoked; BEFORE UPDATE trigger rejects mutation (`stock_ledger is append-only`) except the FK `orders` `ON DELETE SET NULL` that nulls `order_id` only after the order row is gone; product FK `ON DELETE CASCADE` kept for fixture cleanup.
 - Same-transaction ledger writes inside `place_order` (`place`, −qty), `cancel_order` (`cancel`, +qty), `expire_stale_orders` (`expire`, +qty, `actor = cron`), and `mark_order_returned` (`return`, +qty). Existing behavior preserved (min order, rate limit, idempotency, nonblocking cancel shipment, return revenue exclusion, expired email enqueue).
 - `admin_adjust_product_stock(uuid, integer, text, text)` SECURITY DEFINER for admin/service_role desk adjusts (`adjust`/`bulk` only); returns `{ old_stock, new_stock, delta }`.
 - `saveProduct` uses cookie-session `admin_adjust_product_stock` when stock changes; new products with `stock > 0` insert at 0 then adjust so the initial `+stock` `adjust` row is recorded.

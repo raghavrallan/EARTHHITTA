@@ -243,7 +243,7 @@ id: stock-ledger
 status: built
 code: supabase/migrations/20261224230000_stock_ledger.sql, lib/stock-ledger.ts, app/admin/actions.ts
 test:
-assertion: Append-only stock_ledger rows are written in the same transaction by place_order, cancel_order, expire_stale_orders, mark_order_returned, and admin_adjust_product_stock; admin SELECT via is_admin; direct client INSERT/UPDATE/DELETE denied; BEFORE UPDATE rejects mutation; saveProduct adjusts via the RPC; pure helpers cover reasons and delta math.
+assertion: Append-only stock_ledger rows are written in the same transaction by place_order, cancel_order, expire_stale_orders, mark_order_returned, and admin_adjust_product_stock; admin SELECT via is_admin; direct client INSERT/UPDATE/DELETE denied; BEFORE UPDATE rejects mutation except orders ON DELETE SET NULL of order_id; saveProduct adjusts via the RPC; pure helpers cover reasons and delta math.
 ```
 
 ```feature
