@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24 (docs — Phase 3 Wave 3E sync)
+
+- Docs only on `shop-on-supabase` tip `d1304008`: mark Wave **3E complete (5/5)** — [#121](https://github.com/raghavrallan/EARTHHITTA/pull/121)/[#123](https://github.com/raghavrallan/EARTHHITTA/pull/123) (`5142ab22`), [#125](https://github.com/raghavrallan/EARTHHITTA/pull/125)/[#126](https://github.com/raghavrallan/EARTHHITTA/pull/126) (`d23d4ee2`), [#127](https://github.com/raghavrallan/EARTHHITTA/pull/127)/[#128](https://github.com/raghavrallan/EARTHHITTA/pull/128) (`93b7fef6`), [#129](https://github.com/raghavrallan/EARTHHITTA/pull/129)/[#130](https://github.com/raghavrallan/EARTHHITTA/pull/130) (`a30b7dde`), [#131](https://github.com/raghavrallan/EARTHHITTA/pull/131)/[#132](https://github.com/raghavrallan/EARTHHITTA/pull/132) (`d1304008`). Phase 3 now **25/36** PRs merged. Wave **3F** next.
+- Also noted on tip: [#122](https://github.com/raghavrallan/EARTHHITTA/pull/122) Vercel Speed Insights; [#124](https://github.com/raghavrallan/EARTHHITTA/pull/124) Phase 3 locked at **36** PRs (`3G.5` OAuth consent + `3G.6` release-parity).
+- Hosted Supabase (`yagjnglohlhdazcabxvv`): still **28** migration rows (27 `main` + out-of-band `20261224132042`). Reconcile that version vs repo `20261224170000_customer_addresses.sql` with owner + `@earthhitta supabase` alongside the **13** queued Phase 3 migrations through `20261225000000_discount_codes.sql` (adds Wave 3E `#12` `20261224230000_stock_ledger.sql` and `#13` `20261225000000_discount_codes.sql`). Domain cutover remains pending owner confirmation in 1:1 with `@earthhitta supabase`.
+- Reconcile phase-3 anchors / Wave 3E shipped table, indexes (`docs/README.md`, `docs/phases/README.md`), OPERATIONS + SUPABASE_CONFIGURATION pending migration counts, AUTH promo desk, APPLICATION_ARCHITECTURE / API / PAGE_INVENTORY / APPLICATION_WORKFLOWS / BUSINESS_LOGIC / ADMIN_ROADMAP. Did not edit `docs/features/FEATURE_MAP.md` (test monitor owns statuses; Wave 3E features are `tested`).
+
 ## 2026-12-24 (Phase 3 PR 3E.5 — Cart & checkout stock/promo UX guardrails)
 
 - Pure helpers in `lib/checkout-ux.ts` (`evaluateCartLineIssues`, `evaluateCheckoutGate`, SQL-matching minimum copy) shared by bag and checkout so unpublished / OOS / insufficient-stock lines and a below-₹199 total block Place order before Razorpay opens; quantities are never silently truncated. `evaluateCheckoutGate` checks merchandise subtotal against the minimum first, then the post-discount total when a promo is active.
