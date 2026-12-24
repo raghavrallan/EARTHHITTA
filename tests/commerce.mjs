@@ -7477,6 +7477,243 @@ try {
     await admin.from("discount_codes").delete().like("code", `%${discountStamp}`);
   }
 
+  // --- Phase 3 Wave 3F PR 3F.3: customer_notes admin-only RLS + body CHECK -----
+  // Notes never live on profiles. Anon is REVOKE ALL. Authenticated non-admins
+  // (including the note subject) see zero rows. Admin (is_admin()) can CRUD.
+  // set_customer_role stays intact (non-admin cannot promote; self-role blocked).
+  {
+    const noteSubjectId = created[0];
+    const noteAdminId = created[1];
+    const secondCustomerId = created[2];
+    const noteBody = `Internal desk note ${stamp}: call before delivery.`;
+    const insertedNoteIds = [];
+
+    function anonCustomerNotesDenied(result, label) {
+      const message = String(result.error?.message ?? "");
+      const code = String(result.error?.code ?? "");
+      assert(result.error, `${label} must fail closed for anon (REVOKE ALL).`);
+      assert(
+        /permission denied/i.test(message) || code === "42501",
+        `${label} expected permission denied / 42501, saw message='${message}' code='${code}'.`,
+      );
+      assert((result.data ?? []).length === 0, `${label} must return no rows for anon.`);
+    }
+
+    const anonSelectNotes = await anonClient.from("customer_notes").select("id").limit(1);
+    anonCustomerNotesDenied(anonSelectNotes, "Anon SELECT customer_notes");
+
+    const anonInsertNotes = await anonClient.from("customer_notes").insert({
+      customer_id: noteSubjectId,
+      author_id: noteAdminId,
+      body: "Anonymous customer note must be refused.",
+    });
+    anonCustomerNotesDenied(anonInsertNotes, "Anon INSERT customer_notes");
+
+    const anonUpdateNotes = await anonClient
+      .from("customer_notes")
+      .update({ body: "Anon tamper" })
+      .eq("customer_id", noteSubjectId)
+      .select("id");
+    anonCustomerNotesDenied(anonUpdateNotes, "Anon UPDATE customer_notes");
+
+    const anonDeleteNotes = await anonClient
+      .from("customer_notes")
+      .delete()
+      .eq("customer_id", noteSubjectId)
+      .select("id");
+    anonCustomerNotesDenied(anonDeleteNotes, "Anon DELETE customer_notes");
+
+    // Seed one admin note (service role) so customer SELECT/UPDATE/DELETE probes have a row.
+    const { data: seedNote, error: seedNoteError } = await admin
+      .from("customer_notes")
+      .insert({
+        customer_id: noteSubjectId,
+        author_id: noteAdminId,
+        body: noteBody,
+      })
+      .select("id, customer_id, body")
+      .single();
+    assert(!seedNoteError && seedNote?.id, seedNoteError?.message ?? "Service-role seed of customer_notes failed.");
+    insertedNoteIds.push(seedNote.id);
+
+    // Subject customer: never sees internal notes about themselves.
+    const { data: subjectNotes, error: subjectSelectError } = await buyer
+      .from("customer_notes")
+      .select("id, body")
+      .eq("customer_id", noteSubjectId);
+    assert(
+      subjectSelectError || (subjectNotes ?? []).length === 0,
+      "Note subject (non-admin) can read customer_notes about themselves.",
+    );
+
+    const subjectInsert = await buyer.from("customer_notes").insert({
+      customer_id: noteSubjectId,
+      author_id: noteSubjectId,
+      body: "Customer self-note must be refused.",
+    });
+    assert(subjectInsert.error, "Note subject must not INSERT customer_notes.");
+
+    const subjectUpdate = await buyer
+      .from("customer_notes")
+      .update({ body: "Tampered by subject." })
+      .eq("id", seedNote.id)
+      .select("id");
+    assert(
+      subjectUpdate.error || (subjectUpdate.data ?? []).length === 0,
+      "Note subject must not UPDATE customer_notes.",
+    );
+
+    const subjectDelete = await buyer.from("customer_notes").delete().eq("id", seedNote.id).select("id");
+    assert(
+      subjectDelete.error || (subjectDelete.data ?? []).length === 0,
+      "Note subject must not DELETE customer_notes.",
+    );
+
+    // Second authenticated customer: same deny for SELECT/INSERT/UPDATE/DELETE.
+    const { data: strangerNotes, error: strangerSelectError } = await stranger
+      .from("customer_notes")
+      .select("id")
+      .eq("customer_id", noteSubjectId);
+    assert(
+      strangerSelectError || (strangerNotes ?? []).length === 0,
+      "A second customer can read another customer's notes.",
+    );
+
+    const strangerInsert = await stranger.from("customer_notes").insert({
+      customer_id: noteSubjectId,
+      author_id: secondCustomerId,
+      body: "Stranger note must be refused.",
+    });
+    assert(strangerInsert.error, "A second customer must not INSERT customer_notes.");
+
+    const strangerUpdate = await stranger
+      .from("customer_notes")
+      .update({ body: "Tampered by stranger." })
+      .eq("id", seedNote.id)
+      .select("id");
+    assert(
+      strangerUpdate.error || (strangerUpdate.data ?? []).length === 0,
+      "A second customer must not UPDATE customer_notes.",
+    );
+
+    const strangerDelete = await stranger.from("customer_notes").delete().eq("id", seedNote.id).select("id");
+    assert(
+      strangerDelete.error || (strangerDelete.data ?? []).length === 0,
+      "A second customer must not DELETE customer_notes.",
+    );
+
+    const { data: seedStillThere } = await admin
+      .from("customer_notes")
+      .select("id, body")
+      .eq("id", seedNote.id)
+      .maybeSingle();
+    assert(seedStillThere?.id === seedNote.id && seedStillThere.body === noteBody, "Denied writers mutated the seed note.");
+
+    // Admin authenticated client (is_admin()): INSERT, SELECT, UPDATE, DELETE.
+    const adminNoteText = `Admin CRUD note ${stamp}`;
+    const { data: adminNote, error: adminNoteInsertError } = await other
+      .from("customer_notes")
+      .insert({
+        customer_id: noteSubjectId,
+        author_id: noteAdminId,
+        body: adminNoteText,
+      })
+      .select("id, customer_id, author_id, body")
+      .single();
+    assert(
+      !adminNoteInsertError && adminNote?.id,
+      adminNoteInsertError?.message ?? "Admin INSERT customer_notes failed.",
+    );
+    insertedNoteIds.push(adminNote.id);
+    assert(adminNote.customer_id === noteSubjectId, "Admin note stored the wrong customer_id.");
+    assert(adminNote.author_id === noteAdminId, "Admin note stored the wrong author_id.");
+    assert(adminNote.body === adminNoteText, "Admin note stored the wrong body.");
+
+    const { data: adminSelectedNotes, error: adminSelectError } = await other
+      .from("customer_notes")
+      .select("id, body")
+      .eq("customer_id", noteSubjectId);
+    assert(!adminSelectError, adminSelectError?.message ?? "Admin SELECT customer_notes failed.");
+    assert(
+      (adminSelectedNotes ?? []).some((row) => row.id === adminNote.id),
+      "Admin could not SELECT the note just inserted.",
+    );
+
+    const updatedBody = `${adminNoteText} (updated)`;
+    const { data: adminUpdated, error: adminUpdateError } = await other
+      .from("customer_notes")
+      .update({ body: updatedBody })
+      .eq("id", adminNote.id)
+      .select("id, body")
+      .single();
+    assert(!adminUpdateError && adminUpdated?.body === updatedBody, adminUpdateError?.message ?? "Admin UPDATE customer_notes failed.");
+
+    const { error: adminDeleteError } = await other.from("customer_notes").delete().eq("id", adminNote.id);
+    assert(!adminDeleteError, adminDeleteError?.message ?? "Admin DELETE customer_notes failed.");
+    const { data: adminDeletedGone } = await admin
+      .from("customer_notes")
+      .select("id")
+      .eq("id", adminNote.id)
+      .maybeSingle();
+    assert(!adminDeletedGone, "Admin DELETE left the customer_notes row in place.");
+    insertedNoteIds.splice(insertedNoteIds.indexOf(adminNote.id), 1);
+
+    // body CHECK: char_length(btrim(body)) between 1 and 2000.
+    const whitespaceOnly = await other.from("customer_notes").insert({
+      customer_id: noteSubjectId,
+      author_id: noteAdminId,
+      body: "   ",
+    });
+    assert(whitespaceOnly.error, "Whitespace-only customer_notes.body must violate CHECK.");
+    assert(
+      /check|23514/i.test(String(whitespaceOnly.error.message ?? "") + String(whitespaceOnly.error.code ?? "")),
+      `Whitespace-only body error unexpected: ${whitespaceOnly.error.message}`,
+    );
+
+    const tooLong = await other.from("customer_notes").insert({
+      customer_id: noteSubjectId,
+      author_id: noteAdminId,
+      body: "x".repeat(2001),
+    });
+    assert(tooLong.error, "2001-char customer_notes.body must violate CHECK.");
+    assert(
+      /check|23514/i.test(String(tooLong.error.message ?? "") + String(tooLong.error.code ?? "")),
+      `2001-char body error unexpected: ${tooLong.error.message}`,
+    );
+
+    // set_customer_role remains intact after customer_notes landed.
+    const { error: notesSelfRoleError } = await other.rpc("set_customer_role", {
+      p_user: noteAdminId,
+      p_role: "customer",
+    });
+    assert(notesSelfRoleError, "Admin must still not change their own role after customer_notes.");
+    assert(
+      String(notesSelfRoleError.message).includes("own role"),
+      `Self-role message unexpected after customer_notes: ${notesSelfRoleError.message}`,
+    );
+
+    const { error: notesNonAdminRoleError } = await buyer.rpc("set_customer_role", {
+      p_user: secondCustomerId,
+      p_role: "admin",
+    });
+    assert(notesNonAdminRoleError, "Non-admin must still not call set_customer_role after customer_notes.");
+    assert(
+      String(notesNonAdminRoleError.message).includes("administrator") ||
+        String(notesNonAdminRoleError.message).toLowerCase().includes("permission"),
+      `Non-admin role message unexpected after customer_notes: ${notesNonAdminRoleError.message}`,
+    );
+
+    const { data: secondRoleAfter } = await admin.from("profiles").select("role").eq("id", secondCustomerId).single();
+    assert(secondRoleAfter?.role === "customer", "Non-admin promote via set_customer_role must leave role as customer.");
+
+    // Tidy fixture notes (CASCADE on profile delete also covers these; explicit cleanup keeps state clean).
+    if (insertedNoteIds.length > 0) {
+      await admin.from("customer_notes").delete().in("id", insertedNoteIds);
+    }
+    await admin.from("customer_notes").delete().eq("customer_id", noteSubjectId);
+    await admin.from("customer_notes").delete().like("body", `%${stamp}%`);
+  }
+
   // Demote the desk account: pack reads of other people's orders must fail again.
   const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
   assert(!demoteError, demoteError?.message ?? "Could not demote the desk role.");
@@ -7504,6 +7741,7 @@ try {
   await admin.from("discount_codes").delete().like("code", `%${stamp}`);
 
   if (created.length > 0) {
+    await admin.from("customer_notes").delete().in("customer_id", created);
     await admin.from("return_requests").delete().in("user_id", created);
     await admin.from("wishlist_items").delete().in("user_id", created);
     await admin.from("customer_addresses").delete().in("user_id", created);
