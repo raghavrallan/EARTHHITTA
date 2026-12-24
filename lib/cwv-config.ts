@@ -61,6 +61,8 @@ export const IMAGE_SIZES = {
   orderThumb: "72px",
   /** Account profile recent-line thumb. */
   profileThumb: "56px",
+  /** Account profile multi-formulation card thumb. */
+  profileFormulationThumb: "160px",
   /** Account / admin order lead photograph. */
   orderLead: "(min-width: 1024px) 50vw, 100vw",
   /** Journal index featured hero. */
@@ -130,13 +132,12 @@ export function isPersonalizedRoute(pathname: string): boolean {
 }
 
 function normalizePathname(pathname: string): string {
-  if (!pathname || pathname === "") return "/";
-  const trimmed = pathname.split("?")[0]?.split("#")[0] ?? "/";
-  if (trimmed === "") return "/";
-  if (trimmed.length > 1 && trimmed.endsWith("/")) {
-    return trimmed.slice(0, -1) || "/";
-  }
-  return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+  if (!pathname) return "/";
+  const withoutQuery = pathname.split("?")[0]?.split("#")[0] ?? "/";
+  if (withoutQuery === "") return "/";
+  const withSlash = withoutQuery.startsWith("/") ? withoutQuery : `/${withoutQuery}`;
+  const lowered = withSlash.toLowerCase();
+  return lowered.replace(/\/+$/, "") || "/";
 }
 
 function pathMatchesPrefix(path: string, prefix: string): boolean {

@@ -5,6 +5,7 @@
 - Replaced default Next.js “N” `app/favicon.ico` with a multi-size Earthhitta ICO; added `app/icon.svg` and `app/apple-icon.png` (wordmark leaf, primary `#1e3423` on surface `#fdf9ef`). No conflicting icon links in `app/layout.tsx`.
 - Pure helpers in `lib/cwv-config.ts`: `IMAGE_SIZES`, `IMAGE_FORMATS` / `IMAGE_MINIMUM_CACHE_TTL_SECONDS`, `BRAND_ICON_*`, `routeCachePolicy` / personalized vs cacheable prefixes. Wired into `next.config.ts` (`formats`, `minimumCacheTTL`; remotePatterns host allow-list unchanged) and storefront `Photo` (Next 16 `preload` for LCP heroes; layout-matched `sizes`).
 - Cart/checkout/account/admin/API stay dynamic under `cacheComponents`; public catalog/home/editorial remain cacheable. `vercel.json` / `scripts/vercel-ignore.sh` intact. Docs: DEPLOYMENT_GUIDE, OPERATIONS, PAGE_INVENTORY, FEATURE_MAP (`cwv-caching-favicon` as `built`; empty `test:` — test monitor owns `tests/`), BUGS, CHANGELOG. Screenshot: `docs/audit/screenshots/p3-3g4-cwv-favicon.png`. No migration. No `tests/` edits.
+- Follow-up: `routeCachePolicy` lowercases pathnames and strips all trailing slashes; account profile multi-formulation thumbs use `IMAGE_SIZES.profileFormulationThumb`.
 
 ## 2026-12-24 (Phase 3 PR 3G.3 — Storefront mobile, keyboard & a11y audit)
 

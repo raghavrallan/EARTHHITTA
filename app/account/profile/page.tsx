@@ -193,7 +193,11 @@ async function Profile({ searchParams }: { searchParams: Promise<{ notice?: stri
                     <Photo
                       src={item.image}
                       alt={item.imageAlt ?? item.name}
-                      sizes={formulations.length === 1 ? IMAGE_SIZES.mediaForty : "160px"}
+                      sizes={
+                        formulations.length === 1
+                          ? IMAGE_SIZES.mediaForty
+                          : IMAGE_SIZES.profileFormulationThumb
+                      }
                       preload={formulations.length === 1}
                     />
                   ) : null}
