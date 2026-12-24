@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireProfile } from "@/lib/auth";
+import { discountCodeFormSchema, mapDiscountError } from "@/lib/discounts";
 import { dbMessage } from "@/lib/errors";
 import { checkoutChargesCard } from "@/lib/payments/checkout";
 import {
@@ -101,7 +102,27 @@ export async function placeOrder(_state: CheckoutState, formData: FormData): Pro
     return { status: "error", message: "Invalid checkout session. Please refresh and try again." };
   }
 
-  const { data, error } = await supabase.rpc("place_order", {
+  // Optional single promo code — amount/total always come from SQL, never from the client.
+  const discountParsed = discountCodeFormSchema.safeParse(textField(formData, "discountCode"));
+  if (!discountParsed.success) {
+    return {
+      status: "error",
+      message: discountParsed.error.issues[0]?.message ?? "Enter a valid discount code.",
+    };
+  }
+  const discountCode = discountParsed.data;
+
+  const placeArgs: {
+    p_full_name: string;
+    p_line1: string;
+    p_city: string;
+    p_region: string;
+    p_postal_code: string;
+    p_country: string;
+    p_phone: string;
+    p_idempotency_key: string;
+    p_discount_code?: string;
+  } = {
     p_full_name: parsed.data.fullName,
     p_line1: parsed.data.line1,
     p_city: parsed.data.city,
@@ -110,10 +131,19 @@ export async function placeOrder(_state: CheckoutState, formData: FormData): Pro
     p_country: parsed.data.country,
     p_phone: parsed.data.phone,
     p_idempotency_key: idempotencyKey,
-  });
+  };
+  if (discountCode) {
+    placeArgs.p_discount_code = discountCode;
+  }
+
+  const { data, error } = await supabase.rpc("place_order", placeArgs);
 
   if (error || !data) {
-    return { status: "error", message: error ? dbMessage(error) : "The order was not placed." };
+    if (error) {
+      const discountMessage = mapDiscountError(error.message);
+      return { status: "error", message: discountMessage ?? dbMessage(error) };
+    }
+    return { status: "error", message: "The order was not placed." };
   }
 
   const orderId = String(data);
@@ -146,6 +176,7 @@ export async function placeOrder(_state: CheckoutState, formData: FormData): Pro
     return recordedWithoutCharge(orderId, "Payment could not be prepared.");
   }
 
+  // Razorpay amount is always orders.total_cents from place_order (post-discount SQL total).
   let razorpayOrderId: string;
   try {
     razorpayOrderId = await createRazorpayOrder(row.total_cents, row.id);
