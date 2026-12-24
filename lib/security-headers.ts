@@ -96,7 +96,7 @@ export function isSafeRedirectPath(value: unknown): value is string {
   if (value.startsWith("//") || value.includes("\\") || value.includes("://")) {
     return false;
   }
-  if (CONTROL_CHARS.test(value)) {
+  if (CONTROL_CHARS.test(value) || pathHasWhitespace(value)) {
     return false;
   }
   // Block scheme-like prefixes after the leading slash (javascript:, data:, …).
@@ -118,6 +118,7 @@ export function isSafeRedirectPath(value: unknown): value is string {
       decoded.includes("\\") ||
       decoded.includes("://") ||
       CONTROL_CHARS.test(decoded) ||
+      pathHasWhitespace(decoded) ||
       /^\/[a-z][a-z0-9+.-]*:/i.test(decoded)
     ) {
       return false;
@@ -125,6 +126,12 @@ export function isSafeRedirectPath(value: unknown): value is string {
   }
 
   return true;
+}
+
+/** Spaces are allowed in query/hash (`/shop?q=neem%20oil`); not in the path. */
+function pathHasWhitespace(value: string): boolean {
+  const pathOnly = value.split(/[?#]/, 1)[0] ?? value;
+  return /\s/.test(pathOnly);
 }
 
 /**

@@ -46,7 +46,7 @@ Rejected (fallback to a relative default such as `/account` or `/reset-password`
 - Control characters / CR-LF (including after one `decodeURIComponent` pass)
 - Encoded open-redirect shapes (`/%2f%2fevil.example`)
 
-Query strings may include percent-encoded spaces (`/shop?q=neem%20oil`); those stay in-app and are allowed.
+Query strings may include percent-encoded spaces (`/shop?q=neem%20oil`); those stay in-app and are allowed. Whitespace in the path itself is rejected.
 
 ## Bearer / HMAC / CSRF posture
 
