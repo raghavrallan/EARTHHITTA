@@ -17,8 +17,18 @@ export function parseDeskSearchQ(raw: string | null | undefined): string {
 const NON_BLOCKING_SHIPMENT_STATUSES = new Set(["queued", "failed"]);
 
 /**
- * True only for a real UTC calendar day `YYYY-MM-DD` (rejects `2026-13-40`, `2026-02-30`).
+ * Fixed India Standard Time offset (Asia/Kolkata has no DST).
+ * Civil reporting days on the desk use this zone (Phase 3 PR 3F.4 / ADMIN_ROADMAP 1.14).
+ */
+export const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+/** IANA zone for desk date filters and daily revenue bars. */
+export const DESK_REPORTING_TIME_ZONE = "Asia/Kolkata";
+
+/**
+ * True only for a real Gregorian calendar day `YYYY-MM-DD` (rejects `2026-13-40`, `2026-02-30`).
  * Shared with orders desk date filters (PR #23 / `ordersDateWindow`); keep name and signature identical.
+ * The string is a civil date (interpreted in Asia/Kolkata by the bounds helpers), not a UTC instant.
  */
 export function isCalendarDate(s: string): boolean {
   if (!dayPattern.test(s)) {
@@ -41,6 +51,29 @@ export function dayParam(value: string | undefined): string | undefined {
   return value && isCalendarDate(value) ? value : undefined;
 }
 
+/**
+ * Civil `YYYY-MM-DD` in Asia/Kolkata for an instant (ISO string or Date).
+ * An order at 01:00 IST (`19:30Z` on the prior UTC day) returns the IST calendar day.
+ */
+export function istCalendarDay(instant: Date | string): string {
+  const date = typeof instant === "string" ? new Date(instant) : instant;
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  // Fixed +05:30: shift then read the UTC Y-M-D (avoids host-local Date getters).
+  return new Date(date.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/** Inclusive start of an IST civil day as a UTC ISO string (`…T18:30:00.000Z` prior UTC day). */
+export function istDayStartIso(day: string): string {
+  return new Date(`${day}T00:00:00.000+05:30`).toISOString();
+}
+
+/** Inclusive end of an IST civil day as a UTC ISO string (`…T18:29:59.999Z` same UTC day). */
+export function istDayEndIso(day: string): string {
+  return new Date(`${day}T23:59:59.999+05:30`).toISOString();
+}
+
 export function matchesQuery(q: string | undefined, fields: Array<string | null | undefined>): boolean {
   const needle = parseDeskSearchQ(q).toLowerCase();
   if (!needle) {
@@ -61,8 +94,8 @@ export function withQuery(path: string, query: Record<string, string | undefined
 }
 
 export function dashboardRange(params: { from?: string; to?: string }, today: Date): { from: string; to: string } {
-  const toDefault = today.toISOString().slice(0, 10);
-  const startDefault = new Date(today.getTime() - 29 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const toDefault = istCalendarDay(today);
+  const startDefault = shiftDay(toDefault, -29);
   const to = dayParam(params.to) ?? toDefault;
   const from = dayParam(params.from) ?? startDefault;
   return { from, to };
@@ -116,13 +149,13 @@ export function ordersDateWindow(params: { from?: string; to?: string }): Orders
 }
 
 /**
- * Inclusive UTC day bounds for whichever ends the window has.
- * `from` → start of that day; `to` → end of that day (same semantics as `windowBounds`).
+ * Inclusive Asia/Kolkata (IST) day bounds for whichever ends the window has.
+ * `from` → start of that IST civil day; `to` → end of that IST civil day (same as `windowBounds`).
  */
 export function ordersDateIsoBounds(window: OrdersDateWindow): { start?: string; end?: string } {
   return {
-    ...(window.from ? { start: new Date(`${window.from}T00:00:00.000Z`).toISOString() } : {}),
-    ...(window.to ? { end: new Date(`${window.to}T23:59:59.999Z`).toISOString() } : {}),
+    ...(window.from ? { start: istDayStartIso(window.from) } : {}),
+    ...(window.to ? { end: istDayEndIso(window.to) } : {}),
   };
 }
 
@@ -322,10 +355,11 @@ export function ordersCsv(rows: OrdersCsvRow[]): string {
   return `${lines.join("\n")}\n`;
 }
 
+/** Inclusive IST civil-day window as UTC ISO bounds (dashboard range query). */
 export function windowBounds(from: string, to: string): { start: string; end: string } {
   return {
-    start: new Date(`${from}T00:00:00.000Z`).toISOString(),
-    end: new Date(`${to}T23:59:59.999Z`).toISOString(),
+    start: istDayStartIso(from),
+    end: istDayEndIso(to),
   };
 }
 
@@ -333,6 +367,7 @@ export function previousWindow(from: string, to: string): { from: string; to: st
   if (!isCalendarDate(from) || !isCalendarDate(to) || from > to) {
     return null;
   }
+  // Civil-day arithmetic on YYYY-MM-DD strings (same Gregorian length in IST or UTC).
   const fromMs = new Date(`${from}T00:00:00.000Z`).getTime();
   const toMs = new Date(`${to}T00:00:00.000Z`).getTime();
   const length = Math.round((toMs - fromMs) / 86_400_000) + 1;
@@ -664,7 +699,8 @@ export function reviewsDeskPath(): "/admin/reviews" {
   return "/admin/reviews";
 }
 
-function shiftDay(day: string, days: number): string {
+/** Shift a civil `YYYY-MM-DD` by whole Gregorian days (timezone-independent for date strings). */
+export function shiftDay(day: string, days: number): string {
   const date = new Date(`${day}T00:00:00.000Z`);
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
