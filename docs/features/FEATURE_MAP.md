@@ -359,6 +359,14 @@ assertion: Desk mobile nav wraps without horizontal clip; orders/products/operat
 ```
 
 ```feature
+id: security-headers
+status: built
+code: lib/security-headers.ts, next.config.ts, proxy.ts, lib/navigation.ts, app/api/cart/route.ts, app/api/newsletter/route.ts
+test:
+assertion: HTML responses send nosniff, Referrer-Policy, Permissions-Policy, X-Frame-Options, HSTS on Vercel HTTPS, and an enforceable CSP allowing Razorpay Checkout.js, Supabase (hosted wildcards plus the exact NEXT_PUBLIC_SUPABASE_URL origin), allow-listed images, and Next/Tailwind inline assets; sanitizeNextPath rejects open redirects and allows in-app query strings with encoded spaces; cookie JSON mutations require same-origin Origin or Referer.
+```
+
+```feature
 id: announcement
 status: tested
 code: lib/announcement.ts, lib/queries/frame.ts, lib/queries/home.ts, app/admin/settings/page.tsx

@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { imageHostsFromEnv, securityHeadersConfig } from "./lib/security-headers";
 
 function getImageRemotePatterns() {
   const patterns: Array<{
@@ -47,6 +48,11 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   images: {
     remotePatterns: getImageRemotePatterns(),
+  },
+  async headers() {
+    return securityHeadersConfig({
+      imageHosts: imageHostsFromEnv(),
+    });
   },
   turbopack: {
     rules: {

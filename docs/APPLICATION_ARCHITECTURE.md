@@ -26,13 +26,14 @@ lib/orphan-media-scan.ts Wave 3F.5: admin Storage scan under `products/` + `jour
 lib/desk-helpers.ts desk list paging (DESK_PAGE_SIZE 100), search or-filters, draft cookies
 lib/commerce.ts     cart and order actions shared by the UI
 lib/validation.ts   Zod schemas
+lib/security-headers.ts Wave 3G.1: CSP + security headers, safe redirects, same-origin mutation gate
 proxy.ts            session refresh and route protection
 supabase/           local config, migrations, seed
 ```
 
 ## How a request runs
 
-1. `proxy.ts` refreshes the Supabase session from the request cookies. An anonymous request to `/account`, `/cart`, `/checkout`, or `/admin` goes to `/login?next=`. An admin path also requires `profiles.role = admin`.
+1. `proxy.ts` refreshes the Supabase session from the request cookies. An anonymous request to `/account`, `/cart`, `/checkout`, or `/admin` goes to `/login?next=` with `next` sanitized by `sanitizeNextPath`. An admin path also requires `profiles.role = admin`. `next.config.ts` applies security headers and an enforceable CSP on `/(.*)` (see [SECURITY.md](SECURITY.md)).
 2. The page file exports a sync component. That component returns `<Suspense>`. The async child is what calls `requireProfile()` or `requireAdmin()`.
 3. Those helpers call `createClient()` in `lib/supabase/server.ts`. That function awaits `connection()`, then `cookies()`, then builds the `@supabase/ssr` client. GoTrue checks session expiry with the current time, which Cache Components reject during prerender.
 4. The client key is `NEXT_PUBLIC_SUPABASE_ANON_KEY` or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (anon first, then publishable). `supabaseAnonKey()` and `proxy.ts` never fall back to `SUPABASE_SERVICE_ROLE_KEY`. If the URL is missing or neither public key is set, the helper throws and the proxy returns a generic HTTP 500 (detail only in server logs). Service-role usage stays in intentional server modules (`createServiceClient` and ops/webhook paths).

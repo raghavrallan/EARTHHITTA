@@ -26,4 +26,4 @@ Forgot-password sends a recovery link to `/auth/callback?next=/reset-password`. 
 
 ## What is not signed in
 
-A visitor who adds to the bag is sent to `/login?next=` and comes back to the same path. The bag is not stored until they have an account.
+A visitor who adds to the bag is sent to `/login?next=` and comes back to the same path. The `next` value is sanitized by `sanitizeNextPath` / `safeNext` (relative in-app paths only; open redirects rejected — see [SECURITY.md](SECURITY.md)). The bag is not stored until they have an account.
