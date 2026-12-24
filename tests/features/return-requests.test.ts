@@ -124,7 +124,12 @@ function submitReturnSupabaseStub(options: {
         maybeSingle: async () => ({
           data:
             options.windowRow === undefined
-              ? { shipment_status: "delivered", delivered_at: deliveredAt }
+              ? {
+                  shipment_status: "delivered",
+                  // Relative to wall clock: submitReturnRequest evaluates the
+                  // 7-day window with real new Date() (no injectable now).
+                  delivered_at: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+                }
               : options.windowRow,
           error: options.windowError ?? null,
         }),
@@ -249,8 +254,9 @@ before(async () => {
   await disableStubs();
 });
 
-afterEach(() => {
+afterEach(async () => {
   delete featureGlob().__featureTest;
+  await disableStubs();
 });
 
 // --- 1. Pure eligibility & window helpers ------------------------------------
