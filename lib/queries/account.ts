@@ -35,6 +35,10 @@ export interface AccountOrder {
   country: string;
   phone: string | null;
   paymentStatus: "unpaid" | "paid" | "failed";
+  /** Set when expire_stale_orders releases unpaid/failed stock. */
+  expiredAt: string | null;
+  /** Razorpay order id when checkout stamped one (may be null before first open). */
+  razorpayOrderId: string | null;
   /** Set when an admin confirms a post-ship return via mark_order_returned. */
   returnedAt: string | null;
   awaitingRazorpay: boolean;
@@ -73,13 +77,14 @@ interface RawOrder {
   country: string;
   phone: string | null;
   payment_status: AccountOrder["paymentStatus"];
+  expired_at: string | null;
   returned_at: string | null;
   razorpay_order_id: string | null;
   order_items: RawItem[] | null;
 }
 
 const orderSelect =
-  "id, status, total_cents, subtotal_cents, shipping_cents, tax_cents, created_at, full_name, line1, city, region, postal_code, country, phone, payment_status, returned_at, razorpay_order_id, order_items(name, quantity, unit_price_cents, products(slug, image_url, image_alt, summary))";
+  "id, status, total_cents, subtotal_cents, shipping_cents, tax_cents, created_at, full_name, line1, city, region, postal_code, country, phone, payment_status, expired_at, returned_at, razorpay_order_id, order_items(name, quantity, unit_price_cents, products(slug, image_url, image_alt, summary))";
 
 function firstProduct(value: RawItem["products"]): RawProduct | null {
   if (!value) {
@@ -105,6 +110,8 @@ function mapOrder(row: RawOrder, shipment: AccountShipmentTracking | null = null
     country: row.country,
     phone: row.phone,
     paymentStatus: row.payment_status,
+    expiredAt: row.expired_at ?? null,
+    razorpayOrderId: row.razorpay_order_id ?? null,
     returnedAt: row.returned_at ?? null,
     awaitingRazorpay: awaitingPayment(row.payment_status, row.razorpay_order_id),
     items: (row.order_items ?? []).map((item) => {
