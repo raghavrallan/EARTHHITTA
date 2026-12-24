@@ -129,6 +129,7 @@ async function Shop({
       <div className="mx-auto grid max-w-7xl gap-10 px-5 pb-12 md:px-10 lg:grid-cols-12 lg:gap-8 lg:px-16">
         <aside className="lg:col-span-3">
           <form
+            key={`${query.q}|${query.ritual}|${query.collection}|${query.inStock}|${query.sort}`}
             method="get"
             className="flex flex-col gap-5 rounded-xl bg-surface-low p-6 shadow-sm lg:sticky lg:top-28"
           >
@@ -241,7 +242,7 @@ async function Shop({
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Stock filter">
               <Link
                 href={facetHref(query, { inStock: !query.inStock })}
-                aria-pressed={query.inStock}
+                aria-current={query.inStock ? "page" : undefined}
                 className={`rounded-full px-4 py-2 font-body text-label-sm uppercase tracking-wider transition-colors ${
                   query.inStock
                     ? "bg-primary text-on-primary shadow-sm"
