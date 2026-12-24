@@ -4,7 +4,13 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { journalPublishedAt, mapOrderActionError, orderActionNotice, withQuery } from "@/app/admin/desk";
+import {
+  journalPublishedAt,
+  mapOrderActionError,
+  orderActionNotice,
+  ordersActionReturnQuery,
+  withQuery,
+} from "@/app/admin/desk";
 import { requireAdmin } from "@/lib/auth";
 import {
   deskDraftFitsCookie,
@@ -605,36 +611,38 @@ export async function setRole(formData: FormData): Promise<void> {
 
 export async function fulfillOrderAction(formData: FormData): Promise<void> {
   await requireAdmin();
+  const returnQuery = ordersActionReturnQuery(formData);
   const parsed = adminOrderIdSchema.safeParse({ orderId: formData.get("orderId") });
   if (!parsed.success) {
-    notice("/admin/orders", "Choose an order.");
+    notice("/admin/orders", "Choose an order.", returnQuery);
   }
   const supabase = await createClient();
   const { error } = await supabase.rpc("fulfill_order", { p_order: parsed.data.orderId });
   if (error) {
-    notice("/admin/orders", mapOrderActionError(error.message));
+    notice("/admin/orders", mapOrderActionError(error.message), returnQuery);
   }
   revalidatePath("/admin/orders");
   revalidatePath("/admin");
   revalidatePath("/", "layout");
-  redirect(orderActionNotice("/admin/orders", "Order fulfilled."));
+  redirect(orderActionNotice("/admin/orders", "Order fulfilled.", returnQuery));
 }
 
 export async function cancelOrderAction(formData: FormData): Promise<void> {
   await requireAdmin();
+  const returnQuery = ordersActionReturnQuery(formData);
   const parsed = adminOrderIdSchema.safeParse({ orderId: formData.get("orderId") });
   if (!parsed.success) {
-    notice("/admin/orders", "Choose an order.");
+    notice("/admin/orders", "Choose an order.", returnQuery);
   }
   const supabase = await createClient();
   const { error } = await supabase.rpc("cancel_order", { p_order: parsed.data.orderId });
   if (error) {
-    notice("/admin/orders", mapOrderActionError(error.message));
+    notice("/admin/orders", mapOrderActionError(error.message), returnQuery);
   }
   revalidatePath("/admin/orders");
   revalidatePath("/admin");
   revalidatePath("/", "layout");
-  redirect(orderActionNotice("/admin/orders", "Order cancelled."));
+  redirect(orderActionNotice("/admin/orders", "Order cancelled.", returnQuery));
 }
 
 export async function deleteReviewAction(formData: FormData): Promise<void> {
