@@ -16,6 +16,9 @@ const POSITIVE_INT_PATTERN = /^\d+$/;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Postgres `integer` / `int4` upper bound (matches `parseMoneyCents`). */
+const INT4_MAX = 2_147_483_647;
+
 export type PromoDeskFields = {
   code: string;
   discount_type: DiscountType;
@@ -58,12 +61,12 @@ export function parsePositiveInt(
       return { ok: false, error: invalidMessage };
     }
     const n = Number.parseInt(trimmed, 10);
-    if (!Number.isSafeInteger(n) || n < 1) {
+    if (!Number.isSafeInteger(n) || n < 1 || n > INT4_MAX) {
       return { ok: false, error: invalidMessage };
     }
     return { ok: true, value: n };
   }
-  if (!Number.isSafeInteger(raw) || raw < 1) {
+  if (!Number.isSafeInteger(raw) || raw < 1 || raw > INT4_MAX) {
     return { ok: false, error: invalidMessage };
   }
   return { ok: true, value: raw };
@@ -144,7 +147,7 @@ export function parseDiscountValue(
     return { ok: false, error: "Enter a fixed amount in rupees greater than zero." };
   }
   const paise = rupeesToPaise(raw);
-  if (paise === null) {
+  if (paise === null || paise > INT4_MAX) {
     return { ok: false, error: "Enter a fixed amount in rupees greater than zero." };
   }
   return { ok: true, discount_value: paise };

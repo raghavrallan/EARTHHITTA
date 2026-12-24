@@ -22,6 +22,7 @@ import { formatMoney } from "@/lib/money";
 import {
   formatPromoDiscountLabel,
   paiseToRupeesInput,
+  parsePromoId,
   toDatetimeLocalValue,
 } from "@/lib/promo-desk";
 import { createClient } from "@/lib/supabase/server";
@@ -117,19 +118,20 @@ async function AdminPromos({
   }
 
   const rows = (data ?? []) as PromoRow[];
+  const editId = params.edit && params.edit !== "new" ? parsePromoId(params.edit) : null;
   const editing =
     params.edit === "new"
       ? "new"
       : rows.find((row) => row.id === params.edit) ?? null;
   const editingExact =
-    params.edit && params.edit !== "new" && !editing
+    editId?.ok && !editing
       ? (((
           await supabase
             .from("discount_codes")
             .select(
               "id, code, discount_type, discount_value, active, starts_at, ends_at, max_uses, per_user_limit, min_subtotal_paise, used_count, created_at, updated_at",
             )
-            .eq("id", params.edit)
+            .eq("id", editId.id)
             .maybeSingle()
         ).data as PromoRow | null) ?? null)
       : editing;
