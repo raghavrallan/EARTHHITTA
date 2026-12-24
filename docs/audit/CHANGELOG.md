@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3B.3 — pg_cron email outbox runner + retries)
+
+- New migration `20261224150000_email_outbox_cron.sql`: service-role-only `SECURITY DEFINER` `claim_email_outbox(p_batch_size)` (`search_path = public, pg_temp`, PUBLIC/anon/authenticated execute revoked) claims due `queued` rows with `FOR UPDATE SKIP LOCKED`, sets `status = 'processing'`, increments `attempts` once, batch clamped 1..10. Schedules idempotent pg_cron job `earthhitta-email-outbox` (`* * * * *`) to POST `/api/ops/email` via `pg_net` using vault secret **names** `earthhitta_site_url` and `earthhitta_cron_secret` (never values). Local/CI only until owner applies on hosted.
+- `lib/email/outbox.ts`: `runEmailOutboxBatch` + pure helpers `clampEmailOutboxBatchSize`, `isEmailOutboxCronAuthorized`; summary counts `{ claimed, sent, retried, failed, skipped }` with no PII/secrets. Attempt contract: claim bumps once; `sendOutboxRow` does not double-increment on `processing`; 5th failure → `failed`, else 60s backoff re-queue.
+- `app/api/ops/email/route.ts`: GET/POST bearer-gated by `CRON_SECRET`; missing/bad bearer → 401; 5xx body generic.
+
 ## 2026-12-24 (Phase 3 PR 3B.2 — Resend provider + dry-run)
 
 - `lib/email/provider.ts`: Resend adapter via native `fetch` to `https://api.resend.com/emails` (Bearer + `Idempotency-Key`). Env **names** `EMAIL_PROVIDER` (default `resend`; other non-empty values fail closed), `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DRY_RUN`. Dry-run when API key blank, `EMAIL_DRY_RUN=true`, or `VERCEL_ENV=preview` unless `EMAIL_DRY_RUN=false` — zero HTTP, log template + outbox id only (no PII/secrets/bodies). Injectable `fetch` / logger / env for unit tests.

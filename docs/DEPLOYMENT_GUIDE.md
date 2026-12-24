@@ -60,6 +60,7 @@ Before deployment, ensure the hosted Supabase project has the migrations under `
 - `20261210030000_admin_audit_complete.sql` — Admin audit complete
 - `20261210040000_orders_user_id_nullable.sql` — Orders survive profile delete
 - `20261210050000_schedule_ops_crons.sql` — `earthhitta-expire-stale-orders` + `earthhitta-ops-jobs`
+- `20261224150000_email_outbox_cron.sql` — `claim_email_outbox` + `earthhitta-email-outbox` (local/CI until owner applies on hosted)
 - `20261210120000_cancel_order_nonblocking_shipment.sql` — Unpaid cancel past pre-booking shipments
 - `20261210130000_product_units_sold.sql` — Admin paid-only units sold RPC
 - `20261210140000_product_images.sql` / `20261210150000_product_variants.sql` — PDP gallery and variants
@@ -173,7 +174,7 @@ Configure these environment variables in Vercel for each environment (Production
 **Important:** 
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` must always be set on Vercel (or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` as the accepted alternate). `lib/env.ts` and `proxy.ts` never fall back to `SUPABASE_SERVICE_ROLE_KEY`; missing URL or both public keys fails closed with a generic 500.
 - `SUPABASE_SERVICE_ROLE_KEY` is **required** on Vercel production and preview for commerce and ops. Without it, `createServiceClient()` throws (`lib/supabase/service.ts`), so the Razorpay webhook cannot mark payments paid/failed, checkout cannot stamp `razorpay_order_id`, and `/api/ops/jobs` cannot book or track shipments. DevOps confirmed the public URL and anon key are set; the service-role env **name** is still missing on hosted Vercel (see [BUGS.md](BUGS.md)). Never put a value in docs or git.
-- `CRON_SECRET` in Vercel must exactly match the Vault secret `earthhitta_cron_secret` in Supabase. The pg_cron job reads from Vault and passes it to `/api/ops/jobs` as `Authorization: Bearer <value>`.
+- `CRON_SECRET` in Vercel must exactly match the Vault secret `earthhitta_cron_secret` in Supabase. The pg_cron jobs read from Vault and pass it to `/api/ops/jobs` and `/api/ops/email` as `Authorization: Bearer <value>`.
 
 ### Supabase Configuration
 
@@ -208,6 +209,7 @@ The migration `20261210050000_schedule_ops_crons.sql` creates two scheduled jobs
 
 1. **Order Expiry** (every 15 minutes): Calls `expire_stale_orders()` SQL function directly
 2. **Ops Jobs** (every minute): Hits `POST /api/ops/jobs` via `pg_net` with secrets from Vault
+3. **Email outbox** (every minute): Hits `POST /api/ops/email` via `pg_net` with the same Vault secret **names** (`earthhitta_site_url`, `earthhitta_cron_secret`)
 
 ### Setup: Vault Secrets
 
@@ -221,7 +223,7 @@ select vault.create_secret('https://your-production-url.vercel.app', 'earthhitta
 select vault.create_secret('your-random-secure-cron-secret', 'earthhitta_cron_secret');
 ```
 
-**Important:** The `earthhitta_cron_secret` value must match the `CRON_SECRET` environment variable set in Vercel. The `/api/ops/jobs` route validates `Authorization: Bearer $CRON_SECRET`.
+**Important:** The `earthhitta_cron_secret` value must match the `CRON_SECRET` environment variable set in Vercel. The `/api/ops/jobs` and `/api/ops/email` routes validate `Authorization: Bearer $CRON_SECRET`.
 
 ### Applying the Migration
 
@@ -299,7 +301,7 @@ The pg_cron jobs read secrets from Supabase Vault at runtime. Create these in th
 | Vault Secret Name | Purpose | Example Value |
 | --- | --- | --- |
 | `earthhitta_site_url` | Production site URL (no trailing slash) | `https://earthhitta.vercel.app` |
-| `earthhitta_cron_secret` | Bearer token for /api/ops/jobs (matches CRON_SECRET in Vercel) | Random secure string |
+| `earthhitta_cron_secret` | Bearer token for /api/ops/jobs and /api/ops/email (matches CRON_SECRET in Vercel) | Random secure string |
 
 **Create with:**
 ```sql
@@ -319,7 +321,7 @@ Owner decision **2026-12-24:** defer the custom-domain cutover until **Phase 3 c
 
 | Step | Status | Action |
 | --- | --- | --- |
-| 1. Vault site URL | **Pending** owner confirmation | Hosted Supabase Vault: update secret **name** `earthhitta_site_url` (used by `earthhitta-ops-jobs` pg_cron via `pg_net`) from `https://earthhitta.vercel.app` to `https://www.earthhitta.com` (no trailing slash). |
+| 1. Vault site URL | **Pending** owner confirmation | Hosted Supabase Vault: update secret **name** `earthhitta_site_url` (used by `earthhitta-ops-jobs` and `earthhitta-email-outbox` pg_cron via `pg_net`) from `https://earthhitta.vercel.app` to `https://www.earthhitta.com` (no trailing slash). |
 | 2. Auth URLs | **Pending** owner confirmation | Hosted Supabase Auth → URL Configuration: Site URL `https://www.earthhitta.com`; Redirect URLs include `https://www.earthhitta.com/auth/callback` (and keep any still-needed preview URLs until cutover is verified). |
 | 3. Vercel prod bake | **Done** on `main` (`f0c558ce`, [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)) | `NEXT_PUBLIC_SITE_URL=https://www.earthhitta.com` is already live in the production build (sitemap, robots, metadata). No further prod redeploy required for this env name alone. |
 | 4. Optional DNS | Optional | GoDaddy `www` CNAME may be pointed from `earthhitta.com.` to Vercel’s rank-1 target `f7a8aad3f118220a.vercel-dns-017.com.` when the owner is ready to prefer that DNS shape. |

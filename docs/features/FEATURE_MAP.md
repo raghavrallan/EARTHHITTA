@@ -302,6 +302,30 @@ assertion: sendOutboxRow dry-run advances queued or processing rows to sent with
 ```
 
 ```feature
+id: email-outbox-runner
+status: built
+code: lib/email/outbox.ts, app/api/ops/email/route.ts, supabase/migrations/20261224150000_email_outbox_cron.sql
+test:
+assertion: runEmailOutboxBatch claims due queued rows via claim_email_outbox (FOR UPDATE SKIP LOCKED, status processing, attempts incremented once in SQL) then sendOutboxRow without double-increment; returns claimed sent retried failed skipped counts only; pg_cron earthhitta-email-outbox posts /api/ops/email every minute using vault secret names earthhitta_site_url and earthhitta_cron_secret.
+```
+
+```feature
+id: email-outbox-cron-auth
+status: built
+code: lib/email/outbox.ts, app/api/ops/email/route.ts
+test:
+assertion: isEmailOutboxCronAuthorized accepts only Authorization Bearer CRON_SECRET with a constant-time compare; GET and POST /api/ops/email return 401 Unauthorized with a generic JSON body when the bearer is missing or wrong and never leak the secret.
+```
+
+```feature
+id: email-outbox-batch-size
+status: built
+code: lib/email/outbox.ts
+test:
+assertion: clampEmailOutboxBatchSize and claim_email_outbox clamp the runner batch to 1 through 10 inclusive with default 10 so a cron tick stays within the Vercel Hobby timeout budget.
+```
+
+```feature
 id: money-inr
 status: tested
 code: lib/money.ts
