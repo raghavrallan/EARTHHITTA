@@ -28,6 +28,11 @@ export function verifyRazorpayWebhook(rawBody: string, signature: string | null)
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
+/**
+ * Create a Razorpay order for `amountPaise`.
+ * Callers must pass the SQL `orders.total_cents` from `place_order` (post-discount).
+ * Never trust a client-supplied discount or total.
+ */
 export async function createRazorpayOrder(amountPaise: number, receipt: string): Promise<string> {
   const keyId = process.env.RAZORPAY_KEY_ID;
   const keySecret = process.env.RAZORPAY_KEY_SECRET;
