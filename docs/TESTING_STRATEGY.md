@@ -21,6 +21,7 @@ This document describes the testing approach for Earthhitta.
 - Bag quantity logic
 - Weight validation
 - Admin desk helpers (including Wave 3A: `orderStatusParam`/`expired`, `isPaidRevenueOrder` + `returned_at`, ops Retry/Run now, refund notes, `mark_order_returned`, admin `error.tsx`, ops diagnostics strip — see `docs/features/FEATURE_MAP.md`)
+- Wave 3B transactional email (outbox enqueue/send/runner, Resend dry-run, templates, payment/expiry/ship/cancel/return hooks, `/admin/email` resend — see `docs/features/FEATURE_MAP.md`)
 
 **Verification**: `tests/check-feature-map.mjs` ensures all features in `docs/features/FEATURE_MAP.md` have:
 - Code paths listed
@@ -62,13 +63,13 @@ This document describes the testing approach for Earthhitta.
 **Purpose**: Verify all migrations apply cleanly from scratch on the real local Supabase stack
 
 **Coverage**:
-- Every file in `supabase/migrations/` (29 migrations on `shop-on-supabase`, including Wave 3A `order_refund_notes` + `mark_order_returned`)
+- Every file in `supabase/migrations/` (**32** migrations on `shop-on-supabase`, including Wave 3A `order_refund_notes` + `mark_order_returned` and Wave 3B `email_outbox` + `email_outbox_cron` + `expire_stale_orders_email`)
 - Schema, functions, RLS, and grants
 - `pg_cron` / `pg_net` jobs from `20261210050000_schedule_ops_crons.sql` and `20261224150000_email_outbox_cron.sql`
 
 **Environment**: `supabase/setup-cli@v1` pinned to `v4.0.0-next.100`. The job runs `supabase start`, then `supabase db reset` so the same files apply again to an empty database. `psql` uses `ON_ERROR_STOP=1`. The script is `set -euo pipefail` and does not hide a failed command.
 
-**Verification**: After start and again after reset, `public.place_order` exists exactly once (8 arguments), and `cron.job` contains `earthhitta-email-outbox`, `earthhitta-expire-stale-orders`, and `earthhitta-ops-jobs`.
+**Verification**: After start and again after reset, `public.place_order` exists exactly once (8 arguments), and the migrations CI job asserts `cron.job` contains `earthhitta-email-outbox`, `earthhitta-expire-stale-orders`, and `earthhitta-ops-jobs`. `earthhitta-email-outbox` is created by `20261224150000_email_outbox_cron.sql` and is also asserted in `pnpm test:db` (`tests/commerce.mjs`).
 
 **CI**: Runs on every PR and push, **required for merge**
 
