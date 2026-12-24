@@ -53,7 +53,11 @@ async function Product({ params }: { params: Promise<{ slug: string }> }) {
       p_limit: 20,
     }),
     getFormulationNotes(`${product.name}\n${product.latin}\n${product.summary}\n${product.description}`),
-    listCompanionProducts(product.id, product.collectionId),
+    listCompanionProducts({
+      id: product.id,
+      ritual: product.ritual,
+      collectionId: product.collectionId,
+    }),
     getProfile(),
   ]);
   if (reviewResponse.error) {
