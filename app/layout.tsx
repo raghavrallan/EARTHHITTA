@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Manrope, Playfair_Display } from "next/font/google";
 import { allowsSearchIndexing, noindexRobots, siteOrigin } from "@/lib/seo";
 import "./globals.css";
@@ -50,6 +51,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full bg-surface font-body text-on-surface">
         {children}
         <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );
