@@ -5,7 +5,7 @@ import { createPublicClient } from "@/lib/supabase/public";
 /** Production storefront origin while no custom domain is configured. */
 export const PRODUCTION_SITE_ORIGIN = "https://earthhitta.vercel.app";
 
-const privatePrefixes = ["/admin", "/account", "/cart", "/checkout", "/api"] as const;
+const privatePrefixes = ["/admin", "/account", "/cart", "/checkout", "/api", "/oauth"] as const;
 
 export function siteOrigin(): string {
   const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/$/, "");

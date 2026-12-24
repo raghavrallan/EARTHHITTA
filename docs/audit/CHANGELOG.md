@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3G.5 — Supabase OAuth 2.1 Server consent flow)
+
+- Added `/oauth/consent` (dynamic Server Component + Approve/Deny server actions) for hosted Supabase Auth OAuth 2.1 Server consent. Pure helpers in `lib/oauth.ts` (`authorization_id` validation, login `next` path builders, OIDC scope labels, `isValidOAuthRedirectUrl`). Session-scoped client only (`lib/supabase/server.ts`); never service-role on the consent path. Redirects only to Supabase-returned `redirect_url` after the safe-URL gate.
+- SEO: `/oauth` added to `privatePrefixes` so `/oauth/consent` is always `noindex, nofollow` and appears in `robots.txt` disallow. `safeNext` already preserves `/oauth/consent?authorization_id=…`.
+- Docs: FEATURE_MAP (`oauth-consent` as `built`; empty `test:` — test monitor owns `tests/`), PAGE_INVENTORY, AUTHENTICATION_AND_AUTHORIZATION, DEPLOYMENT_GUIDE / OPERATIONS (Authorization Path cutover note; env **names** only), CHANGELOG. Screenshot: `docs/audit/screenshots/p3-3g5-oauth-consent.png`. No migration. No new packages or env vars. No `tests/` edits.
+
 ## 2026-12-24 (Phase 3 PR 3G.4 — Core Web Vitals, brand icons/favicon, image sizing & caching)
 
 - Replaced default Next.js “N” `app/favicon.ico` with a multi-size Earthhitta ICO; added `app/icon.svg` and `app/apple-icon.png` (wordmark leaf, primary `#1e3423` on surface `#fdf9ef`). No conflicting icon links in `app/layout.tsx`.

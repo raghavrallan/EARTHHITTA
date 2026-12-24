@@ -87,6 +87,14 @@ assertion: Sign-in stays on an in-app next path, account checkout cart and the d
 ```
 
 ```feature
+id: oauth-consent
+status: tested
+code: lib/oauth.ts, app/oauth/consent/page.tsx, app/oauth/consent/actions.ts, app/oauth/consent/consent-form.tsx, lib/seo.ts, lib/navigation.ts, lib/supabase/server.ts, components/auth/auth-panel.tsx
+test: tests/features/oauth-consent.test.ts
+assertion: /oauth/consent validates authorization_id, redirects unauthenticated users through /login?next= back to consent, loads auth.oauth.getAuthorizationDetails on the session client, auto-redirects only to a safe Supabase redirect_url, and Approve/Deny call approveAuthorization/denyAuthorization with the same redirect gate; /oauth is privatePrefixes noindex and robots disallow.
+```
+
+```feature
 id: customer-addresses
 status: tested
 code: supabase/migrations/20261224170000_customer_addresses.sql, app/account/addresses/page.tsx, app/account/addresses/actions.ts, components/account/account-nav.tsx, lib/validation.ts, lib/queries/account.ts
@@ -626,5 +634,5 @@ id: seo-foundations
 status: tested
 code: lib/seo.ts, app/sitemap.ts, app/robots.ts, app/layout.tsx, app/products/[slug]/page.tsx, app/shop/[slug]/page.tsx
 test: tests/features/seo-foundations.test.ts
-assertion: Sitemap includes only published products (and collections plus published journal posts) via the anon client; robots disallows /admin /account /cart /checkout /api and references the sitemap; preview VERCEL_ENV is fully noindex; Product JSON-LD price matches displayed paise/100 INR and escapes less-than; private and auth pages set robots noindex; product and collection pages honour seo_entries path overrides.
+assertion: Sitemap includes only published products (and collections plus published journal posts) via the anon client; robots disallows /admin /account /cart /checkout /api /oauth and references the sitemap; preview VERCEL_ENV is fully noindex; Product JSON-LD price matches displayed paise/100 INR and escapes less-than; private and auth pages set robots noindex; product and collection pages honour seo_entries path overrides.
 ```
