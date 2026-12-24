@@ -8,6 +8,12 @@
 - Docs: DATABASE_SCHEMA, PAGE_INVENTORY, APPLICATION_WORKFLOWS, FEATURE_MAP (`built` block; test monitor owns tests).
 - Screenshot: `docs/audit/screenshots/p3-3c1-account-addresses.png`.
 
+## 2026-12-24 (docs — Phase 3 Wave 3B sync)
+
+- Docs only on `shop-on-supabase` tip `5fa76524`: mark Wave **3B complete (5/5)** — [#82](https://github.com/raghavrallan/EARTHHITTA/pull/82)/[#86](https://github.com/raghavrallan/EARTHHITTA/pull/86) (`8b5de58`), [#87](https://github.com/raghavrallan/EARTHHITTA/pull/87)/[#88](https://github.com/raghavrallan/EARTHHITTA/pull/88) (`c4e7848`), [#89](https://github.com/raghavrallan/EARTHHITTA/pull/89)/[#90](https://github.com/raghavrallan/EARTHHITTA/pull/90) (`3c29017`), [#91](https://github.com/raghavrallan/EARTHHITTA/pull/91)/[#92](https://github.com/raghavrallan/EARTHHITTA/pull/92) (`dd3d786`), [#93](https://github.com/raghavrallan/EARTHHITTA/pull/93)/[#94](https://github.com/raghavrallan/EARTHHITTA/pull/94) (`5fa76524`).
+- Record five Phase 3 migrations still **local/CI-only** pending owner hosted apply: `20261224120000_order_refund_notes.sql`, `20261224130000_mark_order_returned.sql`, `20261224140000_email_outbox.sql`, `20261224150000_email_outbox_cron.sql`, `20261224160000_expire_stale_orders_email.sql`.
+- Reconcile phase-3 anchors, DEPLOYMENT_GUIDE migration list order, TESTING_STRATEGY migration count (32), API webhook/action/SQL rows (including correcting `cancelOrder` to `app/account/actions.ts`), DATABASE_SCHEMA / SUPABASE_CONFIGURATION “hooks land later” wording, and docs indexes. Did not edit `docs/features/FEATURE_MAP.md` (test monitor owns statuses).
+
 ## 2026-12-24 (Phase 3 PR 3B.5 — shipping/AWB, cancel & return hooks + admin outbox view)
 
 - `lib/email/hooks.ts`: ship/cancel/return builders (`order:{id}:shipment` / `:cancelled` / `:returned`) plus best-effort enqueue wrappers for `shipment_booked`, `order_cancelled`, and `order_returned`. Logs stay template + order id + sanitized error only.

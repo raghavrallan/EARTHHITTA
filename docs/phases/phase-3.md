@@ -2,7 +2,7 @@
 
 **Status:** Approved (owner sign-off 2026-12-24) for all thirty-five PRs across seven waves. Spec (docs only). Dev builds each PR against this document. The auditor reviews each PR against it. The test monitor turns the expected-behavior lists into tests. Auditor approval of the spec text is separate from this owner sign-off.
 
-**Wave 3A progress:** **Complete (5/5)** — all Wave 3A PRs merged into `shop-on-supabase` (2026-12-23 / 2026-12-24). Waves **3B–3G** are not started. See [Wave 3A shipped](#wave-3a-shipped-55).
+**Wave progress:** **3A complete (5/5)** and **3B complete (5/5)** — merged into `shop-on-supabase` through tip `5fa76524` (2026-12-23 / 2026-12-24). Waves **3C–3G** are not started. See [Wave 3A shipped](#wave-3a-shipped-55) and [Wave 3B shipped](#wave-3b-shipped-55).
 
 **Base branch:** `shop-on-supabase`
 
@@ -98,7 +98,7 @@ Anything not listed in the wave tables above stays out of Phase 3, including fut
 
 ## Current behavior anchors (do not guess)
 
-Verified on `shop-on-supabase` after Wave 3A merged (`4b27abc7`). Paths marked **(new)** for later waves do not exist yet. Wave 3A rows below reflect **shipped** code (not the pre-3A snapshot from the original spec draft).
+Verified on `shop-on-supabase` after Wave 3B merged (`5fa76524`). Paths marked **(new)** for later waves do not exist yet. Wave 3A / 3B rows below reflect **shipped** code (not the pre-wave snapshot from the original spec draft).
 
 | Concern | Code today |
 | --- | --- |
@@ -107,13 +107,13 @@ Verified on `shop-on-supabase` after Wave 3A merged (`4b27abc7`). Paths marked *
 | `ops_jobs` schema | `supabase/migrations/20261207233000_operations.sql`: `payload jsonb`, `claim_ops_jobs`, admin RLS. |
 | Shiprocket RTO | `lib/ops/jobs.ts` `shipmentStatus`: RTO/return → `shipments.status = 'returned'` only. Admin confirms via `mark_order_returned` (**3A.4**) to set `orders.returned_at` and restore stock once. |
 | Orders desk filter | `orderStatusParam` / `parseOrdersDeskQuery` accept `placed` \| `fulfilled` \| `cancelled` \| `expired`. Fulfill/cancel redirects keep `status` / `q` / `from` / `to` / `page` via `ordersActionReturnQuery` (**3A.2**). |
-| Order actions | `fulfillOrderAction` / `cancelOrderAction` live in **`app/admin/actions.ts`**. Refund-note append and `markOrderReturnedAction` live in **`app/admin/orders/actions.ts`** (**3A.3** / **3A.4**). |
+| Order actions | `fulfillOrderAction` / `cancelOrderAction` live in **`app/admin/actions.ts`**. Refund-note append and `markOrderReturnedAction` live in **`app/admin/orders/actions.ts`** (**3A.3** / **3A.4**). Cancel and return actions best-effort enqueue mail after RPC success (**3B.5**). |
 | Admin order detail | `app/admin/orders/[id]/page.tsx` pack slip (#58) plus refund notes ledger (**3A.3**) and Confirm return & restore stock (**3A.4**). |
 | Refund notes | `order_refund_notes` table + admin-only RLS (`20261224120000_order_refund_notes.sql`) — **local/CI until owner applies on hosted**. Late capture on expired still logs refund-required in the webhook. |
 | Revenue rule | `isPaidRevenueOrder`: `payment_status = 'paid'` AND `status <> 'cancelled'` AND `returned_at` null (**3A.4**). `product_units_sold` matches. |
 | Admin errors | `app/admin/error.tsx` desk boundary (**3A.5**); storefront `app/error.tsx` unchanged. |
-| Transactional email | **No** `email_outbox`, no `lib/email/**`, no `/api/ops/email`. |
-| Expiry cron pattern | `supabase/migrations/20261210050000_schedule_ops_crons.sql`: vault secrets `earthhitta_site_url`, `earthhitta_cron_secret`; jobs hit `/api/ops/jobs`. |
+| Transactional email | `email_outbox` + `enqueue_email_outbox` / `claim_email_outbox` (`20261224140000_*`, `20261224150000_*`); `lib/email/{outbox,provider,templates,hooks,admin-outbox}.ts`; `GET/POST /api/ops/email` (`CRON_SECRET` only); pg_cron `earthhitta-email-outbox`; `/admin/email` outbox desk. Hooks: confirmation / payment-failed / expired / shipment / cancel / return. **Local/CI migrations until owner applies on hosted.** |
+| Expiry cron pattern | `supabase/migrations/20261210050000_schedule_ops_crons.sql`: vault secrets `earthhitta_site_url`, `earthhitta_cron_secret`; jobs hit `/api/ops/jobs`. Email outbox cron uses the same vault secret **names** (`20261224150000_email_outbox_cron.sql`). |
 | Checkout / place | `app/checkout/actions.ts` calls `place_order` RPC then `createRazorpayOrder` (`lib/payments/razorpay.ts`). **No** `lib/commerce/orders.ts`. **No** `app/api/razorpay/order/route.ts`. |
 | Account address | `app/account/profile/page.tsx` shows latest order address snapshot only—no saved-address CRUD. |
 | Wishlist | No `wishlist_items` / `/account/wishlist`. |
@@ -163,7 +163,17 @@ Merged into `shop-on-supabase` (newest first on the branch tip `4b27abc7`):
 | **3A.4** | [#78](https://github.com/raghavrallan/EARTHHITTA/pull/78) | `39e35767` | Post-ship `mark_order_returned` + idempotent stock restore | `20261224130000_mark_order_returned.sql` |
 | **3A.5** | [#80](https://github.com/raghavrallan/EARTHHITTA/pull/80) | `4b27abc7` | Admin `error.tsx` + ops diagnostics strip | None |
 
-**Hosted migrations:** `20261224120000_order_refund_notes.sql` and `20261224130000_mark_order_returned.sql` are **local/CI-only** until Phase 3 finishes and the owner explicitly approves applying them to hosted Supabase. Do not `db push` these to hosted as part of Wave 3A merge.
+**Hosted migrations (5 ahead of hosted, local/CI-only until Phase 3 finishes and the owner explicitly approves hosted apply):**
+
+| Migration | Wave |
+| --- | --- |
+| `20261224120000_order_refund_notes.sql` | 3A.3 |
+| `20261224130000_mark_order_returned.sql` | 3A.4 |
+| `20261224140000_email_outbox.sql` | 3B.1 |
+| `20261224150000_email_outbox_cron.sql` | 3B.3 |
+| `20261224160000_expire_stale_orders_email.sql` | 3B.4 |
+
+Do not `db push` these to hosted as part of Wave 3A / 3B merge.
 
 **Production cutover (`www.earthhitta.com`):** Deferred until Phase 3 completes (owner decision 2026-12-24). Checklist lives in [DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md#wwwearthhittacom-production-cutover-deferred) and [OPERATIONS.md](../OPERATIONS.md#wwwearthhittacom-production-cutover-deferred). Summary:
 
@@ -171,6 +181,36 @@ Merged into `shop-on-supabase` (newest first on the branch tip `4b27abc7`):
 2. Hosted Supabase Auth (**pending** owner confirmation): update Site URL and redirect URLs to `https://www.earthhitta.com`.
 3. Vercel production bake (**done** on `main` at `f0c558ce`, [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)): `NEXT_PUBLIC_SITE_URL=https://www.earthhitta.com` is already live in the prod build.
 4. Optional DNS cleanup: GoDaddy `www` CNAME can be pointed from `earthhitta.com.` to Vercel’s rank-1 target `f7a8aad3f118220a.vercel-dns-017.com.`.
+
+---
+
+## Wave 3B shipped (5/5)
+
+Merged into `shop-on-supabase` (newest first on the branch tip `5fa76524`). Feature PRs and their test-monitor companions:
+
+| PR id | Feature PR | Tests PR | Merge SHA | Title | Migration |
+| --- | --- | --- | --- | --- | --- |
+| **3B.1** | [#82](https://github.com/raghavrallan/EARTHHITTA/pull/82) | [#86](https://github.com/raghavrallan/EARTHHITTA/pull/86) | `8b5de58` | `email_outbox` schema, RLS & idempotent enqueue | `20261224140000_email_outbox.sql` |
+| **3B.2** | [#87](https://github.com/raghavrallan/EARTHHITTA/pull/87) | [#88](https://github.com/raghavrallan/EARTHHITTA/pull/88) | `c4e7848` | Email provider adapter (Resend) + dry-run mode | None |
+| **3B.3** | [#89](https://github.com/raghavrallan/EARTHHITTA/pull/89) | [#90](https://github.com/raghavrallan/EARTHHITTA/pull/90) | `3c29017` | `pg_cron` outbox runner + retries | `20261224150000_email_outbox_cron.sql` |
+| **3B.4** | [#91](https://github.com/raghavrallan/EARTHHITTA/pull/91) | [#92](https://github.com/raghavrallan/EARTHHITTA/pull/92) | `dd3d786` | Order confirmation, payment-failed & expired email hooks | `20261224160000_expire_stale_orders_email.sql` |
+| **3B.5** | [#93](https://github.com/raghavrallan/EARTHHITTA/pull/93) | [#94](https://github.com/raghavrallan/EARTHHITTA/pull/94) | `5fa76524` | Shipping/AWB, cancel & return hooks + admin outbox view | None |
+
+**Shipped symbols / paths (verified on tip):**
+
+| Area | Paths / symbols |
+| --- | --- |
+| Schema + enqueue | `email_outbox` table; `enqueue_email_outbox`; admin-select RLS via `is_admin()`; `lib/email/outbox.ts` `enqueueEmailOutbox` |
+| Provider + templates | `lib/email/provider.ts` (`sendEmail`, `isEmailDryRun`, `parseEmailProviderConfig`); `lib/email/templates.ts` (`renderEmailTemplate`, six templates); `sendOutboxRow` |
+| Runner + cron | `claim_email_outbox`; `runEmailOutboxBatch` / `clampEmailOutboxBatchSize` / `isEmailOutboxCronAuthorized`; `app/api/ops/email/route.ts`; pg_cron `earthhitta-email-outbox` |
+| Payment / expiry hooks | `lib/email/hooks.ts`; Razorpay webhook `order_confirmation` / `payment_failed` (latter only when `status='placed'` and `payment_status='failed'`); `expire_stale_orders` best-effort `order_expired` |
+| Ship / cancel / return + desk | `bookShipment` → `shipment_booked`; `cancelOrderAction` + `app/account/actions.ts` → `order_cancelled`; `markOrderReturnedAction` → `order_returned`; `/admin/email` + `resendEmailOutbox` (`resend:{sourceId}:{iso}`) |
+
+**Env var names (never values):** `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DRY_RUN` (plus existing `CRON_SECRET` for `/api/ops/email`). Dry-run when API key blank, `EMAIL_DRY_RUN=true`, or `VERCEL_ENV=preview` unless `EMAIL_DRY_RUN=false`.
+
+**Idempotency keys:** `order:{id}:confirmation` \| `:failed` \| `:expired` \| `:shipment` \| `:cancelled` \| `:returned`; admin resend `resend:{sourceId}:{iso}`.
+
+**Retry / batch:** five attempts, 60s `run_after` backoff (matches `ops_jobs`); claim batch clamped 1..10; claim increments `attempts` once; `sendOutboxRow` does not double-increment on `processing`.
 
 ---
 
@@ -447,6 +487,8 @@ Admin throws fall back to storefront `app/error.tsx` copy; ops failures are hard
 
 ## Wave 3B — Transactional email pipeline (PRs 6–10)
 
+**Status:** Shipped (see [Wave 3B shipped](#wave-3b-shipped-55)). Spec text below is retained as the acceptance record; checkboxes stay historical. Shipped paths replace **(new)** markers.
+
 ### PR 3B.1 — `email_outbox` schema, RLS & idempotent enqueue
 
 **Branch:** `dev/p3-3b1-email-outbox-schema`
@@ -461,15 +503,15 @@ No transactional email table or enqueue path exists.
 
 | Path | Role |
 | --- | --- |
-| New migration | `email_outbox` + enqueue RPC **(new)** |
-| `lib/email/outbox.ts` | **(new)** typed enqueue helper |
+| `supabase/migrations/20261224140000_email_outbox.sql` | `email_outbox` + `enqueue_email_outbox` (shipped) |
+| `lib/email/outbox.ts` | Typed `enqueueEmailOutbox` helper (shipped) |
 
 #### Scope
 
-- Table: `email_outbox(id, template, to_email, order_id, payload, status, attempts, idempotency_key unique, last_error, run_after, created_at)`.
+- Table: `email_outbox(id, template, to_email, order_id, payload, status queued\|processing\|sent\|failed, attempts, idempotency_key unique, last_error, run_after, created_at)`.
 - RLS: admin-select only; no anon/customer insert/select.
 - `SECURITY DEFINER` service-role-only enqueue returning existing id on duplicate `idempotency_key`.
-- No hooks wired yet (3B.4 / 3B.5).
+- No hooks in this PR (wired in 3B.4 / 3B.5).
 
 #### Acceptance criteria
 
@@ -509,14 +551,14 @@ Previews and local runs must never send real customer emails.
 
 | Path | Role |
 | --- | --- |
-| `lib/email/provider.ts` | **(new)** Resend adapter |
-| `lib/email/templates.ts` | **(new)** template bodies |
-| `lib/email/outbox.ts` | `sendOutboxRow` (from 3B.1) |
+| `lib/email/provider.ts` | Resend adapter (`sendEmail`, `isEmailDryRun`) — shipped |
+| `lib/email/templates.ts` | Six HTML-escaped templates — shipped |
+| `lib/email/outbox.ts` | `sendOutboxRow` + retry helpers — shipped |
 
 #### Scope
 
 - Resend provider adapter + `sendOutboxRow`.
-- When `RESEND_API_KEY` is unset **or** `EMAIL_DRY_RUN=true` (default `true` on previews), mark `sent` without HTTP and log template+id only (**no PII/secrets**).
+- Dry-run (zero HTTP, mark `sent`, log template + outbox id only — **no PII/secrets**) when `RESEND_API_KEY` is blank, or `EMAIL_DRY_RUN=true`, or `VERCEL_ENV=preview` unless `EMAIL_DRY_RUN=false`.
 - Env **names** only: `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DRY_RUN` (Owner decision 3).
 
 #### Acceptance criteria
@@ -559,15 +601,15 @@ Scheduled delivery on Vercel Hobby without an external worker.
 
 | Path | Role |
 | --- | --- |
-| `app/api/ops/email/route.ts` | **(new)** bearer runner |
-| New migration | Schedule mirroring `20261210050000_schedule_ops_crons.sql` **(new)** |
-| `lib/email/**` | Claim + send |
+| `app/api/ops/email/route.ts` | Bearer runner (`CRON_SECRET` only) — shipped |
+| `supabase/migrations/20261224150000_email_outbox_cron.sql` | `claim_email_outbox` + `earthhitta-email-outbox` — shipped |
+| `lib/email/outbox.ts` | `runEmailOutboxBatch`, `clampEmailOutboxBatchSize`, `isEmailOutboxCronAuthorized` — shipped |
 
 #### Scope
 
-- Bearer-protected `GET`/`POST /api/ops/email` (`CRON_SECRET`).
-- Atomic `FOR UPDATE SKIP LOCKED` claim (batch ≤10).
-- Retry ≤5 with backoff matching `ops_jobs`.
+- Bearer-protected `GET`/`POST /api/ops/email` (`CRON_SECRET` only — does **not** accept `JOBS_SECRET`).
+- Atomic `FOR UPDATE SKIP LOCKED` claim via `claim_email_outbox` (batch clamped 1..10; sets `processing` and increments `attempts` once).
+- Retry ≤5 with 60s `run_after` backoff matching `ops_jobs`; `sendOutboxRow` does not double-increment on `processing`.
 - `pg_cron` job `earthhitta-email-outbox` every minute using existing vault secret **names** (`earthhitta_site_url`, `earthhitta_cron_secret`).
 
 #### Acceptance criteria
@@ -609,15 +651,17 @@ Buyers get zero notice when payment succeeds, fails, or an unpaid order expires.
 
 | Path | Role |
 | --- | --- |
-| `app/api/razorpay/webhook/route.ts` | `payment.captured` / `payment.failed` |
-| `app/checkout/actions.ts` | Place / fail paths (context) |
-| `expire_stale_orders` | Caller + migration chain (`20261209200000_*`, `20261217100000_*`, …) |
-| `lib/email/outbox.ts` | Enqueue |
+| `app/api/razorpay/webhook/route.ts` | `payment.captured` → `enqueueOrderConfirmationEmail`; `payment.failed` → `enqueueOrderPaymentFailedEmail` when still `placed`+`failed` |
+| `app/checkout/actions.ts` | Place / fail paths (context; unpaid `place_order` enqueues nothing) |
+| `expire_stale_orders` | Best-effort `order_expired` in `20261224160000_expire_stale_orders_email.sql` |
+| `lib/email/hooks.ts` | Idempotency keys, payloads, best-effort wrappers |
 
 #### Scope
 
-- Enqueue `order:{id}:confirmation` on `payment.captured`, `order:{id}:failed` on `payment.failed`, `order:{id}:expired` on expiry.
-- Best-effort enqueue so email errors **never** break webhook/expiry transactions (webhook must still 200-ack on payment success path).
+- Enqueue `order:{id}:confirmation` / template `order_confirmation` on successful `payment.captured` paid update (before shipment queue).
+- Enqueue `order:{id}:failed` / template `payment_failed` on `payment.failed` only when the order is still `status='placed'` and `payment_status='failed'` (delayed failed webhooks on cancelled/expired/paid stay silent).
+- Enqueue `order:{id}:expired` / template `order_expired` inside `expire_stale_orders` for newly expired unpaid/failed rows only.
+- Best-effort enqueue so email errors **never** break webhook/expiry transactions (webhook still 200-acks on those paths; expiry always commits stock restore).
 
 #### Acceptance criteria
 
@@ -659,16 +703,18 @@ Customers do not receive AWB/cancel/return updates and admins cannot inspect del
 
 | Path | Role |
 | --- | --- |
-| `lib/ops/jobs.ts` (`bookShipment`) | AWB booked enqueue |
-| Cancel / return handlers | `cancel_order` callers; `mark_order_returned` (3A.4) |
-| `app/admin/email/page.tsx` **(new)** or section in `app/admin/operations/page.tsx` | Outbox table |
-| `app/admin/desk-chrome.tsx` | Nav link if new page |
+| `lib/ops/jobs.ts` (`bookShipment`) | `enqueueShipmentBookedEmail` after new AWB persist |
+| `app/admin/actions.ts` / `app/account/actions.ts` | `enqueueOrderCancelledEmail` after `cancel_order` succeeds |
+| `app/admin/orders/actions.ts` | `enqueueOrderReturnedEmail` after `mark_order_returned` succeeds |
+| `app/admin/email/page.tsx` + `app/admin/email/actions.ts` | Dedicated outbox desk (shipped; not under operations) |
+| `lib/email/admin-outbox.ts` | Status filter + `resend:{sourceId}:{iso}` builders |
+| `app/admin/desk-chrome.tsx` | Email nav link → `/admin/email` |
 
 #### Scope
 
-- Enqueue on AWB booked, order cancelled, order returned.
-- Admin outbox table with status filter and admin-only resend (new row / new idempotency key).
-- Return notice only **after** `mark_order_returned` succeeds.
+- Enqueue on AWB booked (`order:{id}:shipment` / `shipment_booked`), order cancelled (`order:{id}:cancelled` / `order_cancelled`), order returned (`order:{id}:returned` / `order_returned`).
+- Admin outbox at `/admin/email` with zod status filter (`all` / `queued` / `sending`→`processing` / `sent` / `failed`) and admin-only Resend (new row / new idempotency key `resend:{sourceId}:{iso}`).
+- Return notice only **after** `mark_order_returned` succeeds (including idempotent already-returned).
 
 #### Acceptance criteria
 
@@ -2001,7 +2047,7 @@ Owner sign-off **2026-12-24**. Each call below is **approved by owner 2026-12-24
 
 ## Code vs docs conflicts
 
-Wave **3A** conflicts from the original draft are **resolved** in code (and mirrored in OPERATIONS / BUSINESS_LOGIC / DATABASE_SCHEMA / PAGE_INVENTORY / APPLICATION_WORKFLOWS). Remaining open conflicts for later waves:
+Wave **3A** and **3B** conflicts from the original draft are **resolved** in code (and mirrored in OPERATIONS / BUSINESS_LOGIC / DATABASE_SCHEMA / PAGE_INVENTORY / APPLICATION_WORKFLOWS / SUPABASE_CONFIGURATION / DEPLOYMENT_GUIDE). Remaining open conflicts for later waves:
 
 | Topic | Code today | Docs / roadmap wording |
 | --- | --- | --- |
@@ -2014,8 +2060,9 @@ Wave **3A** conflicts from the original draft are **resolved** in code (and mirr
 | Reporting TZ | UTC `Z` day bounds | Open BUGS (1.14) → 3F.4 |
 | Security headers | None in `next.config.ts` / `vercel.json` | 3G.1 |
 | Favicon | `app/favicon.ico` is the default Next.js “N” | 3G.4 replaces with Earthhitta brand icons |
-| Transactional email | Absent | Wave 3B |
-| Hosted Wave 3A migrations | Local/CI only (`order_refund_notes`, `mark_order_returned`) | Owner must approve hosted apply after Phase 3 finishes |
+| Hosted Phase 3 migrations (5) | Local/CI only: `order_refund_notes`, `mark_order_returned`, `email_outbox`, `email_outbox_cron`, `expire_stale_orders_email` | Owner must approve hosted apply after Phase 3 finishes |
+| Migrations CI cron assert | `.github/workflows/ci.yml` migrations job still asserts only `earthhitta-expire-stale-orders` + `earthhitta-ops-jobs` | `earthhitta-email-outbox` is created by migration and asserted in `pnpm test:db` (`tests/commerce.mjs`), not in the migrations-job verify step |
+| Account cancel action path | `cancelOrder` lives in `app/account/actions.ts` (storefront cancel); desk uses `cancelOrderAction` in `app/admin/actions.ts` | Older API docs incorrectly listed `cancelOrder` under `app/checkout/actions.ts` (corrected in Wave 3B docs sync) |
 
 ---
 
@@ -2033,7 +2080,7 @@ Use these real paths on `shop-on-supabase` when implementing. **(new)** = create
 | `app/api/razorpay/order/route.ts` | Does not exist → extend checkout / Razorpay helpers, or add **(new)** if needed |
 | `app/admin/orders/[id]/page.tsx` | Shipped via [#58](https://github.com/raghavrallan/EARTHHITTA/pull/58); extended by 3A.3 / 3A.4 (refund notes + return confirm) |
 | `app/admin/error.tsx` | Shipped in 3A.5 |
-| `lib/email/**`, `app/api/ops/email/route.ts` | **(new)** in Wave 3B |
+| `lib/email/**`, `app/api/ops/email/route.ts`, `/admin/email` | Shipped in Wave 3B (`outbox` / `provider` / `templates` / `hooks` / `admin-outbox`; runner route; desk page + `resendEmailOutbox`) |
 | `listCatalog` | `lib/queries/catalog.ts` |
 | `shopQuery` | `lib/catalog.ts` |
 
