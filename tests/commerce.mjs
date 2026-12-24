@@ -2758,15 +2758,11 @@ try {
   await admin.from("products").update({ stock: startingStock }).eq("id", productId);
 
   // Phase 3 PR 3B.1: email_outbox RLS, grants, and idempotent enqueue_email_outbox.
-  const emailOutboxIdentityArgs =
-    "p_template text, p_to_email text, p_idempotency_key text, p_order_id uuid, p_payload jsonb, p_run_after timestamptz";
   const emailOutboxFn = "public.enqueue_email_outbox(text, text, text, uuid, jsonb, timestamptz)";
   const emailOutboxProsecdef = pgScalar(`
     SELECT prosecdef::text
     FROM pg_proc
-    WHERE proname = 'enqueue_email_outbox'
-      AND pronamespace = 'public'::regnamespace
-      AND pg_get_function_identity_arguments(oid) = '${emailOutboxIdentityArgs}'
+    WHERE oid = '${emailOutboxFn}'::regprocedure
   `);
   assert(
     emailOutboxProsecdef === "t" || emailOutboxProsecdef === "true",
@@ -2775,9 +2771,7 @@ try {
   const emailOutboxSearchPath = pgScalar(`
     SELECT coalesce(array_to_string(proconfig, ','), '')
     FROM pg_proc
-    WHERE proname = 'enqueue_email_outbox'
-      AND pronamespace = 'public'::regnamespace
-      AND pg_get_function_identity_arguments(oid) = '${emailOutboxIdentityArgs}'
+    WHERE oid = '${emailOutboxFn}'::regprocedure
   `);
   assert(
     emailOutboxSearchPath.toLowerCase().includes("search_path=public") ||
