@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import {
   applyOrdersDateWindow,
+  customerOrderStats,
   dashboardRange,
   DESK_REPORTING_TIME_ZONE,
   isPaidRevenueOrder,
@@ -13,6 +14,7 @@ import {
   istDayEndIso,
   istDayStartIso,
   IST_OFFSET_MS,
+  ordersCsv,
   ordersDateIsoBounds,
   ordersDateWindow,
   parseOrdersDeskQuery,
@@ -247,10 +249,58 @@ test("applyOrdersDateWindow and applyOrdersDeskFilters emit IST created_at bound
   assert.deepEqual(blank.calls, []);
 });
 
-test("dashboard, orders list, and CSV export wire IST helpers (no UTC day bucketing for bars or bounds)", () => {
+test("ordersCsv Date column uses the IST calendar day for a 01:00 IST order", () => {
+  // 2026-12-09T19:30:00.000Z = 01:00 IST on 2026-12-10
+  const createdAt = "2026-12-09T19:30:00.000Z";
+  assert.equal(istCalendarDay(createdAt), "2026-12-10");
+  const csv = ordersCsv([
+    {
+      created_at: createdAt,
+      full_name: "Ada",
+      email: "ada@example.com",
+      phone: "9876543210",
+      line1: "12 Spice Lane",
+      city: "Kochi",
+      region: "Kerala",
+      postal_code: "682001",
+      items: "Tea × 1",
+      total_cents: 3200,
+      payment_status: "paid",
+      status: "placed",
+      awb: null,
+    },
+  ]);
+  const dataLine = csv.split("\n")[1] ?? "";
+  assert.ok(dataLine.startsWith("2026-12-10,"), `expected IST date prefix, got ${JSON.stringify(dataLine)}`);
+  assert.equal(dataLine.startsWith("2026-12-09,"), false);
+  assert.match(csv, /^2026-12-10,/m);
+  assert.doesNotMatch(csv, /^2026-12-09,/m);
+});
+
+test("customerOrderStats lastOrder uses istCalendarDay for a 01:00 IST order", () => {
+  const createdAt = "2026-12-09T19:30:00.000Z";
+  assert.equal(istCalendarDay(createdAt), "2026-12-10");
+  const stats = customerOrderStats([
+    {
+      user_id: "buyer",
+      phone: "9000000001",
+      created_at: createdAt,
+      status: "placed",
+      total_cents: 4000,
+      payment_status: "paid",
+      returned_at: null,
+    },
+  ]);
+  assert.equal(stats.get("buyer")?.lastOrder, "2026-12-10");
+  assert.notEqual(stats.get("buyer")?.lastOrder, "2026-12-09");
+});
+
+test("dashboard, orders list, CSV export, and customer detail wire IST helpers (no UTC day bucketing)", () => {
   const dashboard = readRepo("app/admin/page.tsx");
   const ordersPage = readRepo("app/admin/orders/page.tsx");
   const exportRoute = readRepo("app/admin/orders/export/route.ts");
+  const customerDetail = readRepo("app/admin/customers/[id]/page.tsx");
+  const desk = readRepo("app/admin/desk.ts");
 
   assert.match(dashboard, /\bistCalendarDay\b/);
   assert.match(dashboard, /\bwindowBounds\b/);
@@ -266,6 +316,9 @@ test("dashboard, orders list, and CSV export wire IST helpers (no UTC day bucket
   assert.match(ordersPage, /\bapplyOrdersDateWindow\b/);
   assert.match(ordersPage, /From \(IST\)/);
   assert.match(ordersPage, /To \(IST\)/);
+  assert.match(ordersPage, /istCalendarDay\(order\.created_at\)/);
+  // Date cell must not be a bare UTC prefix slice
+  assert.doesNotMatch(ordersPage, /\{order\.created_at\.slice\(0,\s*10\)\}/);
   assert.doesNotMatch(ordersPage, /toISOString\(\)\.slice\(0,\s*10\)/);
   assert.doesNotMatch(ordersPage, /\bwindowBounds\b/);
 
@@ -274,12 +327,19 @@ test("dashboard, orders list, and CSV export wire IST helpers (no UTC day bucket
   assert.match(exportRoute, /\bapplyOrdersDateWindow\b/);
   assert.doesNotMatch(exportRoute, /toISOString\(\)\.slice\(0,\s*10\)/);
 
-  // Shared ISO bounds helper remains the source for applyOrdersDateWindow
-  const desk = readRepo("app/admin/desk.ts");
+  assert.match(customerDetail, /\bistCalendarDay\b/);
+  assert.match(customerDetail, /istCalendarDay\(orders\[0\]\.created_at\)/);
+  // lastOrder must not remain a bare UTC created_at prefix
+  assert.doesNotMatch(customerDetail, /orders\[0\]\?\.created_at\.slice\(0,\s*10\)/);
+  assert.doesNotMatch(customerDetail, /lastOrder:\s*orders\[0\]\?\.created_at\.slice/);
+
+  // Shared helpers: ISO bounds + display dates use IST
   assert.match(desk, /\bordersDateIsoBounds\b/);
   assert.match(desk, /ordersDateIsoBounds\(window\)/);
   assert.match(desk, /istDayStartIso/);
   assert.match(desk, /istDayEndIso/);
+  assert.match(desk, /istCalendarDay\(row\.created_at\)/);
+  assert.match(desk, /istCalendarDay\(order\.created_at\)/);
 });
 
 test("revenue eligibility is unchanged across IST boundaries: paid, non-cancelled, non-returned", () => {
