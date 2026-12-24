@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { connection } from "next/server";
 import { canQueueShipment } from "@/app/admin/desk";
 import { queueShipment, saveWeight } from "@/app/admin/operations/actions";
 import { retryFailedJob, runJobsNow } from "@/app/admin/operations/job-actions";
@@ -74,10 +75,11 @@ export default function OperationsPage({
 }
 
 async function Operations({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
+  await connection();
   await requireAdmin();
   const { notice } = await searchParams;
   const supabase = await createClient();
-  const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const dayAgo = new Date(new Date().getTime() - 24 * 60 * 60 * 1000).toISOString();
   const [
     products,
     collectionsResult,
