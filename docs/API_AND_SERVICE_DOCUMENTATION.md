@@ -26,6 +26,8 @@ Server Actions are not in that file. Next.js posts them as a flight body with an
 | --- | --- | --- |
 | `addToCart`, `setCartQuantity`, `removeCartItem` | `app/actions.ts` | Bag lines for the signed-in cart. |
 | `subscribeToSanctuary` | `app/actions.ts` | Newsletter insert. |
+| `submitInquiryAction` | `app/contact/actions.ts` | Public contact form. Zod `inquiryInputSchema`; builds rate key from IP / email; calls `submit_inquiry`. Rate-limit and validation errors are user-facing only (no stack traces). No acknowledgement email in this PR. |
+| `resolveInquiryAction`, `reopenInquiryAction` | `app/admin/inquiries/actions.ts` | Admin only (`requireAdmin()`). Mark an inquiry resolved or reopen it via cookie-session UPDATE (`is_admin()` RLS). |
 | `signIn`, `signUp`, `requestPasswordReset`, `updatePassword`, `signOut` | `app/auth/actions.ts` | Auth. |
 | `placeOrder`, `resumeOrderPayment`, `markPaymentFailed`, `refreshAfterCheckout`, `submitReview` | `app/checkout/actions.ts` | `placeOrder` checks the address and phone, then calls `place_order` (idempotency key + SQL rate limit). When INR and both Razorpay keys are set, it creates `createServiceClient()` **before** `createRazorpayOrder`, then stamps `razorpay_order_id`. Missing service-role key → plain checkout error (no env names); webhook missing key still 5xx. Unpaid `place_order` enqueues no mail. `resumeOrderPayment` resumes Checkout for an own `placed` unpaid/failed order under 30 minutes: validates a UUID first, requires `checkoutChargesCard()`, never calls `place_order` / never changes stock; reuses existing `razorpay_order_id` or creates and stamps atomically (race re-reads stamped id). `markPaymentFailed` sets `failed` on that person's unpaid Razorpay order and does not book a courier. `refreshAfterCheckout` revalidates the shop after checkout. |
 | `updateName`, `changePassword`, `cancelOrder` | `app/account/actions.ts` | Profile and password. `cancelOrder` calls `cancel_order` then best-effort enqueues `order_cancelled` (`order:{id}:cancelled`); enqueue failure never fails the cancel action. |
@@ -43,7 +45,7 @@ Server Actions are not in that file. Next.js posts them as a flight body with an
 
 ## SQL functions
 
-`cart_quote`, `increment_cart_quantity`, `upsert_cart_item`, `check_order_rate_limit`, `place_order`, `cancel_order`, `mark_order_returned`, `get_own_order_shipment`, `set_default_customer_address`, `is_order_return_eligible`, `get_own_order_return_window`, `approve_return_request`, `reject_return_request`, `complete_return_request`, `fulfill_order`, `expire_stale_orders` (best-effort `order_expired` enqueue), `enqueue_email_outbox`, `claim_email_outbox`, `submit_review`, `delete_review`, `list_reviews`, `review_rating_rows`, `set_customer_role`, `product_units_sold`.
+`cart_quote`, `increment_cart_quantity`, `upsert_cart_item`, `check_order_rate_limit`, `check_inquiry_rate_limit`, `submit_inquiry`, `place_order`, `cancel_order`, `mark_order_returned`, `get_own_order_shipment`, `set_default_customer_address`, `is_order_return_eligible`, `get_own_order_return_window`, `approve_return_request`, `reject_return_request`, `complete_return_request`, `fulfill_order`, `expire_stale_orders` (best-effort `order_expired` enqueue), `enqueue_email_outbox`, `claim_email_outbox`, `submit_review`, `delete_review`, `list_reviews`, `review_rating_rows`, `set_customer_role`, `product_units_sold`.
 
 ### upsert_cart_item
 

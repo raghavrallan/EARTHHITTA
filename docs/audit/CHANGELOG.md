@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3D.5 — contact / apothecary inquiry form + rate limit + admin inbox)
+
+- New migration `20261224220000_inquiries.sql`: `inquiries` + `inquiry_attempts`; RLS admin SELECT/UPDATE via `is_admin()`; no public INSERT/SELECT/UPDATE/DELETE on `inquiries`. Public inserts only via `submit_inquiry` (`SECURITY DEFINER`, `search_path = public, pg_temp`, PUBLIC revoke, execute granted to anon/authenticated/service_role) with internal `check_inquiry_rate_limit` (5 / 10 min per rate key). Local/CI only until the owner applies on hosted.
+- Pure helpers in `lib/inquiries.ts`: `inquiryInputSchema`, status filter/label helpers, `buildInquiryRateKey`, `isInquiryRateLimitError`, UUID order-ref helper (for test monitor unit tests; no `tests/` edits in this PR).
+- Public `/contact` form + `submitInquiryAction` (clean confirmation / rate-limit / validation errors; no ack email — no inquiry template in the 3B outbox set). Store nav Contact → `/contact`; footer wisdom column adds Contact. Sitemap includes `/contact`.
+- `/admin/inquiries` desk (counts, status filter, search, full message, order link, Mark resolved / Reopen) behind `requireAdmin()`; Inquiries nav + search placeholder in desk chrome.
+- Docs: PAGE_INVENTORY, DATABASE_SCHEMA, AUTHENTICATION_AND_AUTHORIZATION, APPLICATION_ARCHITECTURE, APPLICATION_WORKFLOWS, API_AND_SERVICE_DOCUMENTATION, FEATURE_MAP (`inquiries` as `built`), CHANGELOG.
+- Screenshots: `docs/audit/screenshots/p3-3d5-contact.png`, `docs/audit/screenshots/p3-3d5-admin-inquiries.png`.
+
 ## 2026-12-24 (Phase 3 PR 3D.4 — newsletter admin list, CSV export & unsubscribe)
 
 - New migration `20261224210000_newsletter_unsubscribe.sql`: nullable `unsubscribed_at` on `newsletter_subscribers`. Insert/select RLS unchanged; no public UPDATE policy. Local/CI only until the owner applies on hosted.
