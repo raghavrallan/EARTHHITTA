@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3D.1 — /shop collection facet, in-stock filter & pagination polish)
+
+- Pure helpers in `lib/catalog.ts`: `shopCollectionParam`, `shopInStockParam`, `shopFacetsQuery` (extends `shopQuery` with `collection` + `inStock`), `shopPageHref` preserves all active facets (omits empty/defaults), `shopClearHref` → `/shop`. Unknown ritual/sort/collection fall back cleanly; wildcard chars stay stripped.
+- `listCatalog` accepts `inStock` (`products.stock > 0`); collection slug filter unchanged (unknown slug still yields an empty published set for `/shop/[slug]`; `/shop` validates against live collection slugs first). `listShopCollections` feeds facet pills.
+- `/shop` UI: collection select + chips, **In stock only** checkbox/chip alongside ritual/sort/search; facet changes reset `page` to 1; pagination keeps `q`/`ritual`/`collection`/`in_stock`/`sort`/`page`; empty-state **Reset filters** → `/shop`.
+- Docs: PAGE_INVENTORY, APPLICATION_WORKFLOWS, APPLICATION_ARCHITECTURE, FEATURE_MAP (`shop-facets` as `built`; test monitor owns tests), phase-3 3D.1 acceptance, CHANGELOG. No migration. No pricing changes.
+
 ## 2026-12-24 (Phase 3 PR 3C.5 — Pay again for unpaid/failed placed orders)
 
 - Pure helpers in `lib/payments/pay-again.ts`: `PAY_AGAIN_WINDOW_MS` (30 minutes), `isOrderPayAgainEligible`, remaining minutes/seconds, refusal reason codes (`paid`, `expired`, `window_elapsed`, `ineligible_status`, `invalid_created_at`).

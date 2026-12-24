@@ -12,8 +12,8 @@ import { getProfile } from "@/lib/auth";
 import {
   catalogPageCount,
   shopClearHref,
+  shopFacetsQuery,
   shopPageHref,
-  shopQuery,
   type ShopQuery,
   type ShopRitual,
   type ShopSort,
@@ -94,7 +94,7 @@ async function Shop({
   const profile = await getProfile();
   const collections = await listShopCollections();
   const knownCollections = collections.map((item) => item.slug);
-  const query = shopQuery(params, { knownCollections });
+  const query = shopFacetsQuery(params, { knownCollections });
   const [catalog, savedIds] = await Promise.all([
     listCatalog({
       q: query.q,

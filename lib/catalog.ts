@@ -70,7 +70,39 @@ export function catalogPageCount(total: number, pageSize: number): number {
   return Math.max(1, Math.ceil(total / pageSize));
 }
 
-export function shopQuery(
+/**
+ * Core `/shop` query parse (q, ritual, sort, page).
+ * Unknown ritual/sort fall back cleanly. Facet fields live on {@link shopFacetsQuery}.
+ */
+export function shopQuery(params: {
+  q?: string;
+  ritual?: string;
+  sort?: string;
+  page?: string;
+  collection?: string;
+  in_stock?: string;
+}): {
+  q: string;
+  ritual: ShopRitual;
+  sort: ShopSort;
+  page: number;
+} {
+  const ritual: ShopRitual = params.ritual === "skincare" || params.ritual === "teas" ? params.ritual : "";
+  const sort: ShopSort =
+    params.sort === "price-asc" || params.sort === "price-desc" || params.sort === "name" ? params.sort : "featured";
+  return {
+    q: params.q ?? "",
+    ritual,
+    sort,
+    page: Number(params.page) || 1,
+  };
+}
+
+/**
+ * Full `/shop` facet parse: q, ritual, sort, page, collection, in_stock.
+ * Extends {@link shopQuery}; unknown collection (when known slugs are provided) falls back to "".
+ */
+export function shopFacetsQuery(
   params: {
     q?: string;
     ritual?: string;
@@ -81,14 +113,8 @@ export function shopQuery(
   },
   options?: { knownCollections?: readonly string[] },
 ): ShopQuery {
-  const ritual: ShopRitual = params.ritual === "skincare" || params.ritual === "teas" ? params.ritual : "";
-  const sort: ShopSort =
-    params.sort === "price-asc" || params.sort === "price-desc" || params.sort === "name" ? params.sort : "featured";
   return {
-    q: params.q ?? "",
-    ritual,
-    sort,
-    page: Number(params.page) || 1,
+    ...shopQuery(params),
     collection: shopCollectionParam(params.collection, options?.knownCollections),
     inStock: shopInStockParam(params.in_stock),
   };

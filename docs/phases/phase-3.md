@@ -2,7 +2,7 @@
 
 **Status:** Approved (owner sign-off 2026-12-24) for all thirty-five PRs across seven waves. Spec (docs only). Dev builds each PR against this document. The auditor reviews each PR against it. The test monitor turns the expected-behavior lists into tests. Auditor approval of the spec text is separate from this owner sign-off.
 
-**Wave progress:** **3A complete (5/5)** and **3B complete (5/5)** — merged into `shop-on-supabase` through tip `5fa76524` (2026-12-23 / 2026-12-24). Waves **3C–3G** are not started. See [Wave 3A shipped](#wave-3a-shipped-55) and [Wave 3B shipped](#wave-3b-shipped-55).
+**Wave progress:** **3A complete (5/5)**, **3B complete (5/5)**, and **3C complete (5/5)** — merged into `shop-on-supabase` through tip `f4f21a68` (2026-12-24). Wave **3D** in progress (3D.1 shop facets). Waves **3E–3G** are not started. See [Wave 3A shipped](#wave-3a-shipped-55) and [Wave 3B shipped](#wave-3b-shipped-55).
 
 **Base branch:** `shop-on-supabase`
 
@@ -119,7 +119,7 @@ Verified on `shop-on-supabase` after Wave 3B merged (`5fa76524`). Paths marked *
 | Wishlist | `wishlist_items` + `/account/wishlist` + PDP/shop hearts (**3C.3**). Local/CI migration until owner applies on hosted. |
 | Return requests | `return_requests` + `/admin/returns` + account intake on `/account/orders/[id]` (**3C.4**). Local/CI migration until owner applies on hosted. |
 | Pay-again | Own `placed` + `unpaid`/`failed` with `expired_at` null and age &lt;30m show **Pay again** on `app/account/orders/[id]/page.tsx` via `resumeOrderPayment` / `lib/payments/pay-again.ts` (reuses `razorpay_order_id`, zero stock change). Shipped in **3C.5**. |
-| Shop facets | `shopQuery` in `lib/catalog.ts` (`q`, `ritual`, `sort`, `page`); `listCatalog` in `lib/queries/catalog.ts` filters by `collectionSlug` when set (used by `/shop/[slug]`). `/shop` has no collection facet or `in_stock` toggle. |
+| Shop facets | `shopFacetsQuery` / `shopPageHref` / `shopClearHref` in `lib/catalog.ts` (`q`, `ritual`, `collection`, `in_stock`, `sort`, `page`); `listCatalog` filters by `collectionSlug` and optional `inStock` (`products.stock > 0`). `/shop` has collection facet chips/select + in-stock toggle (shipped in **3D.1**). |
 | Companions | `listCompanionProducts` in `lib/queries/catalog.ts` ranks same-`collection_id` first, capped at 3—not ritual-first. |
 | Reviews | `submit_review` in `20261206180000_earthhitta.sql` accepts any non-cancelled order (including unpaid/expired); `delete_review` hard-deletes; desk at `app/admin/reviews/page.tsx`. |
 | Newsletter | `newsletter_subscribers` + admin select RLS exist (`20261206180000_earthhitta.sql`); public insert via `app/api/newsletter/route.ts` / `app/actions.ts`. No desk list, no `unsubscribed_at`, no unsubscribe route. |
@@ -1025,13 +1025,13 @@ Failed payments stay `placed` for 30 min with no way for the customer to retry p
 
 #### Acceptance criteria
 
-- [ ] Unknown ritual/sort/collection fall back cleanly; wildcard chars stay stripped.
-- [ ] Pagination preserves facets; unpublished products never appear.
-- [ ] Docs: PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
+- [x] Unknown ritual/sort/collection fall back cleanly; wildcard chars stay stripped.
+- [x] Pagination preserves facets; unpublished products never appear.
+- [x] Docs: PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
 
 #### Expected behavior (tests)
 
-- Facet fallbacks; pagination param preservation; unpublished never listed.
+- Facet fallbacks; pagination param preservation; unpublished never listed. (Test monitor owns `tests/` — `shop-facets` stays `built` until companion coverage lands.)
 
 #### Business rules touched
 
