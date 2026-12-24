@@ -2,7 +2,7 @@
 
 **Status:** Approved (owner sign-off 2026-12-24) for all thirty-six PRs across seven waves. Spec (docs only). Dev builds each PR against this document. The auditor reviews each PR against it. The test monitor turns the expected-behavior lists into tests. Auditor approval of the spec text is separate from this owner sign-off.
 
-**Wave progress:** **3A complete (5/5)**, **3B complete (5/5)**, **3C complete (5/5)**, **3D complete (5/5)**, and **3E complete (5/5)** — merged into `shop-on-supabase` through tip `d1304008` (2026-12-24; Wave 3E feature PRs through `d1304008`). Phase 3 is now **25/36** PRs merged. Wave **3F** is next (waves **3F–3G** not started). See [Wave 3A shipped](#wave-3a-shipped-55), [Wave 3B shipped](#wave-3b-shipped-55), [Wave 3C shipped](#wave-3c-shipped-55), [Wave 3D shipped](#wave-3d-shipped-55), and [Wave 3E shipped](#wave-3e-shipped-55).
+**Wave progress:** **3A complete (5/5)**, **3B complete (5/5)**, **3C complete (5/5)**, **3D complete (5/5)**, **3E complete (5/5)**, and **3F complete (5/5)** — merged into `shop-on-supabase` through tip `b0c278ae` (2026-12-24; Wave 3F feature PRs through `b0c278ae`). Phase 3 is now **30/36** PRs merged. Wave **3G** is next (6 PRs remaining). See [Wave 3A shipped](#wave-3a-shipped-55), [Wave 3B shipped](#wave-3b-shipped-55), [Wave 3C shipped](#wave-3c-shipped-55), [Wave 3D shipped](#wave-3d-shipped-55), [Wave 3E shipped](#wave-3e-shipped-55), and [Wave 3F shipped](#wave-3f-shipped-55).
 
 **Base branch:** `shop-on-supabase`
 
@@ -99,7 +99,7 @@ Anything not listed in the wave tables above stays out of Phase 3, including fut
 
 ## Current behavior anchors (do not guess)
 
-Verified on `shop-on-supabase` after Wave 3E merged (`d1304008`). Paths marked **(new)** for later waves do not exist yet. Wave 3A / 3B / 3C / 3D / 3E rows below reflect **shipped** code (not the pre-wave snapshot from the original spec draft).
+Verified on `shop-on-supabase` after Wave 3F merged (`b0c278ae`). Paths marked **(new)** for later waves do not exist yet. Wave 3A / 3B / 3C / 3D / 3E / 3F rows below reflect **shipped** code (not the pre-wave snapshot from the original spec draft).
 
 | Concern | Code today |
 | --- | --- |
@@ -128,10 +128,11 @@ Verified on `shop-on-supabase` after Wave 3E merged (`d1304008`). Paths marked *
 | Inquiries | `inquiries` + `inquiry_attempts` + `submit_inquiry` / `check_inquiry_rate_limit` / `inquiry_client_ip_from_headers` (`20261224220000_inquiries.sql`); public `/contact`; `/admin/inquiries` inbox (**3D.5**). |
 | Stock | Append-only `stock_ledger` (`20261224230000_stock_ledger.sql`) written same-txn by `place_order` / `cancel_order` / `expire_stale_orders` / `mark_order_returned` and `admin_adjust_product_stock` (`adjust` / `bulk`). Admin SELECT via `is_admin()`; BEFORE UPDATE rejects mutation except orders `ON DELETE SET NULL` of `order_id`. Formulations desk is **`/admin/products`** (`saveProduct` + bulk actions in `app/admin/actions.ts`; `lib/bulk-catalog.ts`), not `/admin/catalog`. |
 | Discounts | `discount_codes` + `discount_redemptions` + `orders.discount_code` / `discount_cents` (`20261225000000_discount_codes.sql`). 4-arg `quote_amounts` + 9-arg `place_order` (optional `p_discount_code` default null; zero overloads). Admin-only RLS; `REVOKE ALL FROM anon`. Desk `/admin/promos` (`lib/promo-desk.ts`). Post-discount total ≥ `minimum_order_cents` (19900). |
-| Settings copy | DB has `sanctuary_*`, `footer_*`, `newsletter_*` on `store_settings` (read by `lib/queries/home.ts` / `lib/queries/frame.ts`). `settingsFormSchema` / `saveSettings` in `lib/validation.ts` + `app/admin/actions.ts` omit those fields; `currency` must stay non-writable. |
-| Home CMS | `botanicals`, `craft_steps`, `editorial_pages` have admin write RLS; no desk UI under `app/admin/content`. |
-| Customers | `app/admin/customers/page.tsx` list only—no `[id]` detail, no `customer_notes`. |
-| Reporting TZ | `dashboardRange` / `windowBounds` / `ordersDateIsoBounds` in `app/admin/desk.ts` bound civil days with `T00:00:00.000Z` / `T23:59:59.999Z` (UTC). Open in [BUGS.md](../BUGS.md) (ADMIN_ROADMAP 1.14). |
+| Settings copy | `/admin/settings` edits `sanctuary_*`, `footer_*`, `newsletter_*` via `settingsFormSchema` / `settingsWrite` / `saveSettings` (`lib/validation.ts` + `app/admin/actions.ts`). Optional copy keys omitted from the write when not provided; `currency` stays non-writable. Announcement `{{minimum_order}}` intact (**3F.1**). |
+| Home CMS | `/admin/content` CRUD for `botanicals`, `craft_steps`, `editorial_pages` (`lib/content-cms.ts`, `app/admin/content/actions.ts`, `components/admin/content-forms.tsx`). Admin write RLS unchanged; anon stays read-only (**3F.2**). |
+| Customers | `/admin/customers` list links to `/admin/customers/[id]`; detail deep-links `/admin/orders?q=<email>`; admin-only `customer_notes` (`20261225010000_customer_notes.sql`, `lib/customer-notes.ts`, `[id]/actions.ts`). `set_customer_role` untouched (**3F.3**). |
+| Reporting TZ | `dashboardRange` / `windowBounds` / `ordersDateIsoBounds` / `istCalendarDay` in `app/admin/desk.ts` use Asia/Kolkata (`UTC+5:30`) civil days for `/admin`, `/admin/orders`, CSV export, and customer last-order dates. From/To labeled `(IST)` (**3F.4**). |
+| Desk phone / orphan media | Responsive desk nav + stacked mobile order/formulation cards; unique `productRowActionLabel` / `orderRowActionLabel`; single edit `FormulationDialog` per page; `/admin/operations` orphan `product-images` scan + confirmed `deleteOrphanMedia` (`lib/orphan-media.ts`, `lib/orphan-media-scan.ts`) (**3F.5**). |
 | Security headers | `next.config.ts` and `vercel.json` define **zero** security headers/CSP. `vercel.json` only has `ignoreCommand`. |
 | Favicon / brand icons | `app/favicon.ico` exists (default Next.js “N” icon resource). No `app/icon.svg` / `app/icon.png` / `app/apple-icon.png` yet—**3G.4** replaces them with Earthhitta brand marks. |
 | Rate limit precedent | `check_order_rate_limit` in `20261209200000_idempotency_expiry_rate_limit.sql` (5 / 10 min)—template for inquiry inserts. |
@@ -167,7 +168,7 @@ Merged into `shop-on-supabase` (newest first on the branch tip `4b27abc7`):
 
 **Hosted Supabase (`yagjnglohlhdazcabxvv`) today:** **28** `schema_migrations` rows = the **27** `main` migrations **plus** out-of-band `20261224132042` (`customer_addresses`, applied during 3C.1 verification; additive table + owner-only RLS + `set_default_customer_address(uuid)`; 0 health lints; no prod impact). That hosted version **differs** from repo file `20261224170000_customer_addresses.sql` and uses non-idempotent `create table` / `create policy`, so Phase 3 hosted cutover must **reconcile `20261224132042` vs `20261224170000_customer_addresses.sql`** with owner approval + `@earthhitta supabase` alongside the other queued Phase 3 migrations.
 
-**Queued Phase 3 migrations on `shop-on-supabase` (13 files through `20261225000000_discount_codes.sql`; local/CI-only until Phase 3 finishes and the owner explicitly approves hosted apply):**
+**Queued Phase 3 migrations on `shop-on-supabase` (14 files through `20261225010000_customer_notes.sql`; local/CI-only until Phase 3 finishes and the owner explicitly approves hosted apply):**
 
 | Migration | Wave | Hosted note |
 | --- | --- | --- |
@@ -184,14 +185,15 @@ Merged into `shop-on-supabase` (newest first on the branch tip `4b27abc7`):
 | `20261224220000_inquiries.sql` | 3D.5 | Not on hosted |
 | `20261224230000_stock_ledger.sql` | 3E.1 | Not on hosted |
 | `20261225000000_discount_codes.sql` | 3E.3 | Not on hosted |
+| `20261225010000_customer_notes.sql` | 3F.3 | Not on hosted |
 
-Do not `db push` these to hosted as part of Wave 3A / 3B / 3C / 3D / 3E merge.
+Do not `db push` these to hosted as part of Wave 3A / 3B / 3C / 3D / 3E / 3F merge.
 
 **Production cutover (`www.earthhitta.com`):** Deferred until Phase 3 completes (owner decision 2026-12-24). Checklist lives in [DEPLOYMENT_GUIDE.md](../DEPLOYMENT_GUIDE.md#wwwearthhittacom-production-cutover-deferred) and [OPERATIONS.md](../OPERATIONS.md#wwwearthhittacom-production-cutover-deferred). Summary:
 
 1. Hosted Supabase Vault (**pending** owner confirmation in 1:1 chat with `@earthhitta supabase`): switch `earthhitta_site_url` (used by `earthhitta-ops-jobs` / `earthhitta-email-outbox` pg_cron) from `https://earthhitta.vercel.app` to `https://www.earthhitta.com`.
 2. Hosted Supabase Auth (**pending** owner confirmation in 1:1 chat with `@earthhitta supabase`): update Site URL and redirect URLs to `https://www.earthhitta.com`.
-3. Hosted migration reconcile (**pending** owner + `@earthhitta supabase`): `20261224132042` vs repo `20261224170000_customer_addresses.sql`, then apply the remaining Phase 3 migrations above (through `20261225000000_discount_codes.sql` — **13** files).
+3. Hosted migration reconcile (**pending** owner + `@earthhitta supabase`): `20261224132042` vs repo `20261224170000_customer_addresses.sql`, then apply the remaining Phase 3 migrations above (through `20261225010000_customer_notes.sql` — **14** files).
 4. Vercel production bake (**done** on `main` at `f0c558ce`, [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)): `NEXT_PUBLIC_SITE_URL=https://www.earthhitta.com` is already live in the prod build.
 5. Optional DNS cleanup: GoDaddy `www` CNAME can be pointed from `earthhitta.com.` to Vercel’s rank-1 target `f7a8aad3f118220a.vercel-dns-017.com.`.
 
@@ -306,6 +308,32 @@ Merged into `shop-on-supabase` (newest first on the branch tip `d1304008`). Feat
 **Also on tip (non-Wave-3E):** [#122](https://github.com/raghavrallan/EARTHHITTA/pull/122) Vercel Speed Insights (`@vercel/speed-insights` + `<SpeedInsights />` in `app/layout.tsx`); [#124](https://github.com/raghavrallan/EARTHHITTA/pull/124) Phase 3 locked at **36** PRs (`3G.5` OAuth consent + `3G.6` release-parity).
 
 **FEATURE_MAP (test monitor):** `stock-ledger`, `bulk-catalog`, `discount-codes`, `promo-desk`, and `checkout-promo-ux` are `tested` (do not edit `FEATURE_MAP.md` from docs-only syncs).
+
+---
+
+## Wave 3F shipped (5/5)
+
+Merged into `shop-on-supabase` (newest first on the branch tip `b0c278ae`). Feature PRs and their test-monitor companions:
+
+| PR id | Feature PR | Tests PR | Merge SHA | Title | Migration |
+| --- | --- | --- | --- | --- | --- |
+| **3F.1** | [#134](https://github.com/raghavrallan/EARTHHITTA/pull/134) | [#135](https://github.com/raghavrallan/EARTHHITTA/pull/135) | `31b85f4a` | `store_settings` sanctuary/footer/newsletter copy editors | None |
+| **3F.2** | [#136](https://github.com/raghavrallan/EARTHHITTA/pull/136) | [#137](https://github.com/raghavrallan/EARTHHITTA/pull/137) | `7bd72c78` | Home botanicals, craft steps & editorial CMS editors | None (tables/RLS already existed) |
+| **3F.3** | [#138](https://github.com/raghavrallan/EARTHHITTA/pull/138) | [#139](https://github.com/raghavrallan/EARTHHITTA/pull/139) | `f8f481e6` | Customer detail page, orders deep-link & admin-only notes | `20261225010000_customer_notes.sql` |
+| **3F.4** | [#140](https://github.com/raghavrallan/EARTHHITTA/pull/140) | [#141](https://github.com/raghavrallan/EARTHHITTA/pull/141) | `4ca912ed` | `Asia/Kolkata` IST reporting window | None |
+| **3F.5** | [#142](https://github.com/raghavrallan/EARTHHITTA/pull/142) | [#143](https://github.com/raghavrallan/EARTHHITTA/pull/143) | `b0c278ae` | Desk phone layout, a11y labels & orphan `product-images` cleanup | None |
+
+**Shipped symbols / paths (verified on tip `b0c278ae`):**
+
+| Area | Paths / symbols |
+| --- | --- |
+| Settings copy | `/admin/settings`; `settingsFormSchema` / `settingsWrite` (`lib/validation.ts`); `saveSettings` (`app/admin/actions.ts`); sanctuary / newsletter / footer fields; `currency` non-writable; `{{minimum_order}}` intact |
+| Home CMS | `/admin/content`; `lib/content-cms.ts`; `app/admin/content/actions.ts`; `components/admin/content-forms.tsx`; tabs for `botanicals` / `craft_steps` / `editorial_pages`; Content nav in `desk-chrome.tsx` |
+| Customer detail | `/admin/customers/[id]`; `lib/customer-notes.ts`; `addCustomerNote` / `deleteCustomerNote`; `customer_notes` admin-only RLS; deep-link `/admin/orders?q=<email>`; `set_customer_role` untouched |
+| IST reporting | `DESK_REPORTING_TIME_ZONE` / `IST_OFFSET_MS` / `istCalendarDay` / `istDayStartIso` / `istDayEndIso` / updated `dashboardRange` / `windowBounds` / `ordersDateIsoBounds` in `app/admin/desk.ts`; From/To `(IST)` on `/admin` + `/admin/orders` |
+| Desk phone / orphan media | Responsive `desk-chrome` nav; stacked mobile cards on orders/products/operations; `productRowActionLabel` / `orderRowActionLabel`; single edit `FormulationDialog` per page; `lib/orphan-media.ts` + `lib/orphan-media-scan.ts`; `deleteOrphanMedia` on `/admin/operations` |
+
+**FEATURE_MAP (test monitor):** `settings-copy`, `home-cms`, `customer-detail`, `ist-reporting`, and `desk-phone-a11y` are `tested` (do not edit `FEATURE_MAP.md` from docs-only syncs).
 
 ---
 
@@ -1604,6 +1632,8 @@ Cart/checkout can surprise buyers at submit when stock, min-order, or promo vali
 
 ## Wave 3F — Admin CMS, settings, customer desk & reporting (PRs 26–30)
 
+**Status:** Shipped (see [Wave 3F shipped](#wave-3f-shipped-55)). Spec text below is retained as the acceptance record.
+
 ### PR 3F.1 — `store_settings` sanctuary/footer/newsletter copy editors
 
 **Branch:** `dev/p3-3f1-settings-copy`
@@ -1618,9 +1648,9 @@ Cart/checkout can surprise buyers at submit when stock, min-order, or promo vali
 
 | Path | Role |
 | --- | --- |
-| `app/admin/settings/page.tsx` | Form fields |
+| `app/admin/settings/page.tsx` | Sanctuary / Newsletter / Footer form sections (shipped) |
 | `app/admin/actions.ts` (`saveSettings`) | Persist (not a separate `settings/actions.ts`) |
-| `lib/validation.ts` (`settingsFormSchema`, `settingsWrite`) | Zod |
+| `lib/validation.ts` (`settingsFormSchema`, `settingsWrite`) | Optional copy fields; omit when not provided (shipped) |
 
 #### Scope
 
@@ -1630,13 +1660,13 @@ Cart/checkout can surprise buyers at submit when stock, min-order, or promo vali
 
 #### Acceptance criteria
 
-- [ ] Admin save updates storefront home/footer.
-- [ ] `currency` cannot be overwritten.
-- [ ] Docs: PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
+- [x] Admin save updates storefront home/footer.
+- [x] `currency` cannot be overwritten.
+- [x] Docs: PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
 
 #### Expected behavior (tests)
 
-- Settings save reflects on home/footer; currency protected; announcement token intact (`tests/features/settings.test.ts`).
+- Settings save reflects on home/footer; currency protected; announcement token intact. (`settings-copy` is `tested` via [#135](https://github.com/raghavrallan/EARTHHITTA/pull/135).)
 
 #### Business rules touched
 
@@ -1666,9 +1696,11 @@ Admin write RLS already exists for `botanicals`, `craft_steps`, and `editorial_p
 
 | Path | Role |
 | --- | --- |
-| `app/admin/content/**` | **(new)** or sub-tabs for botanicals, craft, editorial |
-| `app/admin/desk-chrome.tsx` | Nav |
-| Journal save patterns | `app/admin/actions.ts` / `components/admin/essay-form.tsx` as UX reference |
+| `app/admin/content/page.tsx` | Desk tabs + list/edit (shipped) |
+| `app/admin/content/actions.ts` | CRUD actions (shipped) |
+| `lib/content-cms.ts` | Strict slug/sort validation + error map (shipped) |
+| `components/admin/content-forms.tsx` | Create/edit/delete forms (shipped) |
+| `app/admin/desk-chrome.tsx` | Content nav (shipped) |
 
 #### Scope
 
@@ -1676,12 +1708,12 @@ Admin write RLS already exists for `botanicals`, `craft_steps`, and `editorial_p
 
 #### Acceptance criteria
 
-- [ ] Admin edits reflect on home; non-admin writes denied by RLS.
-- [ ] Docs: PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
+- [x] Admin edits reflect on home; non-admin writes denied by RLS.
+- [x] Docs: PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
 
 #### Expected behavior (tests)
 
-- Admin write → home reflects; non-admin denied.
+- Admin write → home reflects; non-admin denied. (`home-cms` is `tested` via [#137](https://github.com/raghavrallan/EARTHHITTA/pull/137).)
 
 #### Business rules touched
 
@@ -1705,15 +1737,17 @@ Admin write RLS already exists for `botanicals`, `craft_steps`, and `editorial_p
 
 #### Problem and value
 
-`/admin/customers` has no detail view, no click-through to a customer’s orders, and no internal notes (ADMIN_ROADMAP 2.4 / 3.7).
+`/admin/customers` has no detail view, no click-through to a customer's orders, and no internal notes (ADMIN_ROADMAP 2.4 / 3.7).
 
 #### Affected code paths (real)
 
 | Path | Role |
 | --- | --- |
-| New migration | `customer_notes` **(new)** |
-| `app/admin/customers/page.tsx` | Link to detail |
-| `app/admin/customers/[id]/page.tsx` | **(new)** |
+| `supabase/migrations/20261225010000_customer_notes.sql` | `customer_notes` + admin-only RLS (shipped) |
+| `lib/customer-notes.ts` | UUID parse, note Zod, orders deep-link, error map (shipped) |
+| `app/admin/customers/page.tsx` | Link to detail (shipped) |
+| `app/admin/customers/[id]/page.tsx` | Detail + notes timeline (shipped) |
+| `app/admin/customers/[id]/actions.ts` | `addCustomerNote` / `deleteCustomerNote` (shipped) |
 | `set_customer_role` | Unchanged |
 
 #### Scope
@@ -1723,13 +1757,13 @@ Admin write RLS already exists for `botanicals`, `craft_steps`, and `editorial_p
 
 #### Acceptance criteria
 
-- [ ] Admin reads/writes notes; customer session cannot select `customer_notes`.
-- [ ] `set_customer_role` unchanged.
-- [ ] Docs: PAGE_INVENTORY, AUTH, DATABASE_SCHEMA, FEATURE_MAP, CHANGELOG.
+- [x] Admin reads/writes notes; customer session cannot select `customer_notes`.
+- [x] `set_customer_role` unchanged.
+- [x] Docs: PAGE_INVENTORY, AUTH, DATABASE_SCHEMA, FEATURE_MAP, CHANGELOG.
 
 #### Expected behavior (tests)
 
-**test:db:** admin notes R/W; customer denied; role RPC regression.
+**test:db:** admin notes R/W; customer denied; role RPC regression. (`customer-detail` is `tested` via [#139](https://github.com/raghavrallan/EARTHHITTA/pull/139).)
 
 #### Business rules touched
 
@@ -1737,7 +1771,7 @@ Admin write RLS already exists for `botanicals`, `craft_steps`, and `editorial_p
 
 #### Infra needed
 
-- **1 new migration** + RLS.
+- **1 new migration** + RLS. Local/CI until owner applies on hosted.
 
 #### Risk / blast radius
 
@@ -1759,10 +1793,10 @@ Admin write RLS already exists for `botanicals`, `craft_steps`, and `editorial_p
 
 | Path | Role |
 | --- | --- |
-| `app/admin/desk.ts` | Bounds helpers |
-| `app/admin/page.tsx` | Dashboard |
-| `app/admin/orders/page.tsx` + export | Filter + CSV |
-| `tests/features/admin-desk.test.ts` | Fixtures |
+| `app/admin/desk.ts` | `istCalendarDay` / IST bounds helpers (shipped) |
+| `app/admin/page.tsx` | Dashboard From/To `(IST)` (shipped) |
+| `app/admin/orders/page.tsx` + export | Filter + CSV Date column (shipped) |
+| `app/admin/customers/[id]/page.tsx` | Last order IST civil day (shipped) |
 
 #### Scope
 
@@ -1772,13 +1806,13 @@ Admin write RLS already exists for `botanicals`, `craft_steps`, and `editorial_p
 
 #### Acceptance criteria
 
-- [ ] Order at 01:00 IST (`19:30 UTC` prior day) lands on the IST calendar day in dashboard + orders + CSV.
-- [ ] Open BUGS row closed when shipped.
-- [ ] Docs: BUGS, ISSUES_AND_RESOLUTIONS, FEATURE_MAP, CHANGELOG.
+- [x] Order at 01:00 IST (`19:30 UTC` prior day) lands on the IST calendar day in dashboard + orders + CSV.
+- [x] Open BUGS row closed when shipped.
+- [x] Docs: BUGS, ISSUES_AND_RESOLUTIONS, FEATURE_MAP, CHANGELOG.
 
 #### Expected behavior (tests)
 
-- IST day boundary fixture across dashboard/orders/CSV helpers.
+- IST day boundary fixture across dashboard/orders/CSV helpers. (`ist-reporting` is `tested` via [#141](https://github.com/raghavrallan/EARTHHITTA/pull/141).)
 
 #### Business rules touched
 
@@ -1802,17 +1836,18 @@ Admin write RLS already exists for `botanicals`, `craft_steps`, and `editorial_p
 
 #### Problem and value
 
-Desk nav/tables clip on phones, repeated “Edit” buttons lack accessible names (ADMIN_ROADMAP 1.12/1.13), and unreferenced `product-images` uploads accumulate.
+Desk nav/tables clip on phones, repeated "Edit" buttons lack accessible names (ADMIN_ROADMAP 1.12/1.13), and unreferenced `product-images` uploads accumulate.
 
 #### Affected code paths (real)
 
 | Path | Role |
 | --- | --- |
-| `app/admin/desk-chrome.tsx` | Responsive nav |
-| `app/admin/orders/page.tsx` | Stacked mobile actions |
-| `app/admin/products/page.tsx` | Unique `aria-label`s |
-| `app/admin/operations/page.tsx` | Mobile layout |
-| `app/admin/actions.ts` | Orphan scan/delete actions |
+| `app/admin/desk-chrome.tsx` | Responsive wrapping nav (shipped) |
+| `app/admin/orders/page.tsx` | Stacked mobile cards + `orderRowActionLabel` (shipped) |
+| `app/admin/products/page.tsx` + `bulk-catalog-panel.tsx` | Single edit `FormulationDialog` + `productRowActionLabel` (shipped) |
+| `app/admin/operations/page.tsx` + `operations-inventory.tsx` | Mobile layout + orphan scan UI (shipped) |
+| `lib/orphan-media.ts` / `lib/orphan-media-scan.ts` | Orphan helpers + scan (shipped) |
+| `app/admin/actions.ts` (`deleteOrphanMedia`) | Confirmed orphan delete (shipped) |
 
 #### Scope
 
@@ -1823,14 +1858,14 @@ Desk nav/tables clip on phones, repeated “Edit” buttons lack accessible name
 
 #### Acceptance criteria
 
-- [ ] Unique button labels on formulations/orders.
-- [ ] Orphan scan never deletes any URL referenced by `products` or `journal_posts`.
-- [ ] Non-admin denied.
-- [ ] Docs: PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
+- [x] Unique button labels on formulations/orders.
+- [x] Orphan scan never deletes any URL referenced by `products` or `journal_posts`.
+- [x] Non-admin denied.
+- [x] Docs: PAGE_INVENTORY, FEATURE_MAP, CHANGELOG.
 
 #### Expected behavior (tests)
 
-- Unique labels; orphan safety; non-admin denied.
+- Unique labels; orphan safety; non-admin denied. (`desk-phone-a11y` is `tested` via [#143](https://github.com/raghavrallan/EARTHHITTA/pull/143).)
 
 #### Business rules touched
 
@@ -2180,7 +2215,7 @@ Build (and merge into `shop-on-supabase`) wave-by-wave. Within a wave, prefer P0
 3. **Wave 3C** — addresses before checkout picker; **3A.4** before return completion (**3C.4**); pay-again is P0 and may parallelize with addresses if file ownership is clean.
 4. **Wave 3D** — coordinate Stitch [#17](https://github.com/raghavrallan/EARTHHITTA/pull/17), [#19](https://github.com/raghavrallan/EARTHHITTA/pull/19)–[#22](https://github.com/raghavrallan/EARTHHITTA/pull/22) as they merge (Owner decision 2); reuse current storefront styling until those land.
 5. **Wave 3E** — ledger before bulk; discount SQL before desk/checkout UX.
-6. **Wave 3F** — mostly independent of 3E; IST reporting documents CHANGELOG bar shift when it ships.
+6. **Wave 3F** — shipped 5/5; mostly independent of 3E; IST reporting CHANGELOG bar shift documented in 3F.4.
 7. **Wave 3G** — headers/CSP early enough to catch regressions; **3G.2 last** across new tables/RPCs; **3G.5** (OAuth consent) before release-tag docs; **3G.6** after all feature PRs for the release tag.
 
 Each Phase 3 PR branches off `shop-on-supabase` as `dev/p3-<wave><n>-...`. Do not open parallel merges that edit the same RPC without rebasing onto the previous merged PR.
@@ -2228,7 +2263,7 @@ Owner sign-off **2026-12-24**. Each call below is **approved by owner 2026-12-24
 
 ## Code vs docs conflicts
 
-Wave **3A**, **3B**, **3C**, **3D**, and **3E** conflicts from the original draft are **resolved** in code (and mirrored in OPERATIONS / BUSINESS_LOGIC / DATABASE_SCHEMA / PAGE_INVENTORY / APPLICATION_WORKFLOWS / SUPABASE_CONFIGURATION / DEPLOYMENT_GUIDE), except the hosted `customer_addresses` version skew below. Remaining open conflicts for later waves:
+Wave **3A**, **3B**, **3C**, **3D**, **3E**, and **3F** conflicts from the original draft are **resolved** in code (and mirrored in OPERATIONS / BUSINESS_LOGIC / DATABASE_SCHEMA / PAGE_INVENTORY / APPLICATION_WORKFLOWS / SUPABASE_CONFIGURATION / DEPLOYMENT_GUIDE), except the hosted `customer_addresses` version skew below. Remaining open conflicts for later waves:
 
 | Topic | Code today | Docs / roadmap wording |
 | --- | --- | --- |
@@ -2238,11 +2273,13 @@ Wave **3A**, **3B**, **3C**, **3D**, and **3E** conflicts from the original draf
 | Razorpay create / pay-again | No `app/api/razorpay/order/route.ts`; create + `resumeOrderPayment` live in checkout actions + `lib/payments/{razorpay,pay-again,open-checkout}.ts` (**3C.5**) | Draft allowed a dedicated route; shipped path extends checkout |
 | `submit_review` | Paid non-cancelled only (`payment_status = 'paid'` AND `status <> 'cancelled'`) via `20261224200000_verified_buyer_reviews.sql` (**3D.2**) | Resolved — docs match Owner decision 6 |
 | Stock ledger / discounts | `stock_ledger` + `admin_adjust_product_stock`; 4-arg `quote_amounts` + 9-arg `place_order`; `/admin/promos`; checkout UX gate (**3E.1–3E.5**) | Resolved — docs match Owner decision 4 |
-| Settings copy columns | Present in DB; omitted from `settingsFormSchema` / settings form | 3F.1 |
-| Reporting TZ | UTC `Z` day bounds | Open BUGS (1.14) → 3F.4 |
+| Settings copy columns | `/admin/settings` edits `sanctuary_*` / `footer_*` / `newsletter_*` via `settingsFormSchema` / `saveSettings`; `currency` non-writable (**3F.1**) | Resolved |
+| Reporting TZ | Asia/Kolkata (`UTC+5:30`) civil days via `istCalendarDay` / `windowBounds` / `ordersDateIsoBounds` (**3F.4**) | Resolved — BUGS 1.14 closed |
+| Customer notes / detail | `/admin/customers/[id]` + `customer_notes` admin-only RLS (**3F.3**); never on `profiles` | Resolved — Owner decision 1 |
+| Home CMS / desk phone | `/admin/content` CRUD (**3F.2**); responsive desk + orphan cleanup (**3F.5**) | Resolved |
 | Security headers | None in `next.config.ts` / `vercel.json` | 3G.1 |
 | Favicon | `app/favicon.ico` is the default Next.js “N” | 3G.4 replaces with Earthhitta brand icons |
-| Hosted Phase 3 migrations | Hosted has **28** rows (27 `main` + out-of-band `20261224132042` for addresses). Repo has **13** Phase 3 migration files through `20261225000000_discount_codes.sql`; `20261224170000` must be reconciled with hosted `20261224132042` before blind push | Owner + `@earthhitta supabase` must approve hosted apply / reconcile after Phase 3 finishes |
+| Hosted Phase 3 migrations | Hosted has **28** rows (27 `main` + out-of-band `20261224132042` for addresses). Repo has **14** Phase 3 migration files through `20261225010000_customer_notes.sql`; `20261224170000` must be reconciled with hosted `20261224132042` before blind push | Owner + `@earthhitta supabase` must approve hosted apply / reconcile after Phase 3 finishes |
 | Account cancel action path | `cancelOrder` lives in `app/account/actions.ts` (storefront cancel); desk uses `cancelOrderAction` in `app/admin/actions.ts` | Older API docs incorrectly listed `cancelOrder` under `app/checkout/actions.ts` (corrected in Wave 3B docs sync) |
 | Inquiry ack email | No inquiry template in the 3B outbox set; `/contact` success is confirmation-only | Draft allowed optional outbox ack — **not shipped** in 3D.5 |
 
@@ -2276,13 +2313,18 @@ Use these real paths on `shop-on-supabase` when implementing. **(new)** = create
 | Discount codes | `discount_codes` / `discount_redemptions`, 4-arg `quote_amounts`, 9-arg `place_order`, `lib/discounts.ts` — shipped 3E.3 |
 | Promo desk | `/admin/promos`, `lib/promo-desk.ts`, `app/admin/promos/actions.ts` — shipped 3E.4 |
 | Checkout promo UX | `lib/checkout-ux.ts`, `previewCheckoutQuote`, checkout-form promo gate — shipped 3E.5 |
+| Settings copy | `/admin/settings` + `settingsFormSchema` / `settingsWrite` / `saveSettings` — shipped 3F.1 |
+| Home CMS | `/admin/content`, `lib/content-cms.ts`, `app/admin/content/actions.ts`, `content-forms.tsx` — shipped 3F.2 |
+| Customer detail / notes | `/admin/customers/[id]`, `lib/customer-notes.ts`, `20261225010000_customer_notes.sql` — shipped 3F.3 |
+| IST reporting | `app/admin/desk.ts` (`istCalendarDay`, IST bounds) — shipped 3F.4 |
+| Desk phone / orphan media | `lib/orphan-media.ts`, `lib/orphan-media-scan.ts`, `deleteOrphanMedia` — shipped 3F.5 |
 
 ---
 
 ## References
 
 - [ADMIN_ROADMAP.md](../audit/ADMIN_ROADMAP.md)
-- [BUGS.md](../BUGS.md) (IST reporting window; other open desk items)
+- [BUGS.md](../BUGS.md) (open desk items after Wave 3F; IST reporting closed in 3F.4)
 - [FEATURE_MAP.md](../features/FEATURE_MAP.md)
 - [TESTING_STRATEGY.md](../TESTING_STRATEGY.md)
 - [OPERATIONS.md](../OPERATIONS.md) (payments, shipments, expiry, release tagging)
