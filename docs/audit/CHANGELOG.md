@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-24 (Phase 3 PR 3B.5 — shipping/AWB, cancel & return hooks + admin outbox view)
+
+- `lib/email/hooks.ts`: ship/cancel/return builders (`order:{id}:shipment` / `:cancelled` / `:returned`) plus best-effort enqueue wrappers for `shipment_booked`, `order_cancelled`, and `order_returned`. Logs stay template + order id + sanitized error only.
+- `lib/ops/jobs.ts` `bookShipment`: after AWB persist (and on AWB short-circuit), best-effort enqueues tracking mail; outbox failure never rolls back booking.
+- `cancel_order` callers (`app/admin/actions.ts`, `app/checkout/actions.ts`): best-effort cancel mail only after RPC success.
+- `markOrderReturnedAction`: best-effort return mail only after `mark_order_returned` succeeds (Owner decision 5); RPC failure never enqueues.
+- New `/admin/email` desk page + nav link: zod status filter (`all` / `queued` / `sending`→`processing` / `sent` / `failed`); admin-only Resend inserts a new outbox row with `resend:{sourceId}:{iso}` (original kept). `requireAdmin()` on page and action; RLS unchanged. Pure helpers in `lib/email/admin-outbox.ts`.
+- Docs: PAGE_INVENTORY, APPLICATION_WORKFLOWS, OPERATIONS, FEATURE_MAP (`built` blocks; test monitor owns tests). No new migrations.
+- Screenshot: `docs/audit/screenshots/p3-3b5-admin-email.png`.
+
 ## 2026-12-24 (Phase 3 PR 3B.4 — order confirmation, payment-failed & expired email hooks)
 
 - `lib/email/hooks.ts`: pure idempotency key builders (`order:{id}:confirmation` / `:failed` / `:expired`), payload + enqueue-input builders, and `enqueueEmailOutboxBestEffort` (plus confirmation/failed/expired wrappers). Outbox errors are caught and logged as template + order id + sanitized message only — never recipient, payload, or secrets — and never rethrown.
