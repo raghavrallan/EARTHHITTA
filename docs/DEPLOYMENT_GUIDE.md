@@ -113,6 +113,7 @@ npx supabase db push --include-all
 6. Git deployment allowlist: `vercel.json` → `git.deploymentEnabled` (only `main`, `shop-on-supabase`, and `release/*` create deployments)
 7. Ignored Build Step: `bash scripts/vercel-ignore.sh` (set in `vercel.json` as `ignoreCommand`; defense-in-depth on allowlisted branches)
 8. Web Analytics: root layout includes `@vercel/analytics/next`; turn on **Web Analytics** for the project in the Vercel dashboard (no extra env vars; no CSP allowlist needed in this repo)
+9. Speed Insights: root layout includes `@vercel/speed-insights/next` (`<SpeedInsights />` in `app/layout.tsx`); turn on **Speed Insights** for the project in the Vercel dashboard (no extra env vars; `next.config.ts` does not set a Content-Security-Policy, so `/_vercel/speed-insights/*` and `va.vercel-scripts.com` are not blocked)
 
 ### Git deployment allowlist (`git.deploymentEnabled`)
 

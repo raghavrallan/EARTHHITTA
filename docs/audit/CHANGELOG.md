@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-24 (Vercel Speed Insights)
+
+- Root `app/layout.tsx` renders `<SpeedInsights />` from `@vercel/speed-insights/next` alongside existing `<Analytics />`. Dependency `@vercel/speed-insights` added via pnpm. No CSP/header changes (`next.config.ts` does not set a Content-Security-Policy). Enable Speed Insights for the project in the Vercel dashboard if it is not already on. Docs: DEPLOYMENT_GUIDE, OPERATIONS, APPLICATION_ARCHITECTURE. Did not edit `docs/features/FEATURE_MAP.md`.
+
 ## 2026-12-24 (docs — Phase 3 Wave 3D sync)
 
 - Docs only on `shop-on-supabase` tip `de036589`: mark Wave **3D complete (5/5)** — [#109](https://github.com/raghavrallan/EARTHHITTA/pull/109)/[#110](https://github.com/raghavrallan/EARTHHITTA/pull/110) (`0c4d247e`), [#111](https://github.com/raghavrallan/EARTHHITTA/pull/111)/[#112](https://github.com/raghavrallan/EARTHHITTA/pull/112) (`b401e8f9`), [#113](https://github.com/raghavrallan/EARTHHITTA/pull/113)/[#114](https://github.com/raghavrallan/EARTHHITTA/pull/114) (`6b27a8ab`), [#115](https://github.com/raghavrallan/EARTHHITTA/pull/115)/[#116](https://github.com/raghavrallan/EARTHHITTA/pull/116) (`2923bc85`), [#118](https://github.com/raghavrallan/EARTHHITTA/pull/118)/[#119](https://github.com/raghavrallan/EARTHHITTA/pull/119) (`de036589`). Phase 3 now **20/35** PRs merged.
