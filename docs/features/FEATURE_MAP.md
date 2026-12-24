@@ -248,17 +248,17 @@ assertion: Operations jobs table selects payload and links payload.orderId to /a
 
 ```feature
 id: admin-error-boundary
-status: built
+status: tested
 code: app/admin/error.tsx
-test:
+test: tests/features/admin-error-boundary.test.ts
 assertion: Desk throws under /admin render a section-named admin error boundary with Try again and a link to /admin; storefront app/error.tsx stays unchanged; UI never shows stacks, Postgres text, or PII.
 ```
 
 ```feature
 id: ops-diagnostics-strip
-status: built
+status: tested
 code: app/admin/operations/page.tsx, app/api/ops/jobs/route.ts
-test:
+test: tests/features/ops-diagnostics-strip.test.ts
 assertion: Operations shows read-only failed/queued/running counts and latest failure/run timestamps with no secrets; /api/ops/jobs 5xx returns a generic Failed to process ops jobs body while bearer 401 stays intact.
 ```
 
