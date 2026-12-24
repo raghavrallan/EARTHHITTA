@@ -12,7 +12,7 @@ export async function requireAdmin() {
     throw new Error("feature stub: admin profile not set");
   }
   if (profile.role !== "admin") {
-    const error = new Error("NEXT_REDIRECT;/account");
+    const error = new Error("feature stub: not admin");
     error.digest = "NEXT_REDIRECT;/account";
     throw error;
   }
