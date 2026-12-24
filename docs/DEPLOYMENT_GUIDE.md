@@ -290,6 +290,9 @@ select cron.unschedule(jobid) from cron.job where jobname = 'earthhitta-expire-s
 
 -- Unschedule ops jobs
 select cron.unschedule(jobid) from cron.job where jobname = 'earthhitta-ops-jobs';
+
+-- Unschedule email outbox
+select cron.unschedule(jobid) from cron.job where jobname = 'earthhitta-email-outbox';
 ```
 
 The `expire_stale_orders()` function also runs opportunistically during each checkout, so automated expiry is a safety net.
