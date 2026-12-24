@@ -160,9 +160,9 @@ assertion: Admin can append and list manual refund notes on order detail; copy s
 
 ```feature
 id: admin-mark-order-returned
-status: built
+status: tested
 code: app/admin/orders/[id]/page.tsx, app/admin/orders/actions.ts, app/admin/orders/detail.ts, app/admin/desk.ts, components/admin/order-return-confirm.tsx, lib/validation.ts, supabase/migrations/20261224130000_mark_order_returned.sql
-test:
+test: tests/features/admin-mark-order-returned.test.ts
 assertion: Admin confirms post-ship return via mark_order_returned; first call restores stock and sets returned_at; second call is a no-op; unpaid or unshipped rejected; isPaidRevenueOrder and product_units_sold exclude returned_at; Shiprocket RTO alone does not restore stock.
 ```
 
