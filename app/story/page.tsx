@@ -7,6 +7,7 @@ import { StoryScreen } from "@/components/storefront/story-screen";
 import { getEditorial } from "@/lib/queries/content";
 import { getSeo } from "@/lib/queries/home";
 import { publicPageMetadata } from "@/lib/seo";
+import { STORY_EDITORIAL_SLUG } from "@/lib/story";
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await getSeo("/story");
@@ -26,7 +27,7 @@ export default function StoryPage() {
 }
 
 async function Story() {
-  const page = await getEditorial("story");
+  const page = await getEditorial(STORY_EDITORIAL_SLUG);
   if (!page) {
     notFound();
   }

@@ -1,6 +1,7 @@
 import { Icon } from "@/components/storefront/icon";
 
-const STANDARDS = [
+/** Exported for the ingredients feature test — length must match INGREDIENTS_ALCHEMY_STANDARDS_COUNT. */
+export const INGREDIENTS_ALCHEMY_STANDARDS = [
   {
     icon: "science",
     title: "0% Synthetic Solvents",
@@ -44,7 +45,7 @@ export function IngredientsAlchemy() {
           </p>
         </div>
         <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
-          {STANDARDS.map((item) => (
+          {INGREDIENTS_ALCHEMY_STANDARDS.map((item) => (
             <article key={item.title} className="flex flex-col gap-3 text-center md:text-left">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary-container text-primary-fixed md:mx-0">
                 <Icon name={item.icon} className="text-[24px]" />

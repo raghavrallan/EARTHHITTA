@@ -2,34 +2,27 @@ import Link from "next/link";
 import { Icon } from "@/components/storefront/icon";
 import { Photo } from "@/components/storefront/photo";
 import { IMAGE_SIZES } from "@/lib/cwv-config";
+import { resolveStoryHero, splitStoryBody, type StoryEditorialFields } from "@/lib/story";
 
-export interface StoryEditorial {
-  kicker: string;
-  title: string;
-  subtitle?: string | null;
-  body: string;
-  image_url?: string | null;
-  image_alt?: string | null;
-}
+export type StoryEditorial = StoryEditorialFields;
 
 interface StoryScreenProps {
   page: StoryEditorial;
 }
 
-const HERO_IMAGE =
-  "https://lh3.googleusercontent.com/aida-public/AB6AXuBCpK1SVSUGBZYa8nqHRBxmittuE8mgwNr94FbVzwM85xqpQeqUzXKYcIRNF-Z9QCOG035_YZ3rPGfY99D1d61nZXBfyOZQ-b7Y4ENjogBCnoMpiWa_cNm708kKsvMeXFUDkvZ3HnjYm0sYifM61meX9L8hh4Do58PaMzVvnBacNPzSK-DtpACVHYCv5_B96Xi7BuvFPKaxgPZoIyFO_leR3p-XE5GwMqcBbypprkLm";
-
-const KITCHEN_IMAGE =
-  "https://lh3.googleusercontent.com/aida-public/AB6AXuAz5-DnEud0FO8Pi2WHeRAP7pLwP5FFkaXqxVq2MfcWW_Rpb4QhkUWGik_33x7lT7TgNE5ECHAONx3NH5lDIknW0ucu5X8m2UheBGSJ_VxIvglQXoppUraTHqoaTuqfBNhnclvW7IzK26WoA6zIxOUhzN-303xBOJKZqQff3NsMAFmdrZjjXU0ypZwm72A115opYnRaV-hWY_1l1_5jIouiTb2zGQOQHaCT3cXXo0Tp";
-
-const STATS = [
+/** Exported for the story feature test — must match STORY_LAYOUT_COUNTS.heroStats. */
+export const STORY_HERO_STATS = [
   { value: "3", label: "Generations of Vaidyas" },
   { value: "40", label: "Vessels Per Brew Cap" },
   { value: "0%", label: "Commercial Additives" },
   { value: "100%", label: "Single-Origin Terroir" },
 ] as const;
 
-const LAW_CARDS = [
+const KITCHEN_IMAGE =
+  "https://lh3.googleusercontent.com/aida-public/AB6AXuAz5-DnEud0FO8Pi2WHeRAP7pLwP5FFkaXqxVq2MfcWW_Rpb4QhkUWGik_33x7lT7TgNE5ECHAONx3NH5lDIknW0ucu5X8m2UheBGSJ_VxIvglQXoppUraTHqoaTuqfBNhnclvW7IzK26WoA6zIxOUhzN-303xBOJKZqQff3NsMAFmdrZjjXU0ypZwm72A115opYnRaV-hWY_1l1_5jIouiTb2zGQOQHaCT3cXXo0Tp";
+
+/** Exported for the story feature test — must match STORY_LAYOUT_COUNTS.lawCards. */
+export const STORY_LAW_CARDS = [
   {
     icon: "science",
     title: "Botanical Integrity",
@@ -56,7 +49,8 @@ const LAW_CARDS = [
   },
 ] as const;
 
-const TERROIR = [
+/** Exported for the story feature test — must match STORY_LAYOUT_COUNTS.terroir. */
+export const STORY_TERROIR = [
   {
     meta: "Altitude: 1,600m",
     place: "Pampore, Kashmir",
@@ -99,7 +93,8 @@ const TERROIR = [
   },
 ] as const;
 
-const NOTEBOOKS = [
+/** Exported for the story feature test — must match STORY_LAYOUT_COUNTS.notebooks. */
+export const STORY_NOTEBOOKS = [
   {
     volume: "Vol. II • Entry 14",
     date: "Dec 21, Solstice",
@@ -127,7 +122,7 @@ const NOTEBOOKS = [
 ] as const;
 
 function EditorialBody({ body }: { body: string }) {
-  const paragraphs = body.split(/\n\n+/).filter((paragraph) => paragraph.trim().length > 0);
+  const paragraphs = splitStoryBody(body);
   return (
     <div className="flex flex-col gap-4">
       {paragraphs.map((paragraph) => (
@@ -140,13 +135,7 @@ function EditorialBody({ body }: { body: string }) {
 }
 
 export function StoryScreen({ page }: StoryScreenProps) {
-  const heroImage = page.image_url?.trim() ? page.image_url : HERO_IMAGE;
-  const heroAlt =
-    page.image_alt?.trim() ||
-    "Sun-dappled ancestral courtyard sanctuary with copper vessels, clay amphorae, and sun-dried botanicals";
-  const heroLede =
-    page.subtitle?.trim() ||
-    "We do not believe in industrial haste. We believe that when you touch a botanical with sacred patience, it surrenders its true living essence.";
+  const hero = resolveStoryHero(page);
 
   return (
     <div className="bg-surface">
@@ -156,13 +145,13 @@ export function StoryScreen({ page }: StoryScreenProps) {
           <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
             <div className="max-w-2xl">
               <span className="font-body text-label uppercase text-secondary">
-                {page.kicker || "Ancestral Provenance & Living Philosophy"}
+                {hero.kicker}
               </span>
               <h1 className="mt-3 font-display text-[2.4rem] leading-[1.08] tracking-[-0.025em] text-primary sm:text-display">
                 Born in a Kerala Courtyard. Rooted in Generations of Care.
               </h1>
               <p className="mt-4 max-w-xl font-body text-body-lg leading-relaxed text-on-surface-variant">
-                {heroLede}
+                {hero.lede}
               </p>
               <div className="mt-6 inline-flex items-center gap-2 rounded-full bg-surface-container px-3 py-1.5">
                 <Icon name="spa" className="text-[16px] text-secondary" />
@@ -172,11 +161,11 @@ export function StoryScreen({ page }: StoryScreenProps) {
               </div>
             </div>
             <div className="relative h-64 w-full overflow-hidden rounded-2xl bg-surface-container shadow-sm lg:h-80 lg:max-w-md">
-              <Photo src={heroImage} alt={heroAlt} sizes={IMAGE_SIZES.storyHero} preload />
+              <Photo src={hero.image} alt={hero.alt} sizes={IMAGE_SIZES.storyHero} preload />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            {STATS.map((stat) => (
+            {STORY_HERO_STATS.map((stat) => (
               <div key={stat.label} className="flex flex-col gap-1 rounded-lg bg-surface-low p-5">
                 <span className="font-display text-headline-lg text-primary">{stat.value}</span>
                 <span className="font-body text-label-sm uppercase tracking-widest text-on-surface-variant">
@@ -277,7 +266,7 @@ export function StoryScreen({ page }: StoryScreenProps) {
             </p>
           </div>
           <div className="grid gap-4 md:grid-cols-3">
-            {LAW_CARDS.map((card) => (
+            {STORY_LAW_CARDS.map((card) => (
               <article
                 key={card.title}
                 className="flex flex-col justify-between gap-4 rounded-xl bg-primary-container/40 p-6 shadow-sm"
@@ -316,7 +305,7 @@ export function StoryScreen({ page }: StoryScreenProps) {
             </p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {TERROIR.map((item) => (
+            {STORY_TERROIR.map((item) => (
               <article
                 key={item.name}
                 className="flex flex-col overflow-hidden rounded-xl bg-surface shadow-sm transition-shadow hover:shadow-md"
@@ -349,7 +338,7 @@ export function StoryScreen({ page }: StoryScreenProps) {
             </p>
           </div>
           <div className="grid gap-4 md:grid-cols-3">
-            {NOTEBOOKS.map((note) => (
+            {STORY_NOTEBOOKS.map((note) => (
               <article
                 key={note.title}
                 className="flex flex-col justify-between gap-6 rounded-xl border border-outline-variant/40 bg-surface p-6 shadow-sm"

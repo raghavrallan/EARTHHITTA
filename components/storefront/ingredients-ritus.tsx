@@ -1,4 +1,5 @@
-const RITUS = [
+/** Exported for the ingredients feature test — length must match INGREDIENTS_RITUS_COUNT. */
+export const INGREDIENTS_RITUS = [
   {
     season: "Vasanta • Spring",
     months: "Chaitra / Vaishakha",
@@ -67,7 +68,7 @@ export function IngredientsRitus() {
           </p>
         </div>
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {RITUS.map((ritu) => (
+          {INGREDIENTS_RITUS.map((ritu) => (
             <article
               key={ritu.season}
               className="flex flex-col gap-3 rounded-xl bg-surface p-6 shadow-sm transition-shadow hover:shadow-md"

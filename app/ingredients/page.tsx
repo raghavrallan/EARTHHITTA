@@ -8,6 +8,10 @@ import { IngredientsLibrary } from "@/components/storefront/ingredients-library"
 import { IngredientsRitus } from "@/components/storefront/ingredients-ritus";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
+import {
+  INGREDIENTS_EDITORIAL_SLUG,
+  mapBotanicalRow,
+} from "@/lib/ingredients";
 import { getEditorial } from "@/lib/queries/content";
 import { getSeo } from "@/lib/queries/home";
 import { publicPageMetadata } from "@/lib/seo";
@@ -31,7 +35,7 @@ export default function IngredientsPage() {
 }
 
 async function Ingredients() {
-  const page = await getEditorial("ingredients");
+  const page = await getEditorial(INGREDIENTS_EDITORIAL_SLUG);
   if (!page) {
     notFound();
   }
@@ -41,14 +45,7 @@ async function Ingredients() {
     throw new Error(error.message);
   }
 
-  const botanicals = (data ?? []).map((item) => ({
-    id: item.id as string,
-    origin: item.origin as string,
-    name: item.name as string,
-    latin: item.latin as string,
-    body: item.body as string,
-    icon: item.icon as string,
-  }));
+  const botanicals = (data ?? []).map((item) => mapBotanicalRow(item as Record<string, unknown>));
 
   return (
     <StoreFrame>
