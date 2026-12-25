@@ -12,9 +12,25 @@ export type AuthCallbackUrlOptions = {
   productionOrigin?: string | null;
 };
 
-function trimOrigin(value: string | null | undefined): string | null {
-  const trimmed = value?.trim().replace(/\/$/, "") ?? "";
-  return trimmed.length > 0 ? trimmed : null;
+/**
+ * Accept only an absolute http(s) origin. Strips trailing slashes and any path
+ * so a misconfigured NEXT_PUBLIC_SITE_URL cannot produce a broken callback URL
+ * or throw inside `new URL(path, origin)`.
+ */
+function parseHttpOrigin(value: string | null | undefined): string | null {
+  const trimmed = value?.trim() ?? "";
+  if (!trimmed) {
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -24,7 +40,7 @@ function trimOrigin(value: string | null | undefined): string | null {
  * Local / non-production may fall back to requestOrigin (e.g. localhost).
  */
 export function authRedirectOrigin(opts: AuthCallbackUrlOptions = {}): string {
-  const siteUrl = trimOrigin(
+  const siteUrl = parseHttpOrigin(
     opts.siteUrl !== undefined ? opts.siteUrl : process.env.NEXT_PUBLIC_SITE_URL,
   );
   if (siteUrl) {
@@ -34,17 +50,15 @@ export function authRedirectOrigin(opts: AuthCallbackUrlOptions = {}): string {
   const vercelEnv =
     opts.vercelEnv !== undefined ? opts.vercelEnv : process.env.VERCEL_ENV;
   if (vercelEnv === "production") {
-    return (
-      trimOrigin(opts.productionOrigin) ?? PRODUCTION_SITE_ORIGIN.replace(/\/$/, "")
-    );
+    return parseHttpOrigin(opts.productionOrigin) ?? PRODUCTION_SITE_ORIGIN;
   }
 
-  const requestOrigin = trimOrigin(opts.requestOrigin);
+  const requestOrigin = parseHttpOrigin(opts.requestOrigin);
   if (requestOrigin) {
     return requestOrigin;
   }
 
-  return PRODUCTION_SITE_ORIGIN.replace(/\/$/, "");
+  return PRODUCTION_SITE_ORIGIN;
 }
 
 /**

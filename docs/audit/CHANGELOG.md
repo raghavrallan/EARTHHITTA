@@ -2,7 +2,7 @@
 
 ## 2026-12-25 (v2.0.1 Patch PR 1/3 — Auth confirmation redirect URL)
 
-- Added `lib/auth-redirect.ts` (`authCallbackUrl` / `authRedirectOrigin`): production Auth mail links use env **name** `NEXT_PUBLIC_SITE_URL` (else the production site origin), never the request Host / `*.vercel.app` deployment URL; local/non-production may fall back to the request origin.
+- Added `lib/auth-redirect.ts` (`authCallbackUrl` / `authRedirectOrigin`): production Auth mail links use env **name** `NEXT_PUBLIC_SITE_URL` (else the production site origin), never the request Host / `*.vercel.app` deployment URL; local/non-production may fall back to the request origin. Origins are parsed as absolute `http:` / `https:` URLs so a malformed site URL is ignored instead of throwing in `/auth/callback`.
 - `signUp` sets `emailRedirectTo` via `authCallbackUrl` (with `safeNext` on form `next`, default `/account`). `requestPasswordReset` uses the same helper for `redirectTo` (`next=/reset-password`).
 - `/auth/callback` defaults missing `next` to `/account`, rejects open redirects through `safeNext`, and on missing or failed `code` redirects to `/login?error=link` on the canonical origin (no raw error leak).
 - Docs: AUTHENTICATION_AND_AUTHORIZATION, BUGS, FEATURE_MAP (`auth-confirmation-redirect` as `built`; empty `test:` — test monitor owns `tests/`), CHANGELOG. Local `supabase/config.jsonc` already lists `/auth/callback`. No migration. No new packages or env vars. No `tests/` edits.

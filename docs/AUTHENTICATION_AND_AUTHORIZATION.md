@@ -6,7 +6,7 @@ Supabase Auth stores the account. The password is hashed in `auth.users` and is 
 
 Registration collects a name, email, and a password of at least 8 characters. A trigger on `auth.users` inserts `profiles` with role `customer` and an empty cart. The name comes from user metadata. The role does not. A customer cannot change `profiles.role`. The database trigger rejects that update unless the caller is an admin or the service role.
 
-Sign-up passes `emailRedirectTo` via `authCallbackUrl` in `lib/auth-redirect.ts` so the confirmation link lands on `/auth/callback?next=…` (sanitized with `safeNext`, default `/account`). Production builds use the canonical origin from env **name** `NEXT_PUBLIC_SITE_URL` (or the production site origin when that env is unset and `VERCEL_ENV` is `production`). They never put the request Host (which can be a `*.vercel.app` deployment URL) into the mail link. Local / non-production may fall back to the request origin (for example `http://localhost:3000`).
+Sign-up passes `emailRedirectTo` via `authCallbackUrl` in `lib/auth-redirect.ts` so the confirmation link lands on `/auth/callback?next=…` (sanitized with `safeNext`, default `/account`). Production builds use the canonical origin from env **name** `NEXT_PUBLIC_SITE_URL` (or the production site origin when that env is unset and `VERCEL_ENV` is `production`). The helper accepts only an absolute `http:` / `https:` origin (path and extra trailing slashes dropped); a malformed site URL is ignored. They never put the request Host (which can be a `*.vercel.app` deployment URL) into the mail link. Local / non-production may fall back to the request origin (for example `http://localhost:3000`).
 
 Sign-out clears the session and returns home.
 
