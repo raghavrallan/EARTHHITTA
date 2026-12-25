@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-25 (Daily coverage — story + ingredients feature tests)
+
+- Marked `story` and `ingredients` `tested` in `docs/features/FEATURE_MAP.md`.
+- Added `lib/story.ts` (`resolveStoryHero`, section layout counts) and `lib/ingredients.ts` (botanical filter chips, row mapping, hero specimen fallbacks).
+- Feature tests: `tests/features/story.test.ts`, `tests/features/ingredients.test.ts`. Storefront behavior unchanged; Razorpay and Shiprocket stay `external`.
+
 ## 2026-12-24 (Phase 3 PR 3G.6 — Release-parity docs sweep for `v2.0.0`)
 
 - Docs-only on `shop-on-supabase` tip `5996ac9e`: mark Wave **3G complete (6/6)** and Phase 3 **36/36** — [#145](https://github.com/raghavrallan/EARTHHITTA/pull/145)/[#146](https://github.com/raghavrallan/EARTHHITTA/pull/146) (`2a812d7d`), [#148](https://github.com/raghavrallan/EARTHHITTA/pull/148)/[#149](https://github.com/raghavrallan/EARTHHITTA/pull/149) (`9a8f4994`), [#150](https://github.com/raghavrallan/EARTHHITTA/pull/150)/[#151](https://github.com/raghavrallan/EARTHHITTA/pull/151) (`5abc1fb0`), [#152](https://github.com/raghavrallan/EARTHHITTA/pull/152)/[#153](https://github.com/raghavrallan/EARTHHITTA/pull/153) (`4dfe357a`), [#154](https://github.com/raghavrallan/EARTHHITTA/pull/154)/[#155](https://github.com/raghavrallan/EARTHHITTA/pull/155) (`5996ac9e`), plus **3G.6** [#156](https://github.com/raghavrallan/EARTHHITTA/pull/156) (`06c2f809`).

@@ -1,5 +1,10 @@
 import { Photo } from "@/components/storefront/photo";
 import { IMAGE_SIZES } from "@/lib/cwv-config";
+import {
+  INGREDIENTS_HERO_STATS,
+  resolveIngredientsSpecimen,
+  splitIngredientsBody,
+} from "@/lib/ingredients";
 
 interface IngredientsHeroProps {
   kicker: string;
@@ -10,17 +15,6 @@ interface IngredientsHeroProps {
   imageAlt?: string;
 }
 
-const STATS = [
-  { value: "100%", label: "Whole Plant" },
-  { value: "6 Ritus", label: "Solar Cycles" },
-  { value: "Zero", label: "Isolates" },
-  { value: "Single", label: "Origin" },
-] as const;
-
-/** Specimen flatlay from Stitch Ingredients screen when editorial image is unset. */
-const SPECIMEN_IMAGE =
-  "https://lh3.googleusercontent.com/aida-public/AB6AXuCcnwrUbXRT3xZlI5KkoErltGN2UDBF2kumFa-cBMa6DUzfXDJhG6S685q12usMjF2_7Bie4KTqjPV49kV2_3BxyQUegMX6tpB0nNqBvx16rb8uxtPUF-X7OPxP4JVrK7s-6UmQYGMbbgFgBTKNWWgZatEGH7-lhNoBGfIzI0PBC1q4SsETlXML9N_ggdKB2wwqhmmrLhAQrvpYuuPALaq7E3hmvWt5SCBINeBDh-9Q";
-
 export function IngredientsHero({
   kicker,
   title,
@@ -29,12 +23,8 @@ export function IngredientsHero({
   imageUrl,
   imageAlt = "",
 }: IngredientsHeroProps) {
-  const paragraphs = body.split(/\n\n+/).filter((paragraph) => paragraph.trim().length > 0);
-  const specimenSrc = imageUrl || SPECIMEN_IMAGE;
-  const specimenAlt =
-    imageUrl && imageAlt
-      ? imageAlt
-      : "Artisanal specimen flatlay of Kashmiri saffron, sandalwood shavings, vetiver root bundles, and fresh sacred basil on handmade cotton paper";
+  const paragraphs = splitIngredientsBody(body);
+  const specimen = resolveIngredientsSpecimen(imageUrl, imageAlt);
 
   return (
     <section className="w-full px-5 py-space-xl md:px-10 lg:px-16">
@@ -59,7 +49,7 @@ export function IngredientsHero({
           </div>
 
           <div className="flex shrink-0 items-center gap-2 rounded-xl bg-surface-low p-4 sm:gap-4 sm:p-5">
-            {STATS.map((stat, index) => (
+            {INGREDIENTS_HERO_STATS.map((stat, index) => (
               <div key={stat.label} className="flex items-center gap-2 sm:gap-4">
                 {index > 0 ? <div className="h-10 w-px bg-outline-variant/40" aria-hidden="true" /> : null}
                 <div className="px-1 text-center sm:px-3">
@@ -76,8 +66,8 @@ export function IngredientsHero({
         <div className="relative w-full overflow-hidden rounded-xl bg-surface-container shadow-sm">
           <div className="relative h-[280px] w-full sm:h-[400px] lg:h-[520px]">
             <Photo
-              src={specimenSrc}
-              alt={specimenAlt}
+              src={specimen.src}
+              alt={specimen.alt}
               sizes={IMAGE_SIZES.ingredientsHero}
               className="object-cover object-center transition-transform duration-700 hover:scale-[1.01]"
               preload

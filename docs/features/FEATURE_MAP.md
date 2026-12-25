@@ -200,18 +200,18 @@ assertion: The policy routes are shipping, privacy, terms, and faq.
 
 ```feature
 id: story
-status: built
-code: app/story/page.tsx, components/storefront/story-screen.tsx, lib/queries/content.ts
-test:
-assertion: The story page reads the story editorial and renders the Stitch Our Story six-section layout (hero stats, kitchen, Law of 40, terroir, notebooks, CTA).
+status: tested
+code: app/story/page.tsx, components/storefront/story-screen.tsx, lib/story.ts, lib/queries/content.ts
+test: tests/features/story.test.ts
+assertion: The story page loads editorial slug story via getEditorial, resolveStoryHero applies Stitch image/alt/lede/kicker fallbacks, and StoryScreen keeps the six-section layout with four hero stats, three Law of 40 cards, four terroir cards, three notebooks, and shop/journal CTAs.
 ```
 
 ```feature
 id: ingredients
-status: built
-code: app/ingredients/page.tsx, components/storefront/ingredients-hero.tsx, components/storefront/ingredients-library.tsx, components/storefront/ingredients-ritus.tsx, components/storefront/ingredients-alchemy.tsx, components/storefront/ingredients-cta.tsx, lib/queries/content.ts
-test:
-assertion: The ingredients page reads the editorial (Living Pharmacopoeia when seeded) and the botanical rows (including seeded Amla) from the database; filter chips and the Ritus, Clean Alchemy, and CTA bands are layout-only, so this pass leaves it built.
+status: tested
+code: app/ingredients/page.tsx, components/storefront/ingredients-hero.tsx, components/storefront/ingredients-library.tsx, components/storefront/ingredients-ritus.tsx, components/storefront/ingredients-alchemy.tsx, components/storefront/ingredients-cta.tsx, lib/ingredients.ts, lib/queries/content.ts
+test: tests/features/ingredients.test.ts
+assertion: The ingredients page loads editorial slug ingredients and maps botanicals via mapBotanicalRow; botanicalCategoryFor places Amla under fruits and filters chips without dropping All; hero has four stats, six Ritus, four Clean Alchemy standards, and CTA links to /shop and /pages/faq.
 ```
 
 ```feature
