@@ -287,13 +287,20 @@
       //   "sender_name": "Admin"
       // },
 
-      // Uncomment to customize email template
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
+      // Auth mail templates (local Docker stack). Hosted project: paste the same HTML
+      // into Dashboard → Authentication → Email Templates (Confirm signup / Reset password),
+      // or sync via CLI when the owner approves — do not push templates without that approval.
+      // Go template variable: {{ .ConfirmationURL }} only (no invented fields; no secrets).
+      "template": {
+        "confirmation": {
+          "subject": "Confirm your Earthhitta account",
+          "content_path": "./supabase/templates/confirmation.html"
+        },
+        "recovery": {
+          "subject": "Reset your Earthhitta password",
+          "content_path": "./supabase/templates/recovery.html"
+        }
+      },
 
       // Uncomment to customize notification email template
       // "notification": {
