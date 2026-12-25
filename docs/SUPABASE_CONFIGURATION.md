@@ -72,6 +72,19 @@ The script creates that account if needed and sets `profiles.role` to `admin`. `
 
 Hosted mail for Auth (password reset and signup confirmation) is Supabase's own mailer. The local mail catcher at http://127.0.0.1:54324 only sees mail from `npx supabase start`.
 
+### Auth email templates (Confirm signup / Reset password)
+
+Branded HTML lives in the repo and matches the Earthhitta apothecary look used by transactional mail in `lib/email/templates.ts` (parchment canvas `#f7f3eb`, card `#fffdf8`, hairline `#e6ddd0`, Georgia serif, forest-green CTA `#1e3423`).
+
+| Template | File | Local subject (`supabase/config.jsonc`) | Go variable |
+| --- | --- | --- | --- |
+| Confirm signup | `supabase/templates/confirmation.html` | Confirm your Earthhitta account | `{{ .ConfirmationURL }}` |
+| Reset password | `supabase/templates/recovery.html` | Reset your Earthhitta password | `{{ .ConfirmationURL }}` |
+
+Local Docker: `auth.email.template.confirmation` and `auth.email.template.recovery` in `supabase/config.jsonc` point at those `content_path` files (paths relative to the project root, same pattern as the CLI docs). Restart the local stack (`npx supabase stop` then `npx supabase start`) after editing templates or subjects so Auth picks them up. Preview local Auth mail in Mailpit at http://127.0.0.1:54324.
+
+Hosted project (`yagjnglohlhdazcabxvv`): Dashboard → Authentication → Email Templates — paste the same HTML into **Confirm signup** and **Reset password**, and set the subjects above. Alternatively sync via the Supabase CLI when the owner + `@earthhitta supabase` approve (for example `supabase config push` after link) — **do not** push or overwrite hosted Auth templates without that approval. Do not invent template variables; use only `{{ .ConfirmationURL }}`. No secrets, API keys, or external image URLs in the HTML.
+
 Transactional shop mail (order confirmation, payment failed, expiry, shipment, cancel, return) uses the `email_outbox` table and `lib/email/` (Phase 3B.1–3B.5 shipped). Configure env **names** `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_DRY_RUN`, and `CRON_SECRET` on the app host — never put values in this doc. Dry-run performs no HTTP and never logs recipients or bodies (active when the API key is blank, `EMAIL_DRY_RUN` is `true`, or `VERCEL_ENV` is `preview` unless `EMAIL_DRY_RUN` is `false`). pg_cron job `earthhitta-email-outbox` posts `/api/ops/email` each minute using vault secret **names** `earthhitta_site_url` and `earthhitta_cron_secret` (must match `CRON_SECRET`). Hooks: Razorpay webhook + `expire_stale_orders` + `bookShipment` + cancel/return desk actions; admin outbox at `/admin/email`. Wave 3A–3G migrations stay local/CI (except hosted out-of-band `20261224132042` for addresses) until the owner + `@earthhitta supabase` approve hosted apply / reconcile — **15** pending files through `20261225020000_rls_security_definer_hardening.sql`. See [OPERATIONS.md](OPERATIONS.md).
 
 ## Studio

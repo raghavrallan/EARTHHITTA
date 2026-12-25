@@ -14,6 +14,8 @@ Changing the password on the profile requires the current password and a matchin
 
 Forgot-password sends a recovery link built the same way: `authCallbackUrl("/reset-password")` → `/auth/callback?next=/reset-password` on the canonical origin. The callback exchanges the code for a session, defaults missing `next` to `/account`, rejects open redirects through `safeNext`, and on a missing or failed `code` redirects to `/login?error=link` on that same origin (no raw error leak). The reset page sets a new password. On the hosted project that mail goes to the person's inbox. Hosted signup also requires the confirmation mail before sign-in.
 
+Auth Confirm signup and Reset password emails use branded HTML in `supabase/templates/confirmation.html` and `supabase/templates/recovery.html` (Earthhitta wordmark, parchment card, forest-green CTA). Both templates use Supabase Go syntax `{{ .ConfirmationURL }}` only — the same confirmation URL the Auth mailer injects for signup and recovery. Local subjects and `content_path` entries live under `auth.email.template.confirmation` / `auth.email.template.recovery` in `supabase/config.jsonc`. Hosted Dashboard (or an owner-approved CLI sync) must carry the same HTML and subjects; see [SUPABASE_CONFIGURATION.md](SUPABASE_CONFIGURATION.md).
+
 `connection()` has to run inside the page's own `<Suspense>`. The account and desk layouts wrap their shells, and each page still wraps the call to `requireProfile()` or `requireAdmin()`.
 
 ## Roles
