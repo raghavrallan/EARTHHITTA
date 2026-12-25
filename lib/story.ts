@@ -1,7 +1,7 @@
 /**
  * Pure helpers for the /story Stitch Our Story layout.
- * Section copy stays in components/storefront/story-screen.tsx;
- * this module owns routing slug, hero fallbacks, and layout counts the feature test asserts.
+ * Static Stitch arrays (hero stats, Law of 40, terroir, notebooks) live in this module,
+ * along with the routing slug, hero fallbacks, and layout counts the feature test asserts.
  */
 
 export const STORY_EDITORIAL_SLUG = "story" as const;
@@ -45,11 +45,6 @@ const DEFAULT_HERO_LEDE =
   "We do not believe in industrial haste. We believe that when you touch a botanical with sacred patience, it surrenders its true living essence.";
 
 const DEFAULT_KICKER = "Ancestral Provenance & Living Philosophy";
-
-/**
- * Resolve hero media and lede from the `story` editorial row.
- * Blank image / alt / subtitle fall back to Stitch defaults; kicker blanks to the Stitch eyebrow.
- */
 
 export const STORY_HERO_STATS = [
   { value: "3", label: "Generations of Vaidyas" },
@@ -155,6 +150,10 @@ export const STORY_NOTEBOOKS = [
   },
 ] as const;
 
+/**
+ * Resolve hero media and lede from the `story` editorial row.
+ * Blank image / alt / subtitle fall back to Stitch defaults; kicker blanks to the Stitch eyebrow.
+ */
 export function resolveStoryHero(page: StoryEditorialFields) {
   return {
     image: page.image_url?.trim() ? page.image_url : DEFAULT_HERO_IMAGE,

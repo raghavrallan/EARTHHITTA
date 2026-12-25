@@ -44,11 +44,6 @@ export interface IngredientsBotanicalRow {
   icon: string;
 }
 
-/**
- * Map a botanical into a filter chip category from name + latin.
- * Unknown specimens stay under `all` so they only appear when that chip is selected.
- */
-
 export const INGREDIENTS_RITUS = [
   {
     season: "Vasanta • Spring",
@@ -127,6 +122,10 @@ export const INGREDIENTS_ALCHEMY_STANDARDS = [
   },
 ] as const;
 
+/**
+ * Map a botanical into a filter chip category from name + latin.
+ * Unknown specimens stay under `all` so they only appear when that chip is selected.
+ */
 export function botanicalCategoryFor(name: string, latin: string): BotanicalCategory {
   const key = `${name} ${latin}`.toLowerCase();
   if (key.includes("saffron") || key.includes("crocus") || key.includes("rose") || key.includes("rosa")) {
