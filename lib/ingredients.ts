@@ -48,6 +48,85 @@ export interface IngredientsBotanicalRow {
  * Map a botanical into a filter chip category from name + latin.
  * Unknown specimens stay under `all` so they only appear when that chip is selected.
  */
+
+export const INGREDIENTS_RITUS = [
+  {
+    season: "Vasanta • Spring",
+    months: "Chaitra / Vaishakha",
+    title: "Sacred Damask Rose & Palash",
+    body: "Fresh blossoms unfold under warming breezes. Petals are plucked in pre-dawn fog to retain essential hydrosols for soothing seasonal pitta shifts.",
+    metaLabel: "Target Bio-Actives",
+    metaValue: "Volatiles & Terpenes",
+  },
+  {
+    season: "Grishma • Summer",
+    months: "Jyeshtha / Ashadha",
+    title: "Sandalwood & Khus Root",
+    body: "Peak heat draws the rich oleoresins into the heartwood and deep riverbank roots, readying them for cooling lipid preparations.",
+    metaLabel: "Target Bio-Actives",
+    metaValue: "Heavy Santalols & Khusimols",
+  },
+  {
+    season: "Varsha • Monsoon",
+    months: "Shravana / Bhadrapada",
+    title: "Soil Regeneration & Seed Gathering",
+    body: "Foraging ceases across sacred groves to allow roots to drink mountain rain and soil microbiomes to replenish their fertile vigor.",
+    metaLabel: "Apothecary Action",
+    metaValue: "Seed Germination & Curing",
+  },
+  {
+    season: "Sharad • Autumn",
+    months: "Ashvina / Kartika",
+    title: "Kashmiri Saffron at First Frost",
+    body: "The purple blossoms burst over Pampore plateau for two brief weeks at first frost. Crimson stigmas are hand-culled at sunrise.",
+    metaLabel: "Target Bio-Actives",
+    metaValue: "Ultra-Grade Crocin & Safranal",
+  },
+  {
+    season: "Hemanta • Early Winter",
+    months: "Margashirsha / Pausha",
+    title: "Wild Amla & Himalayan Winter Roots",
+    body: "Winter frost concentrates Vitamin C tannins in wild forest gooseberries and draws life force deep down into nourishing adaptogenic roots.",
+    metaLabel: "Target Bio-Actives",
+    metaValue: "Ascorbic Tannins & Withanolides",
+  },
+  {
+    season: "Shishira • Late Winter",
+    months: "Magha / Phalguna",
+    title: "Wild Manjistha & Mahua Bark",
+    body: "Red Indian madder vine roots reach maximum pigmentation and lymphatic-clearing anthraquinones before spring awakening.",
+    metaLabel: "Target Bio-Actives",
+    metaValue: "Purpurin & Alizarin",
+  },
+] as const;
+
+export const INGREDIENTS_ALCHEMY_STANDARDS = [
+  {
+    icon: "science",
+    title: "0% Synthetic Solvents",
+    body: "Extracted solely via traditional copper alembic water steam, sunlight solar infusions, and cold wood-pressed organic seed oils.",
+    note: "No Hexane or Petro-derivatives",
+  },
+  {
+    icon: "terrain",
+    title: "Single-Estate Wildcrafting",
+    body: "Directly partnered with hereditary indigenous gatherers across Kashmir, Kerala, and Uttarakhand with full batch traceability.",
+    note: "Fair Sourcing Trade",
+  },
+  {
+    icon: "all_inclusive",
+    title: "Whole-Plant Prana",
+    body: "We retain the complete botanical matrix. Active plant molecules work in divine synergy with co-factors nature designed.",
+    note: "Zero Isolated Stripping",
+  },
+  {
+    icon: "shield",
+    title: "Miron Biophotonic Glass",
+    body: "Encased in genuine violet glass that filters visible light spectra while transmitting beneficial infrared and UVA wavelengths.",
+    note: "Natural Preservation",
+  },
+] as const;
+
 export function botanicalCategoryFor(name: string, latin: string): BotanicalCategory {
   const key = `${name} ${latin}`.toLowerCase();
   if (key.includes("saffron") || key.includes("crocus") || key.includes("rose") || key.includes("rosa")) {

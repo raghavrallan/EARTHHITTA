@@ -5,15 +5,13 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import {
+  STORY_EDITORIAL_SLUG,
   STORY_HERO_STATS,
   STORY_LAW_CARDS,
-  STORY_NOTEBOOKS,
-  STORY_TERROIR,
-} from "../../components/storefront/story-screen.tsx";
-import {
-  STORY_EDITORIAL_SLUG,
   STORY_LAYOUT_COUNTS,
+  STORY_NOTEBOOKS,
   STORY_SECTIONS,
+  STORY_TERROIR,
   resolveStoryHero,
   splitStoryBody,
 } from "../../lib/story.ts";

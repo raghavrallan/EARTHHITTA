@@ -1,34 +1,8 @@
 import { Icon } from "@/components/storefront/icon";
-
-/** Exported for the ingredients feature test — length must match INGREDIENTS_ALCHEMY_STANDARDS_COUNT. */
-export const INGREDIENTS_ALCHEMY_STANDARDS = [
-  {
-    icon: "science",
-    title: "0% Synthetic Solvents",
-    body: "Extracted solely via traditional copper alembic water steam, sunlight solar infusions, and cold wood-pressed organic seed oils.",
-    note: "No Hexane or Petro-derivatives",
-  },
-  {
-    icon: "terrain",
-    title: "Single-Estate Wildcrafting",
-    body: "Directly partnered with hereditary indigenous gatherers across Kashmir, Kerala, and Uttarakhand with full batch traceability.",
-    note: "Fair Sourcing Trade",
-  },
-  {
-    icon: "all_inclusive",
-    title: "Whole-Plant Prana",
-    body: "We retain the complete botanical matrix. Active plant molecules work in divine synergy with co-factors nature designed.",
-    note: "Zero Isolated Stripping",
-  },
-  {
-    icon: "shield",
-    title: "Miron Biophotonic Glass",
-    body: "Encased in genuine violet glass that filters visible light spectra while transmitting beneficial infrared and UVA wavelengths.",
-    note: "Natural Preservation",
-  },
-] as const;
+import { INGREDIENTS_ALCHEMY_STANDARDS } from "@/lib/ingredients";
 
 export function IngredientsAlchemy() {
+
   return (
     <section className="w-full bg-primary px-5 py-space-xl text-on-primary md:px-10 lg:px-16">
       <div className="mx-auto flex max-w-7xl flex-col gap-10">

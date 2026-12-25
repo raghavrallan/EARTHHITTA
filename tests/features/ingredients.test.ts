@@ -4,13 +4,13 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { INGREDIENTS_ALCHEMY_STANDARDS } from "../../components/storefront/ingredients-alchemy.tsx";
-import { INGREDIENTS_RITUS } from "../../components/storefront/ingredients-ritus.tsx";
 import {
   BOTANICAL_CATEGORIES,
+  INGREDIENTS_ALCHEMY_STANDARDS,
   INGREDIENTS_ALCHEMY_STANDARDS_COUNT,
   INGREDIENTS_EDITORIAL_SLUG,
   INGREDIENTS_HERO_STATS,
+  INGREDIENTS_RITUS,
   INGREDIENTS_RITUS_COUNT,
   botanicalCategoryCounts,
   botanicalCategoryFor,
