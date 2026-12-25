@@ -69,9 +69,9 @@ A Suspense boundary in a layout does not cover the page. The page segment preren
 
 ## Storefront editorial pages
 
-`/ingredients` composes `IngredientsHero`, `IngredientsLibrary` (client filter chips over the botanical rows), `IngredientsRitus`, `IngredientsAlchemy`, and `IngredientsCta`. The hero title and botanical cards still come from `editorial_pages` and `botanicals`. The Ritus, Clean Alchemy, and CTA bands are static copy from the Stitch Ingredients screen.
+`/ingredients` composes `IngredientsHero`, `IngredientsLibrary` (client filter chips over the botanical rows), `IngredientsRitus`, `IngredientsAlchemy`, and `IngredientsCta`. The hero title and botanical cards still come from `editorial_pages` and `botanicals`. Pure filter helpers and layout counts live in `lib/ingredients.ts` (`botanicalCategoryFor`, `filterBotanicalsByCategory`, hero stats / Ritus / alchemy counts). The Ritus, Clean Alchemy, and CTA band copy stays static from the Stitch Ingredients screen.
 
-`/story` loads `editorial_pages` slug `story` through `getEditorial`, then `StoryScreen` composes the Stitch Our Story layout: hero with four stats, Kerala kitchen (philosophy pattern), dark Law of 40 Vessels band, four terroir cards, founder notebooks (Anita Bhalla), and a sanctuary-style closing CTA. Stats, vessels cards, terroir, and notebooks are static Stitch copy in the component; there is no schema change for them.
+`/story` loads `editorial_pages` slug `story` through `getEditorial`, then `StoryScreen` composes the Stitch Our Story layout: hero with four stats, Kerala kitchen (philosophy pattern), dark Law of 40 Vessels band, four terroir cards, founder notebooks (Anita Bhalla), and a sanctuary-style closing CTA. Hero image/alt/lede/kicker fallbacks come from `lib/story.ts` (`resolveStoryHero`); stats, vessels cards, terroir, and notebooks remain static Stitch copy in the component. There is no schema change for them.
 
 ## Storefront theme tokens
 

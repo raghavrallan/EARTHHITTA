@@ -24,6 +24,7 @@ This document describes the testing approach for Earthhitta.
 - Wave 3B transactional email (outbox enqueue/send/runner, Resend dry-run, templates, payment/expiry/ship/cancel/return hooks, `/admin/email` resend — see `docs/features/FEATURE_MAP.md`)
 - Wave 3C customer self-serve (addresses, checkout picker, wishlist, return requests, pay-again — see `docs/features/FEATURE_MAP.md`)
 - Wave 3D discovery & engagement (`shop-facets`, verified-buyer `reviews`, `ritual-companions`, `newsletter-admin`, `inquiries` — see `docs/features/FEATURE_MAP.md`)
+- Storefront editorial pages (`story` Our Story six-section layout; `ingredients` Botanical Library filters + Ritus/Alchemy/CTA layout contracts — see `docs/features/FEATURE_MAP.md`)
 
 **Verification**: `tests/check-feature-map.mjs` ensures all features in `docs/features/FEATURE_MAP.md` have:
 - Code paths listed
