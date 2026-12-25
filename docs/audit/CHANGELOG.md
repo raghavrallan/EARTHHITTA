@@ -2,7 +2,7 @@
 
 ## 2026-12-25 (v2.0.1 Patch PR 2/3 — Branded Auth email templates)
 
-- Added `supabase/templates/confirmation.html` (Confirm signup) and `supabase/templates/recovery.html` (Reset password): Earthhitta parchment card, Georgia serif, forest-green CTA (`#1e3423`), hidden preheader, single CTA + plain `{{ .ConfirmationURL }}` fallback, ignore-if-unsolicited note. No external images; no invented Go variables; no secrets.
+- Added `supabase/templates/confirmation.html` (Confirm signup) and `supabase/templates/recovery.html` (Reset password): Earthhitta parchment card, Georgia serif, forest-green CTA (`#1e3423`), hidden preheader, single CTA + plain `{{ .ConfirmationURL }}` fallback, ignore-if-unsolicited note. CTA links use `target="_blank"` with `rel="noopener noreferrer"`. No external images; no invented Go variables; no secrets. Recovery HTML shares the same layout and styles as confirmation.
 - Wired both under `auth.email.template.confirmation` / `auth.email.template.recovery` in `supabase/config.jsonc` (subjects + `content_path`). Local Docker only until the owner pastes the same HTML into the hosted Dashboard (or approves a CLI sync) — this PR does not write to hosted Supabase.
 - Docs: SUPABASE_CONFIGURATION (templates, subjects, `{{ .ConfirmationURL }}`, Dashboard/CLI sync steps), AUTHENTICATION_AND_AUTHORIZATION, BUGS, FEATURE_MAP (`auth-email-templates` as `built`; empty `test:` — test monitor owns `tests/`), CHANGELOG, ISSUES_AND_RESOLUTIONS. Screenshots: `docs/audit/screenshots/v201-auth-email-confirmation-desktop.png`, `v201-auth-email-confirmation-mobile.png`. No migration. No new packages or env vars. No `tests/` edits.
 
