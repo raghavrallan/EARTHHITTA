@@ -87,6 +87,14 @@ assertion: Sign-in stays on an in-app next path, account checkout cart and the d
 ```
 
 ```feature
+id: auth-confirmation-redirect
+status: built
+code: lib/auth-redirect.ts, app/auth/actions.ts, app/auth/callback/route.ts
+test:
+assertion: Signup confirmation and password-reset emails use authCallbackUrl so production links stay on NEXT_PUBLIC_SITE_URL or the production site origin, never a request Host *.vercel.app URL; callback defaults next to /account, sanitizes via safeNext, and missing or failed code redirects to /login?error=link on the canonical origin.
+```
+
+```feature
 id: oauth-consent
 status: tested
 code: lib/oauth.ts, app/oauth/consent/page.tsx, app/oauth/consent/actions.ts, app/oauth/consent/consent-form.tsx, lib/seo.ts, lib/navigation.ts, lib/supabase/server.ts, components/auth/auth-panel.tsx
