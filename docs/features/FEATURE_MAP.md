@@ -96,9 +96,9 @@ assertion: Signup confirmation and password-reset emails use authCallbackUrl so 
 
 ```feature
 id: auth-email-templates
-status: built
+status: tested
 code: supabase/templates/confirmation.html, supabase/templates/recovery.html, supabase/config.jsonc
-test:
+test: tests/features/auth-email-templates.test.ts
 assertion: Confirm signup and Reset password Auth emails use branded Earthhitta HTML (parchment card, forest-green CTA, {{ .ConfirmationURL }} only) wired under auth.email.template.confirmation and auth.email.template.recovery in supabase/config.jsonc.
 ```
 
