@@ -143,16 +143,19 @@ export async function listCatalog(query: CatalogQuery): Promise<CatalogPage> {
   }
 
   const from = (page - 1) * pageSize;
-  const { data, error, count } = await request.range(from, from + pageSize - 1);
-  if (error) {
-    throw new Error(error.message);
+  // Products page and the global ratings RPC are independent — run together.
+  const [pageResult, ratings] = await Promise.all([
+    request.range(from, from + pageSize - 1),
+    ratingsForAll(),
+  ]);
+  if (pageResult.error) {
+    throw new Error(pageResult.error.message);
   }
 
-  const rows = (data ?? []) as ProductRow[];
-  const ratings = await ratingsFor(rows.map((row) => row.id));
+  const rows = (pageResult.data ?? []) as ProductRow[];
   return {
     products: rows.map((row) => mapProduct(row, ratings.get(row.id) ?? [])),
-    total: count ?? 0,
+    total: pageResult.count ?? 0,
     page,
     pageSize,
     collection,
@@ -327,11 +330,9 @@ export async function listCompanionProducts(current: {
   }));
 }
 
-async function ratingsFor(ids: string[]) {
+/** Full ratings map from the public RPC (not filtered by product ids). */
+async function ratingsForAll() {
   const grouped = new Map<string, { rating: number }[]>();
-  if (ids.length === 0) {
-    return grouped;
-  }
   const supabase = createPublicClient();
   const { data, error } = await supabase.rpc("review_rating_rows");
   if (error) {
@@ -343,6 +344,13 @@ async function ratingsFor(ids: string[]) {
     grouped.set(row.product_id, list);
   }
   return grouped;
+}
+
+async function ratingsFor(ids: string[]) {
+  if (ids.length === 0) {
+    return new Map<string, { rating: number }[]>();
+  }
+  return ratingsForAll();
 }
 
 export async function searchJournal(term: string) {

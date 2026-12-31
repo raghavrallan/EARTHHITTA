@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { BagBadge } from "@/components/storefront/bag-count";
+import { Suspense, type ReactNode } from "react";
+import { SessionChrome, SessionChromeFallback } from "@/components/storefront/session-chrome";
 import { SiteChrome } from "@/components/storefront/site-chrome";
 import { SiteFooter } from "@/components/storefront/site-footer";
 import { storeNavigation } from "@/lib/navigation";
@@ -13,8 +13,11 @@ export async function StoreFrame({ children }: { children: ReactNode }) {
     <SiteChrome
       announcement={frame.announcement}
       navigation={storeNavigation}
-      bag={<BagBadge count={frame.cartCount} />}
-      account={frame.account}
+      session={
+        <Suspense fallback={<SessionChromeFallback />}>
+          <SessionChrome />
+        </Suspense>
+      }
     >
       <main id={MAIN_CONTENT_ID} tabIndex={-1} className="min-h-screen bg-surface pt-28 outline-none">
         {children}

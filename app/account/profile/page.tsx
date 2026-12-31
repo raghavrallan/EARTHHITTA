@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { changePassword, updateName } from "@/app/account/actions";
 import { signOut } from "@/app/auth/actions";
@@ -8,10 +9,15 @@ import { IMAGE_SIZES } from "@/lib/cwv-config";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { Field, primaryButton, quietButton } from "@/components/ui/forms";
 import { keptFormulations, latestDeliveryOrder, shownPhone } from "@/lib/account";
-import { requireProfile } from "@/lib/auth";
+import { getOwnProfileFromSession } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
-import { listAccountOrders, listAccountReviews, orderFigures } from "@/lib/queries/account";
-import { getCart } from "@/lib/queries/commerce";
+import { loginPath } from "@/lib/navigation";
+import {
+  listAccountOrdersFromSession,
+  listAccountReviewsFromSession,
+  orderFigures,
+} from "@/lib/queries/account";
+import { getCartFromSession } from "@/lib/queries/commerce";
 
 export default function ProfilePage({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
   return (
@@ -21,13 +27,20 @@ export default function ProfilePage({ searchParams }: { searchParams: Promise<{ 
   );
 }
 
+/**
+ * Layout already verified the session (proxy + session RLS profile). Read profile/cart/orders via session RLS
+ * so this page segment does not call auth.getUser() again.
+ */
 async function Profile({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
-  const profile = await requireProfile("/account/profile");
+  const profile = await getOwnProfileFromSession();
+  if (!profile) {
+    redirect(loginPath("/account/profile"));
+  }
   const { notice } = await searchParams;
   const [orders, reviews, bag] = await Promise.all([
-    listAccountOrders(profile.id),
-    listAccountReviews(profile.id),
-    getCart(),
+    listAccountOrdersFromSession(),
+    listAccountReviewsFromSession(),
+    getCartFromSession(),
   ]);
   const figures = orderFigures(orders);
   const latest = latestDeliveryOrder(orders);

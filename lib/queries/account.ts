@@ -4,6 +4,7 @@ import {
   type AccountOrderReturnWindow,
   type AccountShipmentTracking,
 } from "@/lib/account";
+import { getSessionUserId } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export { awaitingPayment, orderFigures };
@@ -164,8 +165,23 @@ export async function listAccountOrders(userId: string): Promise<AccountOrder[]>
     throw new Error(error.message);
   }
   const rows = (data ?? []) as RawOrder[];
+  // Parallel batch of per-order get_own_order_shipment RPCs on the caller's
+  // session client (never service role). No new RPC.
   const shipments = await Promise.all(rows.map((row) => fetchOwnOrderShipment(supabase, row.id)));
   return rows.map((row, index) => mapOrder(row, shipments[index] ?? null));
+}
+
+/**
+ * Owner orders via the cookie session, narrowed to the session user id.
+ * No auth.getUser() — Cache Components page segments do not share the chrome
+ * React cache() scope. Empty when signed out (no unfiltered admin-visible query).
+ */
+export async function listAccountOrdersFromSession(): Promise<AccountOrder[]> {
+  const userId = await getSessionUserId();
+  if (!userId) {
+    return [];
+  }
+  return listAccountOrders(userId);
 }
 
 export async function getAccountOrder(userId: string, orderId: string): Promise<AccountOrder | null> {
@@ -184,6 +200,15 @@ export async function getAccountOrder(userId: string, orderId: string): Promise<
   }
   const shipment = await fetchOwnOrderShipment(supabase, orderId);
   return mapOrder(data as RawOrder, shipment);
+}
+
+/** Single own order via session id + RLS — no auth.getUser(). */
+export async function getAccountOrderFromSession(orderId: string): Promise<AccountOrder | null> {
+  const userId = await getSessionUserId();
+  if (!userId) {
+    return null;
+  }
+  return getAccountOrder(userId, orderId);
 }
 
 export interface AccountReview {
@@ -216,6 +241,15 @@ export async function listAccountReviews(userId: string): Promise<AccountReview[
       productSlug: product?.slug ?? null,
     };
   });
+}
+
+/** Own reviews via session id + RLS — no auth.getUser(). */
+export async function listAccountReviewsFromSession(): Promise<AccountReview[]> {
+  const userId = await getSessionUserId();
+  if (!userId) {
+    return [];
+  }
+  return listAccountReviews(userId);
 }
 
 export interface CustomerAddress {
@@ -280,6 +314,15 @@ export async function listCustomerAddresses(userId: string): Promise<CustomerAdd
     throw new Error(error.message);
   }
   return ((data ?? []) as RawCustomerAddress[]).map(mapCustomerAddress);
+}
+
+/** Own addresses via session id + RLS — no auth.getUser(). */
+export async function listCustomerAddressesFromSession(): Promise<CustomerAddress[]> {
+  const userId = await getSessionUserId();
+  if (!userId) {
+    return [];
+  }
+  return listCustomerAddresses(userId);
 }
 
 export interface WishlistItem {
@@ -357,6 +400,15 @@ export async function listWishlistItems(userId: string): Promise<WishlistItem[]>
   return items;
 }
 
+/** Own wishlist via session id + RLS — no auth.getUser(). */
+export async function listWishlistItemsFromSession(): Promise<WishlistItem[]> {
+  const userId = await getSessionUserId();
+  if (!userId) {
+    return [];
+  }
+  return listWishlistItems(userId);
+}
+
 /**
  * Owner product id set for heart state on shop / PDP.
  * Empty when signed out or on load failure (never throws into shop/PDP).
@@ -378,6 +430,12 @@ export async function listWishlistProductIds(userId: string | null | undefined):
   } catch {
     return new Set();
   }
+}
+
+/** Wishlist product ids via session id + RLS — no auth.getUser(). Empty when signed out. */
+export async function listWishlistProductIdsFromSession(): Promise<Set<string>> {
+  const userId = await getSessionUserId();
+  return listWishlistProductIds(userId);
 }
 
 export interface AccountReturnRequest {
@@ -431,6 +489,17 @@ export async function listAccountReturnRequestsForOrder(
     throw new Error(error.message);
   }
   return ((data ?? []) as RawReturnRequest[]).map(mapReturnRequest);
+}
+
+/** Own return requests for one order via session id + RLS — no auth.getUser(). */
+export async function listAccountReturnRequestsFromSession(
+  orderId: string,
+): Promise<AccountReturnRequest[]> {
+  const userId = await getSessionUserId();
+  if (!userId) {
+    return [];
+  }
+  return listAccountReturnRequestsForOrder(userId, orderId);
 }
 
 /**
