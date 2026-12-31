@@ -1,17 +1,32 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { AuthFlash, type AuthFlashKind } from "@/components/auth/auth-flash";
 import { AuthPanel } from "@/components/auth/auth-panel";
 import { LoginForm } from "@/components/auth/forms";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
+import { Notice } from "@/components/ui/forms";
 import { getProfile } from "@/lib/auth";
 import { safeNext } from "@/lib/navigation";
 import { privatePageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = privatePageMetadata({ path: "/login", title: "Sign in — EARTHHITTA" });
 
-export default function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
+type LoginSearchParams = Promise<{
+  next?: string | string[];
+  error?: string | string[];
+  registered?: string | string[];
+}>;
+
+function firstQueryValue(value: string | string[] | undefined): string | undefined {
+  if (Array.isArray(value)) {
+    return value[0];
+  }
+  return value;
+}
+
+export default function LoginPage({ searchParams }: { searchParams: LoginSearchParams }) {
   return (
     <Suspense fallback={<RouteLoading />}>
       <Login searchParams={searchParams} />
@@ -19,9 +34,12 @@ export default function LoginPage({ searchParams }: { searchParams: Promise<{ ne
   );
 }
 
-async function Login({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
+async function Login({ searchParams }: { searchParams: LoginSearchParams }) {
   const params = await searchParams;
-  const nextPath = safeNext(params.next);
+  const nextPath = safeNext(firstQueryValue(params.next));
+  const registered = firstQueryValue(params.registered) === "1";
+  const linkError = firstQueryValue(params.error) === "link";
+  const flashKind: AuthFlashKind | null = registered ? "registered" : linkError ? "link-error" : null;
   const profile = await getProfile();
   if (profile) {
     redirect(nextPath);
@@ -29,9 +47,18 @@ async function Login({ searchParams }: { searchParams: Promise<{ next?: string; 
 
   return (
     <StoreFrame>
+      {flashKind ? <AuthFlash kind={flashKind} /> : null}
       <AuthPanel eyebrow="Account" title="Sign in" lede="Your bag and orders stay with this account.">
-        {params.error === "link" ? (
-          <p className="font-body text-body text-tertiary">That link has expired. Request a new one.</p>
+        {registered ? (
+          <Notice tone="ok">
+            Check your inbox. We sent a confirmation link to your email. Confirm it, then sign in.
+          </Notice>
+        ) : null}
+        {linkError ? (
+          <Notice tone="error">
+            That confirmation or reset link has expired or is invalid. Request a new link, or sign in if your
+            account is already confirmed.
+          </Notice>
         ) : null}
         <LoginForm nextPath={nextPath} />
       </AuthPanel>

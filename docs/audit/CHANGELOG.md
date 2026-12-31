@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-25 (v2.0.1 Patch PR 3/3 — Auth signup toast + login redirect)
+
+- When email confirmation is required (no session from `signUp`), redirect to `/login?registered=1`; include sanitized `next` only when it is not the default `/account`; never put email/PII in the URL. Session returned (confirmation off) still redirects to sanitized `next`.
+- Added reusable accessible toast at `components/ui/toast.tsx` (parchment card, forest-green accent, dismiss control, ~7s auto-dismiss pausing on hover/focus, `prefers-reduced-motion`, `role="status"`/`aria-live="polite"` or `role="alert"` for errors). `/login` shows toast + persistent inline notice for `registered=1` and for `error=link`.
+- Removed superseded plain success copy on `/register`. Docs: AUTHENTICATION_AND_AUTHORIZATION, APPLICATION_WORKFLOWS, PAGE_INVENTORY, BUGS, FEATURE_MAP (`auth-signup-toast-redirect` as `built`; empty `test:`), CHANGELOG, ISSUES_AND_RESOLUTIONS. Screenshots under `docs/audit/screenshots/v201-login-*.png`. No migration. No new packages. No `tests/` edits.
+
 ## 2026-12-25 (v2.0.1 Patch PR 2/3 — Branded Auth email templates)
 
 - Added `supabase/templates/confirmation.html` (Confirm signup) and `supabase/templates/recovery.html` (Reset password): Earthhitta parchment card, Georgia serif, forest-green CTA (`#1e3423`), hidden preheader, single CTA + plain `{{ .ConfirmationURL }}` fallback, ignore-if-unsolicited note. CTA links use `target="_blank"` with `rel="noopener noreferrer"`. No external images; no invented Go variables; no secrets. Recovery HTML shares the same layout and styles as confirmation.

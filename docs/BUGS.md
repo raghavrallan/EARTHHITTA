@@ -4,6 +4,14 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Signup success left shoppers on /register with plain text (2026-12-25)
+
+**Fixed**: After signup on `/register` when email confirmation was required, the shopper only saw plain inline text (“Check your email…”) with no toast and no redirect to sign in.
+
+**Fix**: v2.0.1 Patch PR 3/3 — `signUp` redirects to `/login?registered=1` (plus sanitized `next` only when it is not `/account`; never email/PII). `/login` shows an accessible Earthhitta toast (`components/ui/toast.tsx`) and a persistent inline notice. `/login?error=link` gets an error toast and clearer inline hint. Register no longer shows the superseded success copy.
+
+**Blast radius**: Auth pages and `signUp` only. No commerce, schema, RLS, migrations, env vars, packages, or `tests/` edits.
+
 ## Auth Confirm / Reset mail used default Supabase branding (2026-12-25)
 
 **Fixed**: Signup confirmation and password-reset emails used Supabase's default Auth template HTML. Shoppers saw unbranded mail that did not match the Earthhitta botanical apothecary look used by transactional outbox mail.
@@ -259,6 +267,7 @@ alter table public.orders alter column user_id drop not null;
 
 | Fixed | Where | What broke | Change |
 | --- | --- | --- | --- |
+| 2026-12-25 | Signup → login toast | After confirmation-required signup, `/register` showed only plain inline text; no toast or redirect to sign in. | `signUp` → `/login?registered=1` (+ safe `next` when non-default); toast + persistent notice; `error=link` toast/notice; no PII in URL. |
 | 2026-12-25 | Auth email templates | Confirm signup / Reset password mail used default Supabase branding. | Branded HTML in `supabase/templates/confirmation.html` + `recovery.html` (`{{ .ConfirmationURL }}`); wired in `supabase/config.jsonc`; hosted Dashboard/CLI sync needs owner approval. |
 | 2026-12-25 | Auth confirmation redirect | Signup/reset mail and `/auth/callback` could use a request Host `*.vercel.app` URL; missing `code` was not fail-closed; default `next` was `/reset-password`. | `lib/auth-redirect.ts` + `emailRedirectTo` / `redirectTo` / callback use canonical origin (`NEXT_PUBLIC_SITE_URL`); default `next` `/account`; missing/failed code → `/login?error=link`. |
 | 2026-12-24 | 3G.6 docs parity | Phase 3 docs still said **30/36**, **14** pending migrations, and “no CSP” after Wave 3G feature PRs shipped. | Docs sweep: **36/36** / tip `5996ac9e`; **15** Phase 3 migrations through `20261225020000_rls_security_definer_hardening.sql`; CSP/headers match 3G.1; Wave 3G shipped table recorded. |

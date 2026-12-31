@@ -191,9 +191,26 @@ section[id] {
   }
 }
 
+.earthhitta-toast {
+  animation: earthhitta-toast-enter 220ms ease-out;
+}
+
+@keyframes earthhitta-toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .earthhitta-loader-spin,
-  .earthhitta-loader-leaf {
+  .earthhitta-loader-leaf,
+  .earthhitta-toast {
     animation: none;
   }
 

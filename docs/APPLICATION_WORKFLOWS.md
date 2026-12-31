@@ -43,8 +43,8 @@
 
 ## Account
 
-1. Register writes `auth.users`. A trigger writes `profiles` with role `customer` and an empty cart. On the hosted project, email confirmation is on, so the session starts after the person confirms the email.
-2. Login creates the session cookie. An unconfirmed email is reported as such.
+1. Register writes `auth.users`. A trigger writes `profiles` with role `customer` and an empty cart. On the hosted project, email confirmation is on, so the session starts after the person confirms the email. When confirmation is required (no session from `signUp`), the shopper is redirected to `/login?registered=1` (optional sanitized `next` only when it is not `/account`; never the email) and sees a toast plus a persistent inline notice to check their inbox.
+2. Login creates the session cookie. An unconfirmed email is reported as such. `/login?error=link` (expired/invalid confirmation or reset from `/auth/callback`) shows an error toast and inline hint to request a new link or sign in.
 3. `/account` shows order count, open orders, amount spent, and the recent orders.
 4. `/account/profile` shows those figures plus the bag count, the name form, sign out, the delivery address and phone from the latest order that is not cancelled (with a link to saved addresses), the current bag, the person's own reviews, the formulations on those orders, and the order cards. A missing phone is shown as "No phone". The password form asks for the current password and a confirmation. A wrong current password does not change anything. A successful change signs out other sessions.
 5. `/account/addresses` lists the person's saved delivery addresses from `customer_addresses` (owner-only RLS). Create, edit, delete, and set-default use zod validation matching checkout (phone ≥10 digits after stripping non-digits). Setting default calls `set_default_customer_address` (or insert/update with `is_default`) so only one default exists per user. Another signed-in user sees zero rows. Checkout and the bag delivery form can prefill from these rows via the saved-address picker; `place_order` still stores a plain-text address snapshot on the order (no FK).

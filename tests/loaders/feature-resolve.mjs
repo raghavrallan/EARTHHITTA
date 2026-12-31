@@ -21,6 +21,7 @@ const stubSpecifiers = new Map([
   ["@/lib/payments/checkout", path.join(stubsDir, "lib-payments-checkout.mjs")],
   ["@/lib/payments/razorpay", path.join(stubsDir, "lib-payments-razorpay.mjs")],
   ["next/cache", path.join(stubsDir, "next-cache.mjs")],
+  ["next/headers", path.join(stubsDir, "next-headers.mjs")],
 ]);
 
 const nextEntrypoints = new Map([
