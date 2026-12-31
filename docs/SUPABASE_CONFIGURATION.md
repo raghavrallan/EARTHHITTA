@@ -74,7 +74,7 @@ Hosted mail for Auth (password reset and signup confirmation) is Supabase's own 
 
 ### Auth email templates (Confirm signup / Reset password)
 
-Branded HTML lives in the repo and matches the Earthhitta apothecary look used by transactional mail in `lib/email/templates.ts` (parchment canvas `#f7f3eb`, card `#fffdf8`, hairline `#e6ddd0`, Georgia serif, forest-green CTA `#1e3423`).
+Branded HTML lives in the repo and matches the Earthhitta apothecary look used by transactional mail in `lib/email/templates.ts` (parchment canvas `#f7f3eb`, card `#fffdf8`, hairline `#e6ddd0`, Georgia serif, forest-green CTA `#1e3423`). Confirm signup and Reset password share the same layout and styles; only the heading, body copy, and button label differ. CTA anchors use `target="_blank"` and `rel="noopener noreferrer"`.
 
 | Template | File | Local subject (`supabase/config.jsonc`) | Go variable |
 | --- | --- | --- | --- |
