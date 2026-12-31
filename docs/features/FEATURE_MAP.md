@@ -650,7 +650,16 @@ id: vercel-ignore-script
 status: tested
 code: scripts/vercel-ignore.sh, vercel.json
 test: tests/features/vercel-ignore-script.test.ts
-assertion: vercel.json git.deploymentEnabled allows only main, shop-on-supabase, and release/* (default deny); ignoreCommand still skips non-allowlisted preview branches and docs/markdown/tests-only ranges since VERCEL_GIT_PREVIOUS_SHA; app or mixed ranges, missing ref or previous SHA, and production always build.```
+assertion: vercel.json git.deploymentEnabled allows only main, shop-on-supabase, and release/* (default deny); ignoreCommand still skips non-allowlisted preview branches and docs/markdown/tests-only ranges since VERCEL_GIT_PREVIOUS_SHA; app or mixed ranges, missing ref or previous SHA, and production always build.
+```
+
+```feature
+id: vercel-host-redirect
+status: tested
+code: lib/vercel-host-redirect.ts, next.config.ts
+test: tests/features/vercel-host-redirect.test.ts
+assertion: When VERCEL_ENV is production, next.config redirects() emits one permanent 308 from Host *.vercel.app to https://www.earthhitta.com/:path excluding /api and /_next; preview and unset VERCEL_ENV emit no host redirect so Preview deployments keep working.
+```
 
 ```feature
 id: seo-foundations
