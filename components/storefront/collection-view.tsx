@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AddButton } from "@/components/storefront/add-button";
+import { LiveProductPurchase } from "@/components/storefront/live-product-purchase";
 import { CollectionFaq } from "@/components/storefront/collection-faq";
 import { Icon } from "@/components/storefront/icon";
 import { Photo } from "@/components/storefront/photo";
@@ -163,14 +163,8 @@ export function CollectionView({ collection, copy, products, faqEntries }: Colle
                       <span className="font-body text-title font-bold text-primary">
                         {formatMoney(product.priceCents)}
                       </span>
-                      <p className="font-body text-xs text-on-surface-variant">{product.stock} in this batch</p>
                     </div>
-                    <AddButton
-                      productId={product.id}
-                      productName={product.name}
-                      stock={product.stock}
-                      label="Add to bag"
-                    />
+                    <LiveProductPurchase productId={product.id} productName={product.name} captionStyle="batch" />
                   </div>
                 </article>
               ))}

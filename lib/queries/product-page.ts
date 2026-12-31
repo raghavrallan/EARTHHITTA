@@ -1,4 +1,6 @@
+import { cacheLife, cacheTag } from "next/cache";
 import { z } from "zod";
+import { CACHE_TAG_HOME } from "@/lib/cache/public-catalog";
 import { createPublicClient } from "@/lib/supabase/public";
 import type { Botanical, CraftStep } from "@/lib/types";
 
@@ -45,6 +47,10 @@ function namedInCopy(item: Botanical, hay: string): boolean {
 }
 
 export async function getFormulationNotes(productText: string): Promise<FormulationNotes> {
+  "use cache";
+  cacheLife("days");
+  cacheTag(CACHE_TAG_HOME);
+
   const supabase = createPublicClient();
   const [pagesResult, stepsResult, botanicalsResult] = await Promise.all([
     supabase.from("editorial_pages").select("slug, kicker, title, body, extra").in("slug", ["home-craft", "home-philosophy"]),

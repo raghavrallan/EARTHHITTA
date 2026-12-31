@@ -92,6 +92,13 @@ export const PERSONALIZED_ROUTE_PREFIXES = [
   "/reset-password",
 ] as const;
 
+/**
+ * Exact public API paths whose *data* is served from `"use cache"` helpers.
+ * Checked before the `/api` personalized prefix so routeCachePolicy can classify them.
+ * Other `/api/*` routes stay dynamic.
+ */
+export const CACHEABLE_PUBLIC_API_PATHS = ["/api/home"] as const;
+
 /** Public storefront prefixes that may use cached RSC / static shells. */
 export const CACHEABLE_PUBLIC_ROUTE_PREFIXES = [
   "/",
@@ -113,6 +120,11 @@ export type RouteCachePolicy = "dynamic" | "cacheable";
  */
 export function routeCachePolicy(pathname: string): RouteCachePolicy {
   const path = normalizePathname(pathname);
+  for (const exact of CACHEABLE_PUBLIC_API_PATHS) {
+    if (path === exact) {
+      return "cacheable";
+    }
+  }
   for (const prefix of PERSONALIZED_ROUTE_PREFIXES) {
     if (pathMatchesPrefix(path, prefix)) {
       return "dynamic";

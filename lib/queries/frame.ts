@@ -1,4 +1,6 @@
+import { cacheLife, cacheTag } from "next/cache";
 import { formatAnnouncement } from "@/lib/announcement";
+import { CACHE_TAG_CATEGORIES, CACHE_TAG_HOME } from "@/lib/cache/public-catalog";
 import { wisdomLinks } from "@/lib/navigation";
 import { createPublicClient } from "@/lib/supabase/public";
 import type { HomeContent } from "@/lib/types";
@@ -6,11 +8,16 @@ import type { HomeContent } from "@/lib/types";
 /**
  * Public storefront chrome only (announcement + footer). Profile and cart count
  * stream via Suspense islands in StoreFrame so they do not block the shell.
+ * Anon client only — safe under `"use cache"`.
  */
 export async function getFrame(): Promise<{
   announcement: string;
   footer: HomeContent["footer"];
 }> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(CACHE_TAG_HOME, CACHE_TAG_CATEGORIES);
+
   const supabase = createPublicClient();
   const [settingsResult, collectionsResult] = await Promise.all([
     supabase

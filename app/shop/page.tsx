@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { AddButton } from "@/components/storefront/add-button";
+import { LiveProductPurchase } from "@/components/storefront/live-product-purchase";
 import { NewsletterForm } from "@/components/storefront/newsletter-form";
 import { Photo } from "@/components/storefront/photo";
 import { IMAGE_SIZES } from "@/lib/cwv-config";
@@ -152,8 +152,7 @@ async function ShopProductCards({
               </Link>
             </h2>
             <p className="font-body text-body text-primary">{formatMoney(product.priceCents)}</p>
-            <p className="font-body text-xs text-on-surface-variant">{product.stock} in this batch</p>
-            <AddButton productId={product.id} productName={product.name} stock={product.stock} />
+            <LiveProductPurchase productId={product.id} productName={product.name} captionStyle="batch" />
           </div>
         </article>
       ))}

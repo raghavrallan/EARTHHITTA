@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { AddButton } from "@/components/storefront/add-button";
 import { CollectionView } from "@/components/storefront/collection-view";
+import { LiveProductPurchase } from "@/components/storefront/live-product-purchase";
 import { Photo } from "@/components/storefront/photo";
 import { IMAGE_SIZES } from "@/lib/cwv-config";
 import { RouteLoading } from "@/components/storefront/route-loading";
@@ -14,6 +14,7 @@ import { formatMoney } from "@/lib/money";
 import { listCatalog } from "@/lib/queries/catalog";
 import { getEditorial } from "@/lib/queries/content";
 import { getSeo } from "@/lib/queries/home";
+import { withLiveStock } from "@/lib/queries/live-stock";
 import { publicPageMetadata } from "@/lib/seo";
 import { productCardLinkLabel } from "@/lib/storefront-a11y";
 
@@ -52,6 +53,7 @@ async function Collection({ params }: { params: Promise<{ slug: string }> }) {
     notFound();
   }
 
+  const products = await withLiveStock(catalog.products);
   const copy = collectionPageCopy(slug);
   if (copy) {
     return (
@@ -59,7 +61,7 @@ async function Collection({ params }: { params: Promise<{ slug: string }> }) {
         <CollectionView
           collection={catalog.collection}
           copy={copy}
-          products={catalog.products}
+          products={products}
           faqEntries={faqEntriesFromBody(faqPage?.body ?? "")}
         />
       </StoreFrame>
@@ -74,12 +76,12 @@ async function Collection({ params }: { params: Promise<{ slug: string }> }) {
         lede={catalog.collection.description}
       />
       <section className="mx-auto grid max-w-7xl gap-8 px-5 pb-16 sm:grid-cols-2 lg:grid-cols-3 md:px-10 lg:px-16">
-        {catalog.products.length === 0 ? (
+        {products.length === 0 ? (
           <p className="font-body text-body text-on-surface-variant">
             This collection has no published formulations.
           </p>
         ) : null}
-        {catalog.products.map((product) => (
+        {products.map((product) => (
           <article key={product.id} className="flex flex-col overflow-hidden rounded-xl bg-surface-low shadow-sm">
             <Link
               href={`/products/${product.slug}`}
@@ -95,8 +97,7 @@ async function Collection({ params }: { params: Promise<{ slug: string }> }) {
                 </Link>
               </h2>
               <p className="font-body text-body text-primary">{formatMoney(product.priceCents)}</p>
-              <p className="font-body text-xs text-on-surface-variant">{product.stock} in this batch</p>
-              <AddButton productId={product.id} productName={product.name} stock={product.stock} />
+              <LiveProductPurchase productId={product.id} productName={product.name} captionStyle="batch" />
             </div>
           </article>
         ))}

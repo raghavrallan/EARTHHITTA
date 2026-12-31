@@ -1,4 +1,10 @@
 import type { Metadata, MetadataRoute } from "next";
+import { cacheLife, cacheTag } from "next/cache";
+import {
+  CACHE_TAG_CATEGORIES,
+  CACHE_TAG_JOURNAL,
+  CACHE_TAG_PRODUCTS,
+} from "@/lib/cache/public-catalog";
 import { policyLinks } from "@/lib/navigation";
 import { createPublicClient } from "@/lib/supabase/public";
 
@@ -172,6 +178,10 @@ const staticPublicPaths = [
 ] as const;
 
 export async function buildSitemapEntries(): Promise<MetadataRoute.Sitemap> {
+  "use cache";
+  cacheLife("days");
+  cacheTag(CACHE_TAG_PRODUCTS, CACHE_TAG_CATEGORIES, CACHE_TAG_JOURNAL);
+
   const origin = siteOrigin();
   const staticEntries: MetadataRoute.Sitemap = staticPublicPaths.map((path) => ({
     url: path === "/" ? origin : `${origin}${path}`,

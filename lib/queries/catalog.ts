@@ -1,4 +1,13 @@
+import { cacheLife, cacheTag } from "next/cache";
 import { averageRating, catalogPage, catalogSearchTerm, rankCompanionProducts } from "@/lib/catalog";
+import {
+  CACHE_TAG_CATEGORIES,
+  CACHE_TAG_JOURNAL,
+  CACHE_TAG_PRODUCTS,
+  productCacheTag,
+  reviewsCacheTag,
+} from "@/lib/cache/public-catalog";
+import { CACHED_STOCK_PLACEHOLDER } from "@/lib/queries/live-stock";
 import { createPublicClient } from "@/lib/supabase/public";
 import type {
   BadgeTone,
@@ -15,7 +24,7 @@ export interface CatalogQuery {
   q?: string;
   sort?: "featured" | "price-asc" | "price-desc" | "name";
   page?: number;
-  /** When true, only products with `products.stock > 0` (variants do not carry stock). */
+  /** When true, only products with `products.stock > 0` (variants do not carry stock). Live path — not cached. */
   inStock?: boolean;
 }
 
@@ -74,11 +83,12 @@ export function mapProduct(row: ProductRow, ratings: { rating: number }[] = []):
     description: row.description,
     image: row.image_url,
     imageAlt: row.image_alt,
-    stock: row.stock,
+    // Cached catalog never carries live shelf units — overlay via live-stock.
+    stock: CACHED_STOCK_PLACEHOLDER,
   };
 }
 
-export async function listCatalog(query: CatalogQuery): Promise<CatalogPage> {
+async function fetchCatalogPage(query: CatalogQuery): Promise<CatalogPage> {
   const supabase = createPublicClient();
   const page = catalogPage(query.page);
   let collection: CatalogPage["collection"] = null;
@@ -162,6 +172,24 @@ export async function listCatalog(query: CatalogQuery): Promise<CatalogPage> {
   };
 }
 
+/**
+ * Public shop/catalog list. Cached when not filtering by live stock.
+ * `inStock` stays uncached so membership tracks the shelf.
+ */
+export async function listCatalog(query: CatalogQuery): Promise<CatalogPage> {
+  if (query.inStock) {
+    return fetchCatalogPage(query);
+  }
+  return listCatalogCached(query);
+}
+
+async function listCatalogCached(query: CatalogQuery): Promise<CatalogPage> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(CACHE_TAG_PRODUCTS, CACHE_TAG_CATEGORIES);
+  return fetchCatalogPage({ ...query, inStock: false });
+}
+
 const productPageColumns =
   "id, slug, name, ritual, latin, badge, badge_tone, price_cents, stock, summary, description, image_url, image_alt, collection_id";
 
@@ -170,6 +198,10 @@ function missingPdpColumns(message: string): boolean {
 }
 
 export async function getProductBySlug(slug: string) {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(CACHE_TAG_PRODUCTS, productCacheTag(slug));
+
   const supabase = createPublicClient();
   const first = await supabase
     .from("products")
@@ -258,6 +290,10 @@ export async function getProductBySlug(slug: string) {
 /** Published formulations for editorial asides, ordered by shop sort. */
 /** Nav collections for `/shop` facet pills (same public read as the storefront frame). */
 export async function listShopCollections(): Promise<ShopCollectionOption[]> {
+  "use cache";
+  cacheLife("days");
+  cacheTag(CACHE_TAG_CATEGORIES);
+
   const supabase = createPublicClient();
   const { data, error } = await supabase.from("collections").select("slug, name").order("sort_order");
   if (error) {
@@ -267,6 +303,10 @@ export async function listShopCollections(): Promise<ShopCollectionOption[]> {
 }
 
 export async function listPublishedProducts(limit = 3): Promise<Product[]> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(CACHE_TAG_PRODUCTS);
+
   const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("products")
@@ -294,6 +334,10 @@ export async function listCompanionProducts(current: {
   ritual: Ritual;
   collectionId: string;
 }): Promise<Product[]> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(CACHE_TAG_PRODUCTS);
+
   const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("products")
@@ -330,6 +374,23 @@ export async function listCompanionProducts(current: {
   }));
 }
 
+/** Approved public reviews for a product (PDP). */
+export async function listProductReviews(productId: string, limit = 20) {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(reviewsCacheTag(productId), CACHE_TAG_PRODUCTS);
+
+  const supabase = createPublicClient();
+  const { data, error } = await supabase.rpc("list_reviews", {
+    p_product: productId,
+    p_limit: limit,
+  });
+  if (error) {
+    throw new Error(error.message);
+  }
+  return data ?? [];
+}
+
 /** Full ratings map from the public RPC (not filtered by product ids). */
 async function ratingsForAll() {
   const grouped = new Map<string, { rating: number }[]>();
@@ -354,6 +415,10 @@ async function ratingsFor(ids: string[]) {
 }
 
 export async function searchJournal(term: string) {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(CACHE_TAG_JOURNAL);
+
   const supabase = createPublicClient();
   const clean = catalogSearchTerm(term);
   if (!clean) {
