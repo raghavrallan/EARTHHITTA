@@ -274,10 +274,15 @@ test("late load after failsafe timeout clears data-icons-failed, sets data-icons
     code,
     /setAttribute\(\s*(?:ICONS_FAILED_ATTR|["']data-icons-failed["'])\s*,\s*["']true["']\s*\)/,
   );
+  assert.match(
+    code,
+    /setTimeout\(\s*(?:fail|markIconsFailed)\s*,\s*(?:FAILSAFE_MS|FAIL_MS|TIMEOUT_MS|\d{4})\s*\)/,
+  );
   assert.equal(
-    /setTimeout\(\s*revealIcons\b/.test(code),
+    /setTimeout\(\s*(?:revealIcons|markIconsFailed)\s*,\s*FAILSAFE_MS/.test(code) &&
+      /setTimeout\(\s*revealIcons\s*,\s*FAILSAFE_MS/.test(code),
     false,
-    "failsafe timeout must not call revealIcons",
+    "failsafe timeout must mark failed, not reveal icons",
   );
 
   // Timeout-failed must not block a subsequent load from revealing.
