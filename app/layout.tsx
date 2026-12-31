@@ -46,10 +46,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
         {/* Material Symbols is not in next/font/google; load non-blocking via client media swap. */}
-        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
         <MaterialSymbolsLink />
         <noscript>
-          {/* eslint-disable-next-line @next/next/no-page-custom-font */}
           <link rel="stylesheet" href={MATERIAL_SYMBOLS_STYLESHEET_HREF} />
         </noscript>
       </head>
