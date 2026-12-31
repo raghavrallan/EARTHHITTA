@@ -85,6 +85,6 @@ export const config = {
   // session cookie can refresh. Guards on /admin, /account, /checkout, /cart
   // and /auth/callback still run.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|api/home|api/newsletter|api/razorpay|api/ops|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/home(?:/|$)|api/newsletter(?:/|$)|api/razorpay(?:/|$)|api/ops(?:/|$)|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

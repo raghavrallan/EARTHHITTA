@@ -34,9 +34,10 @@ async function Shell({ children }: { children: ReactNode }) {
 }
 
 /**
- * Proxy already blocks anonymous /account. Load profile/orders via session RLS
- * so this layout segment does not call auth.getUser() — session chrome owns the
- * single render getUser (deduped with React cache() for bag + account menu).
+ * Proxy already blocks anonymous /account. Load profile/orders via session id
+ * + RLS so this layout segment does not call auth.getUser() — session chrome
+ * owns the single render getUser (deduped with React cache() for bag + account
+ * menu). Reads are narrowed to the caller's id (admin /account is own rows only).
  */
 async function AccountShell({ children }: { children: ReactNode }) {
   const profile = await getOwnProfileFromSession();
