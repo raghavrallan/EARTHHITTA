@@ -83,7 +83,7 @@ id: auth-account
 status: tested
 code: app/login/page.tsx, app/register/page.tsx, app/forgot-password/page.tsx, app/reset-password/page.tsx, app/auth/actions.ts, app/auth/callback/route.ts, app/account/layout.tsx, app/account/page.tsx, app/account/profile/page.tsx, app/account/orders/page.tsx, app/account/orders/[id]/page.tsx, app/account/actions.ts, components/account/order-card.tsx, components/storefront/session-chrome.tsx, components/storefront/store-frame.tsx, lib/auth.ts, lib/queries/account.ts, lib/queries/commerce.ts, lib/account.ts, lib/navigation.ts, lib/validation.ts, proxy.ts
 test: tests/features/auth-account.test.ts
-assertion: Sign-in stays on an in-app next path, account checkout cart and the desk require a session, only an admin enters the desk including /admin/reviews and /admin/orders/export, cancelled orders are left out of the amount spent, orderStatusLabel maps expired/placed/fulfilled/cancelled, paymentLabel Failed pairs as status · payment on cards, and shipmentBlocksCancel plus canCancelAccountOrder match cancel_order (unpaid placed with null/queued/failed null-awb shows Cancel; paid, non-placed, awb, or booked/shipped hides it).
+assertion: Sign-in stays on an in-app next path, account checkout cart and the desk require a session, only an admin enters the desk including /admin/reviews and /admin/orders/export, account own-data reads (orders, returns on /account/orders/[id], profile) stay filtered to the caller's id even when the viewer is an admin, cancelled orders are left out of the amount spent, orderStatusLabel maps expired/placed/fulfilled/cancelled, paymentLabel Failed pairs as status · payment on cards, and shipmentBlocksCancel plus canCancelAccountOrder match cancel_order (unpaid placed with null/queued/failed null-awb shows Cancel; paid, non-placed, awb, or booked/shipped hides it).
 ```
 
 ```feature
@@ -147,7 +147,7 @@ id: customer-addresses
 status: tested
 code: supabase/migrations/20261224170000_customer_addresses.sql, app/account/addresses/page.tsx, app/account/addresses/actions.ts, components/account/account-nav.tsx, lib/validation.ts, lib/queries/account.ts
 test: tests/features/customer-addresses.test.ts
-assertion: Owner create/edit/delete/set-default on /account/addresses against customer_addresses with phone ≥10 digits and a single default per user; another signed-in user sees zero rows under owner-only RLS; set_default_customer_address requires auth.uid ownership.
+assertion: Owner create/edit/delete/set-default on /account/addresses against customer_addresses with phone ≥10 digits and a single default per user; another signed-in user (including an admin on /account/addresses) sees zero rows because the list is filtered to the caller's id plus owner-only RLS; set_default_customer_address requires auth.uid ownership.
 ```
 
 ```feature
@@ -163,7 +163,7 @@ id: wishlist
 status: tested
 code: supabase/migrations/20261224180000_wishlist_items.sql, app/account/wishlist/page.tsx, app/account/wishlist/actions.ts, components/storefront/wishlist-button.tsx, components/storefront/product-detail.tsx, app/shop/page.tsx, components/account/account-nav.tsx, lib/queries/account.ts, lib/validation.ts
 test: tests/features/wishlist.test.ts
-assertion: Owner can save and remove published products on /account/wishlist with heart toggles on PDP and shop cards; owner-only RLS; unpublished products excluded on read; wishlist never reserves stock.
+assertion: Owner can save and remove published products on /account/wishlist with heart toggles on PDP and shop cards; wishlist reads filter to the caller's id plus owner-only RLS; unpublished products excluded on read; wishlist never reserves stock.
 ```
 
 ```feature
@@ -171,7 +171,7 @@ id: return-requests
 status: tested
 code: supabase/migrations/20261224190000_return_requests.sql, lib/returns.ts, lib/validation.ts, lib/account.ts, lib/queries/account.ts, app/account/orders/actions.ts, app/account/orders/[id]/page.tsx, components/account/return-request-panel.tsx, app/admin/returns/page.tsx, app/admin/returns/actions.ts, app/admin/desk-chrome.tsx
 test: tests/features/return-requests.test.ts
-assertion: Owner can submit one open return request when is_order_return_eligible is true (paid + delivered within 7 days of shipments.updated_at, no open/approved/completed sibling on that order); intake reads get_own_order_return_window; admin approve/reject/complete on /admin/returns; complete calls mark_order_returned once; stock restore only via that RPC.
+assertion: Owner can submit one open return request when is_order_return_eligible is true (paid + delivered within 7 days of shipments.updated_at, no open/approved/completed sibling on that order); /account/orders/[id] lists return_requests filtered to the caller's id (admin account is own rows only; desk queue stays on /admin/returns); intake reads get_own_order_return_window; admin approve/reject/complete on /admin/returns; complete calls mark_order_returned once; stock restore only via that RPC.
 ```
 
 ```feature
@@ -195,7 +195,7 @@ id: reviews
 status: tested
 code: components/storefront/review-form.tsx, components/storefront/product-detail.tsx, app/products/[slug]/page.tsx, app/checkout/actions.ts, app/admin/reviews/page.tsx, app/admin/actions.ts, app/admin/desk.ts, lib/validation.ts, lib/catalog.ts, lib/reviews.ts, supabase/migrations/20261224200000_verified_buyer_reviews.sql
 test: tests/features/reviews.test.ts
-assertion: A review needs a rating from 1 to 5 and at least 20 characters, it opens only after a paid non-cancelled order for that formulation and only once, isVerifiedBuyerOrder and pickReviewOrderContext prefer paid non-cancelled orders for desk context, shortOrderId and status formatters handle blank and long ids, mapListReviewRow exposes verifiedBuyer for the PDP badge, desk delete requires a review id with confirm copy that names the product and reviewer, and the storefront average drops when a moderated rating row is removed.
+assertion: A review needs a rating from 1 to 5 and at least 20 characters, it opens only after the signed-in person's own paid non-cancelled order for that formulation and only once (admin PDP eligibility uses that admin's orders and review, not every customer's), isVerifiedBuyerOrder and pickReviewOrderContext prefer paid non-cancelled orders for desk context, shortOrderId and status formatters handle blank and long ids, mapListReviewRow exposes verifiedBuyer for the PDP badge, desk delete requires a review id with confirm copy that names the product and reviewer, and the storefront average drops when a moderated rating row is removed.
 ```
 
 ```feature

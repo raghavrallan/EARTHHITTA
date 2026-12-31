@@ -25,6 +25,21 @@ export const getAuthUser = cache(async (): Promise<User | null> => {
   return user;
 });
 
+/**
+ * Cookie-session user id used only to narrow own-data queries. Not an authz
+ * check: RLS and PostgREST JWT validation stay the gate. Guards and chrome
+ * still call getUser() via getAuthUser. getSession() reads the cookie locally
+ * and does not call /auth/v1/user, so Cache Components page segments that
+ * cannot share getAuthUser's React cache() do not pay a second getUser.
+ */
+export const getSessionUserId = cache(async (): Promise<string | null> => {
+  const supabase = await createClient();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  return session?.user?.id ?? null;
+});
+
 export const getProfile = cache(async (): Promise<Profile | null> => {
   const user = await getAuthUser();
   if (!user) {
@@ -46,17 +61,20 @@ export const getProfile = cache(async (): Promise<Profile | null> => {
 });
 
 /**
- * Own profile row via the cookie session + RLS. Does not call auth.getUser().
- * Use under an already-authenticated tree (proxy session gate and/or
- * SessionChrome) so page/layout segments do not pay a second getUser outside
- * the chrome React cache() scope under Cache Components.
+ * Own profile row via the cookie session + RLS, narrowed to the session user
+ * id. Does not call auth.getUser(). Returns null when there is no session id
+ * (no unfiltered query — admin RLS would otherwise return every profile).
  */
 export async function getOwnProfileFromSession(): Promise<Profile | null> {
+  const userId = await getSessionUserId();
+  if (!userId) {
+    return null;
+  }
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("profiles")
     .select("id, email, full_name, role")
-    .limit(1)
+    .eq("id", userId)
     .maybeSingle();
   if (error || !data) {
     return null;

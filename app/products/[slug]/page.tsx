@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { ProductDetail } from "@/components/storefront/product-detail";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
-import { getOwnProfileFromSession } from "@/lib/auth";
+import { getOwnProfileFromSession, getSessionUserId } from "@/lib/auth";
 import { getProductBySlug, listCompanionProducts } from "@/lib/queries/catalog";
 import { listWishlistProductIdsFromSession } from "@/lib/queries/account";
 import { getSeo } from "@/lib/queries/home";
@@ -39,16 +39,26 @@ export default function ProductPage({ params }: { params: Promise<{ slug: string
   );
 }
 
-/** Review eligibility via session RLS — no auth.getUser(). */
+/** Review eligibility via session id + RLS — no auth.getUser(). False when signed out. */
 async function loadCanReviewFromSession(productId: string): Promise<boolean> {
+  const userId = await getSessionUserId();
+  if (!userId) {
+    return false;
+  }
   const session = await createClient();
   const [ordersResult, mineResult] = await Promise.all([
     session
       .from("orders")
       .select("status, payment_status, order_items(product_id)")
+      .eq("user_id", userId)
       .eq("payment_status", "paid")
       .neq("status", "cancelled"),
-    session.from("product_reviews").select("id").eq("product_id", productId).limit(1).maybeSingle(),
+    session
+      .from("product_reviews")
+      .select("id")
+      .eq("product_id", productId)
+      .eq("user_id", userId)
+      .maybeSingle(),
   ]);
   const bought = (ordersResult.data ?? []).some((order) =>
     (order.order_items as { product_id: string }[]).some((item) => item.product_id === productId),

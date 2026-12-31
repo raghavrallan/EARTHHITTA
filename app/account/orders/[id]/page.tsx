@@ -37,7 +37,7 @@ export default function OrderPage({
   );
 }
 
-/** Layout already requireProfile()'d — avoid a second auth.getUser() in this segment. */
+/** Layout already verified the session; reads are narrowed to the caller's id. */
 async function Order({
   params,
   searchParams,

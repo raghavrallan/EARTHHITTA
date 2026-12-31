@@ -15,8 +15,9 @@ export default function AccountPage() {
 }
 
 /**
- * Layout already verified the session (proxy + session RLS profile). Avoid a second auth.getUser() here — under
+ * Layout already verified the session (proxy + session profile). Avoid a second auth.getUser() here — under
  * Cache Components, the page segment does not share React cache() with the layout.
+ * Order figures use the caller's orders only.
  */
 async function AccountHome() {
   const orders = await listAccountOrdersFromSession();

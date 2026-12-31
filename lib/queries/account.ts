@@ -4,6 +4,7 @@ import {
   type AccountOrderReturnWindow,
   type AccountShipmentTracking,
 } from "@/lib/account";
+import { getSessionUserId } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export { awaitingPayment, orderFigures };
@@ -171,22 +172,16 @@ export async function listAccountOrders(userId: string): Promise<AccountOrder[]>
 }
 
 /**
- * Owner orders via the cookie session only (RLS). No auth.getUser() — for page
- * segments under a layout that already called requireProfile(), so React cache()
- * scopes under Cache Components do not pay a second getUser.
+ * Owner orders via the cookie session, narrowed to the session user id.
+ * No auth.getUser() — Cache Components page segments do not share the chrome
+ * React cache() scope. Empty when signed out (no unfiltered admin-visible query).
  */
 export async function listAccountOrdersFromSession(): Promise<AccountOrder[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("orders")
-    .select(orderSelect)
-    .order("created_at", { ascending: false });
-  if (error) {
-    throw new Error(error.message);
+  const userId = await getSessionUserId();
+  if (!userId) {
+    return [];
   }
-  const rows = (data ?? []) as RawOrder[];
-  const shipments = await Promise.all(rows.map((row) => fetchOwnOrderShipment(supabase, row.id)));
-  return rows.map((row, index) => mapOrder(row, shipments[index] ?? null));
+  return listAccountOrders(userId);
 }
 
 export async function getAccountOrder(userId: string, orderId: string): Promise<AccountOrder | null> {
@@ -207,22 +202,13 @@ export async function getAccountOrder(userId: string, orderId: string): Promise<
   return mapOrder(data as RawOrder, shipment);
 }
 
-/** Single order via session RLS — no auth.getUser(). */
+/** Single own order via session id + RLS — no auth.getUser(). */
 export async function getAccountOrderFromSession(orderId: string): Promise<AccountOrder | null> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("orders")
-    .select(orderSelect)
-    .eq("id", orderId)
-    .maybeSingle();
-  if (error) {
-    throw new Error(error.message);
-  }
-  if (!data) {
+  const userId = await getSessionUserId();
+  if (!userId) {
     return null;
   }
-  const shipment = await fetchOwnOrderShipment(supabase, orderId);
-  return mapOrder(data as RawOrder, shipment);
+  return getAccountOrder(userId, orderId);
 }
 
 export interface AccountReview {
@@ -257,27 +243,13 @@ export async function listAccountReviews(userId: string): Promise<AccountReview[
   });
 }
 
-/** Own reviews via session RLS — no auth.getUser(). */
+/** Own reviews via session id + RLS — no auth.getUser(). */
 export async function listAccountReviewsFromSession(): Promise<AccountReview[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("product_reviews")
-    .select("id, rating, body, created_at, products(name, slug)")
-    .order("created_at", { ascending: false });
-  if (error) {
-    throw new Error(error.message);
+  const userId = await getSessionUserId();
+  if (!userId) {
+    return [];
   }
-  return (data ?? []).map((row) => {
-    const product = Array.isArray(row.products) ? row.products[0] : row.products;
-    return {
-      id: row.id,
-      rating: row.rating,
-      body: row.body,
-      createdAt: row.created_at,
-      productName: product?.name ?? "Formulation",
-      productSlug: product?.slug ?? null,
-    };
-  });
+  return listAccountReviews(userId);
 }
 
 export interface CustomerAddress {
@@ -344,20 +316,13 @@ export async function listCustomerAddresses(userId: string): Promise<CustomerAdd
   return ((data ?? []) as RawCustomerAddress[]).map(mapCustomerAddress);
 }
 
-/** Own addresses via session RLS — no auth.getUser(). */
+/** Own addresses via session id + RLS — no auth.getUser(). */
 export async function listCustomerAddressesFromSession(): Promise<CustomerAddress[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("customer_addresses")
-    .select(
-      "id, label, full_name, line1, city, region, postal_code, country, phone, is_default, created_at, updated_at",
-    )
-    .order("is_default", { ascending: false })
-    .order("created_at", { ascending: false });
-  if (error) {
-    throw new Error(error.message);
+  const userId = await getSessionUserId();
+  if (!userId) {
+    return [];
   }
-  return ((data ?? []) as RawCustomerAddress[]).map(mapCustomerAddress);
+  return listCustomerAddresses(userId);
 }
 
 export interface WishlistItem {
@@ -435,38 +400,13 @@ export async function listWishlistItems(userId: string): Promise<WishlistItem[]>
   return items;
 }
 
-/** Own wishlist via session RLS — no auth.getUser(). */
+/** Own wishlist via session id + RLS — no auth.getUser(). */
 export async function listWishlistItemsFromSession(): Promise<WishlistItem[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("wishlist_items")
-    .select(
-      "id, product_id, created_at, products(id, name, slug, price_cents, image_url, image_alt, stock, published)",
-    )
-    .order("created_at", { ascending: false });
-  if (error) {
-    throw new Error(error.message);
+  const userId = await getSessionUserId();
+  if (!userId) {
+    return [];
   }
-
-  const items: WishlistItem[] = [];
-  for (const row of (data ?? []) as RawWishlistItem[]) {
-    const product = firstWishlistProduct(row.products);
-    if (!product || !product.published) {
-      continue;
-    }
-    items.push({
-      id: row.id,
-      productId: row.product_id,
-      createdAt: row.created_at,
-      name: product.name,
-      slug: product.slug,
-      priceCents: product.price_cents,
-      image: product.image_url,
-      imageAlt: product.image_alt,
-      stock: product.stock,
-    });
-  }
-  return items;
+  return listWishlistItems(userId);
 }
 
 /**
@@ -492,18 +432,10 @@ export async function listWishlistProductIds(userId: string | null | undefined):
   }
 }
 
-/** Wishlist product ids via session RLS — no auth.getUser(). Empty when signed out. */
+/** Wishlist product ids via session id + RLS — no auth.getUser(). Empty when signed out. */
 export async function listWishlistProductIdsFromSession(): Promise<Set<string>> {
-  try {
-    const supabase = await createClient();
-    const { data, error } = await supabase.from("wishlist_items").select("product_id");
-    if (error) {
-      return new Set();
-    }
-    return new Set(((data ?? []) as { product_id: string }[]).map((row) => row.product_id));
-  } catch {
-    return new Set();
-  }
+  const userId = await getSessionUserId();
+  return listWishlistProductIds(userId);
 }
 
 export interface AccountReturnRequest {
@@ -559,20 +491,15 @@ export async function listAccountReturnRequestsForOrder(
   return ((data ?? []) as RawReturnRequest[]).map(mapReturnRequest);
 }
 
-/** Own return requests for one order via session RLS — no auth.getUser(). */
+/** Own return requests for one order via session id + RLS — no auth.getUser(). */
 export async function listAccountReturnRequestsFromSession(
   orderId: string,
 ): Promise<AccountReturnRequest[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("return_requests")
-    .select("id, order_id, reason, status, admin_note, created_at, updated_at, resolved_at")
-    .eq("order_id", orderId)
-    .order("created_at", { ascending: false });
-  if (error) {
-    throw new Error(error.message);
+  const userId = await getSessionUserId();
+  if (!userId) {
+    return [];
   }
-  return ((data ?? []) as RawReturnRequest[]).map(mapReturnRequest);
+  return listAccountReturnRequestsForOrder(userId, orderId);
 }
 
 /**
