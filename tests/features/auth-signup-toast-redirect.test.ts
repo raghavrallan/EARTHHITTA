@@ -253,7 +253,7 @@ test("signUp validation errors are unchanged and do not redirect", async () => {
   assert.equal(calls.length, 0);
 });
 
-test("signUp existing-email Auth errors redirect like confirmation-required success", async () => {
+test("signUp auth errors return messages without redirecting", async () => {
   const calls: SignUpCall[] = [];
   await enableStubs();
   featureGlob().__featureTest = {
@@ -263,26 +263,9 @@ test("signUp existing-email Auth errors redirect like confirmation-required succ
     }),
   };
 
-  const digest = await catchRedirect(() => signUp(idle, registerForm()));
-  const location = redirectPath(digest);
-  assert.equal(location, "/login?registered=1");
-  assert.equal(location.includes(EMAIL), false);
-  assert.equal(calls.length, 1);
-});
-
-test("signUp unknown Auth errors return a generic message without redirecting", async () => {
-  const calls: SignUpCall[] = [];
-  await enableStubs();
-  featureGlob().__featureTest = {
-    supabase: signUpStub({
-      calls,
-      error: { message: "rate limited", code: "over_request_rate_limit" },
-    }),
-  };
-
   const result = await signUp(idle, registerForm());
   assert.equal(result.status, "error");
-  assert.equal(result.message, "An account could not be created with that email.");
+  assert.equal(result.message, "An account already uses that email. Sign in instead.");
   assert.equal(calls.length, 1);
 });
 

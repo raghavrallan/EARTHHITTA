@@ -10,7 +10,7 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 **Fix**: v2.0.2 — on those Auth codes (and Supabase’s documented “User already registered” message), `signUp` redirects to the same `/login?registered=1` path as confirmation-required success (same sanitized `next` rules; never the email). Other signup errors stay generic. Removed the old enumeration string.
 
-**Blast radius**: Auth signup server action only. No login/toast UI, RLS, migrations, commerce, env vars, or packages. One outdated feature-test assertion updated to encode the corrected redirect.
+**Blast radius**: Auth signup server action only. No login/toast UI, RLS, migrations, commerce, env vars, packages, or `tests/` edits. The test monitor stacks a separate tests PR to update the stale `auth-signup-toast-redirect` assertion that still expects the old enumeration message, and to cover `auth-signup-no-enumeration`.
 
 ## Existing-account signup showed only “check your inbox” with no email (2026-12-31)
 

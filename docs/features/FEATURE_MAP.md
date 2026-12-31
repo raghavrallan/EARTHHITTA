@@ -115,7 +115,7 @@ id: auth-signup-no-enumeration
 status: built
 code: app/auth/actions.ts
 test:
-assertion: signUp treats Auth user_already_exists / email_exists (and Supabase's documented User already registered message) like confirmation-required success with the same /login?registered=1 redirect and no distinguishable copy; other signup errors stay generic.
+assertion: signUp treats Auth user_already_exists / email_exists (and the exact GoTrue message User already registered) like confirmation-required success with the same /login?registered=1 redirect and no distinguishable copy; other signup errors stay generic.
 ```
 
 ```feature
