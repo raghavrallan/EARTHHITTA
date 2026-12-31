@@ -4,6 +4,14 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Cross-region Vercel ↔ Supabase latency (iad1 vs ap-south-1) (2026-12-31)
+
+**Fixed**: Vercel serverless functions ran in **iad1** (US East) while hosted Supabase is **ap-south-1** (Mumbai). Each Supabase REST/Auth round trip cost ~0.8 s of network latency (example: `/auth/v1/user` ~818 ms from iad vs ~9 ms from bom; Supabase REST edge median ~0.8 s vs DB 3–46 ms). Pages that make 3–6 sequential Supabase calls saw multi-second function medians (`/cart` ~3041 ms, `/shop` ~2141 ms, product ~2257 ms).
+
+**Fix**: v2.0.3 PR1 — `vercel.json` `"regions": ["bom1"]` pins functions to Mumbai next to Supabase. Hobby allows one region. Feature test `tests/features/vercel-region.test.ts` asserts `regions` deep-equals `["bom1"]`. No app/`lib`/`components` code, env, or migrations. Schedules remain Supabase pg_cron → HTTPS `/api/ops/jobs` and `/api/ops/email` (region-agnostic); Razorpay webhook stays HTTPS.
+
+**Blast radius**: All server functions move region on redeploy. Rollback: remove/revert `regions` and redeploy. Before/after timings measured by devops on preview and prod after deploy.
+
 ## Signup revealed whether an email already had an account (2026-12-31)
 
 **Fixed**: Auditor finding (minor): `signUp` returned “An account already uses that email…” when Supabase Auth reported `user_already_exists` / `email_exists`, which let an attacker learn whether an address was registered.
