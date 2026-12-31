@@ -2,6 +2,10 @@ import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Manrope, Playfair_Display } from "next/font/google";
+import {
+  MATERIAL_SYMBOLS_STYLESHEET_HREF,
+  MaterialSymbolsLink,
+} from "@/components/storefront/material-symbols-link";
 import { allowsSearchIndexing, noindexRobots, siteOrigin } from "@/lib/seo";
 import "./globals.css";
 
@@ -41,12 +45,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        {/* Icon font is not available through next/font without dropping the symbol glyphs. */}
+        {/* Material Symbols is not in next/font/google; load non-blocking via client media swap. */}
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0..1,0&display=swap"
-        />
+        <MaterialSymbolsLink />
+        <noscript>
+          {/* eslint-disable-next-line @next/next/no-page-custom-font */}
+          <link rel="stylesheet" href={MATERIAL_SYMBOLS_STYLESHEET_HREF} />
+        </noscript>
       </head>
       <body className="min-h-full bg-surface font-body text-on-surface">
         {children}

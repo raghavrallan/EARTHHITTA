@@ -159,6 +159,17 @@ input[type="number"]::-webkit-inner-spin-button {
   user-select: none;
 }
 
+/* Hide ligature names until the non-blocking icon face is active (see MaterialSymbolsLink). */
+html:not([data-icons-ready="true"]) .material-symbols-outlined {
+  visibility: hidden;
+}
+
+@media (scripting: none) {
+  .material-symbols-outlined {
+    visibility: visible;
+  }
+}
+
 section[id] {
   scroll-margin-top: 8rem;
 }
