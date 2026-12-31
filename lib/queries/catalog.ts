@@ -4,8 +4,6 @@ import {
   CACHE_TAG_CATEGORIES,
   CACHE_TAG_JOURNAL,
   CACHE_TAG_PRODUCTS,
-  productCacheTag,
-  reviewsCacheTag,
 } from "@/lib/cache/public-catalog-tags";
 import { CACHED_STOCK_PLACEHOLDER } from "@/lib/queries/live-stock";
 import { createPublicClient } from "@/lib/supabase/public";
@@ -209,7 +207,7 @@ function missingPdpColumns(message: string): boolean {
 export async function getProductBySlug(slug: string) {
   "use cache";
   cacheLife("hours");
-  cacheTag(CACHE_TAG_PRODUCTS, productCacheTag(slug));
+  cacheTag(CACHE_TAG_PRODUCTS);
 
   const supabase = createPublicClient();
   const first = await supabase
@@ -389,7 +387,7 @@ export async function listCompanionProducts(current: {
 export async function listProductReviews(productId: string, limit = 20) {
   "use cache";
   cacheLife("hours");
-  cacheTag(reviewsCacheTag(productId), CACHE_TAG_PRODUCTS);
+  cacheTag(CACHE_TAG_PRODUCTS);
 
   const supabase = createPublicClient();
   const { data, error } = await supabase.rpc("list_reviews", {

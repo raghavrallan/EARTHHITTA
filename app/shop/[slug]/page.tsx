@@ -98,7 +98,7 @@ async function Collection({ params }: { params: Promise<{ slug: string }> }) {
               </h2>
               <p className="font-body text-body text-primary">{formatMoney(product.priceCents)}</p>
               <p className="font-body text-xs text-on-surface-variant">
-                {product.stock <= 0 ? "Out of stock" : `${product.stock} in this batch`}
+                {product.stock} in this batch
               </p>
               <AddButton productId={product.id} productName={product.name} stock={product.stock} />
             </div>

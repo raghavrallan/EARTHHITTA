@@ -24,22 +24,4 @@ export type PublicCatalogTag =
   | typeof CACHE_TAG_CATEGORIES
   | typeof CACHE_TAG_HOME
   | typeof CACHE_TAG_JOURNAL
-  | typeof CACHE_TAG_SEO
-  | `product:${string}`
-  | `reviews:${string}`
-  | `journal:${string}`;
-
-/** One product page (slug). */
-export function productCacheTag(slug: string): PublicCatalogTag {
-  return `product:${slug}`;
-}
-
-/** Approved review rows / aggregates for one product id. */
-export function reviewsCacheTag(productId: string): PublicCatalogTag {
-  return `reviews:${productId}`;
-}
-
-/** One journal post (slug). */
-export function journalPostCacheTag(slug: string): PublicCatalogTag {
-  return `journal:${slug}`;
-}
+  | typeof CACHE_TAG_SEO;

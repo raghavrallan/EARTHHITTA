@@ -4,6 +4,11 @@
  * the cookie session client, and must import createPublicClient when it talks
  * to Supabase. Stock-only / pure helpers may use cache without Supabase.
  *
+ * Limit: this check is file-level and heuristic. It only inspects imports in
+ * files that contain the `"use cache"` string. A cached function that calls a
+ * helper in another module which uses the session `createClient()` will pass.
+ * Next.js `cookies()`-inside-`"use cache"` errors cover most of that gap.
+ *
  * Does not edit tests/. Exit 1 on violation.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";

@@ -19,9 +19,6 @@ export {
   CACHE_TAG_HOME,
   CACHE_TAG_JOURNAL,
   CACHE_TAG_SEO,
-  productCacheTag,
-  reviewsCacheTag,
-  journalPostCacheTag,
 } from "@/lib/cache/public-catalog-tags";
 
 /** Immediate expire — Server Actions only. */
