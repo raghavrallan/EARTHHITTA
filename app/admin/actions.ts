@@ -2,6 +2,15 @@
 
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import {
+  CACHE_TAG_CATEGORIES,
+  CACHE_TAG_HOME,
+  CACHE_TAG_JOURNAL,
+  CACHE_TAG_PRODUCTS,
+  CACHE_TAG_SEO,
+  updatePublicCatalogTags,
+  type PublicCatalogTag,
+} from "@/lib/cache/public-catalog";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import {
@@ -393,6 +402,7 @@ export async function saveProduct(formData: FormData): Promise<void> {
   const jar = await cookies();
   jar.delete(PRODUCT_DRAFT_COOKIE);
   revalidatePath("/", "layout");
+  invalidateProductCatalog([CACHE_TAG_PRODUCTS, CACHE_TAG_HOME, CACHE_TAG_CATEGORIES]);
   notice(back, "Formulation saved.");
 }
 
@@ -409,12 +419,14 @@ export async function deleteProduct(formData: FormData): Promise<void> {
       notice(back, "This formulation is on an order and could not be archived.");
     }
     revalidatePath("/", "layout");
+    invalidateProductCatalog();
     notice(back, "This formulation is on an order, so it was archived instead of deleted.");
   }
   if (removal === "failed") {
     notice(back, "The formulation could not be deleted.");
   }
   revalidatePath("/", "layout");
+  invalidateProductCatalog();
   notice(back, "Formulation deleted.");
 }
 
@@ -432,6 +444,7 @@ export async function setProductListed(formData: FormData): Promise<void> {
     notice(back, "The formulation could not be updated.");
   }
   revalidatePath("/", "layout");
+  invalidateProductCatalog();
   notice(back, published ? "Formulation is on the shop again." : "Formulation archived. It is hidden from the shop.");
 }
 
@@ -439,6 +452,11 @@ function revalidateBulkCatalogPaths(): void {
   revalidatePath("/admin/products");
   revalidatePath("/shop");
   revalidatePath("/", "layout");
+  updatePublicCatalogTags(CACHE_TAG_PRODUCTS, CACHE_TAG_HOME);
+}
+
+function invalidateProductCatalog(tags: PublicCatalogTag[] = [CACHE_TAG_PRODUCTS, CACHE_TAG_HOME]): void {
+  updatePublicCatalogTags(...tags);
 }
 
 /** Bulk publish selected formulations (selected ids only). */
@@ -650,6 +668,7 @@ export async function saveJournal(formData: FormData): Promise<void> {
   const jar = await cookies();
   jar.delete(JOURNAL_DRAFT_COOKIE);
   revalidatePath("/", "layout");
+  updatePublicCatalogTags(CACHE_TAG_JOURNAL, CACHE_TAG_HOME);
   notice("/admin/journal", "Essay saved.");
 }
 
@@ -688,6 +707,7 @@ export async function saveCollection(formData: FormData): Promise<void> {
     notice("/admin/collections", "The collection could not be saved.");
   }
   revalidatePath("/", "layout");
+  updatePublicCatalogTags(CACHE_TAG_CATEGORIES, CACHE_TAG_HOME, CACHE_TAG_PRODUCTS);
   notice("/admin/collections", "Collection saved.");
 }
 
@@ -742,6 +762,7 @@ export async function saveSeo(formData: FormData): Promise<void> {
   }
 
   revalidatePath("/", "layout");
+  updatePublicCatalogTags(CACHE_TAG_SEO);
   notice("/admin/seo", "Search entry saved.");
 }
 
@@ -760,6 +781,7 @@ export async function deleteSeo(formData: FormData): Promise<void> {
     notice("/admin/seo", "That search entry was not found.", { edit: path });
   }
   revalidatePath("/", "layout");
+  updatePublicCatalogTags(CACHE_TAG_SEO);
   notice("/admin/seo", "Search entry deleted.");
 }
 
@@ -828,6 +850,7 @@ export async function saveSettings(formData: FormData): Promise<void> {
   }
   revalidatePath("/", "layout");
   revalidatePath("/admin/settings");
+  updatePublicCatalogTags(CACHE_TAG_HOME);
   notice("/admin/settings", "Settings saved.");
 }
 
@@ -907,6 +930,7 @@ export async function deleteReviewAction(formData: FormData): Promise<void> {
     notice("/admin/reviews", "The review could not be removed.");
   }
   revalidatePath("/", "layout");
+  updatePublicCatalogTags(CACHE_TAG_PRODUCTS, CACHE_TAG_HOME);
   notice("/admin/reviews", "Review removed.");
 }
 

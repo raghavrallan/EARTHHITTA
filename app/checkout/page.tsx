@@ -17,6 +17,7 @@ import { formatMoney } from "@/lib/money";
 import { checkoutChargesCard } from "@/lib/payments/checkout";
 import { listCustomerAddresses, type CustomerAddress } from "@/lib/queries/account";
 import { getCart, getShippingRule, type CartLine } from "@/lib/queries/commerce";
+import { deferPublicCacheToRequest } from "@/lib/cache/defer-public-read";
 import { getSeo } from "@/lib/queries/home";
 import { privatePageMetadata } from "@/lib/seo";
 
@@ -30,6 +31,7 @@ async function loadSavedAddresses(userId: string): Promise<CustomerAddress[]> {
 }
 
 export async function generateMetadata(): Promise<Metadata> {
+  await deferPublicCacheToRequest();
   const seo = await getSeo("/checkout");
   return privatePageMetadata({
     path: "/checkout",

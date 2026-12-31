@@ -180,6 +180,11 @@ async function quoteCart(
   };
 }
 
+/**
+ * Public shipping thresholds for bag chrome.
+ * Kept uncached (same module as session cart). Checkout totals still come from
+ * live `quote_amounts` / `place_order` — never treat this as money authority.
+ */
 export async function getShippingRule(): Promise<ShippingRule> {
   const supabase = createPublicClient();
   const { data, error } = await supabase

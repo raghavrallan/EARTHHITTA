@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { withQuery } from "@/app/admin/desk";
 import { requireAdmin } from "@/lib/auth";
+import { CACHE_TAG_HOME, updatePublicCatalogTags } from "@/lib/cache/public-catalog";
 import {
   botanicalWritePayload,
   craftStepWritePayload,
@@ -42,6 +43,7 @@ function revalidateHomeContent(): void {
   revalidatePath("/pages/privacy");
   revalidatePath("/pages/terms");
   revalidatePath("/admin/content");
+  updatePublicCatalogTags(CACHE_TAG_HOME);
 }
 
 function revalidateEditorialSlug(slug: string, previousSlug?: string): void {

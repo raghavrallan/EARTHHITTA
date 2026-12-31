@@ -5,13 +5,14 @@ import { ProductDetail } from "@/components/storefront/product-detail";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { getOwnProfileFromSession, getSessionUserId } from "@/lib/auth";
-import { getProductBySlug, listCompanionProducts } from "@/lib/queries/catalog";
+import { deferPublicCacheToRequest } from "@/lib/cache/defer-public-read";
+import { getProductBySlug, listCompanionProducts, listProductReviews } from "@/lib/queries/catalog";
 import { listWishlistProductIdsFromSession } from "@/lib/queries/account";
 import { getSeo } from "@/lib/queries/home";
+import { withLiveProductStock, withLiveStock } from "@/lib/queries/live-stock";
 import { getFormulationNotes } from "@/lib/queries/product-page";
 import { mapListReviewRow } from "@/lib/reviews";
 import { productJsonLd, publicPageMetadata, serializeJsonLd } from "@/lib/seo";
-import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
 import { reviewAllowed } from "@/lib/validation";
 
@@ -20,6 +21,7 @@ export async function generateMetadata({
 }: {
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
+  await deferPublicCacheToRequest();
   const { slug } = await params;
   const path = `/products/${slug}`;
   const [product, seo] = await Promise.all([getProductBySlug(slug), getSeo(path)]);
@@ -67,28 +69,25 @@ async function loadCanReviewFromSession(productId: string): Promise<boolean> {
 }
 
 async function Product({ params }: { params: Promise<{ slug: string }> }) {
+  await deferPublicCacheToRequest();
   const { slug } = await params;
   const product = await getProductBySlug(slug);
   if (!product) {
     notFound();
   }
 
-  const supabase = createPublicClient();
-  const [reviewResponse, notes, companions] = await Promise.all([
-    supabase.rpc("list_reviews", {
-      p_product: product.id,
-      p_limit: 20,
-    }),
-    getFormulationNotes(`${product.name}\n${product.latin}\n${product.summary}\n${product.description}`),
+  const [reviewRows, notes, companionsCached] = await Promise.all([
+    listProductReviews(product.id, 20),
+    getFormulationNotes(
+      `${product.name}\n${product.latin}\n${product.summary}\n${product.description}`,
+    ),
     listCompanionProducts({
       id: product.id,
       ritual: product.ritual,
       collectionId: product.collectionId,
     }),
   ]);
-  if (reviewResponse.error) {
-    throw new Error(reviewResponse.error.message);
-  }
+
   type ListReviewRow = {
     id: string;
     reviewer?: string | null;
@@ -97,8 +96,13 @@ async function Product({ params }: { params: Promise<{ slug: string }> }) {
     body: string;
     verified_buyer?: boolean | null;
   };
-  const reviews = ((reviewResponse.data ?? []) as ListReviewRow[]).map((row) => mapListReviewRow(row));
-  const jsonLd = productJsonLd(product);
+  const reviews = (reviewRows as ListReviewRow[]).map((row) => mapListReviewRow(row));
+  // Live shelf units for PDP + companions (uncached). Cached product.stock is a placeholder.
+  const [liveProduct, companions] = await Promise.all([
+    withLiveProductStock(product),
+    withLiveStock(companionsCached),
+  ]);
+  const jsonLd = productJsonLd(liveProduct);
 
   return (
     <StoreFrame>
@@ -108,7 +112,7 @@ async function Product({ params }: { params: Promise<{ slug: string }> }) {
       />
       <Suspense fallback={null}>
         <ProductSessionDetail
-          product={product}
+          product={liveProduct}
           reviews={reviews}
           companions={companions}
           notes={notes}
@@ -124,7 +128,7 @@ async function ProductSessionDetail({
   companions,
   notes,
 }: {
-  product: NonNullable<Awaited<ReturnType<typeof getProductBySlug>>>;
+  product: NonNullable<Awaited<ReturnType<typeof getProductBySlug>>> & { stock: number };
   reviews: ReturnType<typeof mapListReviewRow>[];
   companions: Awaited<ReturnType<typeof listCompanionProducts>>;
   notes: Awaited<ReturnType<typeof getFormulationNotes>>;

@@ -163,7 +163,9 @@ export function CollectionView({ collection, copy, products, faqEntries }: Colle
                       <span className="font-body text-title font-bold text-primary">
                         {formatMoney(product.priceCents)}
                       </span>
-                      <p className="font-body text-xs text-on-surface-variant">{product.stock} in this batch</p>
+                      <p className="font-body text-xs text-on-surface-variant">
+                        {product.stock} in this batch
+                      </p>
                     </div>
                     <AddButton
                       productId={product.id}
