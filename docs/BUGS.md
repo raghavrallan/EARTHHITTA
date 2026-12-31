@@ -4,17 +4,27 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
-## Material Symbols error is not latched; load/error still duplicated on the link (2026-12-31)
+## Material Symbols real error cleared by a later load (2026-12-31)
 
-**Open**: Head `a9cb1a8` on `dev/v203-pr4-icon-font` recovers a late `load` after the ~3s failsafe and shows `.icon-only` `aria-label` text when `data-icons-failed` is set. Two settled #182 contracts are still missing. (1) A real stylesheet `error` only calls `markIconsFailed()` with no latch, while `activate()` early-returns only when `data-icons-ready` is set — so a later `load` would clear failed and reveal glyphs. Settled rule: only a real `error` keeps icons hidden for good. (2) `MaterialSymbolsLink` still sets React `onLoad` / `onError` props and also `addEventListener("load"|"error")`, so load and error are not handled in one place. Feature test: `tests/features/material-symbols-nonblocking.test.ts` (failing cases kept).
+**Fixed**: After soft-fail work, `activate()` early-returned only when `data-icons-ready` was set. A stylesheet `error` set `data-icons-failed`, but a later `load` (retry, flaky network, or a synthetic load) still cleared failed and revealed glyphs.
 
-**Blast radius**: Root icon font loader when the Google stylesheet errors or when both event paths fire for one load.
+**Fix**: `MaterialSymbolsLink` uses an explicit phase (`pending` | `ready` | `timed-out` | `error`). A real `error` latches `error` / `errorLocked` permanently and ignores later load. Only `timed-out` (the ~3 s failsafe with no load yet) may recover on a late load. Commit `1a36038` (`1a36038c5b54976fcbbed2f44abf6f50bedf06b2`) on `dev/v203-pr4-icon-font`.
+
+**Blast radius**: Storefront/desk Material Symbols reveal path only. No migrations, RLS, or `tests/` edits (coverage on stacked tests PR #183).
+
+## Material Symbols duplicated React and native load/error handlers (2026-12-31)
+
+**Fixed**: `MaterialSymbolsLink` attached both React `onLoad`/`onError` props and native `addEventListener("load"|"error")` in the mount effect, so load/error could run twice through parallel paths.
+
+**Fix**: Remove the React props. Exactly one load handler and one error handler — native listeners in `useLayoutEffect`, plus activate when `link.sheet` (or `media === "all"`) already succeeded before mount, and a best-effort already-failed resource check before starting the failsafe. No inline `onload=""`. Commit `1a36038` (`1a36038c5b54976fcbbed2f44abf6f50bedf06b2`) on `dev/v203-pr4-icon-font`.
+
+**Blast radius**: `components/storefront/material-symbols-link.tsx` only. No migrations, RLS, or `tests/` edits.
 
 ## Material Symbols stylesheet blocked first paint (2026-12-31)
 
 **Fixed**: Root `app/layout.tsx` put a Google Fonts Material Symbols `<link rel="stylesheet">` in `<head>` with no `media` trick, so every page waited on that CSS before first paint. Ligature icon names could also flash under `font-display: swap`.
 
-**Fix**: v2.0.3 item 4 (font half) — `components/storefront/material-symbols-link.tsx` loads the sheet as `media="print"`, swaps to `media="all"` on load (shared `activate`/`fail` via ref; no inline `onload` string). URL uses `display=block`. Icons stay `visibility: hidden` until `html[data-icons-ready="true"]` (or `@media (scripting: none)` / `<noscript>` stylesheet). Soft fail (`error` or ~3 s with no load) sets `html[data-icons-failed="true"]` and keeps glyphs hidden; `.icon-only` controls show `attr(aria-label)` as visible text. A late successful `load` after the soft timeout clears failed and reveals glyphs. Material Symbols is not in `next/font/google` here; index migration (item 4b) is a separate held PR.
+**Fix**: v2.0.3 item 4 (font half) — `components/storefront/material-symbols-link.tsx` loads the sheet as `media="print"`, swaps to `media="all"` on load via native effect listeners only (no React `onLoad`/`onError`, no inline `onload` string). URL uses `display=block`. Icons stay `visibility: hidden` until `html[data-icons-ready="true"]` (or `@media (scripting: none)` / `<noscript>` stylesheet). Soft fail (~3 s timed-out) sets `html[data-icons-failed="true"]` and keeps glyphs hidden; `.icon-only` controls show `attr(aria-label)` as visible text; a late load recovers from timed-out. A real `error` latches permanently. Material Symbols is not in `next/font/google` here; index migration (item 4b) is a separate held PR.
 
 **Blast radius**: Every page `<head>` / storefront + desk icon glyphs and icon-only control hit targets / fail-state labels. No migrations, RLS, or `tests/` edits.
 

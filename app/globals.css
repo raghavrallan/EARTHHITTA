@@ -168,25 +168,47 @@ html:not([data-icons-ready="true"]) .material-symbols-outlined {
   visibility: hidden;
 }
 
+html[data-icons-failed="true"] .icon-only {
+  overflow: hidden;
+}
+
 html[data-icons-failed="true"] .icon-only .material-symbols-outlined {
   display: none;
 }
 
 html[data-icons-failed="true"] .icon-only::after {
   content: attr(aria-label);
-  display: -webkit-box;
-  max-width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 0.1rem;
   overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  padding-inline: 0.125rem;
+  overflow-wrap: anywhere;
   font-family: var(--font-manrope), ui-sans-serif, sans-serif;
   font-size: 0.5625rem;
   font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: 0.04em;
+  line-height: 1.05;
+  letter-spacing: 0.01em;
   text-align: center;
   text-transform: uppercase;
+  white-space: normal;
+}
+
+/* Nav drawer / roomier surfaces: grow the hit area so long labels stay readable. */
+html[data-icons-failed="true"] aside .icon-only {
+  width: max-content !important;
+  max-width: 9rem;
+  min-width: 2.25rem;
+  padding-inline: 0.5rem;
+}
+
+@media (max-width: 40rem) {
+  html[data-icons-failed="true"] .icon-only::after {
+    font-size: 0.5rem;
+  }
 }
 
 @media (scripting: none) {
