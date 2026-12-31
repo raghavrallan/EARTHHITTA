@@ -1,3 +1,42 @@
+/**
+ * Feature-test stub for @/lib/auth.
+ * Mirrors the exports pages/actions import after the v2.0.3 request-dedupe work.
+ * getAuthUser falls through to the supabase stub's auth.getUser when no profile
+ * is set, so commerce getCart / getCartCount keep working under stubs.
+ */
+
+export async function getAuthUser() {
+  const profile = globalThis.__featureTest?.profile;
+  if (profile) {
+    return {
+      id: profile.id,
+      email: profile.email ?? `${profile.id}@example.com`,
+    };
+  }
+  const client = globalThis.__featureTest?.supabase;
+  if (client?.auth?.getUser) {
+    const { data } = await client.auth.getUser();
+    return data?.user ?? null;
+  }
+  return null;
+}
+
+export async function getProfile() {
+  const profile = globalThis.__featureTest?.profile;
+  if (profile) {
+    return profile;
+  }
+  return null;
+}
+
+export async function getOwnProfileFromSession() {
+  const profile = globalThis.__featureTest?.profile;
+  if (profile) {
+    return profile;
+  }
+  return null;
+}
+
 export async function requireProfile() {
   const profile = globalThis.__featureTest?.profile;
   if (!profile) {

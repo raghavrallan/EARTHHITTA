@@ -8290,6 +8290,242 @@ try {
     }
   }
 
+  // v2.0.3 #176 follow-up (test monitor): profiles / orders / product_reviews SELECT
+  // policies include `or is_admin()`, so an admin JWT without an app-level user-id
+  // filter sees other customers' account rows. Document that leak, then prove the
+  // own-id filter returns only the admin's rows (the *FromSession helpers must keep
+  // that filter — cookie getSession() id, never service role).
+  {
+    const deskAdminId = created[1];
+    const customerId = created[0];
+
+    // --- Documented: unfiltered admin RLS also returns the customer's rows -----
+    const { data: unfilteredProfiles, error: unfilteredProfilesError } = await other
+      .from("profiles")
+      .select("id, role");
+    assert(!unfilteredProfilesError, unfilteredProfilesError?.message ?? "Admin could not select profiles.");
+    assert(
+      (unfilteredProfiles ?? []).some((row) => row.id === customerId),
+      "Documented assertion: without a user-id filter, admin RLS returns the customer's profile too.",
+    );
+    assert(
+      (unfilteredProfiles ?? []).some((row) => row.id === deskAdminId),
+      "Admin should still see their own profile under RLS.",
+    );
+
+    const { data: unfilteredOrders, error: unfilteredOrdersError } = await other
+      .from("orders")
+      .select("id, user_id");
+    assert(!unfilteredOrdersError, unfilteredOrdersError?.message ?? "Admin could not select orders.");
+    assert(
+      (unfilteredOrders ?? []).some((row) => row.user_id === customerId),
+      "Documented assertion: without a user-id filter, admin RLS returns the customer's orders too.",
+    );
+
+    // Seed the admin's own paid order + review so filtered selects have a positive case.
+    const { data: adminCartRow, error: adminCartError } = await other
+      .from("carts")
+      .select("id")
+      .eq("user_id", deskAdminId)
+      .maybeSingle();
+    assert(!adminCartError && adminCartRow?.id, adminCartError?.message ?? "Desk admin cart missing.");
+    await other.from("cart_items").delete().eq("cart_id", adminCartRow.id);
+    const adminBagLine = await other.from("cart_items").insert({
+      cart_id: adminCartRow.id,
+      product_id: productId,
+      quantity: 1,
+    });
+    assert(!adminBagLine.error, adminBagLine.error?.message ?? "Could not fill the desk admin bag.");
+    await admin.from("order_attempts").delete().eq("user_id", deskAdminId);
+    const { data: adminOwnOrderId, error: adminOwnOrderError } = await other.rpc("place_order", {
+      ...address,
+      p_phone: "9000000099",
+      p_idempotency_key: `admin-own-account-${stamp}`,
+    });
+    assert(
+      !adminOwnOrderError && adminOwnOrderId,
+      adminOwnOrderError?.message ?? "Desk admin could not place their own account order.",
+    );
+    const { error: adminPayError } = await admin
+      .from("orders")
+      .update({ payment_status: "paid" })
+      .eq("id", adminOwnOrderId);
+    assert(!adminPayError, adminPayError?.message ?? "Could not mark the desk admin order paid.");
+
+    const { data: adminReviewId, error: adminReviewError } = await other.rpc("submit_review", {
+      p_product: productId,
+      p_rating: 5,
+      p_body: "Desk admin own-account review for FromSession filter coverage.",
+      p_location: "Kochi",
+    });
+    assert(
+      !adminReviewError && adminReviewId,
+      adminReviewError?.message ?? "Desk admin could not submit their own review.",
+    );
+
+    // Customer already has packOrderId; ensure a customer review exists for the leak doc.
+    // (May already exist from earlier review fixtures — insert via service if missing.)
+    const { data: customerReviewExisting } = await admin
+      .from("product_reviews")
+      .select("id")
+      .eq("user_id", customerId)
+      .eq("product_id", productId)
+      .maybeSingle();
+    if (!customerReviewExisting?.id) {
+      const { error: customerReviewSeedError } = await admin.from("product_reviews").insert({
+        product_id: productId,
+        user_id: customerId,
+        rating: 4,
+        body: "Customer review seeded for admin own-id filter documentation.",
+        location: "Kochi",
+      });
+      assert(
+        !customerReviewSeedError,
+        customerReviewSeedError?.message ?? "Could not seed a customer review for the leak doc.",
+      );
+    }
+
+    const { data: unfilteredReviews, error: unfilteredReviewsError } = await other
+      .from("product_reviews")
+      .select("id, user_id");
+    assert(!unfilteredReviewsError, unfilteredReviewsError?.message ?? "Admin could not select reviews.");
+    assert(
+      (unfilteredReviews ?? []).some((row) => row.user_id === customerId),
+      "Documented assertion: without a user-id filter, admin RLS returns the customer's reviews too.",
+    );
+
+    // --- Own-id filter (what *FromSession helpers must keep) ------------------
+    const { data: ownProfileRows, error: ownProfileError } = await other
+      .from("profiles")
+      .select("id, role")
+      .eq("id", deskAdminId);
+    assert(!ownProfileError, ownProfileError?.message ?? "Admin own-id profile select failed.");
+    assert(
+      (ownProfileRows ?? []).length === 1 && ownProfileRows[0].id === deskAdminId,
+      "Admin own-id profile filter must return exactly the admin row.",
+    );
+    assert(
+      !(ownProfileRows ?? []).some((row) => row.id === customerId),
+      "Admin own-id profile filter must not return the customer.",
+    );
+
+    const { data: ownOrderRows, error: ownOrderError } = await other
+      .from("orders")
+      .select("id, user_id")
+      .eq("user_id", deskAdminId);
+    assert(!ownOrderError, ownOrderError?.message ?? "Admin own-id order select failed.");
+    assert(
+      (ownOrderRows ?? []).length >= 1 && (ownOrderRows ?? []).every((row) => row.user_id === deskAdminId),
+      "Admin own-id order filter must return only the admin's orders.",
+    );
+    assert(
+      !(ownOrderRows ?? []).some((row) => row.user_id === customerId || row.id === packOrderId),
+      "Admin own-id order filter must not return the customer's pack order.",
+    );
+
+    const { data: ownOrderById, error: ownOrderByIdError } = await other
+      .from("orders")
+      .select("id, user_id")
+      .eq("id", adminOwnOrderId)
+      .eq("user_id", deskAdminId)
+      .maybeSingle();
+    assert(
+      !ownOrderByIdError && ownOrderById?.id === adminOwnOrderId,
+      ownOrderByIdError?.message ?? "Admin could not load their own order by id with user_id filter.",
+    );
+    const { data: foreignOrderHidden, error: foreignOrderHiddenError } = await other
+      .from("orders")
+      .select("id, user_id")
+      .eq("id", packOrderId)
+      .eq("user_id", deskAdminId)
+      .maybeSingle();
+    assert(!foreignOrderHiddenError, foreignOrderHiddenError?.message ?? "Foreign order probe failed.");
+    assert(
+      foreignOrderHidden == null,
+      "Admin opening another user's order id with own user_id filter must get no row (account detail not-found).",
+    );
+
+    const { data: ownReviewRows, error: ownReviewError } = await other
+      .from("product_reviews")
+      .select("id, user_id")
+      .eq("user_id", deskAdminId);
+    assert(!ownReviewError, ownReviewError?.message ?? "Admin own-id review select failed.");
+    assert(
+      (ownReviewRows ?? []).length >= 1 && (ownReviewRows ?? []).every((row) => row.user_id === deskAdminId),
+      "Admin own-id review filter must return only the admin's reviews.",
+    );
+    assert(
+      !(ownReviewRows ?? []).some((row) => row.user_id === customerId),
+      "Admin own-id review filter must not return the customer's reviews.",
+    );
+
+    // Returns: seed one open request each (service role bypasses INSERT eligibility), then own-id filter.
+    const deliveredAt = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+    await admin.from("shipments").upsert(
+      {
+        order_id: adminOwnOrderId,
+        provider: "shiprocket",
+        status: "delivered",
+        awb: null,
+        updated_at: deliveredAt,
+      },
+      { onConflict: "order_id" },
+    );
+    await admin.from("shipments").upsert(
+      {
+        order_id: packOrderId,
+        provider: "shiprocket",
+        status: "delivered",
+        awb: null,
+        updated_at: deliveredAt,
+      },
+      { onConflict: "order_id" },
+    );
+    const { data: adminReturnId, error: adminReturnError } = await admin
+      .from("return_requests")
+      .insert({
+        order_id: adminOwnOrderId,
+        user_id: deskAdminId,
+        reason: "Admin own return for FromSession filter coverage.",
+        status: "open",
+      })
+      .select("id")
+      .single();
+    assert(!adminReturnError && adminReturnId?.id, adminReturnError?.message ?? "Could not seed admin return.");
+    const { data: customerReturnExisting } = await admin
+      .from("return_requests")
+      .select("id")
+      .eq("order_id", packOrderId)
+      .eq("user_id", customerId)
+      .maybeSingle();
+    if (!customerReturnExisting?.id) {
+      const { error: customerReturnSeedError } = await admin.from("return_requests").insert({
+        order_id: packOrderId,
+        user_id: customerId,
+        reason: "Customer return seeded for admin own-id filter documentation.",
+        status: "open",
+      });
+      assert(
+        !customerReturnSeedError,
+        customerReturnSeedError?.message ?? "Could not seed a customer return request.",
+      );
+    }
+
+    const { data: ownReturns, error: ownReturnsError } = await other
+      .from("return_requests")
+      .select("id, user_id, order_id")
+      .eq("user_id", deskAdminId);
+    assert(!ownReturnsError, ownReturnsError?.message ?? "Admin own-id return select failed.");
+    assert(
+      (ownReturns ?? []).length >= 1 && (ownReturns ?? []).every((row) => row.user_id === deskAdminId),
+      "Admin own-id return filter must return only the admin's return requests.",
+    );
+    assert(
+      !(ownReturns ?? []).some((row) => row.user_id === customerId || row.order_id === packOrderId),
+      "Admin own-id return filter must not return the customer's return requests.",
+    );
+  }
+
   // Demote the desk account: pack reads of other people's orders must fail again.
   const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
   assert(!demoteError, demoteError?.message ?? "Could not demote the desk role.");

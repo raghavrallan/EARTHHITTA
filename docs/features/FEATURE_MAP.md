@@ -87,6 +87,14 @@ assertion: Sign-in stays on an in-app next path, account checkout cart and the d
 ```
 
 ```feature
+id: auth-request-dedupe
+status: tested
+code: lib/auth.ts, lib/queries/account.ts, lib/queries/commerce.ts, proxy.ts, app/account/layout.tsx, app/account/profile/page.tsx, app/account/orders/page.tsx, app/account/orders/[id]/page.tsx, app/products/[slug]/page.tsx, components/storefront/session-chrome.tsx
+test: tests/features/auth-request-dedupe.test.ts
+assertion: Per-request getAuthUser/getProfile/getCartCount share one auth.getUser via React cache(); proxy keeps getUser (not getClaims), never forwards user id/email/token headers, still gates /account /cart /checkout /admin and skips public api/static; account *FromSession helpers (and loadCanReviewFromSession) filter by the cookie-session user id so an admin /account cannot see other users' profile/orders/reviews/returns, foreign order ids 404, and missing session makes no query.
+```
+
+```feature
 id: auth-confirmation-redirect
 status: tested
 code: lib/auth-redirect.ts, app/auth/actions.ts, app/auth/callback/route.ts

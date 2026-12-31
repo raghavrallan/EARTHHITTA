@@ -20,6 +20,14 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 **Blast radius**: Storefront session chrome, account/cart/shop/product session reads, `proxy.ts` matcher. No migrations, RLS weakening, or `getClaims`. Test monitor owns any `tests/` follow-up.
 
+## Admin `/account` shows other users' rows via `*FromSession` (v2.0.3 #176) (2026-12-31)
+
+**Open**: Auditor blocker on [#176](https://github.com/raghavrallan/EARTHHITTA/pull/176). The new `*FromSession` helpers (`getOwnProfileFromSession`, `listAccountOrdersFromSession`, `listAccountReviewsFromSession`, `getAccountOrderFromSession`, addresses/wishlist/returns variants, and `loadCanReviewFromSession`) dropped the caller `user_id` / `id` filter and relied on RLS alone. `profiles`, `orders`, and `product_reviews` SELECT policies include `or is_admin()`, so an admin on `/account` can get an arbitrary profile (`limit(1)` with no id), every customer's orders/reviews, and can open another user's `/account/orders/[id]`. Intended fix (dev): narrow each helper to the caller's id from the local cookie session (`getSession()`); RLS stays the gate; no query when there is no session user id.
+
+**Tests**: Feature coverage in `tests/features/auth-request-dedupe.test.ts`; DB documentation + own-id filter asserts in `tests/commerce.mjs`. Written against the intended behavior — fail on the buggy head until the fix lands.
+
+**Blast radius**: Account layout/profile/orders/reviews/returns and PDP can-review eligibility for admin users only. No RLS/policy migration in the fix itself.
+
 ## Signup revealed whether an email already had an account (2026-12-31)
 
 **Fixed**: Auditor finding (minor): `signUp` returned “An account already uses that email…” when Supabase Auth reported `user_already_exists` / `email_exists`, which let an attacker learn whether an address was registered.
@@ -303,6 +311,7 @@ alter table public.orders alter column user_id drop not null;
 
 | Found | Where | What is wrong |
 | --- | --- | --- |
+| 2026-12-31 | Admin `/account` (`*FromSession`) | v2.0.3 #176 helpers dropped own-id filters; admin RLS `or is_admin()` leaks other users' profile/orders/reviews (and order detail) on `/account`. Fix: filter by cookie `getSession()` user id. Tests in `auth-request-dedupe` + `tests/commerce.mjs`. |
 | 2026-12-16 | Hosted Vercel / service role | `SUPABASE_SERVICE_ROLE_KEY` is **unset** in Vercel (production, preview, development—devops). `createServiceClient()` throws when missing (`lib/supabase/service.ts`). Hosted payment and ops then fail: Razorpay webhook `payment.captured` / `payment.failed`, checkout stamp of `razorpay_order_id` and `markPaymentFailed`, desk `queueShipment`, and ops job helpers via `/api/ops/jobs`. Checkout creates the service client before `createRazorpayOrder` so a missing key fails without an unlinked Razorpay order; webhook still 5xx. Env **name** only—never values. Prerequisite before hosted payment testing. Tracked in [phases/phase-2.md](phases/phase-2.md) PR1 infra. |
 | 2026-12-16 | Admin image upload | Uploading into `product-images` then closing the formulation/essay dialog without saving can leave an orphan object in the bucket (failed-save cleanup only runs on the save path). Carried minor from Phase 1 PR5. |
 | 2026-12-09 | Admin desk (remaining) | Phase 1–3 desk roadmap items are closed on `shop-on-supabase` (Waves **3A–3G** **36/36**, tip `5996ac9e`). Remaining open work is non-desk: hosted `SUPABASE_SERVICE_ROLE_KEY`, Auth URL / Vault cutover, pricing placeholders — see other Open rows and [phases/phase-3.md](phases/phase-3.md). |

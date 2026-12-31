@@ -310,10 +310,16 @@ test("/account/wishlist requires a session; account nav and header menu expose S
 
 test("wishlist page lists owner items with Add to bag, Remove, and empty-state /shop link", () => {
   const page = readRepo("app/account/wishlist/page.tsx");
+  const layout = readRepo("app/account/layout.tsx");
   const actions = readRepo("app/account/wishlist/actions.ts");
 
-  assert.match(page, /requireProfile\(["']\/account\/wishlist["']\)/);
-  assert.match(page, /listWishlistItems\(profile\.id\)/);
+  // Layout guards /account/*; page uses session-RLS helper (no requireProfile/getUser).
+  assert.match(layout, /getOwnProfileFromSession/);
+  assert.match(layout, /redirect\(loginPath\(["']\/account["']\)\)/);
+  assert.equal(/requireProfile\s*\(\s*["'`]/m.test(page), false);
+  assert.equal(/await\s+requireProfile\s*\(/.test(page), false);
+  assert.equal(/supabase\.auth\.getUser|\.auth\.getUser\s*\(/.test(page), false);
+  assert.match(page, /listWishlistItemsFromSession\s*\(/);
   assert.match(page, /Nothing saved yet/);
   assert.match(page, /href=["']\/shop["']/);
   assert.match(page, /Browse the dispensary/);
@@ -353,12 +359,14 @@ test("PDP and shop card wire WishlistButton hearts with signed-in saved state", 
   assert.match(detail, /wishlistSaved/);
   assert.match(detail, /variant=["']detail["']/);
 
-  assert.match(shop, /listWishlistProductIds/);
+  assert.match(shop, /listWishlistProductIdsFromSession/);
+  assert.match(shop, /getOwnProfileFromSession/);
   assert.match(shop, /WishlistButton/);
   assert.match(shop, /variant=["']card["']/);
   assert.match(shop, /savedIds\.has\(product\.id\)/);
 
-  assert.match(pdp, /listWishlistProductIds/);
+  assert.match(pdp, /listWishlistProductIdsFromSession/);
+  assert.match(pdp, /getOwnProfileFromSession/);
   assert.match(pdp, /wishlistSaved=\{savedIds\.has\(product\.id\)\}/);
 });
 

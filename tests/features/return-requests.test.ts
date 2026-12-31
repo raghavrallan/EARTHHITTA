@@ -562,7 +562,14 @@ test("account order detail mounts ReturnRequestPanel with return window + status
 
   assert.match(page, /ReturnRequestPanel/);
   assert.match(page, /getAccountOrderReturnWindow/);
-  assert.match(page, /listAccountReturnRequestsForOrder/);
+  // Session-RLS helper (layout already gated) — no page-level requireProfile/getUser.
+  assert.match(page, /listAccountReturnRequestsFromSession/);
+  assert.match(page, /getAccountOrderFromSession/);
+  // Comment may mention requireProfile()/getUser(); assert no real call sites.
+  assert.equal(/requireProfile\s*\(\s*["'`]/m.test(page), false);
+  assert.equal(/await\s+requireProfile\s*\(/.test(page), false);
+  assert.equal(/supabase\.auth\.getUser|\.auth\.getUser\s*\(/.test(page), false);
+  assert.match(page, /notFound\s*\(/);
   assert.match(panel, /form action=\{submitReturnRequest\}/);
   assert.match(panel, /Submit return request/);
   assert.match(panel, /returnRequestStatusLabel/);
