@@ -4,6 +4,14 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Signup revealed whether an email already had an account (2026-12-31)
+
+**Fixed**: Auditor finding (minor): `signUp` returned “An account already uses that email…” when Supabase Auth reported `user_already_exists` / `email_exists`, which let an attacker learn whether an address was registered.
+
+**Fix**: v2.0.2 #170 — on those Auth codes (and the exact documented GoTrue message “User already registered”), `signUp` redirects to the same `/login?registered=1` path as confirmation-required success (sanitized `next` kept when not `/account`; never the email). Other signup errors stay generic. Removed the old enumeration string. Feature tests landed in stacked PR #172 (`tests/features/auth-signup-no-enumeration.test.ts` plus the updated stale assertion in `tests/features/auth-signup-toast-redirect.test.ts`). Dev commits on #170 that touched tests netted zero (commit that edited the stale assertion was reverted); the real test changes came via #172.
+
+**Blast radius**: Auth signup server action (`app/auth/actions.ts`) and the #172 feature tests. No login/toast UI, RLS, migrations, commerce, env vars, or packages.
+
 ## Signup on *.vercel.app sent confirmation links to the wrong host (2026-12-31)
 
 **Fixed**: Shoppers who signed up on a production `*.vercel.app` URL could get Auth confirmation / recovery links that pointed at that deployment host (or otherwise left the canonical storefront), so the mail origin did not match `www.earthhitta.com`. Separately, Supabase anti-enumeration (`user_repeated_signup`) can return success with **no session and no email** when an already-confirmed address signs up again — the UI still sent the shopper to `/login?registered=1` with “check your inbox,” so they waited for mail that was never sent.
@@ -283,6 +291,7 @@ alter table public.orders alter column user_id drop not null;
 
 | Fixed | Where | What broke | Change |
 | --- | --- | --- | --- |
+| 2026-12-31 | Signup email enumeration | `signUp` returned a distinct “account already uses that email” message on `user_already_exists` / `email_exists` (auditor minor). | Same `/login?registered=1` redirect as confirmation-required success; generic errors otherwise; old string removed. |
 | 2026-12-31 | Signup → login toast copy | Existing-account signup (anti-enumeration, no mail) still showed only “check your inbox”. | `/login?registered=1` toast + notice also hint sign in or `/forgot-password`; same copy for everyone. |
 | 2026-12-25 | Signup → login toast | After confirmation-required signup, `/register` showed only plain inline text; no toast or redirect to sign in. | `signUp` → `/login?registered=1` (+ safe `next` when non-default); toast + persistent notice; `error=link` toast/notice; no PII in URL. |
 | 2026-12-25 | Auth email templates | Confirm signup / Reset password mail used default Supabase branding. | Branded HTML in `supabase/templates/confirmation.html` + `recovery.html` (`{{ .ConfirmationURL }}`); wired in `supabase/config.jsonc`; hosted Dashboard/CLI sync needs owner approval. |
