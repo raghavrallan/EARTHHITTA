@@ -448,10 +448,10 @@ assertion: Brand favicon/icon/apple-icon match the Earthhitta wordmark palette; 
 
 ```feature
 id: material-symbols-nonblocking
-status: built
+status: tested
 code: app/layout.tsx, components/storefront/material-symbols-link.tsx, components/storefront/icon.tsx, app/globals.css
-test:
-assertion: Root layout loads Material Symbols via a single client media=print→all link (display=block; load/error via effect listeners only; no React onLoad/onError or inline onload) with icons hidden until data-icons-ready; ~3s failsafe sets timed-out/data-icons-failed (late load recovers) while a real error latches permanently; data-icons-failed shows icon-only aria-labels via .icon-only::after; noscript fallback.
+test: tests/features/material-symbols-nonblocking.test.ts
+assertion: Root layout loads Material Symbols via a single client media=print→all link (display=block; load/error via effect listeners only; no inline onload) with icons hidden until data-icons-ready; ~3s failsafe sets data-icons-failed (late load recovers) while a real error latches failed permanently; data-icons-failed shows icon-only aria-labels via .icon-only::after; noscript fallback; icon-only controls keep accessible names and ≥24px hit areas with decorative Icons aria-hidden.
 ```
 
 ```feature
