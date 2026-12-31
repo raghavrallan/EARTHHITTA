@@ -11,20 +11,14 @@ const ICONS_FAILED_ATTR = "data-icons-failed";
 /** After a successful stylesheet load, wait this long for the face before revealing. */
 const FONT_LOAD_MS = 2000;
 /**
- * Soft timeout: mark failed so icon-only controls show aria-label text instead of
- * blank glyphs. A late successful `load` still clears failed and reveals icons.
- * Only a real `error` leaves the sheet unable to recover.
+ * Soft timeout: mark timed-out / data-icons-failed so icon-only controls show
+ * aria-label text. A late successful `load` may still recover from timed-out.
+ * A real `error` latches permanently and ignores later load.
  */
 const FAILSAFE_MS = 3000;
 
-type IconHandlers = {
-  activate: (link: HTMLLinkElement) => void;
-  fail: () => void;
-};
-
-function iconsReady() {
-  return document.documentElement.getAttribute(ICONS_READY_ATTR) === "true";
-}
+/** Explicit load phase — `error` is terminal; `timed-out` is recoverable. */
+type IconsPhase = "pending" | "ready" | "timed-out" | "error";
 
 function revealIcons() {
   document.documentElement.setAttribute(ICONS_READY_ATTR, "true");
@@ -32,10 +26,21 @@ function revealIcons() {
 }
 
 function markIconsFailed() {
-  if (iconsReady()) {
-    return;
-  }
   document.documentElement.setAttribute(ICONS_FAILED_ATTR, "true");
+}
+
+/** Best-effort: stylesheet may have failed before the effect attached listeners. */
+function stylesheetAlreadyFailed(href: string): boolean {
+  for (const entry of performance.getEntriesByName(href)) {
+    if (entry.entryType !== "resource") continue;
+    const timing = entry as PerformanceResourceTiming & { responseStatus?: number };
+    if (typeof timing.responseStatus === "number") {
+      if (timing.responseStatus === 0 || timing.responseStatus >= 400) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 /**
@@ -48,10 +53,11 @@ function markIconsFailed() {
  * hydration (cached CSS). Icons stay hidden until the face is ready so
  * ligature names do not flash.
  *
- * Soft fail (~3 s with no load, or `error`): set `data-icons-failed` so
- * `.icon-only` controls show their `aria-label` as visible text. A late `load`
- * after the soft timeout still clears failed and reveals glyphs. A real
- * `error` cannot recover.
+ * Load and error are handled only via native `addEventListener` in the mount
+ * effect (no React `onLoad` / `onError` props). Soft fail (~3 s): phase
+ * `timed-out` + `data-icons-failed` so `.icon-only` shows `aria-label` text; a
+ * late `load` recovers. A real `error` sets phase `error` (errorLocked) and
+ * ignores later loads.
  *
  * Material Symbols is not in `next/font/google` for this Next version; self-host
  * via `next/font/local` would need a maintained glyph subset and was rejected
@@ -61,7 +67,7 @@ function markIconsFailed() {
 export function MaterialSymbolsLink() {
   const linkRef = useRef<HTMLLinkElement>(null);
   const failsafeRef = useRef<number | null>(null);
-  const handlersRef = useRef<IconHandlers | null>(null);
+  const phaseRef = useRef<IconsPhase>("pending");
 
   useLayoutEffect(() => {
     const link = linkRef.current;
@@ -75,19 +81,31 @@ export function MaterialSymbolsLink() {
     };
 
     const activate = (target: HTMLLinkElement) => {
+      // Permanent error latch: a real error ignores later load.
+      const errorLocked = phaseRef.current === "error";
+      if (errorLocked || phaseRef.current === "ready") {
+        return;
+      }
+
       clearFailsafe();
       if (target.media !== "all") {
         target.media = "all";
       }
-      // Late load after soft timeout must still reveal — only "ready" is terminal.
-      if (iconsReady()) {
-        return;
-      }
+
+      // timed-out (and pending) may recover — clear failed before reveal.
       document.documentElement.removeAttribute(ICONS_FAILED_ATTR);
 
-      const timeout = window.setTimeout(revealIcons, FONT_LOAD_MS);
+      const timeout = window.setTimeout(() => {
+        phaseRef.current = "ready";
+        revealIcons();
+      }, FONT_LOAD_MS);
+
       const done = () => {
         window.clearTimeout(timeout);
+        if (phaseRef.current === "error") {
+          return;
+        }
+        phaseRef.current = "ready";
         revealIcons();
       };
 
@@ -102,27 +120,39 @@ export function MaterialSymbolsLink() {
     };
 
     const fail = () => {
+      if (phaseRef.current !== "pending") {
+        return;
+      }
       clearFailsafe();
+      phaseRef.current = "timed-out";
       markIconsFailed();
     };
 
-    handlersRef.current = { activate, fail };
-    failsafeRef.current = window.setTimeout(fail, FAILSAFE_MS);
+    const handleLoad = () => activate(link);
+    const handleError = () => {
+      clearFailsafe();
+      // Permanent: errorRef / errorLocked — later load must not recover.
+      phaseRef.current = "error";
+      markIconsFailed();
+    };
 
-    const onLoad = () => activate(link);
-    const onError = () => fail();
-    link.addEventListener("load", onLoad);
-    link.addEventListener("error", onError);
+    link.addEventListener("load", handleLoad);
+    link.addEventListener("error", handleError);
 
+    // Sheet already loaded before mount (cache / race ahead of hydration).
     if (link.sheet || link.media === "all") {
       activate(link);
+    } else if (stylesheetAlreadyFailed(link.href)) {
+      // Sheet already errored before listeners attached.
+      handleError();
+    } else {
+      failsafeRef.current = window.setTimeout(fail, FAILSAFE_MS);
     }
 
     return () => {
       clearFailsafe();
-      link.removeEventListener("load", onLoad);
-      link.removeEventListener("error", onError);
-      handlersRef.current = null;
+      link.removeEventListener("load", handleLoad);
+      link.removeEventListener("error", handleError);
     };
   }, []);
 
@@ -132,8 +162,6 @@ export function MaterialSymbolsLink() {
       rel="stylesheet"
       href={MATERIAL_SYMBOLS_STYLESHEET_HREF}
       media="print"
-      onLoad={(event) => handlersRef.current?.activate(event.currentTarget)}
-      onError={() => handlersRef.current?.fail()}
     />
   );
 }

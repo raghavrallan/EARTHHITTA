@@ -451,7 +451,7 @@ id: material-symbols-nonblocking
 status: built
 code: app/layout.tsx, components/storefront/material-symbols-link.tsx, components/storefront/icon.tsx, app/globals.css
 test:
-assertion: Root layout loads Material Symbols via a client media=print→all stylesheet swap with font-display block and icons hidden until data-icons-ready; soft fail sets data-icons-failed so .icon-only shows aria-label text; a late load after the soft timeout still reveals glyphs; noscript keeps a stylesheet fallback.
+assertion: Root layout loads Material Symbols via a single client media=print→all link (display=block; load/error via effect listeners only; no React onLoad/onError or inline onload) with icons hidden until data-icons-ready; ~3s failsafe sets timed-out/data-icons-failed (late load recovers) while a real error latches permanently; data-icons-failed shows icon-only aria-labels via .icon-only::after; noscript fallback.
 ```
 
 ```feature
