@@ -1,6 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import {
+  CACHE_TAG_HOME,
+  CACHE_TAG_PRODUCTS,
+  reviewsCacheTag,
+  updatePublicCatalogTags,
+} from "@/lib/cache/public-catalog";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireProfile } from "@/lib/auth";
@@ -546,5 +552,10 @@ export async function submitReview(
   }
 
   revalidatePath("/", "layout");
+  updatePublicCatalogTags(
+    CACHE_TAG_PRODUCTS,
+    CACHE_TAG_HOME,
+    reviewsCacheTag(parsed.data.productId),
+  );
   return { status: "success", message: "The review is on the formulation." };
 }
