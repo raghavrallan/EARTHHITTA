@@ -11,7 +11,7 @@ Ops and deploy follow the same release cut as [DEPLOYMENT_GUIDE.md](DEPLOYMENT_G
 - Production tag **`v1.0.0`** is the annotated tag on `main` at `9f0cc1ca` (PR #65); hotfix work for that cut lives on **`release/v1.0.0`**.
 - Phase 3 major work integrates on **`release/v2.0.0`** and ships as **`v2.0.0`**.
 - **`v2.0.1`** patch on **`release/v2.0.1`**: auth confirmation redirect (#160), branded Auth email templates (#162), signup toast + `/login?registered=1` (#164). No migrations.
-- **`v2.0.2`** patch on **`release/v2.0.2`**: production-only 308 from Host `*.vercel.app` → `https://www.earthhitta.com` (same path + query; excludes `/api` and `/_next`). No migrations.
+- **`v2.0.2`** patch on **`release/v2.0.2`** (in progress; `package.json` still **`2.0.1`**): production-only 308 from Host `*.vercel.app` → `https://www.earthhitta.com` (#167; same path + query; excludes `/api` and `/_next`); signup `/login?registered=1` existing-account copy (#168) + feature tests (#169); signup no-enumeration (#170) + feature tests (#172). No migrations.
 - Semver: **`v1.x.y`** for Phase 2 completion / minor & patch fixes; **`v2.0.0`** for the Phase 3 major release; **`v2.0.1`** / **`v2.0.2`** for the Auth and vercel.app-host patches above. Every production release to `main` gets a `release/vX.Y.Z` branch and an annotated `vX.Y.Z` tag.
 - **Hosted Supabase migrations must be applied and verified before merging to `main`.**
 - For **`v2.0.1`**, hosted Auth Site URL must be `https://www.earthhitta.com` with redirect URLs `https://www.earthhitta.com/auth/callback` and `https://earthhitta.com/auth/callback`. Apply `supabase/templates` confirmation/recovery HTML to hosted Auth so branded email shows in production.
@@ -70,6 +70,10 @@ When tracking maps to returned (RTO / return wording), `sync_tracking` only sets
 **Stock ledger (3E.1 / 3E.2):** `stock_ledger` is append-only (`20261224230000_stock_ledger.sql` — local/CI until owner applies on hosted). `place_order`, `cancel_order`, `expire_stale_orders`, and `mark_order_returned` write exact delta rows in the same transaction as the `products.stock` change. Desk formulation saves that change stock call `admin_adjust_product_stock` (`reason = adjust`). Bulk set-stock on `/admin/products` calls the same RPC with `reason = bulk` only when delta ≠ 0. Admin SELECT via `is_admin()`; anon/authenticated INSERT/UPDATE/DELETE privileges revoked; BEFORE UPDATE rejects mutation except the FK `orders` `ON DELETE SET NULL` carve-out that nulls `order_id` only after the order is gone. Product FK `ON DELETE CASCADE` still clears ledger rows when a product fixture is removed.
 
 Customers may also open a return request on `/account/orders/[id]` when `is_order_return_eligible` is true (paid + delivered within 7 days of `shipments.updated_at`). The account page reads the window from `get_own_order_return_window`; `get_own_order_shipment` stays status/courier/awb. The desk queue `/admin/returns` approves, rejects, or completes those rows; **Complete** calls `mark_order_returned` once via `complete_return_request` (`20261224190000_return_requests.sql` — local/CI until owner applies on hosted). Stock is never restored by the customer intake alone.
+
+## Auth email (Supabase built-in mailer)
+
+Hosted **Auth** confirmation and recovery mail still goes through Supabase’s built-in mailer (team addresses; a few emails per hour). Customer-facing Auth delivery needs custom SMTP — planned Resend via `smtp.resend.com` with `earthhitta.com` verified (SPF/DKIM), a raised Auth rate limit, and Vercel env **names** `RESEND_API_KEY` and `EMAIL_FROM`. **Pending / not yet configured.** Env **names** only — see [SUPABASE_CONFIGURATION.md](SUPABASE_CONFIGURATION.md#mail) and [AUTHENTICATION_AND_AUTHORIZATION.md](AUTHENTICATION_AND_AUTHORIZATION.md). This is separate from the transactional Resend path below.
 
 ## Transactional email
 

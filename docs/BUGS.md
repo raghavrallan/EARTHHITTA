@@ -8,17 +8,25 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 **Fixed**: Auditor finding (minor): `signUp` returned “An account already uses that email…” when Supabase Auth reported `user_already_exists` / `email_exists`, which let an attacker learn whether an address was registered.
 
-**Fix**: v2.0.2 — on those Auth codes (and Supabase’s documented “User already registered” message), `signUp` redirects to the same `/login?registered=1` path as confirmation-required success (same sanitized `next` rules; never the email). Other signup errors stay generic. Removed the old enumeration string.
+**Fix**: v2.0.2 #170 — on those Auth codes (and the exact documented GoTrue message “User already registered”), `signUp` redirects to the same `/login?registered=1` path as confirmation-required success (sanitized `next` kept when not `/account`; never the email). Other signup errors stay generic. Removed the old enumeration string. Feature tests landed in stacked PR #172 (`tests/features/auth-signup-no-enumeration.test.ts` plus the updated stale assertion in `tests/features/auth-signup-toast-redirect.test.ts`). Dev commits on #170 that touched tests netted zero (commit that edited the stale assertion was reverted); the real test changes came via #172.
 
-**Blast radius**: Auth signup server action only. No login/toast UI, RLS, migrations, commerce, env vars, packages, or `tests/` edits. The test monitor stacks a separate tests PR to update the stale `auth-signup-toast-redirect` assertion that still expects the old enumeration message, and to cover `auth-signup-no-enumeration`.
+**Blast radius**: Auth signup server action (`app/auth/actions.ts`) and the #172 feature tests. No login/toast UI, RLS, migrations, commerce, env vars, or packages.
+
+## Signup on *.vercel.app sent confirmation links to the wrong host (2026-12-31)
+
+**Fixed**: Shoppers who signed up on a production `*.vercel.app` URL could get Auth confirmation / recovery links that pointed at that deployment host (or otherwise left the canonical storefront), so the mail origin did not match `www.earthhitta.com`. Separately, Supabase anti-enumeration (`user_repeated_signup`) can return success with **no session and no email** when an already-confirmed address signs up again — the UI still sent the shopper to `/login?registered=1` with “check your inbox,” so they waited for mail that was never sent.
+
+**Fix**: v2.0.1 #160 (`lib/auth-redirect.ts`) makes signup `emailRedirectTo`, forgot-password `redirectTo`, and `/auth/callback` use the canonical origin (`NEXT_PUBLIC_SITE_URL` / production site origin), not the request Host. v2.0.2 #167 adds a production-only permanent **308** from Host `*.vercel.app` → `https://www.earthhitta.com` (path + query kept; `/api/*` and `/_next/*` excluded) so browser traffic leaves the alias. v2.0.2 #168 clarifies the `/login?registered=1` toast + notice with a same-for-everyone hint to sign in or `/forgot-password` when no email arrives (tests in stacked #169).
+
+**Blast radius**: Auth redirect helpers, production host redirects, and `/login` registered copy/tests only. No commerce, schema, RLS, migrations, or new env vars.
 
 ## Existing-account signup showed only “check your inbox” with no email (2026-12-31)
 
 **Fixed**: Supabase anti-enumeration can return success with no session and no mail for a repeated signup (`user_repeated_signup`). `/login?registered=1` only said to check the inbox for a confirmation link, so shoppers with an existing account waited for mail that never arrives.
 
-**Fix**: v2.0.2 — toast and persistent notice on `/login?registered=1` keep the calm inbox wording and add that if no email arrives in a few minutes they may already have an account — try signing in or reset via `/forgot-password`. Same copy for everyone; no `identities` / email inspection. Roles, aria-live, auto-dismiss, and reduced-motion unchanged.
+**Fix**: v2.0.2 #168 — toast and persistent notice on `/login?registered=1` keep the calm inbox wording and add that if no email arrives in a few minutes they may already have an account — try signing in or reset via `/forgot-password`. Same copy for everyone; no `identities` / email inspection. Roles, aria-live, auto-dismiss, and reduced-motion unchanged. Feature tests landed in stacked PR #169 (`tests/features/auth-signup-existing-account-copy.test.ts`).
 
-**Blast radius**: Auth `/login` copy (`auth-flash`, login notice) and optional toast design-token cleanup only. No commerce, schema, RLS, migrations, env vars, packages, or `tests/` edits.
+**Blast radius**: Auth `/login` copy (`auth-flash`, login notice), optional toast design-token cleanup, and the #169 feature tests. No commerce, schema, RLS, migrations, env vars, or packages.
 
 ## Signup success left shoppers on /register with plain text (2026-12-25)
 
