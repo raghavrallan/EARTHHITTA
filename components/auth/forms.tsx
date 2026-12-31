@@ -44,9 +44,7 @@ export function RegisterForm({ nextPath }: { nextPath: string }) {
       <Field label="Name" name="fullName" autoComplete="name" />
       <Field label="Email" name="email" type="email" autoComplete="email" />
       <Field label="Password" name="password" type="password" autoComplete="new-password" />
-      {state.message ? (
-        <Notice tone={state.status === "success" ? "ok" : "error"}>{state.message}</Notice>
-      ) : null}
+      {state.status === "error" && state.message ? <Notice tone="error">{state.message}</Notice> : null}
       <button className={`${primaryButton} w-full`} disabled={pending}>
         {pending ? "Creating" : "Create account"}
       </button>

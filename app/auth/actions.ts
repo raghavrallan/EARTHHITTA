@@ -75,10 +75,11 @@ export async function signUp(
     return { status: "error", message };
   }
   if (!data.session) {
-    return {
-      status: "success",
-      message: "Check your email to confirm the account, then sign in.",
-    };
+    const params = new URLSearchParams({ registered: "1" });
+    if (nextPath !== "/account") {
+      params.set("next", nextPath);
+    }
+    redirect(`/login?${params.toString()}`);
   }
 
   redirect(nextPath);
