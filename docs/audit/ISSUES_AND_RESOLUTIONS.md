@@ -10,6 +10,7 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 
 | Issue | Resolution |
 | --- | --- |
+| Vercel functions in iad1 (US East) vs hosted Supabase ap-south-1 (Mumbai) added ~0.8 s RTT per Supabase call; multi-call pages had multi-second function medians. | v2.0.3 PR1: `vercel.json` `"regions": ["bom1"]` (Hobby one-region); feature test `vercel-region`; rollback by removing `regions` + redeploy. |
 | Signup returned “An account already uses that email…” on Auth `user_already_exists` / `email_exists`, revealing whether an address had an account (auditor minor). | v2.0.2 #170 (+ tests #172): `signUp` redirects to the same `/login?registered=1` path as confirmation-required success; other errors stay generic; old enumeration string removed. |
 | Signup on a production `*.vercel.app` URL produced Auth confirmation links / origins that did not match the canonical storefront; repeated signup (`user_repeated_signup`) also returned success with no email while the UI said “check your inbox.” | v2.0.1 #160 canonical Auth redirects; v2.0.2 #167 prod-only `*.vercel.app` → `www.earthhitta.com` 308; v2.0.2 #168 (+ tests #169) same-for-everyone `/forgot-password` hint on `/login?registered=1`. |
 | Existing-account signup (Supabase anti-enumeration, no confirmation mail) still showed only “check your inbox” on `/login?registered=1`. | v2.0.2 #168 (+ tests #169): toast + persistent notice keep inbox wording and add calm hint to sign in or `/forgot-password` if no email arrives; same copy for everyone. |

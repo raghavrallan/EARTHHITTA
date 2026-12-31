@@ -33,6 +33,7 @@ Production on `main` is tagged with annotated semver tags. `package.json` `"vers
 | Branch `release/v2.0.0` / annotated tag `v2.0.0` | Phase 3 major release (`v2.0.0`) |
 | Branch `release/v2.0.1` | Patch on `v2.0.0`: auth confirmation redirect (#160), branded Auth email templates (#162), signup toast + `/login?registered=1` (#164). No migrations. |
 | Branch `release/v2.0.2` | Patch on `v2.0.1` (**`2.0.2` released**): production-only 308 from `*.vercel.app` → `https://www.earthhitta.com` (#167; excludes `/api` and `/_next`); signup `/login?registered=1` existing-account copy (#168) + feature tests (#169); signup no-enumeration (#170) + feature tests (#172). No migrations. |
+| Branch `release/v2.0.3` | Speed release (**in progress**): pin Vercel serverless functions to `bom1` (Mumbai) next to hosted Supabase `ap-south-1`. No migrations. |
 
 ### Semver going forward
 
@@ -40,6 +41,7 @@ Production on `main` is tagged with annotated semver tags. `package.json` `"vers
 - **`v2.0.0`** — Phase 3 major release
 - **`v2.0.1`** — Auth confirmation / branded Auth emails / signup toast patch (see above)
 - **`v2.0.2`** — Production `*.vercel.app` host redirect to www (#167), signup existing-account copy (#168 / tests #169), signup no-enumeration (#170 / tests #172); `package.json` **`2.0.2`** released
+- **`v2.0.3`** — Speed release (**in progress**): Vercel function region `bom1` co-located with Supabase `ap-south-1`
 - On every production release to `main`, cut a `release/vX.Y.Z` branch and an annotated `vX.Y.Z` tag on the production commit
 - **Hosted Supabase migrations must be applied and verified before merging to `main`**
 
@@ -128,9 +130,20 @@ npx supabase db push --include-all
 5. Output directory: `.next` (auto-detected)
 6. Git deployment allowlist: `vercel.json` → `git.deploymentEnabled` (only `main`, `shop-on-supabase`, and `release/*` create deployments)
 7. Ignored Build Step: `bash scripts/vercel-ignore.sh` (set in `vercel.json` as `ignoreCommand`; defense-in-depth on allowlisted branches)
-8. Web Analytics: root layout includes `@vercel/analytics/next`; turn on **Web Analytics** for the project in the Vercel dashboard (no extra env vars). Phase **3G.1** enforceable CSP in `next.config.ts` already allow-lists `https://va.vercel-scripts.com` (see [SECURITY.md](SECURITY.md))
-9. Speed Insights: root layout includes `@vercel/speed-insights/next` (`<SpeedInsights />` in `app/layout.tsx`); turn on **Speed Insights** for the project in the Vercel dashboard (no extra env vars). CSP `script-src` / `connect-src` already allow Vercel Analytics / Speed Insights endpoints (see [SECURITY.md](SECURITY.md))
-10. Security headers: `lib/security-headers.ts` + `next.config.ts` `headers()` for `/(.*)` — `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options`, HSTS when `VERCEL=1`, and enforceable `Content-Security-Policy` (Razorpay, Supabase, allow-listed images, Next/Tailwind inline, Vercel vitals). `vercel.json` stays ignoreCommand / deployment allowlist only.
+8. Function region: `vercel.json` → `"regions": ["bom1"]` (Mumbai; co-located with hosted Supabase `ap-south-1` — see [Function region (bom1)](#function-region-bom1))
+9. Web Analytics: root layout includes `@vercel/analytics/next`; turn on **Web Analytics** for the project in the Vercel dashboard (no extra env vars). Phase **3G.1** enforceable CSP in `next.config.ts` already allow-lists `https://va.vercel-scripts.com` (see [SECURITY.md](SECURITY.md))
+10. Speed Insights: root layout includes `@vercel/speed-insights/next` (`<SpeedInsights />` in `app/layout.tsx`); turn on **Speed Insights** for the project in the Vercel dashboard (no extra env vars). CSP `script-src` / `connect-src` already allow Vercel Analytics / Speed Insights endpoints (see [SECURITY.md](SECURITY.md))
+11. Security headers: `lib/security-headers.ts` + `next.config.ts` `headers()` for `/(.*)` — `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options`, HSTS when `VERCEL=1`, and enforceable `Content-Security-Policy` (Razorpay, Supabase, allow-listed images, Next/Tailwind inline, Vercel vitals). `vercel.json` holds `regions`, `git.deploymentEnabled`, and `ignoreCommand` (no Vercel `crons` key).
+
+### Function region (`bom1`)
+
+Serverless / Node functions defaulted to **iad1** (US East) while hosted Supabase is **ap-south-1** (Mumbai). Each Supabase REST/Auth round trip from iad1 was ~0.8 s of network latency; storefront pages make several sequential calls, so function medians sat in the multi-second range (`/cart` ~3041 ms, `/shop` ~2141 ms, product ~2257 ms).
+
+`vercel.json` pins `"regions": ["bom1"]` so functions run in Mumbai next to Supabase. The Vercel **Hobby** plan allows **one** region; this project uses that single slot for `bom1`.
+
+**Rollback:** remove or revert the `regions` key in `vercel.json`, redeploy; functions return to the platform default (historically iad1). No env changes and no database migrations.
+
+**Crons / webhooks:** `vercel.json` has **no** `crons` array. Schedules run via Supabase **pg_cron** + **pg_net** calling `/api/ops/jobs` and `/api/ops/email` over HTTPS (region-agnostic). Razorpay posts to `/api/razorpay/webhook` over HTTPS (also region-agnostic). Moving functions to `bom1` does not change those URLs or secrets.
 
 ### Git deployment allowlist (`git.deploymentEnabled`)
 

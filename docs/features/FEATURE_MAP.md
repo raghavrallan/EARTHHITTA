@@ -670,6 +670,14 @@ assertion: vercel.json git.deploymentEnabled allows only main, shop-on-supabase,
 ```
 
 ```feature
+id: vercel-region
+status: tested
+code: vercel.json
+test: tests/features/vercel-region.test.ts
+assertion: vercel.json regions deep-equals ["bom1"] so serverless functions run in Mumbai next to hosted Supabase ap-south-1.
+```
+
+```feature
 id: vercel-host-redirect
 status: tested
 code: lib/vercel-host-redirect.ts, next.config.ts
