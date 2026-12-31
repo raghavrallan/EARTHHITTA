@@ -48,6 +48,7 @@ export async function proxy(request: NextRequest) {
 
   // Keep getUser() (not getClaims): hosted project has no asymmetric JWT signing
   // keys, so getClaims would fall back to a network call anyway.
+  // Never forward auth/user id via request headers — that is spoofable.
   const {
     data: { user },
   } = await supabase.auth.getUser();

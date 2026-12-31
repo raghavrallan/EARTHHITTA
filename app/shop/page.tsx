@@ -9,7 +9,7 @@ import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { WishlistButton } from "@/components/storefront/wishlist-button";
 import { PageIntro, fieldClass, primaryButton } from "@/components/ui/forms";
-import { getProfile } from "@/lib/auth";
+import { getOwnProfileFromSession } from "@/lib/auth";
 import {
   catalogPageCount,
   shopClearHref,
@@ -20,7 +20,7 @@ import {
   type ShopSort,
 } from "@/lib/catalog";
 import { formatMoney } from "@/lib/money";
-import { listWishlistProductIds } from "@/lib/queries/account";
+import { listWishlistProductIdsFromSession } from "@/lib/queries/account";
 import { listCatalog, listShopCollections } from "@/lib/queries/catalog";
 import { getSeo } from "@/lib/queries/home";
 import { publicPageMetadata } from "@/lib/seo";
@@ -92,26 +92,92 @@ function facetHref(
   });
 }
 
+/**
+ * Session-bound wishlist hearts via RLS (no auth.getUser()). SessionChrome owns
+ * the single render getAuthUser().
+ */
+async function ShopProductCards({
+  products,
+  hasActiveFacets,
+}: {
+  products: Awaited<ReturnType<typeof listCatalog>>["products"];
+  hasActiveFacets: boolean;
+}) {
+  const [profile, savedIds] = await Promise.all([
+    getOwnProfileFromSession(),
+    listWishlistProductIdsFromSession(),
+  ]);
+  const signedIn = Boolean(profile);
+
+  return (
+    <>
+      {products.length === 0 ? (
+        <div className="flex flex-col gap-4 font-body text-body text-on-surface-variant sm:col-span-2">
+          <p>No formulations match this search.</p>
+          {hasActiveFacets ? (
+            <Link
+              href={shopClearHref()}
+              className="inline-flex w-fit items-center justify-center rounded-[0.125rem] bg-primary-container px-5 py-2.5 font-body text-label-sm uppercase tracking-wider text-on-primary transition hover:bg-primary"
+            >
+              Reset filters
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+      {products.map((product) => (
+        <article key={product.id} className="flex flex-col overflow-hidden rounded-xl bg-surface-low shadow-sm">
+          <div className="relative">
+            <Link
+              href={`/products/${product.slug}`}
+              aria-label={productCardLinkLabel(product.name)}
+              className="relative block h-72 bg-surface-container"
+            >
+              <Photo src={product.image} alt={product.imageAlt} sizes={IMAGE_SIZES.productGrid} />
+            </Link>
+            <div className="absolute top-3 right-3 z-10">
+              <WishlistButton
+                productId={product.id}
+                productName={product.name}
+                saved={savedIds.has(product.id)}
+                signedIn={signedIn}
+                variant="card"
+              />
+            </div>
+          </div>
+          <div className="flex flex-1 flex-col gap-3 p-4">
+            <p className="font-body text-label-sm uppercase text-secondary">{product.latin}</p>
+            <h2 className="font-display text-headline-sm text-primary">
+              <Link href={`/products/${product.slug}`} aria-label={productCardLinkLabel(product.name)}>
+                {product.name}
+              </Link>
+            </h2>
+            <p className="font-body text-body text-primary">{formatMoney(product.priceCents)}</p>
+            <p className="font-body text-xs text-on-surface-variant">{product.stock} in this batch</p>
+            <AddButton productId={product.id} productName={product.name} stock={product.stock} />
+          </div>
+        </article>
+      ))}
+    </>
+  );
+}
+
 async function Shop({
   searchParams,
 }: {
   searchParams: Promise<ShopSearchParams>;
 }) {
   const params = await searchParams;
-  const [profile, collections] = await Promise.all([getProfile(), listShopCollections()]);
+  const collections = await listShopCollections();
   const knownCollections = collections.map((item) => item.slug);
   const query = shopFacetsQuery(params, { knownCollections });
-  const [catalog, savedIds] = await Promise.all([
-    listCatalog({
-      q: query.q,
-      ritual: query.ritual,
-      sort: query.sort,
-      page: query.page,
-      collectionSlug: query.collection || undefined,
-      inStock: query.inStock,
-    }),
-    listWishlistProductIds(profile?.id),
-  ]);
+  const catalog = await listCatalog({
+    q: query.q,
+    ritual: query.ritual,
+    sort: query.sort,
+    page: query.page,
+    collectionSlug: query.collection || undefined,
+    inStock: query.inStock,
+  });
   // catalogPageCount floors at 1; hide the pager when the result set is empty.
   const pages = Math.max(1, catalogPageCount(catalog.total, catalog.pageSize));
   const currentPage = Math.min(Math.max(1, catalog.page), pages);
@@ -119,7 +185,6 @@ async function Shop({
   const hasNext = currentPage < pages;
   const showPagination = catalog.total > 0;
   const activeRitual: ShopRitual | "all" = query.ritual || "all";
-  const signedIn = Boolean(profile);
   const hasActiveFacets = Boolean(
     query.q || query.ritual || query.collection || query.inStock || query.sort !== "featured",
   );
@@ -282,52 +347,9 @@ async function Shop({
               </p>
             </article>
 
-            {catalog.products.length === 0 ? (
-              <div className="flex flex-col gap-4 font-body text-body text-on-surface-variant sm:col-span-2">
-                <p>No formulations match this search.</p>
-                {hasActiveFacets ? (
-                  <Link
-                    href={shopClearHref()}
-                    className="inline-flex w-fit items-center justify-center rounded-[0.125rem] bg-primary-container px-5 py-2.5 font-body text-label-sm uppercase tracking-wider text-on-primary transition hover:bg-primary"
-                  >
-                    Reset filters
-                  </Link>
-                ) : null}
-              </div>
-            ) : null}
-            {catalog.products.map((product) => (
-              <article key={product.id} className="flex flex-col overflow-hidden rounded-xl bg-surface-low shadow-sm">
-                <div className="relative">
-                  <Link
-                    href={`/products/${product.slug}`}
-                    aria-label={productCardLinkLabel(product.name)}
-                    className="relative block h-72 bg-surface-container"
-                  >
-                    <Photo src={product.image} alt={product.imageAlt} sizes={IMAGE_SIZES.productGrid} />
-                  </Link>
-                  <div className="absolute top-3 right-3 z-10">
-                    <WishlistButton
-                      productId={product.id}
-                      productName={product.name}
-                      saved={savedIds.has(product.id)}
-                      signedIn={signedIn}
-                      variant="card"
-                    />
-                  </div>
-                </div>
-                <div className="flex flex-1 flex-col gap-3 p-4">
-                  <p className="font-body text-label-sm uppercase text-secondary">{product.latin}</p>
-                  <h2 className="font-display text-headline-sm text-primary">
-                    <Link href={`/products/${product.slug}`} aria-label={productCardLinkLabel(product.name)}>
-                      {product.name}
-                    </Link>
-                  </h2>
-                  <p className="font-body text-body text-primary">{formatMoney(product.priceCents)}</p>
-                  <p className="font-body text-xs text-on-surface-variant">{product.stock} in this batch</p>
-                  <AddButton productId={product.id} productName={product.name} stock={product.stock} />
-                </div>
-              </article>
-            ))}
+            <Suspense fallback={null}>
+              <ShopProductCards products={catalog.products} hasActiveFacets={hasActiveFacets} />
+            </Suspense>
           </section>
 
           {showPagination ? (

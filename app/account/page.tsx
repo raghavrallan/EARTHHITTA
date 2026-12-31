@@ -3,9 +3,8 @@ import { Suspense } from "react";
 import { OrderCard } from "@/components/account/order-card";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { primaryButton } from "@/components/ui/forms";
-import { requireProfile } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
-import { listAccountOrders, orderFigures } from "@/lib/queries/account";
+import { listAccountOrdersFromSession, orderFigures } from "@/lib/queries/account";
 
 export default function AccountPage() {
   return (
@@ -15,9 +14,12 @@ export default function AccountPage() {
   );
 }
 
+/**
+ * Layout already verified the session (proxy + session RLS profile). Avoid a second auth.getUser() here — under
+ * Cache Components, the page segment does not share React cache() with the layout.
+ */
 async function AccountHome() {
-  const profile = await requireProfile("/account");
-  const orders = await listAccountOrders(profile.id);
+  const orders = await listAccountOrdersFromSession();
   const figures = orderFigures(orders);
   const recent = orders.slice(0, 3);
 

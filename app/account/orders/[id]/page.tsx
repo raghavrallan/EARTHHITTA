@@ -14,14 +14,13 @@ import {
   paymentLabel,
   shownPhone,
 } from "@/lib/account";
-import { requireProfile } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
 import { isOrderPayAgainEligible, payAgainRemainingMinutes } from "@/lib/payments/pay-again";
 import {
-  getAccountOrder,
+  getAccountOrderFromSession,
   getAccountOrderReturnWindow,
-  listAccountOrders,
-  listAccountReturnRequestsForOrder,
+  listAccountOrdersFromSession,
+  listAccountReturnRequestsFromSession,
 } from "@/lib/queries/account";
 
 export default function OrderPage({
@@ -38,6 +37,7 @@ export default function OrderPage({
   );
 }
 
+/** Layout already requireProfile()'d — avoid a second auth.getUser() in this segment. */
 async function Order({
   params,
   searchParams,
@@ -45,14 +45,13 @@ async function Order({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ notice?: string }>;
 }) {
-  const profile = await requireProfile("/account/orders");
   const { id } = await params;
   const { notice } = await searchParams;
   const [order, orders, returnRequests, returnWindow] = await Promise.all([
-    getAccountOrder(profile.id, id),
-    listAccountOrders(profile.id),
-    listAccountReturnRequestsForOrder(profile.id, id),
-    getAccountOrderReturnWindow(profile.id, id),
+    getAccountOrderFromSession(id),
+    listAccountOrdersFromSession(),
+    listAccountReturnRequestsFromSession(id),
+    getAccountOrderReturnWindow("", id),
   ]);
   if (!order) {
     notFound();

@@ -3,8 +3,7 @@ import { Suspense } from "react";
 import { OrderCard } from "@/components/account/order-card";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { primaryButton } from "@/components/ui/forms";
-import { requireProfile } from "@/lib/auth";
-import { listAccountOrders } from "@/lib/queries/account";
+import { listAccountOrdersFromSession } from "@/lib/queries/account";
 
 export default function OrdersPage() {
   return (
@@ -14,9 +13,9 @@ export default function OrdersPage() {
   );
 }
 
+/** Layout already verified the session (proxy + session RLS profile) — avoid a second auth.getUser() in this segment. */
 async function Orders() {
-  const profile = await requireProfile("/account/orders");
-  const orders = await listAccountOrders(profile.id);
+  const orders = await listAccountOrdersFromSession();
 
   return (
     <div className="flex flex-col gap-4">

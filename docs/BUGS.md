@@ -12,6 +12,14 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 **Blast radius**: All server functions move region on redeploy. Rollback: remove/revert `regions` and redeploy. Before/after timings measured by devops on preview and prod after deploy.
 
+## Duplicate per-request `auth.getUser` / profile / cart reads (2026-12-31)
+
+**Fixed**: The same HTML request often called `supabase.auth.getUser()` many times — once in `proxy.ts`, then again from uncached `getProfile` / `getCart` / `getCartCount` in `getFrame`, home, shop, cart, product, and account layout+page. That multiplied Auth RTT even after BOM (and wasted work when co-located). Account order lists also awaited `get_own_order_shipment` sequentially (N+1).
+
+**Fix**: v2.0.3 item 2 — React `cache()` around `getAuthUser` / `getProfile` / `getCart` / `getCartCount`; one `SessionChrome` Suspense island for bag+account; `getFrame` public-only; account/cart/shop/product session islands use cookie-session RLS helpers without a second `getUser`; proxy matcher narrowed (prefetch + public `/api`); `getUser` kept in proxy (no auth headers to the page); shipment RPCs batched with `Promise.all`. Gate: **1 proxy getUser + 1 render getUser** per gated route (guest redirects on `/cart`/`/account` have render 0).
+
+**Blast radius**: Storefront session chrome, account/cart/shop/product session reads, `proxy.ts` matcher. No migrations, RLS weakening, or `getClaims`. Test monitor owns any `tests/` follow-up.
+
 ## Signup revealed whether an email already had an account (2026-12-31)
 
 **Fixed**: Auditor finding (minor): `signUp` returned “An account already uses that email…” when Supabase Auth reported `user_already_exists` / `email_exists`, which let an attacker learn whether an address was registered.

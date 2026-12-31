@@ -56,6 +56,14 @@ export const getCartCount = cache(async (): Promise<number> => {
   return items.reduce((sum, item) => sum + item.quantity, 0);
 });
 
+/** Bag count via session RLS — no auth.getUser(). */
+export async function getCartCountFromSession(): Promise<number> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("carts").select("cart_items(quantity)").limit(1).maybeSingle();
+  const items = (data?.cart_items ?? []) as { quantity: number }[];
+  return items.reduce((sum, item) => sum + item.quantity, 0);
+}
+
 export const getCart = cache(async (): Promise<{ lines: CartLine[]; quote: Quote }> => {
   const user = await getAuthUser();
   if (!user) {
@@ -143,6 +151,93 @@ export const getCart = cache(async (): Promise<{ lines: CartLine[]; quote: Quote
     },
   };
 });
+
+/**
+ * Cart via cookie session + RLS. No auth.getUser() — for account page segments
+ * under a layout that already called requireProfile().
+ */
+export async function getCartFromSession(): Promise<{ lines: CartLine[]; quote: Quote }> {
+  const supabase = await createClient();
+  const { data: cart } = await supabase
+    .from("carts")
+    .select("id, cart_items(id, quantity, products(id, slug, name, price_cents, stock, image_url, image_alt, published))")
+    .limit(1)
+    .maybeSingle();
+
+  const rawItems = (cart?.cart_items ?? []) as {
+    id: string;
+    quantity: number;
+    products:
+      | {
+          id: string;
+          slug: string;
+          name: string;
+          price_cents: number;
+          stock: number;
+          image_url: string;
+          image_alt: string;
+          published: boolean;
+        }
+      | {
+          id: string;
+          slug: string;
+          name: string;
+          price_cents: number;
+          stock: number;
+          image_url: string;
+          image_alt: string;
+          published: boolean;
+        }[]
+      | null;
+  }[];
+
+  const lines: CartLine[] = rawItems.map((item) => {
+    const product = Array.isArray(item.products) ? item.products[0] : item.products;
+    if (!product) {
+      return {
+        id: item.id,
+        quantity: item.quantity,
+        productId: "",
+        slug: "",
+        name: "Unknown product",
+        priceCents: 0,
+        published: false,
+        stock: 0,
+        image: "",
+        imageAlt: "",
+      };
+    }
+    return {
+      id: item.id,
+      quantity: item.quantity,
+      productId: product.id,
+      slug: product.slug,
+      name: product.name,
+      priceCents: product.price_cents,
+      published: product.published === true,
+      stock: product.stock,
+      image: product.image_url,
+      imageAlt: product.image_alt,
+    };
+  });
+
+  const { data: quoteRows, error } = await supabase.rpc("cart_quote");
+  if (error || !quoteRows?.[0]) {
+    return { lines, quote: emptyQuote };
+  }
+
+  const quote = quoteRows[0];
+  return {
+    lines,
+    quote: {
+      subtotalCents: quote.subtotal_cents,
+      shippingCents: quote.shipping_cents,
+      taxCents: quote.tax_cents,
+      totalCents: quote.total_cents,
+      itemCount: quote.item_count,
+    },
+  };
+}
 
 export async function getShippingRule(): Promise<ShippingRule> {
   const supabase = createPublicClient();

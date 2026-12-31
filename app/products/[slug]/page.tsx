@@ -4,9 +4,9 @@ import { Suspense } from "react";
 import { ProductDetail } from "@/components/storefront/product-detail";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
-import { getProfile } from "@/lib/auth";
+import { getOwnProfileFromSession } from "@/lib/auth";
 import { getProductBySlug, listCompanionProducts } from "@/lib/queries/catalog";
-import { listWishlistProductIds } from "@/lib/queries/account";
+import { listWishlistProductIdsFromSession } from "@/lib/queries/account";
 import { getSeo } from "@/lib/queries/home";
 import { getFormulationNotes } from "@/lib/queries/product-page";
 import { mapListReviewRow } from "@/lib/reviews";
@@ -39,21 +39,16 @@ export default function ProductPage({ params }: { params: Promise<{ slug: string
   );
 }
 
-async function loadCanReview(userId: string, productId: string): Promise<boolean> {
+/** Review eligibility via session RLS — no auth.getUser(). */
+async function loadCanReviewFromSession(productId: string): Promise<boolean> {
   const session = await createClient();
   const [ordersResult, mineResult] = await Promise.all([
     session
       .from("orders")
       .select("status, payment_status, order_items(product_id)")
-      .eq("user_id", userId)
       .eq("payment_status", "paid")
       .neq("status", "cancelled"),
-    session
-      .from("product_reviews")
-      .select("id")
-      .eq("product_id", productId)
-      .eq("user_id", userId)
-      .maybeSingle(),
+    session.from("product_reviews").select("id").eq("product_id", productId).limit(1).maybeSingle(),
   ]);
   const bought = (ordersResult.data ?? []).some((order) =>
     (order.order_items as { product_id: string }[]).some((item) => item.product_id === productId),
@@ -69,7 +64,7 @@ async function Product({ params }: { params: Promise<{ slug: string }> }) {
   }
 
   const supabase = createPublicClient();
-  const [reviewResponse, notes, companions, profile] = await Promise.all([
+  const [reviewResponse, notes, companions] = await Promise.all([
     supabase.rpc("list_reviews", {
       p_product: product.id,
       p_limit: 20,
@@ -80,7 +75,6 @@ async function Product({ params }: { params: Promise<{ slug: string }> }) {
       ritual: product.ritual,
       collectionId: product.collectionId,
     }),
-    getProfile(),
   ]);
   if (reviewResponse.error) {
     throw new Error(reviewResponse.error.message);
@@ -94,12 +88,6 @@ async function Product({ params }: { params: Promise<{ slug: string }> }) {
     verified_buyer?: boolean | null;
   };
   const reviews = ((reviewResponse.data ?? []) as ListReviewRow[]).map((row) => mapListReviewRow(row));
-
-  const [savedIds, canReview] = await Promise.all([
-    listWishlistProductIds(profile?.id),
-    profile ? loadCanReview(profile.id, product.id) : Promise.resolve(false),
-  ]);
-
   const jsonLd = productJsonLd(product);
 
   return (
@@ -108,15 +96,44 @@ async function Product({ params }: { params: Promise<{ slug: string }> }) {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
-      <ProductDetail
-        product={product}
-        reviews={reviews}
-        companions={companions}
-        notes={notes}
-        canReview={canReview}
-        signedIn={Boolean(profile)}
-        wishlistSaved={savedIds.has(product.id)}
-      />
+      <Suspense fallback={null}>
+        <ProductSessionDetail
+          product={product}
+          reviews={reviews}
+          companions={companions}
+          notes={notes}
+        />
+      </Suspense>
     </StoreFrame>
+  );
+}
+
+async function ProductSessionDetail({
+  product,
+  reviews,
+  companions,
+  notes,
+}: {
+  product: NonNullable<Awaited<ReturnType<typeof getProductBySlug>>>;
+  reviews: ReturnType<typeof mapListReviewRow>[];
+  companions: Awaited<ReturnType<typeof listCompanionProducts>>;
+  notes: Awaited<ReturnType<typeof getFormulationNotes>>;
+}) {
+  // Session RLS only — SessionChrome owns the single render getAuthUser().
+  const [profile, savedIds] = await Promise.all([
+    getOwnProfileFromSession(),
+    listWishlistProductIdsFromSession(),
+  ]);
+  const canReview = profile ? await loadCanReviewFromSession(product.id) : false;
+  return (
+    <ProductDetail
+      product={product}
+      reviews={reviews}
+      companions={companions}
+      notes={notes}
+      canReview={canReview}
+      signedIn={Boolean(profile)}
+      wishlistSaved={savedIds.has(product.id)}
+    />
   );
 }

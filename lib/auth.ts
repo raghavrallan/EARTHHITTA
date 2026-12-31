@@ -45,6 +45,25 @@ export const getProfile = cache(async (): Promise<Profile | null> => {
   return data as Profile;
 });
 
+/**
+ * Own profile row via the cookie session + RLS. Does not call auth.getUser().
+ * Use under an already-authenticated tree (proxy session gate and/or
+ * SessionChrome) so page/layout segments do not pay a second getUser outside
+ * the chrome React cache() scope under Cache Components.
+ */
+export async function getOwnProfileFromSession(): Promise<Profile | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, email, full_name, role")
+    .limit(1)
+    .maybeSingle();
+  if (error || !data) {
+    return null;
+  }
+  return data as Profile;
+}
+
 export async function requireProfile(nextPath: string): Promise<Profile> {
   const profile = await getProfile();
   if (!profile) {

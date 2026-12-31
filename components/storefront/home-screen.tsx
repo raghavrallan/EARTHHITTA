@@ -14,17 +14,15 @@ import type { HomeContent } from "@/lib/types";
 
 interface HomeScreenProps {
   content: HomeContent;
-  bag: ReactNode;
-  account: ReactNode;
+  session: ReactNode;
 }
 
-export function HomeScreen({ content, bag, account }: HomeScreenProps) {
+export function HomeScreen({ content, session }: HomeScreenProps) {
   return (
     <SiteChrome
       announcement={content.announcement}
       navigation={content.navigation}
-      bag={bag}
-      account={account}
+      session={session}
     >
       <main className="bg-surface pt-28">
         <Hero hero={content.hero} />

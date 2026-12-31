@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { BagBadge } from "@/components/storefront/bag-count";
 import { HomeScreen } from "@/components/storefront/home-screen";
 import { RouteLoading } from "@/components/storefront/route-loading";
-import { SessionAccountMenu, SessionBagBadge } from "@/components/storefront/session-chrome";
+import { SessionChrome, SessionChromeFallback } from "@/components/storefront/session-chrome";
 import { getHomeContent, getSeo } from "@/lib/queries/home";
 import { publicPageMetadata } from "@/lib/seo";
 
@@ -30,14 +29,9 @@ async function Home() {
   return (
     <HomeScreen
       content={content}
-      bag={
-        <Suspense fallback={<BagBadge count={0} />}>
-          <SessionBagBadge />
-        </Suspense>
-      }
-      account={
-        <Suspense fallback={null}>
-          <SessionAccountMenu />
+      session={
+        <Suspense fallback={<SessionChromeFallback />}>
+          <SessionChrome />
         </Suspense>
       }
     />
