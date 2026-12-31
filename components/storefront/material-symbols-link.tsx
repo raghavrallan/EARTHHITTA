@@ -11,18 +11,19 @@ const ICONS_FAILED_ATTR = "data-icons-failed";
 /** After a successful stylesheet load, wait this long for the face before revealing. */
 const FONT_LOAD_MS = 2000;
 /**
- * If the stylesheet errors, is blocked, or never loads, mark failed and keep
- * icons hidden — raw ligature words are worse than blank space. Icon-only
- * controls keep working via aria-label + ≥24×24 hit areas.
+ * Soft timeout: mark failed so icon-only controls show aria-label text instead of
+ * blank glyphs. A late successful `load` still clears failed and reveals icons.
+ * Only a real `error` leaves the sheet unable to recover.
  */
 const FAILSAFE_MS = 3000;
 
-function iconsSettled() {
-  const root = document.documentElement;
-  return (
-    root.getAttribute(ICONS_READY_ATTR) === "true" ||
-    root.getAttribute(ICONS_FAILED_ATTR) === "true"
-  );
+type IconHandlers = {
+  activate: (link: HTMLLinkElement) => void;
+  fail: () => void;
+};
+
+function iconsReady() {
+  return document.documentElement.getAttribute(ICONS_READY_ATTR) === "true";
 }
 
 function revealIcons() {
@@ -31,7 +32,7 @@ function revealIcons() {
 }
 
 function markIconsFailed() {
-  if (iconsSettled()) {
+  if (iconsReady()) {
     return;
   }
   document.documentElement.setAttribute(ICONS_FAILED_ATTR, "true");
@@ -45,8 +46,12 @@ function markIconsFailed() {
  * `media="print"` (non-blocking for screen paint), then swaps to `media="all"`
  * once the sheet is ready — including the case where load finished before
  * hydration (cached CSS). Icons stay hidden until the face is ready so
- * ligature names do not flash. On `error` or if the sheet never loads (~3 s),
- * set `data-icons-failed` and keep icons hidden (do not flash ligature words).
+ * ligature names do not flash.
+ *
+ * Soft fail (~3 s with no load, or `error`): set `data-icons-failed` so
+ * `.icon-only` controls show their `aria-label` as visible text. A late `load`
+ * after the soft timeout still clears failed and reveals glyphs. A real
+ * `error` cannot recover.
  *
  * Material Symbols is not in `next/font/google` for this Next version; self-host
  * via `next/font/local` would need a maintained glyph subset and was rejected
@@ -56,6 +61,7 @@ function markIconsFailed() {
 export function MaterialSymbolsLink() {
   const linkRef = useRef<HTMLLinkElement>(null);
   const failsafeRef = useRef<number | null>(null);
+  const handlersRef = useRef<IconHandlers | null>(null);
 
   useLayoutEffect(() => {
     const link = linkRef.current;
@@ -68,14 +74,16 @@ export function MaterialSymbolsLink() {
       }
     };
 
-    const activate = () => {
+    const activate = (target: HTMLLinkElement) => {
       clearFailsafe();
-      if (link.media !== "all") {
-        link.media = "all";
+      if (target.media !== "all") {
+        target.media = "all";
       }
-      if (iconsSettled()) {
+      // Late load after soft timeout must still reveal — only "ready" is terminal.
+      if (iconsReady()) {
         return;
       }
+      document.documentElement.removeAttribute(ICONS_FAILED_ATTR);
 
       const timeout = window.setTimeout(revealIcons, FONT_LOAD_MS);
       const done = () => {
@@ -98,27 +106,23 @@ export function MaterialSymbolsLink() {
       markIconsFailed();
     };
 
+    handlersRef.current = { activate, fail };
     failsafeRef.current = window.setTimeout(fail, FAILSAFE_MS);
 
-    if (link.sheet || link.media === "all") {
-      activate();
-      return clearFailsafe;
-    }
-
-    const onLoad = () => activate();
+    const onLoad = () => activate(link);
     const onError = () => fail();
     link.addEventListener("load", onLoad);
     link.addEventListener("error", onError);
 
-    // If React already fired onLoad before this effect (cached CSS), sheet may exist.
-    if (link.sheet) {
-      activate();
+    if (link.sheet || link.media === "all") {
+      activate(link);
     }
 
     return () => {
       clearFailsafe();
       link.removeEventListener("load", onLoad);
       link.removeEventListener("error", onError);
+      handlersRef.current = null;
     };
   }, []);
 
@@ -128,39 +132,8 @@ export function MaterialSymbolsLink() {
       rel="stylesheet"
       href={MATERIAL_SYMBOLS_STYLESHEET_HREF}
       media="print"
-      onLoad={(event) => {
-        const link = event.currentTarget;
-        if (failsafeRef.current != null) {
-          window.clearTimeout(failsafeRef.current);
-          failsafeRef.current = null;
-        }
-        if (link.media !== "all") {
-          link.media = "all";
-        }
-        if (iconsSettled()) {
-          return;
-        }
-        const timeout = window.setTimeout(revealIcons, FONT_LOAD_MS);
-        const done = () => {
-          window.clearTimeout(timeout);
-          revealIcons();
-        };
-        if (document.fonts?.load) {
-          void document.fonts
-            .load('24px "Material Symbols Outlined"')
-            .then(done)
-            .catch(done);
-          return;
-        }
-        done();
-      }}
-      onError={() => {
-        if (failsafeRef.current != null) {
-          window.clearTimeout(failsafeRef.current);
-          failsafeRef.current = null;
-        }
-        markIconsFailed();
-      }}
+      onLoad={(event) => handlersRef.current?.activate(event.currentTarget)}
+      onError={() => handlersRef.current?.fail()}
     />
   );
 }

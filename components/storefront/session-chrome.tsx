@@ -27,7 +27,7 @@ export async function SessionChrome() {
       <Link
         href="/cart"
         aria-label="Shopping bag"
-        className="relative inline-flex h-9 w-9 items-center justify-center text-on-surface-variant hover:text-primary"
+        className="icon-only relative inline-flex h-9 w-9 items-center justify-center text-on-surface-variant hover:text-primary"
       >
         <Icon name="shopping_bag" className="text-[20px]" />
         <BagBadge count={count} />
@@ -43,7 +43,7 @@ export function SessionChromeFallback() {
       <Link
         href="/cart"
         aria-label="Shopping bag"
-        className="relative inline-flex h-9 w-9 items-center justify-center text-on-surface-variant hover:text-primary"
+        className="icon-only relative inline-flex h-9 w-9 items-center justify-center text-on-surface-variant hover:text-primary"
       >
         <Icon name="shopping_bag" className="text-[20px]" />
         <BagBadge count={0} />

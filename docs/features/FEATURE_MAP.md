@@ -451,7 +451,7 @@ id: material-symbols-nonblocking
 status: built
 code: app/layout.tsx, components/storefront/material-symbols-link.tsx, components/storefront/icon.tsx, app/globals.css
 test:
-assertion: Root layout loads Material Symbols via a client media=print→all stylesheet swap with font-display block and icons hidden until data-icons-ready, so the Google CSS is not render-blocking and ligature names do not flash; onError or ~3s no-load sets data-icons-failed and keeps icons hidden; noscript keeps a stylesheet fallback.
+assertion: Root layout loads Material Symbols via a client media=print→all stylesheet swap with font-display block and icons hidden until data-icons-ready; soft fail sets data-icons-failed so .icon-only shows aria-label text; a late load after the soft timeout still reveals glyphs; noscript keeps a stylesheet fallback.
 ```
 
 ```feature

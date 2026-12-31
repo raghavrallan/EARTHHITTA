@@ -130,7 +130,7 @@ export function SiteChrome({
             <Link
               href="/search"
               aria-label="Search"
-              className="inline-flex h-9 w-9 items-center justify-center text-on-surface-variant hover:text-primary"
+              className="icon-only inline-flex h-9 w-9 items-center justify-center text-on-surface-variant hover:text-primary"
             >
               <Icon name="search" className="text-[20px]" />
             </Link>
@@ -167,7 +167,7 @@ export function SiteChrome({
               ref={closeButtonRef}
               type="button"
               aria-label={closeNavMenuLabel()}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-surface-container text-primary hover:bg-primary hover:text-on-primary"
+              className="icon-only flex h-9 w-9 items-center justify-center rounded-full bg-surface-container text-primary hover:bg-primary hover:text-on-primary"
               onClick={() => setOpen(false)}
             >
               <Icon name="close" className="text-[20px]" />

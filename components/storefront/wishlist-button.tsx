@@ -61,8 +61,8 @@ export function WishlistButton({
   const label = wishlistToggleLabel(productName, saved);
   const card =
     variant === "card"
-      ? "inline-flex h-9 w-9 items-center justify-center rounded-full bg-surface-low/90 text-primary shadow-sm backdrop-blur-sm transition hover:bg-surface-high disabled:opacity-60"
-      : "inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-outline-variant bg-surface-low text-primary transition hover:border-primary hover:bg-surface-container disabled:opacity-60";
+      ? "icon-only inline-flex h-9 w-9 items-center justify-center rounded-full bg-surface-low/90 text-primary shadow-sm backdrop-blur-sm transition hover:bg-surface-high disabled:opacity-60"
+      : "icon-only inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-outline-variant bg-surface-low text-primary transition hover:border-primary hover:bg-surface-container disabled:opacity-60";
   const statusClass =
     variant === "card"
       ? "max-w-[11rem] rounded-md bg-surface-low/95 px-2 py-1 text-right font-body text-label-sm text-on-surface-variant shadow-sm"
