@@ -89,7 +89,7 @@ export function Toast({
       role={isError ? "alert" : "status"}
       aria-live={isError ? "assertive" : "polite"}
       aria-atomic="true"
-      className="pointer-events-auto fixed inset-x-0 top-4 z-50 flex justify-center px-4 sm:inset-x-auto sm:right-4 sm:left-auto sm:justify-end sm:px-0"
+      className="pointer-events-auto fixed inset-x-0 top-4 z-[60] flex justify-center px-4 sm:inset-x-auto sm:right-4 sm:left-auto sm:justify-end sm:px-0"
       onMouseEnter={pauseTimer}
       onMouseLeave={resumeTimer}
       onFocusCapture={pauseTimer}
