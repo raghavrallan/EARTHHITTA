@@ -1,0 +1,7 @@
+pnpm lint: pass (after dropping unused eslint-disable)
+pnpm test:features: 800 pass, feature map checks passed
+pnpm build (no .env.local / Supabase unset): pass
+pnpm build (stub env for screenshots only): same artifact; Material Symbols screen link is media="print" then client swaps to media="all"
+next start screenshots: home + shop; data-icons-ready=true; computed font-family "Material Symbols Outlined"; glyphs visible (not ligature flash)
+Head proof: v203-pr4-before-*-head-font-links.txt vs v203-pr4-after-*-head-font-links.txt and v203-pr4-head-font-links-compare.txt
+Item 4b indexes: NOT in this PR (held for owner approval)

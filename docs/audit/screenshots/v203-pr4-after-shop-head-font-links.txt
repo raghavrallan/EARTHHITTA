@@ -1,0 +1,5 @@
+APP_CSS: <link rel="stylesheet" href="/_next/static/chunks/3-9cibnrqn9li.css" data-precedence="next"/>
+PRECONNECT: <link rel="preconnect" href="https://fonts.googleapis.com"/>
+PRECONNECT: <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin=""/>
+SCREEN_STYLESHEET: <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0..1,0&amp;display=block" media="print"/>
+NOSCRIPT_STYLESHEET: <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0..1,0&amp;display=block"/>
