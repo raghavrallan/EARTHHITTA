@@ -22,7 +22,7 @@ Jobs use checkout, pnpm, and a local Supabase CLI stack only—no repository sec
 
 ## Release branching and tagging
 
-Production on `main` is tagged with annotated semver tags. `package.json` `"version"` on this branch is **`2.0.1`** (current released line). **`v2.0.2` is in progress** on `release/v2.0.2` and has not bumped that field yet — do not invent a package version ahead of the tag.
+Production on `main` is tagged with annotated semver tags. `package.json` `"version"` on this branch is **`2.0.2`** (current released line).
 
 ### Current production line
 
@@ -32,14 +32,14 @@ Production on `main` is tagged with annotated semver tags. `package.json` `"vers
 | Branch `release/v1.0.0` | Hotfix line for patches against the v1.0.0 production cut |
 | Branch `release/v2.0.0` / annotated tag `v2.0.0` | Phase 3 major release (`v2.0.0`) |
 | Branch `release/v2.0.1` | Patch on `v2.0.0`: auth confirmation redirect (#160), branded Auth email templates (#162), signup toast + `/login?registered=1` (#164). No migrations. |
-| Branch `release/v2.0.2` | Patch on `v2.0.1` (in progress; `package.json` still `2.0.1`): production-only 308 from `*.vercel.app` → `https://www.earthhitta.com` (#167; excludes `/api` and `/_next`); signup `/login?registered=1` existing-account copy (#168) + feature tests (#169); signup no-enumeration (#170) + feature tests (#172). No migrations. |
+| Branch `release/v2.0.2` | Patch on `v2.0.1` (**`2.0.2` released**): production-only 308 from `*.vercel.app` → `https://www.earthhitta.com` (#167; excludes `/api` and `/_next`); signup `/login?registered=1` existing-account copy (#168) + feature tests (#169); signup no-enumeration (#170) + feature tests (#172). No migrations. |
 
 ### Semver going forward
 
 - **`v1.x.y`** — Phase 2 completion work and minor/patch fixes on the v1 line
 - **`v2.0.0`** — Phase 3 major release
 - **`v2.0.1`** — Auth confirmation / branded Auth emails / signup toast patch (see above)
-- **`v2.0.2`** — Production `*.vercel.app` host redirect to www (#167), signup existing-account copy (#168 / tests #169), signup no-enumeration (#170 / tests #172); `package.json` still `2.0.1` until the patch is tagged (see below)
+- **`v2.0.2`** — Production `*.vercel.app` host redirect to www (#167), signup existing-account copy (#168 / tests #169), signup no-enumeration (#170 / tests #172); `package.json` **`2.0.2`** released
 - On every production release to `main`, cut a `release/vX.Y.Z` branch and an annotated `vX.Y.Z` tag on the production commit
 - **Hosted Supabase migrations must be applied and verified before merging to `main`**
 

@@ -1,8 +1,8 @@
 # Changelog
 
-## v2.0.2
+## 2027-01-01 (v2.0.2)
 
-Patch release on `release/v2.0.2` (from `v2.0.1` / `main`). No migrations. `package.json` `"version"` on this branch is still **`2.0.1`** while the patch is in progress.
+Patch release on `release/v2.0.2` (from `v2.0.1` / `main`). No migrations. `package.json` `"version"` is **`2.0.2`**.
 
 - [#167](https://github.com/raghavrallan/EARTHHITTA/pull/167) — Production-only `next.config.ts` `redirects()` via `lib/vercel-host-redirect.ts`: Host matching `*.vercel.app` permanently **308**s to the same path + query on `https://www.earthhitta.com`. Enabled only when `VERCEL_ENV === "production"` at build time so Preview `*.vercel.app` hosts keep working. Source excludes `/api` and `/_next` so pg_net cron/webhook callers and Next internals are not redirected. Apex `earthhitta.com` → www stays on Vercel domains (unchanged).
 - [#168](https://github.com/raghavrallan/EARTHHITTA/pull/168) + tests [#169](https://github.com/raghavrallan/EARTHHITTA/pull/169) — Signup `/login?registered=1` toast (`components/auth/auth-flash.tsx`) and persistent notice (`app/login/page.tsx`): keep inbox confirmation wording; add calm hint that if no email arrives the shopper may already have an account — try signing in or `/forgot-password`. Same copy for everyone (no email / `identities` branching; Supabase anti-enumeration / `user_repeated_signup` can return success with no session and no mail). Toast a11y unchanged; optional token cleanup on `components/ui/toast.tsx`. FEATURE_MAP `auth-signup-existing-account-copy` `tested` via `tests/features/auth-signup-existing-account-copy.test.ts`. Screenshots under `docs/audit/screenshots/v202-*.png`. Docs: AUTHENTICATION_AND_AUTHORIZATION, APPLICATION_WORKFLOWS, PAGE_INVENTORY, BUGS, FEATURE_MAP, CHANGELOG, ISSUES_AND_RESOLUTIONS.
