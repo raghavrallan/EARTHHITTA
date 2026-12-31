@@ -8,9 +8,9 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 **Fixed**: On PR #176 (`dev/v203-pr2-dedupe-auth-reads`), the `test-db` job failed twice in a row (heads `e7e4f4f`, `9416e4b`) before any tests ran: `supabase start` could not bind local Mailpit on `0.0.0.0:54324`. The base branch and the PR’s first head had passed, so this was flaky GitHub Actions runner state, not app code.
 
-**Fix**: CI-only — before start, log `:5432x` listeners and `docker ps -a`; on failure, `supabase stop --no-backup`, force-remove leftover `supabase_` containers, wait, and retry `supabase start` once (fail the job with the port log if the retry fails). Also `supabase start -x mailpit` because `tests/commerce.mjs` and related DB tests only use `auth.admin.createUser({ email_confirm: true })` and never read the mail catcher on 54324. No other CI jobs or app code changed.
+**Fix**: CI-only — before start, log `:5432x` listeners and `docker ps -a`; on failure, `supabase stop --no-backup`, force-remove leftover `supabase_` containers, wait, and retry `supabase start` once (fail the job with the port log if the retry fails). Also `supabase start -x mailpit` because `tests/commerce.mjs` and related DB tests only use `auth.admin.createUser({ email_confirm: true })` and never read the mail catcher on 54324. The same flaky bind later hit Migration Tests on PR #180; both jobs now call shared `.github/scripts/supabase-start-ci.sh` (same retry + `-x mailpit`; migrations only use `psql` / cron checks).
 
-**Blast radius**: `.github/workflows/ci.yml` `test-db` start step only. Local `npx supabase start` for humans is unchanged (Mailpit still available for Auth template preview).
+**Blast radius**: `.github/workflows/ci.yml` `test-db` and `migrations` start via `.github/scripts/supabase-start-ci.sh`. Local `npx supabase start` for humans is unchanged (Mailpit still available for Auth template preview).
 
 ## Cross-region Vercel ↔ Supabase latency (iad1 vs ap-south-1) (2026-12-31)
 
