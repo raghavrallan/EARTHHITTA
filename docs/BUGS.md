@@ -4,6 +4,14 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## CI test-db flaky bind on 0.0.0.0:54324 (Mailpit) (2026-12-31)
+
+**Fixed**: On PR #176 (`dev/v203-pr2-dedupe-auth-reads`), the `test-db` job failed twice in a row (heads `e7e4f4f`, `9416e4b`) before any tests ran: `supabase start` could not bind local Mailpit on `0.0.0.0:54324`. The base branch and the PR’s first head had passed, so this was flaky GitHub Actions runner state, not app code.
+
+**Fix**: CI-only — before start, log `:5432x` listeners and `docker ps -a`; on failure, `supabase stop --no-backup`, force-remove leftover `supabase_` containers, wait, and retry `supabase start` once (fail the job with the port log if the retry fails). Also `supabase start -x mailpit` because `tests/commerce.mjs` and related DB tests only use `auth.admin.createUser({ email_confirm: true })` and never read the mail catcher on 54324. No other CI jobs or app code changed.
+
+**Blast radius**: `.github/workflows/ci.yml` `test-db` start step only. Local `npx supabase start` for humans is unchanged (Mailpit still available for Auth template preview).
+
 ## Cross-region Vercel ↔ Supabase latency (iad1 vs ap-south-1) (2026-12-31)
 
 **Fixed**: Vercel serverless functions ran in **iad1** (US East) while hosted Supabase is **ap-south-1** (Mumbai). Each Supabase REST/Auth round trip cost ~0.8 s of network latency (example: `/auth/v1/user` ~818 ms from iad vs ~9 ms from bom; Supabase REST edge median ~0.8 s vs DB 3–46 ms). Pages that make 3–6 sequential Supabase calls saw multi-second function medians (`/cart` ~3041 ms, `/shop` ~2141 ms, product ~2257 ms).
