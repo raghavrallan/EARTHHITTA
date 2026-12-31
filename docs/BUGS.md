@@ -18,7 +18,7 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 **Fix**: v2.0.3 item 3 — `"use cache"` + `cacheTag`/`cacheLife` on anon public reads only; stock badges/add-to-bag stay live (`lib/queries/live-stock.ts`); admin mutations `updateTag` affected tags; `scripts/check-use-cache-public-client.mjs` in `pnpm lint`. Checkout/`quote_amounts` stay live. No RLS/migrations.
 
-**Blast radius**: Public storefront pages, `/api/home`, admin catalog/content/review/settings invalidation. Test monitor owns `tests/` follow-ups (warm cache after admin visit returns only published rows; routeCachePolicy `/api/home` carve-out; tag assertions; `tests/stubs/next-cache.mjs` needs `cacheLife` / `cacheTag` / `updateTag` exports).
+**Blast radius**: Public storefront pages, `/api/home`, admin catalog/content/review/settings invalidation. Test monitor coverage: `tests/features/public-catalog-cache.test.ts` (createPublicClient guard, live stock, invalidation map, routeCachePolicy `/api/home` carve-out) and `tests/commerce.mjs` leak proof (CI `test-db`). `tests/stubs/next-cache.mjs` records `cacheLife` / `cacheTag` / `updateTag`.
 
 ## CI test-db flaky bind on 0.0.0.0:54324 (Mailpit) (2026-12-31)
 
