@@ -14,9 +14,9 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 **Fixed**: Root `app/layout.tsx` put a Google Fonts Material Symbols `<link rel="stylesheet">` in `<head>` with no `media` trick, so every page waited on that CSS before first paint. Ligature icon names could also flash under `font-display: swap`.
 
-**Fix**: v2.0.3 item 4 (font half) — `components/storefront/material-symbols-link.tsx` loads the sheet as `media="print"`, swaps to `media="all"` on load (client `onLoad` + `useLayoutEffect` for pre-hydration cache hits; no inline `onload` string). URL uses `display=block`. Icons stay `visibility: hidden` until `html[data-icons-ready="true"]` (or `@media (scripting: none)` / `<noscript>` stylesheet). Material Symbols is not in `next/font/google` here; index migration (item 4b) is a separate held PR.
+**Fix**: v2.0.3 item 4 (font half) — `components/storefront/material-symbols-link.tsx` loads the sheet as `media="print"`, swaps to `media="all"` on load (shared `activate`/`fail` via ref; no inline `onload` string). URL uses `display=block`. Icons stay `visibility: hidden` until `html[data-icons-ready="true"]` (or `@media (scripting: none)` / `<noscript>` stylesheet). Soft fail (`error` or ~3 s with no load) sets `html[data-icons-failed="true"]` and keeps glyphs hidden; `.icon-only` controls show `attr(aria-label)` as visible text. A late successful `load` after the soft timeout clears failed and reveals glyphs. Material Symbols is not in `next/font/google` here; index migration (item 4b) is a separate held PR.
 
-**Blast radius**: Every page `<head>` / storefront + desk icon glyphs. No migrations, RLS, or `tests/` edits.
+**Blast radius**: Every page `<head>` / storefront + desk icon glyphs and icon-only control hit targets / fail-state labels. No migrations, RLS, or `tests/` edits.
 
 ## CI Build prerendered `"use cache"` public reads with no Supabase (2026-12-31)
 

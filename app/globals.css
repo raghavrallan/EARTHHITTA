@@ -159,14 +159,47 @@ input[type="number"]::-webkit-inner-spin-button {
   user-select: none;
 }
 
-/* Hide ligature names until the non-blocking icon face is active (see MaterialSymbolsLink). */
+/*
+ * Hide ligature names until the non-blocking icon face is active
+ * (see MaterialSymbolsLink). Soft fail sets data-icons-failed: keep glyphs
+ * hidden and show .icon-only aria-labels as visible text (never raw ligatures).
+ */
 html:not([data-icons-ready="true"]) .material-symbols-outlined {
   visibility: hidden;
+}
+
+html[data-icons-failed="true"] .icon-only .material-symbols-outlined {
+  display: none;
+}
+
+html[data-icons-failed="true"] .icon-only::after {
+  content: attr(aria-label);
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  padding-inline: 0.125rem;
+  font-family: var(--font-manrope), ui-sans-serif, sans-serif;
+  font-size: 0.5625rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-transform: uppercase;
 }
 
 @media (scripting: none) {
   .material-symbols-outlined {
     visibility: visible;
+  }
+
+  html[data-icons-failed="true"] .icon-only .material-symbols-outlined {
+    display: inline-block;
+  }
+
+  html[data-icons-failed="true"] .icon-only::after {
+    content: none;
   }
 }
 

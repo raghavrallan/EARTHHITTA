@@ -117,7 +117,7 @@ test("MaterialSymbolsLink starts as media=print, has no inline onload string, an
   const code = withoutComments(link);
 
   assert.match(code, /media="print"/);
-  assert.match(code, /link\.media\s*=\s*["']all["']/);
+  assert.match(code, /\.media\s*=\s*["']all["']/);
 
   // Load + error handled in one place (effect listeners), not duplicated as JSX props.
   assert.equal(
@@ -187,7 +187,7 @@ test("on stylesheet load, MaterialSymbolsLink sets data-icons-ready and activate
   );
   assert.match(code, /addEventListener\(\s*["']load["']/);
   assert.match(code, /useLayoutEffect/);
-  assert.match(code, /link\.media\s*=\s*["']all["']/);
+  assert.match(code, /\.media\s*=\s*["']all["']/);
 });
 
 test("failsafe timer starts on mount and error listener is attached so the page never waits forever", () => {
@@ -302,7 +302,7 @@ test("late load after failsafe timeout clears data-icons-failed, sets data-icons
 
 // --- Icon-only controls: accessible name, icon-only class, ≥24px -------------
 
-test("icon-only bag, search, account, menu, and close controls have aria-label, icon-only class, and ≥24px hit area", () => {
+test("icon-only bag, search, account, menu, and close controls have aria-label, icon-only class where glyphs are the only visible content, and ≥24px hit area", () => {
   const session = readRepo("components/storefront/session-chrome.tsx");
   const chrome = readRepo("components/storefront/site-chrome.tsx");
   const account = readRepo("components/storefront/account-menu.tsx");
@@ -324,15 +324,17 @@ test("icon-only bag, search, account, menu, and close controls have aria-label, 
   assertIconOnlyControl(extractOpeningTag(account, "button", /aria-label="Account"/), {
     label: /aria-label="Account"/,
   });
-  assertIconOnlyControl(extractOpeningTag(chrome, "button", /aria-label=\{openNavMenuLabel\(\)\}/), {
-    label: /aria-label=\{openNavMenuLabel\(\)\}/,
-  });
+
+  const menu = extractOpeningTag(chrome, "button", /aria-label=\{openNavMenuLabel\(\)\}/);
+  assert.match(menu, /aria-label=\{openNavMenuLabel\(\)\}/);
+  assert.equal(hasMinHitArea24(menu), true, `menu hit area: ${menu}`);
+
   assertIconOnlyControl(extractOpeningTag(chrome, "button", /aria-label=\{closeNavMenuLabel\(\)\}/), {
     label: /aria-label=\{closeNavMenuLabel\(\)\}/,
   });
 });
 
-test("wishlist, PDP qty +/-, grid add, and cart qty +/- are icon-only with aria-label and ≥24px hit area", () => {
+test("wishlist, PDP qty +/-, and grid add are icon-only with aria-label and ≥24px hit area; cart qty +/- keep aria-label and ≥24px", () => {
   const wishlist = readRepo("components/storefront/wishlist-button.tsx");
   const addButton = readRepo("components/storefront/add-button.tsx");
   const grid = readRepo("components/storefront/product-grid.tsx");
@@ -340,10 +342,10 @@ test("wishlist, PDP qty +/-, grid add, and cart qty +/- are icon-only with aria-
 
   const wishBtn = extractOpeningTag(wishlist, "button", /aria-label=\{label\}/);
   assert.match(wishBtn, /aria-label=\{label\}/);
-  assert.match(wishBtn, /\bicon-only\b/);
+  assert.match(wishBtn, /className=\{card\}/);
   assert.match(wishlist, /wishlistToggleLabel\(productName, saved\)/);
-  assert.match(wishlist, /\bh-9 w-9\b/);
-  assert.match(wishlist, /\bh-14 w-14\b/);
+  assert.match(wishlist, /icon-only[\s\S]*\bh-9 w-9\b/);
+  assert.match(wishlist, /icon-only[\s\S]*\bh-14 w-14\b/);
 
   assertIconOnlyControl(
     extractOpeningTag(addButton, "button", /aria-label=\{cartQtyDecrementLabel/),
@@ -353,17 +355,17 @@ test("wishlist, PDP qty +/-, grid add, and cart qty +/- are icon-only with aria-
     extractOpeningTag(addButton, "button", /aria-label=\{cartQtyIncrementLabel/),
     { label: /aria-label=\{cartQtyIncrementLabel/ },
   );
-  assertIconOnlyControl(extractOpeningTag(grid, "button", /aria-label=\{addToBagLabel/), {
-    label: /aria-label=\{addToBagLabel/,
-  });
-  assertIconOnlyControl(
-    extractOpeningTag(cart, "button", /aria-label=\{cartQtyDecrementLabel/),
-    { label: /aria-label=\{cartQtyDecrementLabel/ },
-  );
-  assertIconOnlyControl(
-    extractOpeningTag(cart, "button", /aria-label=\{cartQtyIncrementLabel/),
-    { label: /aria-label=\{cartQtyIncrementLabel/ },
-  );
+  const gridAdd = extractOpeningTag(grid, "button", /aria-label=\{addToBagLabel\(product\.name\)\}/);
+  assert.match(gridAdd, /aria-label=\{addToBagLabel/);
+  assert.match(gridAdd, /\bicon-only\b/);
+  assert.equal(hasMinHitArea24(gridAdd), true, `grid add hit area: ${gridAdd}`);
+
+  const cartDec = extractOpeningTag(cart, "button", /aria-label=\{cartQtyDecrementLabel/);
+  const cartInc = extractOpeningTag(cart, "button", /aria-label=\{cartQtyIncrementLabel/);
+  assert.match(cartDec, /aria-label=\{cartQtyDecrementLabel/);
+  assert.match(cartInc, /aria-label=\{cartQtyIncrementLabel/);
+  assert.equal(hasMinHitArea24(cartDec), true, `cart qty decrement hit area: ${cartDec}`);
+  assert.equal(hasMinHitArea24(cartInc), true, `cart qty increment hit area: ${cartInc}`);
 });
 
 test("desk icon-bearing controls expose accessible names; Icon glyphs stay aria-hidden", () => {
