@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.0.2
+
+Patch release on `release/v2.0.2` (from `v2.0.1` / `main`). No migrations.
+
+- Signup `/login?registered=1` toast + persistent notice: keep inbox confirmation wording; add calm hint that if no email arrives the shopper may already have an account — try signing in or `/forgot-password`. Same copy for everyone (no email / `identities` branching). Optional toast token cleanup (`bg-surface`, `border-outline-variant`, `font-display`, `text-primary`). Docs + FEATURE_MAP `auth-signup-existing-account-copy` (`built`; empty `test:`). Screenshots under `docs/audit/screenshots/v202-*.png`.
+
+## 2026-12-31 (v2.0.2 — Auth signup existing-account copy)
+
+- `/login?registered=1` toast (`components/auth/auth-flash.tsx`) and persistent inline notice (`app/login/page.tsx`) still say to check the inbox for a confirmation link, then note that if no email arrives in a few minutes the shopper may already have an account and can sign in or reset via `/forgot-password`.
+- Same wording for every signup; does not inspect whether the email already has an account (Supabase anti-enumeration / `user_repeated_signup`).
+- Toast accessibility unchanged (`role="status"` / `aria-live="polite"`, auto-dismiss, reduced-motion). Optional: `components/ui/toast.tsx` uses design tokens instead of hardcoded parchment/hex/Georgia.
+- Docs: AUTHENTICATION_AND_AUTHORIZATION, APPLICATION_WORKFLOWS, PAGE_INVENTORY, BUGS, FEATURE_MAP (`auth-signup-existing-account-copy` as `built`; empty `test:` — test monitor owns `tests/`), CHANGELOG, ISSUES_AND_RESOLUTIONS. No migration. No new packages. No `tests/` edits.
+
 ## v2.0.1
 
 Patch release on `release/v2.0.1` (from `v2.0.0` / `main` `8e6b4797`). No migrations.

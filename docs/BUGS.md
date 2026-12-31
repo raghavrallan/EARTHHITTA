@@ -4,6 +4,14 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Existing-account signup showed only “check your inbox” with no email (2026-12-31)
+
+**Fixed**: Supabase anti-enumeration can return success with no session and no mail for a repeated signup (`user_repeated_signup`). `/login?registered=1` only said to check the inbox for a confirmation link, so shoppers with an existing account waited for mail that never arrives.
+
+**Fix**: v2.0.2 — toast and persistent notice on `/login?registered=1` keep the calm inbox wording and add that if no email arrives in a few minutes they may already have an account — try signing in or reset via `/forgot-password`. Same copy for everyone; no `identities` / email inspection. Roles, aria-live, auto-dismiss, and reduced-motion unchanged.
+
+**Blast radius**: Auth `/login` copy (`auth-flash`, login notice) and optional toast design-token cleanup only. No commerce, schema, RLS, migrations, env vars, packages, or `tests/` edits.
+
 ## Signup success left shoppers on /register with plain text (2026-12-25)
 
 **Fixed**: After signup on `/register` when email confirmation was required, the shopper only saw plain inline text (“Check your email…”) with no toast and no redirect to sign in.
@@ -267,6 +275,7 @@ alter table public.orders alter column user_id drop not null;
 
 | Fixed | Where | What broke | Change |
 | --- | --- | --- | --- |
+| 2026-12-31 | Signup → login toast copy | Existing-account signup (anti-enumeration, no mail) still showed only “check your inbox”. | `/login?registered=1` toast + notice also hint sign in or `/forgot-password`; same copy for everyone. |
 | 2026-12-25 | Signup → login toast | After confirmation-required signup, `/register` showed only plain inline text; no toast or redirect to sign in. | `signUp` → `/login?registered=1` (+ safe `next` when non-default); toast + persistent notice; `error=link` toast/notice; no PII in URL. |
 | 2026-12-25 | Auth email templates | Confirm signup / Reset password mail used default Supabase branding. | Branded HTML in `supabase/templates/confirmation.html` + `recovery.html` (`{{ .ConfirmationURL }}`); wired in `supabase/config.jsonc`; hosted Dashboard/CLI sync needs owner approval. |
 | 2026-12-25 | Auth confirmation redirect | Signup/reset mail and `/auth/callback` could use a request Host `*.vercel.app` URL; missing `code` was not fail-closed; default `next` was `/reset-password`. | `lib/auth-redirect.ts` + `emailRedirectTo` / `redirectTo` / callback use canonical origin (`NEXT_PUBLIC_SITE_URL`); default `next` `/account`; missing/failed code → `/login?error=link`. |
