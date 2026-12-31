@@ -28,7 +28,6 @@ const skipDirs = new Set([
 const useCacheRe = /["']use cache["']/;
 const serverClientImportRe =
   /from\s+["']@\/lib\/supabase\/server["']|from\s+["']\.\.\/supabase\/server["']|from\s+["']\.\/server["']/;
-const createClientCallRe = /\bcreateClient\s*\(/;
 const publicClientImportRe = /createPublicClient/;
 const supabaseFromRe = /\.from\s*\(|\.rpc\s*\(/;
 
@@ -63,19 +62,6 @@ for (const file of walk(root)) {
 
   if (serverClientImportRe.test(source)) {
     violations.push(`${rel}: "use cache" file imports cookie createClient (lib/supabase/server)`);
-  }
-
-  // Same-file createClient from @supabase/ssr / server is also banned when
-  // the file has use cache (public client must be createPublicClient).
-  if (
-    createClientCallRe.test(source) &&
-    /@supabase\/ssr|lib\/supabase\/server/.test(source) &&
-    !/createPublicClient/.test(source.split("createClient")[0] ?? "")
-  ) {
-    // Narrow: only flag if createClient appears as the session helper pattern.
-    if (/from\s+["']@\/lib\/supabase\/server["']/.test(source)) {
-      violations.push(`${rel}: "use cache" must not call session createClient()`);
-    }
   }
 
   if (supabaseFromRe.test(source) && !publicClientImportRe.test(source)) {
