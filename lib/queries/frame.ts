@@ -1,6 +1,6 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { formatAnnouncement } from "@/lib/announcement";
-import { CACHE_TAG_CATEGORIES, CACHE_TAG_HOME } from "@/lib/cache/public-catalog";
+import { CACHE_TAG_CATEGORIES, CACHE_TAG_HOME } from "@/lib/cache/public-catalog-tags";
 import { wisdomLinks } from "@/lib/navigation";
 import { createPublicClient } from "@/lib/supabase/public";
 import type { HomeContent } from "@/lib/types";

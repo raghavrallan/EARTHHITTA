@@ -68,20 +68,20 @@ async function loadCanReviewFromSession(productId: string): Promise<boolean> {
 
 async function Product({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const productCached = await getProductBySlug(slug);
-  if (!productCached) {
+  const product = await getProductBySlug(slug);
+  if (!product) {
     notFound();
   }
 
   const [reviewRows, notes, companionsCached] = await Promise.all([
-    listProductReviews(productCached.id, 20),
+    listProductReviews(product.id, 20),
     getFormulationNotes(
-      `${productCached.name}\n${productCached.latin}\n${productCached.summary}\n${productCached.description}`,
+      `${product.name}\n${product.latin}\n${product.summary}\n${product.description}`,
     ),
     listCompanionProducts({
-      id: productCached.id,
-      ritual: productCached.ritual,
-      collectionId: productCached.collectionId,
+      id: product.id,
+      ritual: product.ritual,
+      collectionId: product.collectionId,
     }),
   ]);
 
@@ -95,11 +95,11 @@ async function Product({ params }: { params: Promise<{ slug: string }> }) {
   };
   const reviews = (reviewRows as ListReviewRow[]).map((row) => mapListReviewRow(row));
   // Live shelf units for PDP + companions (uncached). Cached product.stock is a placeholder.
-  const [product, companions] = await Promise.all([
-    withLiveProductStock(productCached),
+  const [liveProduct, companions] = await Promise.all([
+    withLiveProductStock(product),
     withLiveStock(companionsCached),
   ]);
-  const jsonLd = productJsonLd(product);
+  const jsonLd = productJsonLd(liveProduct);
 
   return (
     <StoreFrame>
@@ -109,7 +109,7 @@ async function Product({ params }: { params: Promise<{ slug: string }> }) {
       />
       <Suspense fallback={null}>
         <ProductSessionDetail
-          product={product}
+          product={liveProduct}
           reviews={reviews}
           companions={companions}
           notes={notes}

@@ -9,3 +9,9 @@ export function revalidatePath(path) {
 }
 
 export function revalidateTag() {}
+
+export function updateTag() {}
+
+export function cacheTag() {}
+
+export function cacheLife() {}

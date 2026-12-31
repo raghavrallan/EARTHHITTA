@@ -6,7 +6,7 @@ import {
   CACHE_TAG_PRODUCTS,
   productCacheTag,
   reviewsCacheTag,
-} from "@/lib/cache/public-catalog";
+} from "@/lib/cache/public-catalog-tags";
 import { CACHED_STOCK_PLACEHOLDER } from "@/lib/queries/live-stock";
 import { createPublicClient } from "@/lib/supabase/public";
 import type {
@@ -83,10 +83,15 @@ export function mapProduct(row: ProductRow, ratings: { rating: number }[] = []):
     description: row.description,
     image: row.image_url,
     imageAlt: row.image_alt,
-    // Cached catalog never carries live shelf units — overlay via live-stock.
-    stock: CACHED_STOCK_PLACEHOLDER,
+    stock: row.stock,
   };
 }
+
+/** Strip shelf units from a cached catalog row (overlay via live-stock on the page). */
+function withoutCachedStock<T extends { stock: number }>(product: T): T {
+  return { ...product, stock: CACHED_STOCK_PLACEHOLDER };
+}
+
 
 async function fetchCatalogPage(query: CatalogQuery): Promise<CatalogPage> {
   const supabase = createPublicClient();
@@ -187,7 +192,11 @@ async function listCatalogCached(query: CatalogQuery): Promise<CatalogPage> {
   "use cache";
   cacheLife("hours");
   cacheTag(CACHE_TAG_PRODUCTS, CACHE_TAG_CATEGORIES);
-  return fetchCatalogPage({ ...query, inStock: false });
+  const page = await fetchCatalogPage({ ...query, inStock: false });
+  return {
+    ...page,
+    products: page.products.map(withoutCachedStock),
+  };
 }
 
 const productPageColumns =
@@ -275,7 +284,7 @@ export async function getProductBySlug(slug: string) {
     active: row.active,
   }));
 
-  return {
+  return withoutCachedStock({
     ...mapProduct(data as ProductRow, ratings.get(data.id) ?? []),
     collectionId: String(data.collection_id),
     collectionSlug: collectionResult.data?.slug ?? "shop",
@@ -284,7 +293,7 @@ export async function getProductBySlug(slug: string) {
     variants,
     ritualSteps: parseRitualSteps(data.ritual_steps ?? null),
     resultsPanel: parseResultsPanel(data.results_panel ?? null),
-  };
+  });
 }
 
 /** Published formulations for editorial asides, ordered by shop sort. */
@@ -321,7 +330,7 @@ export async function listPublishedProducts(limit = 3): Promise<Product[]> {
   }
   const rows = (data ?? []) as ProductRow[];
   const ratings = await ratingsFor(rows.map((row) => row.id));
-  return rows.map((row) => mapProduct(row, ratings.get(row.id) ?? []));
+  return rows.map((row) => withoutCachedStock(mapProduct(row, ratings.get(row.id) ?? [])));
 }
 
 /**
@@ -368,10 +377,12 @@ export async function listCompanionProducts(current: {
     3,
   );
   const ratings = await ratingsFor(picked.map((row) => row.id));
-  return picked.map((row) => ({
-    ...mapProduct(row, ratings.get(row.id) ?? []),
-    collectionId: row.collection_id,
-  }));
+  return picked.map((row) =>
+    withoutCachedStock({
+      ...mapProduct(row, ratings.get(row.id) ?? []),
+      collectionId: row.collection_id,
+    }),
+  );
 }
 
 /** Approved public reviews for a product (PDP). */

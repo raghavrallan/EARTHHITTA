@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { LiveProductPurchase } from "@/components/storefront/live-product-purchase";
+import { AddButton } from "@/components/storefront/add-button";
 import { NewsletterForm } from "@/components/storefront/newsletter-form";
 import { Photo } from "@/components/storefront/photo";
 import { IMAGE_SIZES } from "@/lib/cwv-config";
@@ -23,6 +23,7 @@ import { formatMoney } from "@/lib/money";
 import { listWishlistProductIdsFromSession } from "@/lib/queries/account";
 import { listCatalog, listShopCollections } from "@/lib/queries/catalog";
 import { getSeo } from "@/lib/queries/home";
+import { withLiveStock } from "@/lib/queries/live-stock";
 import { publicPageMetadata } from "@/lib/seo";
 import {
   paginationNextLabel,
@@ -96,6 +97,10 @@ function facetHref(
  * Session-bound wishlist hearts via RLS (no auth.getUser()). SessionChrome owns
  * the single render getAuthUser().
  */
+/**
+ * Uncached Suspense island: one live stock query for the page of cards, then
+ * session wishlist hearts. Catalog rows above stay `"use cache"`.
+ */
 async function ShopProductCards({
   products,
   hasActiveFacets,
@@ -103,7 +108,8 @@ async function ShopProductCards({
   products: Awaited<ReturnType<typeof listCatalog>>["products"];
   hasActiveFacets: boolean;
 }) {
-  const [profile, savedIds] = await Promise.all([
+  const [liveProducts, profile, savedIds] = await Promise.all([
+    withLiveStock(products),
     getOwnProfileFromSession(),
     listWishlistProductIdsFromSession(),
   ]);
@@ -111,7 +117,7 @@ async function ShopProductCards({
 
   return (
     <>
-      {products.length === 0 ? (
+      {liveProducts.length === 0 ? (
         <div className="flex flex-col gap-4 font-body text-body text-on-surface-variant sm:col-span-2">
           <p>No formulations match this search.</p>
           {hasActiveFacets ? (
@@ -124,7 +130,7 @@ async function ShopProductCards({
           ) : null}
         </div>
       ) : null}
-      {products.map((product) => (
+      {liveProducts.map((product) => (
         <article key={product.id} className="flex flex-col overflow-hidden rounded-xl bg-surface-low shadow-sm">
           <div className="relative">
             <Link
@@ -152,7 +158,10 @@ async function ShopProductCards({
               </Link>
             </h2>
             <p className="font-body text-body text-primary">{formatMoney(product.priceCents)}</p>
-            <LiveProductPurchase productId={product.id} productName={product.name} captionStyle="batch" />
+            <p className="font-body text-xs text-on-surface-variant">
+              {product.stock <= 0 ? "Out of stock" : `${product.stock} in this batch`}
+            </p>
+            <AddButton productId={product.id} productName={product.name} stock={product.stock} />
           </div>
         </article>
       ))}

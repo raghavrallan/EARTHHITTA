@@ -1,6 +1,6 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { z } from "zod";
-import { CACHE_TAG_HOME } from "@/lib/cache/public-catalog";
+import { CACHE_TAG_HOME } from "@/lib/cache/public-catalog-tags";
 import { createPublicClient } from "@/lib/supabase/public";
 import type { Botanical, CraftStep } from "@/lib/types";
 

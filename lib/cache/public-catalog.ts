@@ -1,52 +1,28 @@
 /**
- * Public catalog cache tags + invalidation helpers (v2.0.3 item 3).
+ * Public catalog cache invalidation helpers (v2.0.3 item 3).
  *
  * Server Actions use {@link updatePublicCatalogTags} (`updateTag`) for
  * read-your-own-writes. Route Handlers use {@link revalidatePublicCatalogTags}
  * (`revalidateTag(tag, "max")`). Never call these from SQL — stock shown on
  * the storefront is always overlaid from a live uncached read.
+ *
+ * Tag name constants live in `public-catalog-tags.ts` so query modules can
+ * import tags without pulling Server Action-only `updateTag` into Node tests.
  */
 import { revalidateTag, updateTag } from "next/cache";
+import type { PublicCatalogTag } from "@/lib/cache/public-catalog-tags";
 
-/** Broad published-product list / dispensary / companions / ratings aggregates. */
-export const CACHE_TAG_PRODUCTS = "products";
-
-/** Collection list + collection facets. */
-export const CACHE_TAG_CATEGORIES = "categories";
-
-/** Home CMS (editorial home slugs, craft, botanicals, sanctuary, settings chrome). */
-export const CACHE_TAG_HOME = "home";
-
-/** Journal index + related posts. */
-export const CACHE_TAG_JOURNAL = "journal";
-
-/** SEO path entries. */
-export const CACHE_TAG_SEO = "seo";
-
-/** One product page (slug). */
-export function productCacheTag(slug: string): string {
-  return `product:${slug}`;
-}
-
-/** Approved review rows / aggregates for one product id. */
-export function reviewsCacheTag(productId: string): string {
-  return `reviews:${productId}`;
-}
-
-/** One journal post (slug). */
-export function journalPostCacheTag(slug: string): string {
-  return `journal:${slug}`;
-}
-
-export type PublicCatalogTag =
-  | typeof CACHE_TAG_PRODUCTS
-  | typeof CACHE_TAG_CATEGORIES
-  | typeof CACHE_TAG_HOME
-  | typeof CACHE_TAG_JOURNAL
-  | typeof CACHE_TAG_SEO
-  | `product:${string}`
-  | `reviews:${string}`
-  | `journal:${string}`;
+export type { PublicCatalogTag } from "@/lib/cache/public-catalog-tags";
+export {
+  CACHE_TAG_PRODUCTS,
+  CACHE_TAG_CATEGORIES,
+  CACHE_TAG_HOME,
+  CACHE_TAG_JOURNAL,
+  CACHE_TAG_SEO,
+  productCacheTag,
+  reviewsCacheTag,
+  journalPostCacheTag,
+} from "@/lib/cache/public-catalog-tags";
 
 /** Immediate expire — Server Actions only. */
 export function updatePublicCatalogTags(...tags: PublicCatalogTag[]): void {

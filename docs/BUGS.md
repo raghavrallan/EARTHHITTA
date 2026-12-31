@@ -4,6 +4,14 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Public catalog always hit Supabase (`no-store`, no `"use cache"`) (2026-12-31)
+
+**Fixed**: `createPublicClient()` forced `cache: "no-store"` on every fetch. Home, shop, product, and `/api/home` always paid full Supabase RTT for published catalog/home content even after BOM; `/api/home` was a sustained cache MISS (~1.4 s).
+
+**Fix**: v2.0.3 item 3 — `"use cache"` + `cacheTag`/`cacheLife` on anon public reads only; stock badges/add-to-bag stay live (`lib/queries/live-stock.ts`); admin mutations `updateTag` affected tags; `scripts/check-use-cache-public-client.mjs` in `pnpm lint`. Checkout/`quote_amounts` stay live. No RLS/migrations.
+
+**Blast radius**: Public storefront pages, `/api/home`, admin catalog/content/review/settings invalidation. Test monitor owns `tests/` follow-ups (warm cache after admin visit returns only published rows; routeCachePolicy `/api/home` carve-out; tag assertions).
+
 ## Cross-region Vercel ↔ Supabase latency (iad1 vs ap-south-1) (2026-12-31)
 
 **Fixed**: Vercel serverless functions ran in **iad1** (US East) while hosted Supabase is **ap-south-1** (Mumbai). Each Supabase REST/Auth round trip cost ~0.8 s of network latency (example: `/auth/v1/user` ~818 ms from iad vs ~9 ms from bom; Supabase REST edge median ~0.8 s vs DB 3–46 ms). Pages that make 3–6 sequential Supabase calls saw multi-second function medians (`/cart` ~3041 ms, `/shop` ~2141 ms, product ~2257 ms).

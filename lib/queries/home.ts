@@ -8,7 +8,7 @@ import {
   CACHE_TAG_JOURNAL,
   CACHE_TAG_PRODUCTS,
   CACHE_TAG_SEO,
-} from "@/lib/cache/public-catalog";
+} from "@/lib/cache/public-catalog-tags";
 import { storeNavigation, wisdomLinks } from "@/lib/navigation";
 import { CACHED_STOCK_PLACEHOLDER } from "@/lib/queries/live-stock";
 import { createPublicClient } from "@/lib/supabase/public";

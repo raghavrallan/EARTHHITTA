@@ -5,17 +5,16 @@
  * inside SQL on checkout / reservation / stale-order expiry without `updateTag`.
  * UI badges and add-to-bag enabled state must call this (or cart/checkout RPCs).
  */
+import { cache } from "react";
 import { createPublicClient } from "@/lib/supabase/public";
 import type { Product } from "@/lib/types";
 
 /** Placeholder stock on cached catalog rows — fail closed (sold out) if overlay is skipped. */
 export const CACHED_STOCK_PLACEHOLDER = 0;
 
-export async function getLiveProductStocks(
-  productIds: string[],
-): Promise<Map<string, number>> {
+const fetchLiveProductStocks = cache(async (idKey: string): Promise<Map<string, number>> => {
   const stocks = new Map<string, number>();
-  const ids = [...new Set(productIds.filter(Boolean))];
+  const ids = idKey ? idKey.split(",") : [];
   if (ids.length === 0) {
     return stocks;
   }
@@ -29,6 +28,13 @@ export async function getLiveProductStocks(
     stocks.set(row.id, row.stock);
   }
   return stocks;
+});
+
+export async function getLiveProductStocks(
+  productIds: string[],
+): Promise<Map<string, number>> {
+  const ids = [...new Set(productIds.filter(Boolean))].sort();
+  return fetchLiveProductStocks(ids.join(","));
 }
 
 export async function withLiveStock<T extends { id: string; stock: number }>(

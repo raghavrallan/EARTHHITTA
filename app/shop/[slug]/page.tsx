@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { AddButton } from "@/components/storefront/add-button";
 import { CollectionView } from "@/components/storefront/collection-view";
-import { LiveProductPurchase } from "@/components/storefront/live-product-purchase";
 import { Photo } from "@/components/storefront/photo";
 import { IMAGE_SIZES } from "@/lib/cwv-config";
 import { RouteLoading } from "@/components/storefront/route-loading";
@@ -97,7 +97,10 @@ async function Collection({ params }: { params: Promise<{ slug: string }> }) {
                 </Link>
               </h2>
               <p className="font-body text-body text-primary">{formatMoney(product.priceCents)}</p>
-              <LiveProductPurchase productId={product.id} productName={product.name} captionStyle="batch" />
+              <p className="font-body text-xs text-on-surface-variant">
+                {product.stock <= 0 ? "Out of stock" : `${product.stock} in this batch`}
+              </p>
+              <AddButton productId={product.id} productName={product.name} stock={product.stock} />
             </div>
           </article>
         ))}
