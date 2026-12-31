@@ -15,24 +15,17 @@ async function requestOrigin(): Promise<string> {
   return `${proto}://${host}`;
 }
 
+/** Exact Auth error messages (no substring match) when GoTrue omits error.code. */
+const EXISTING_EMAIL_AUTH_MESSAGES = new Set(["user already registered"]);
+
 /** True when Auth refused signup because the email is already registered. */
 function isExistingEmailSignupError(error: { code?: string; message?: string }): boolean {
   const code = error.code ?? "";
   if (code === "user_already_exists" || code === "email_exists") {
     return true;
   }
-  // Fallback when older GoTrue builds omit code: documented Auth text only.
-  // https://supabase.com/docs/reference/javascript/auth-signup
-  return (error.message ?? "").trim().toLowerCase() === "user already registered";
-}
-
-/** Same redirect as confirmation-required signup success (no distinguishable signal). */
-function redirectAfterSignupRegistered(nextPath: string): never {
-  const params = new URLSearchParams({ registered: "1" });
-  if (nextPath !== "/account") {
-    params.set("next", nextPath);
-  }
-  redirect(`/login?${params.toString()}`);
+  // Exact documented GoTrue text only — never substring match.
+  return EXISTING_EMAIL_AUTH_MESSAGES.has((error.message ?? "").trim().toLowerCase());
 }
 
 export async function signIn(
@@ -87,15 +80,24 @@ export async function signUp(
       emailRedirectTo: authCallbackUrl(nextPath, { requestOrigin: origin }),
     },
   });
+
+  // Same path as confirmation-required success (no distinguishable signal for existing email).
+  const redirectRegistered = (): never => {
+    const params = new URLSearchParams({ registered: "1" });
+    if (nextPath !== "/account") {
+      params.set("next", nextPath);
+    }
+    redirect(`/login?${params.toString()}`);
+  };
+
   if (error) {
-    // Existing email must look identical to confirmation-required success (no enumeration).
     if (isExistingEmailSignupError(error)) {
-      redirectAfterSignupRegistered(nextPath);
+      redirectRegistered();
     }
     return { status: "error", message: "An account could not be created with that email." };
   }
   if (!data.session) {
-    redirectAfterSignupRegistered(nextPath);
+    redirectRegistered();
   }
 
   redirect(nextPath);

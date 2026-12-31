@@ -274,10 +274,8 @@ test("signUp action does not branch on identities or account existence before th
   assert.equal(signUpBody.includes("user_repeated_signup"), false);
   assert.equal(/data\.user/.test(signUpBody), false);
   assert.match(signUpBody, /if\s*\(\s*!data\.session\s*\)/);
-  // Same registered=1 path via shared helper (also used for existing-email Auth errors).
-  assert.match(signUpBody, /redirectAfterSignupRegistered\(\s*nextPath\s*\)/);
-  assert.match(actions, /registered:\s*["']1["']/);
-  assert.match(actions, /redirect\(`\/login\?\$\{params\.toString\(\)\}`\)/);
+  assert.match(signUpBody, /registered:\s*["']1["']/);
+  assert.match(signUpBody, /redirect\(`\/login\?\$\{params\.toString\(\)\}`\)/);
 });
 
 // --- Same toast + notice copy for everyone; forgot-password link -------------
