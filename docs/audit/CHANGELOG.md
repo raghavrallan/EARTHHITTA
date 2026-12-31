@@ -1,9 +1,19 @@
 # Changelog
 
-## v2.0.2 (unreleased)
+## v2.0.2
 
-- Signup no longer enumerates existing emails: `signUp` treats Auth `user_already_exists` / `email_exists` (and matching messages) like confirmation-required success — same `/login?registered=1` redirect and neutral copy; other errors stay generic. Docs: AUTHENTICATION_AND_AUTHORIZATION, APPLICATION_WORKFLOWS, BUGS, FEATURE_MAP (`auth-signup-no-enumeration` as `built`), CHANGELOG, ISSUES_AND_RESOLUTIONS. No login/toast UI edits. No migration. Minimal update to the outdated `auth-signup-toast-redirect` assertion that encoded the old leak.
+Patch release on `release/v2.0.2` (from `v2.0.1` / `main`). No migrations.
+
+- Signup no longer enumerates existing emails: `signUp` treats Auth `user_already_exists` / `email_exists` (and Supabase’s documented “User already registered” message) like confirmation-required success — same `/login?registered=1` redirect and neutral copy; other errors stay generic. Docs: AUTHENTICATION_AND_AUTHORIZATION, APPLICATION_WORKFLOWS, BUGS, FEATURE_MAP (`auth-signup-no-enumeration` as `built`), CHANGELOG, ISSUES_AND_RESOLUTIONS. No login/toast UI edits. No migration. Minimal update to the outdated `auth-signup-toast-redirect` assertion that encoded the old leak.
+- Signup `/login?registered=1` toast + persistent notice: keep inbox confirmation wording; add calm hint that if no email arrives the shopper may already have an account — try signing in or `/forgot-password`. Same copy for everyone (no email / `identities` branching). Optional toast token cleanup (`bg-surface`, `border-outline-variant`, `font-display`, `text-primary`). Docs + FEATURE_MAP `auth-signup-existing-account-copy` (`tested` via `tests/features/auth-signup-existing-account-copy.test.ts`). Screenshots under `docs/audit/screenshots/v202-*.png`.
 - Production-only `next.config.ts` `redirects()`: Host matching `*.vercel.app` permanently 308s to the same path + query on `https://www.earthhitta.com`. Enabled only when `VERCEL_ENV === "production"` at build time so Preview `*.vercel.app` hosts keep working. Source excludes `/api` and `/_next` so pg_net cron/webhook callers and Next internals are not redirected. Apex `earthhitta.com` → www stays on Vercel domains (unchanged). Helper: `lib/vercel-host-redirect.ts`.
+
+## 2026-12-31 (v2.0.2 — Auth signup existing-account copy)
+
+- `/login?registered=1` toast (`components/auth/auth-flash.tsx`) and persistent inline notice (`app/login/page.tsx`) still say to check the inbox for a confirmation link, then note that if no email arrives in a few minutes the shopper may already have an account and can sign in or reset via `/forgot-password`.
+- Same wording for every signup; does not inspect whether the email already has an account (Supabase anti-enumeration / `user_repeated_signup`).
+- Toast accessibility unchanged (`role="status"` / `aria-live="polite"`, auto-dismiss, reduced-motion). Optional: `components/ui/toast.tsx` uses design tokens instead of hardcoded parchment/hex/Georgia.
+- Docs: AUTHENTICATION_AND_AUTHORIZATION, APPLICATION_WORKFLOWS, PAGE_INVENTORY, BUGS, FEATURE_MAP (`auth-signup-existing-account-copy` as `tested`; `tests/features/auth-signup-existing-account-copy.test.ts`), CHANGELOG, ISSUES_AND_RESOLUTIONS. No migration. No new packages.
 
 ## v2.0.1
 

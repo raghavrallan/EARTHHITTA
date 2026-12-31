@@ -305,6 +305,14 @@ test("login page maps registered=1 and error=link to AuthFlash and Notice; unkno
     login,
     /Check your inbox\. We sent a confirmation link to your email\. Confirm it, then sign in\./,
   );
+  assert.match(
+    login,
+    /If\s+no email arrives in a few minutes, you may already have an account — try signing in or/,
+  );
+  assert.match(
+    login,
+    /\{registered\s*\?\s*\([\s\S]*?<Link\s+href=["']\/forgot-password["'][\s\S]*?>\s*reset your password\s*<\/Link>/,
+  );
   assert.match(login, /\{linkError\s*\?\s*\([\s\S]*?<Notice\s+tone=["']error["']/);
   assert.match(
     login,
@@ -319,6 +327,14 @@ test("login page maps registered=1 and error=link to AuthFlash and Notice; unkno
   assert.match(
     flash,
     /registered:\s*\{[\s\S]*?tone:\s*["']ok["'][\s\S]*?title:\s*["']Check your inbox["']/,
+  );
+  assert.match(
+    flash,
+    /registered:[\s\S]*?If no\s+email arrives in a few minutes, you may already have an account — try signing\s+in or/,
+  );
+  assert.match(
+    flash,
+    /registered:[\s\S]*?<Link\s+href=["']\/forgot-password["'][\s\S]*?>\s*reset your password\s*<\/Link>/,
   );
   assert.match(
     flash,

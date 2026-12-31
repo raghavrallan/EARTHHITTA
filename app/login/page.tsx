@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AuthFlash, type AuthFlashKind } from "@/components/auth/auth-flash";
@@ -51,7 +52,12 @@ async function Login({ searchParams }: { searchParams: LoginSearchParams }) {
       <AuthPanel eyebrow="Account" title="Sign in" lede="Your bag and orders stay with this account.">
         {registered ? (
           <Notice tone="ok">
-            Check your inbox. We sent a confirmation link to your email. Confirm it, then sign in.
+            Check your inbox. We sent a confirmation link to your email. Confirm it, then sign in. If
+            no email arrives in a few minutes, you may already have an account — try signing in or{" "}
+            <Link href="/forgot-password" className="text-primary underline-offset-4 hover:underline">
+              reset your password
+            </Link>
+            .
           </Notice>
         ) : null}
         {linkError ? (

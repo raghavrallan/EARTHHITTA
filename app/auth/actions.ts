@@ -21,14 +21,9 @@ function isExistingEmailSignupError(error: { code?: string; message?: string }):
   if (code === "user_already_exists" || code === "email_exists") {
     return true;
   }
-  const message = (error.message ?? "").toLowerCase();
-  return (
-    message.includes("user already registered") ||
-    message.includes("already been registered") ||
-    message.includes("email address is already") ||
-    message.includes("user_already_exists") ||
-    message.includes("email_exists")
-  );
+  // Fallback when older GoTrue builds omit code: documented Auth text only.
+  // https://supabase.com/docs/reference/javascript/auth-signup
+  return (error.message ?? "").trim().toLowerCase() === "user already registered";
 }
 
 /** Same redirect as confirmation-required signup success (no distinguishable signal). */

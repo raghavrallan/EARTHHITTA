@@ -115,7 +115,15 @@ id: auth-signup-no-enumeration
 status: built
 code: app/auth/actions.ts
 test:
-assertion: signUp treats Auth user_already_exists / email_exists (and matching messages) like confirmation-required success with the same /login?registered=1 redirect and no distinguishable copy; other signup errors stay generic.
+assertion: signUp treats Auth user_already_exists / email_exists (and Supabase's documented User already registered message) like confirmation-required success with the same /login?registered=1 redirect and no distinguishable copy; other signup errors stay generic.
+```
+
+```feature
+id: auth-signup-existing-account-copy
+status: tested
+code: app/login/page.tsx, components/auth/auth-flash.tsx, components/ui/toast.tsx
+test: tests/features/auth-signup-existing-account-copy.test.ts
+assertion: /login?registered=1 toast and notice keep inbox confirmation wording and add a calm same-for-everyone hint to sign in or /forgot-password if no email arrives, without inspecting whether the email already has an account.
 ```
 
 ```feature

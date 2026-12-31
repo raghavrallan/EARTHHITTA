@@ -1,17 +1,29 @@
 "use client";
 
+import type { ReactNode } from "react";
+import Link from "next/link";
 import { Toast } from "@/components/ui/toast";
 
 export type AuthFlashKind = "registered" | "link-error";
 
 const copy: Record<
   AuthFlashKind,
-  { tone: "ok" | "error"; title: string; body: string }
+  { tone: "ok" | "error"; title: string; body: ReactNode }
 > = {
   registered: {
     tone: "ok",
     title: "Check your inbox",
-    body: "We sent a confirmation link to your email. Confirm it, then sign in.",
+    body: (
+      <>
+        We sent a confirmation link to your email. Confirm it, then sign in. If no
+        email arrives in a few minutes, you may already have an account — try signing
+        in or{" "}
+        <Link href="/forgot-password" className="text-primary underline-offset-4 hover:underline">
+          reset your password
+        </Link>
+        .
+      </>
+    ),
   },
   "link-error": {
     tone: "error",

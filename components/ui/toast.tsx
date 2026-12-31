@@ -108,18 +108,18 @@ export function Toast({
     >
       <div
         className={[
-          "earthhitta-toast w-full max-w-sm border bg-[#fffdf8] px-4 py-3 shadow-[0_8px_24px_rgba(30,52,35,0.12)]",
-          isError ? "border-tertiary/40" : "border-[#e6ddd0]",
+          "earthhitta-toast w-full max-w-sm border bg-surface px-4 py-3 shadow-[0_8px_24px_rgba(30,52,35,0.12)]",
+          isError ? "border-tertiary/40" : "border-outline-variant",
         ].join(" ")}
       >
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <p className="font-[Georgia,Times_New_Roman,serif] text-title text-[#1e3423]">{title}</p>
+            <p className="font-display text-title text-primary">{title}</p>
             <div className="mt-1 font-body text-body text-on-surface-variant">{children}</div>
           </div>
           <button
             type="button"
-            className="shrink-0 rounded-[0.125rem] px-2 py-1 font-body text-label-sm uppercase tracking-wider text-[#1e3423] hover:bg-surface-low"
+            className="shrink-0 rounded-[0.125rem] px-2 py-1 font-body text-label-sm uppercase tracking-wider text-primary hover:bg-surface-low"
             aria-label="Dismiss notification"
             onClick={dismiss}
           >
