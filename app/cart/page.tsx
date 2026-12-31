@@ -43,13 +43,13 @@ export default function CartPage() {
 }
 
 async function Cart() {
-  const profile = await getProfile();
-  const [{ lines, quote }, rule, chargesCard, savedAddresses] = await Promise.all([
+  const [profile, { lines, quote }, rule, chargesCard] = await Promise.all([
+    getProfile(),
     getCart(),
     getShippingRule(),
     checkoutChargesCard(),
-    loadSavedAddresses(profile?.id),
   ]);
+  const savedAddresses = await loadSavedAddresses(profile?.id);
   const minimumCents = 19900;
   const gateLines = lines.map((line) => ({
     id: line.id,

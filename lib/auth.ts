@@ -1,6 +1,8 @@
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { adminEntry, loginPath, profileEntry } from "@/lib/navigation";
 import { createClient } from "@/lib/supabase/server";
+import type { User } from "@supabase/supabase-js";
 
 export interface Profile {
   id: string;
@@ -9,15 +11,27 @@ export interface Profile {
   role: "customer" | "admin";
 }
 
-export async function getProfile(): Promise<Profile | null> {
+/**
+ * Per-request session user. React `cache()` dedupes so getProfile / getCart /
+ * getCartCount share one auth.getUser() network call within a single render.
+ * Proxy still calls getUser separately for cookie refresh — never pass the user
+ * id (or any auth claims) from proxy to the page via request headers.
+ */
+export const getAuthUser = cache(async (): Promise<User | null> => {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  return user;
+});
+
+export const getProfile = cache(async (): Promise<Profile | null> => {
+  const user = await getAuthUser();
   if (!user) {
     return null;
   }
 
+  const supabase = await createClient();
   const { data, error } = await supabase
     .from("profiles")
     .select("id, email, full_name, role")
@@ -29,7 +43,7 @@ export async function getProfile(): Promise<Profile | null> {
   }
 
   return data as Profile;
-}
+});
 
 export async function requireProfile(nextPath: string): Promise<Profile> {
   const profile = await getProfile();

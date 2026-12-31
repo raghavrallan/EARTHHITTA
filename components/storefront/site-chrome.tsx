@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { AccountMenu, type AccountMenuIdentity } from "@/components/storefront/account-menu";
 import { Icon } from "@/components/storefront/icon";
 import { Wordmark } from "@/components/storefront/wordmark";
 import {
@@ -17,7 +16,8 @@ interface SiteChromeProps {
   announcement: string;
   navigation: NavLink[];
   bag: ReactNode;
-  account: AccountMenuIdentity | null;
+  /** Account menu slot (often a Suspense island wrapping AccountMenu). */
+  account: ReactNode;
   children: ReactNode;
 }
 
@@ -129,7 +129,7 @@ export function SiteChrome({
             <Link href="/search" aria-label="Search" className="p-1.5 text-on-surface-variant hover:text-primary">
               <Icon name="search" className="text-[20px]" />
             </Link>
-            <AccountMenu account={account} />
+            {account}
             <Link href="/cart" aria-label="Shopping bag" className="relative p-1.5 text-on-surface-variant hover:text-primary">
               <Icon name="shopping_bag" className="text-[20px]" />
               {bag}

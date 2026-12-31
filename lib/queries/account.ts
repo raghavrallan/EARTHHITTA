@@ -164,6 +164,8 @@ export async function listAccountOrders(userId: string): Promise<AccountOrder[]>
     throw new Error(error.message);
   }
   const rows = (data ?? []) as RawOrder[];
+  // Parallel batch of per-order get_own_order_shipment RPCs on the caller's
+  // session client (never service role). No new RPC.
   const shipments = await Promise.all(rows.map((row) => fetchOwnOrderShipment(supabase, row.id)));
   return rows.map((row, index) => mapOrder(row, shipments[index] ?? null));
 }

@@ -1,3 +1,5 @@
+import { cache } from "react";
+import { getAuthUser } from "@/lib/auth";
 import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
 
@@ -37,15 +39,13 @@ const emptyQuote: Quote = {
   itemCount: 0,
 };
 
-export async function getCartCount(): Promise<number> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+export const getCartCount = cache(async (): Promise<number> => {
+  const user = await getAuthUser();
   if (!user) {
     return 0;
   }
 
+  const supabase = await createClient();
   const { data } = await supabase
     .from("carts")
     .select("cart_items(quantity)")
@@ -54,17 +54,15 @@ export async function getCartCount(): Promise<number> {
 
   const items = (data?.cart_items ?? []) as { quantity: number }[];
   return items.reduce((sum, item) => sum + item.quantity, 0);
-}
+});
 
-export async function getCart(): Promise<{ lines: CartLine[]; quote: Quote }> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+export const getCart = cache(async (): Promise<{ lines: CartLine[]; quote: Quote }> => {
+  const user = await getAuthUser();
   if (!user) {
     return { lines: [], quote: emptyQuote };
   }
 
+  const supabase = await createClient();
   const { data: cart } = await supabase
     .from("carts")
     .select("id, cart_items(id, quantity, products(id, slug, name, price_cents, stock, image_url, image_alt, published))")
@@ -144,7 +142,7 @@ export async function getCart(): Promise<{ lines: CartLine[]; quote: Quote }> {
       itemCount: quote.item_count,
     },
   };
-}
+});
 
 export async function getShippingRule(): Promise<ShippingRule> {
   const supabase = createPublicClient();

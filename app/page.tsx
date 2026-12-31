@@ -3,8 +3,7 @@ import { Suspense } from "react";
 import { BagBadge } from "@/components/storefront/bag-count";
 import { HomeScreen } from "@/components/storefront/home-screen";
 import { RouteLoading } from "@/components/storefront/route-loading";
-import { getProfile } from "@/lib/auth";
-import { getCartCount } from "@/lib/queries/commerce";
+import { SessionAccountMenu, SessionBagBadge } from "@/components/storefront/session-chrome";
 import { getHomeContent, getSeo } from "@/lib/queries/home";
 import { publicPageMetadata } from "@/lib/seo";
 
@@ -26,20 +25,20 @@ export default function HomePage() {
 }
 
 async function Home() {
-  const [content, count, profile] = await Promise.all([
-    getHomeContent(),
-    getCartCount(),
-    getProfile(),
-  ]);
+  const content = await getHomeContent();
 
   return (
     <HomeScreen
       content={content}
-      bag={<BagBadge count={count} />}
+      bag={
+        <Suspense fallback={<BagBadge count={0} />}>
+          <SessionBagBadge />
+        </Suspense>
+      }
       account={
-        profile
-          ? { name: profile.full_name || "Your account", email: profile.email, desk: profile.role === "admin" }
-          : null
+        <Suspense fallback={null}>
+          <SessionAccountMenu />
+        </Suspense>
       }
     />
   );

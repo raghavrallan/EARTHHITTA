@@ -39,6 +39,28 @@ export default function ProductPage({ params }: { params: Promise<{ slug: string
   );
 }
 
+async function loadCanReview(userId: string, productId: string): Promise<boolean> {
+  const session = await createClient();
+  const [ordersResult, mineResult] = await Promise.all([
+    session
+      .from("orders")
+      .select("status, payment_status, order_items(product_id)")
+      .eq("user_id", userId)
+      .eq("payment_status", "paid")
+      .neq("status", "cancelled"),
+    session
+      .from("product_reviews")
+      .select("id")
+      .eq("product_id", productId)
+      .eq("user_id", userId)
+      .maybeSingle(),
+  ]);
+  const bought = (ordersResult.data ?? []).some((order) =>
+    (order.order_items as { product_id: string }[]).some((item) => item.product_id === productId),
+  );
+  return reviewAllowed(bought, Boolean(mineResult.data));
+}
+
 async function Product({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const product = await getProductBySlug(slug);
@@ -72,27 +94,11 @@ async function Product({ params }: { params: Promise<{ slug: string }> }) {
     verified_buyer?: boolean | null;
   };
   const reviews = ((reviewResponse.data ?? []) as ListReviewRow[]).map((row) => mapListReviewRow(row));
-  const savedIds = await listWishlistProductIds(profile?.id);
-  let canReview = false;
-  if (profile) {
-    const session = await createClient();
-    const { data: orders } = await session
-      .from("orders")
-      .select("status, payment_status, order_items(product_id)")
-      .eq("user_id", profile.id)
-      .eq("payment_status", "paid")
-      .neq("status", "cancelled");
-    const bought = (orders ?? []).some((order) =>
-      (order.order_items as { product_id: string }[]).some((item) => item.product_id === product.id),
-    );
-    const { data: mine } = await session
-      .from("product_reviews")
-      .select("id")
-      .eq("product_id", product.id)
-      .eq("user_id", profile.id)
-      .maybeSingle();
-    canReview = reviewAllowed(bought, Boolean(mine));
-  }
+
+  const [savedIds, canReview] = await Promise.all([
+    listWishlistProductIds(profile?.id),
+    profile ? loadCanReview(profile.id, product.id) : Promise.resolve(false),
+  ]);
 
   const jsonLd = productJsonLd(product);
 

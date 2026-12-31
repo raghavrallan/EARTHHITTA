@@ -98,8 +98,7 @@ async function Shop({
   searchParams: Promise<ShopSearchParams>;
 }) {
   const params = await searchParams;
-  const profile = await getProfile();
-  const collections = await listShopCollections();
+  const [profile, collections] = await Promise.all([getProfile(), listShopCollections()]);
   const knownCollections = collections.map((item) => item.slug);
   const query = shopFacetsQuery(params, { knownCollections });
   const [catalog, savedIds] = await Promise.all([
