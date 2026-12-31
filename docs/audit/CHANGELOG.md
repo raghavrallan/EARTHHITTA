@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.0.2 (unreleased)
+
+- Production-only `next.config.ts` `redirects()`: Host matching `*.vercel.app` permanently 308s to the same path + query on `https://www.earthhitta.com`. Enabled only when `VERCEL_ENV === "production"` at build time so Preview `*.vercel.app` hosts keep working. Source excludes `/api` and `/_next` so pg_net cron/webhook callers and Next internals are not redirected. Apex `earthhitta.com` → www stays on Vercel domains (unchanged). Helper: `lib/vercel-host-redirect.ts`.
+
 ## v2.0.1
 
 Patch release on `release/v2.0.1` (from `v2.0.0` / `main` `8e6b4797`). No migrations.
