@@ -103,6 +103,14 @@ assertion: Confirm signup and Reset password Auth emails use branded Earthhitta 
 ```
 
 ```feature
+id: auth-signup-toast-redirect
+status: built
+code: app/auth/actions.ts, app/login/page.tsx, components/auth/auth-flash.tsx, components/auth/forms.tsx, components/ui/toast.tsx, app/globals.css
+test:
+assertion: Confirmation-required signUp redirects to /login?registered=1, keeps a non-default safe next, never puts PII in the URL, and login shows a toast with role/aria-live plus a persistent notice (and an error=link toast/notice).
+```
+
+```feature
 id: oauth-consent
 status: tested
 code: lib/oauth.ts, app/oauth/consent/page.tsx, app/oauth/consent/actions.ts, app/oauth/consent/consent-form.tsx, lib/seo.ts, lib/navigation.ts, lib/supabase/server.ts, components/auth/auth-panel.tsx
