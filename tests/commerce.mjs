@@ -8295,6 +8295,10 @@ try {
   // filter sees other customers' account rows. Document that leak, then prove the
   // own-id filter returns only the admin's rows (the *FromSession helpers must keep
   // that filter — cookie getSession() id, never service role).
+  // Mutates shared state: desk-admin cart, order_attempts, a paid admin order +
+  // review + return, and product stock reserved by that order. Keep this last
+  // before demotion. Later blocks must not assume the desk admin has no
+  // orders/reviews or the pre-block stock.
   {
     const deskAdminId = created[1];
     const customerId = created[0];
@@ -8330,10 +8334,30 @@ try {
       .maybeSingle();
     assert(!adminCartError && adminCartRow?.id, adminCartError?.message ?? "Desk admin cart missing.");
     await other.from("cart_items").delete().eq("cart_id", adminCartRow.id);
+    const { data: adminBagProduct, error: adminBagProductError } = await admin
+      .from("products")
+      .select("price_cents, stock")
+      .eq("id", productId)
+      .single();
+    assert(!adminBagProductError && adminBagProduct, adminBagProductError?.message ?? "Desk admin bag product missing.");
+    const { data: adminBagSettings, error: adminBagSettingsError } = await admin
+      .from("store_settings")
+      .select("minimum_order_cents")
+      .maybeSingle();
+    assert(!adminBagSettingsError, adminBagSettingsError?.message ?? "Could not read minimum_order_cents.");
+    const adminMinCents = adminBagSettings?.minimum_order_cents ?? 19900;
+    const adminBagQty = Math.max(1, Math.ceil(adminMinCents / adminBagProduct.price_cents));
+    if (adminBagProduct.stock < adminBagQty) {
+      const { error: adminBagStockError } = await admin
+        .from("products")
+        .update({ stock: adminBagQty })
+        .eq("id", productId);
+      assert(!adminBagStockError, adminBagStockError?.message ?? "Could not top up stock for the desk admin bag.");
+    }
     const adminBagLine = await other.from("cart_items").insert({
       cart_id: adminCartRow.id,
       product_id: productId,
-      quantity: 1,
+      quantity: adminBagQty,
     });
     assert(!adminBagLine.error, adminBagLine.error?.message ?? "Could not fill the desk admin bag.");
     await admin.from("order_attempts").delete().eq("user_id", deskAdminId);

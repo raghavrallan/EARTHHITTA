@@ -49,6 +49,16 @@ async function disableStubs() {
   }
 }
 
+/** Enable stubs, run the body, and always disable — even when an assert throws. */
+async function withStubs(run: () => Promise<void>) {
+  await enableStubs();
+  try {
+    await run();
+  } finally {
+    await disableStubs();
+  }
+}
+
 const envKeys = [
   "NEXT_PUBLIC_SUPABASE_URL",
   "NEXT_PUBLIC_SUPABASE_ANON_KEY",
@@ -473,22 +483,22 @@ let proxy: typeof import("../../proxy.ts").proxy;
 let NextRequest: typeof import("next/server.js").NextRequest;
 
 before(async () => {
-  await enableStubs();
-  // Real modules via relative paths so @/lib/auth is NOT the stub — we exercise
-  // the intended FromSession helpers against the supabase stub only.
-  // account.ts still resolves getSessionUserId via @/lib/auth → stub (must export it).
-  ({ getOwnProfileFromSession, getSessionUserId } = await import("../../lib/auth.ts"));
-  ({
-    listAccountOrdersFromSession,
-    getAccountOrderFromSession,
-    listAccountReviewsFromSession,
-    listCustomerAddressesFromSession,
-    listWishlistItemsFromSession,
-    listWishlistProductIdsFromSession,
-    listAccountReturnRequestsFromSession,
-    listAccountReturnRequestsForOrder,
-  } = await import("../../lib/queries/account.ts"));
-  await disableStubs();
+  await withStubs(async () => {
+    // Real modules via relative paths so @/lib/auth is NOT the stub — we exercise
+    // the intended FromSession helpers against the supabase stub only.
+    // account.ts still resolves getSessionUserId via @/lib/auth → stub (must export it).
+    ({ getOwnProfileFromSession, getSessionUserId } = await import("../../lib/auth.ts"));
+    ({
+      listAccountOrdersFromSession,
+      getAccountOrderFromSession,
+      listAccountReviewsFromSession,
+      listCustomerAddressesFromSession,
+      listWishlistItemsFromSession,
+      listWishlistProductIdsFromSession,
+      listAccountReturnRequestsFromSession,
+      listAccountReturnRequestsForOrder,
+    } = await import("../../lib/queries/account.ts"));
+  });
 
   ({ proxy } = await import("../../proxy.ts"));
   ({ NextRequest } = await import("next/server.js"));
@@ -623,27 +633,27 @@ test("account order shipments are fetched with the caller's session client, not 
     queries: [],
     rpcCalls: [],
   };
-  await enableStubs();
-  featureGlob().__featureTest = {
-    supabase: sessionScopedSupabase({ userId: ADMIN_ID, track }),
-    serviceClient: {
-      rpc() {
-        throw new Error("service role must not fetch own order shipments");
+  await withStubs(async () => {
+    featureGlob().__featureTest = {
+      supabase: sessionScopedSupabase({ userId: ADMIN_ID, track }),
+      serviceClient: {
+        rpc() {
+          throw new Error("service role must not fetch own order shipments");
+        },
+        from() {
+          throw new Error("service role must not fetch own order shipments");
+        },
       },
-      from() {
-        throw new Error("service role must not fetch own order shipments");
-      },
-    },
-  };
+    };
 
-  const orders = await listAccountOrdersFromSession();
-  assert.ok(orders.length >= 1);
-  assert.ok(track.rpcCalls.some((call) => call.name === "get_own_order_shipment"));
-  const accountSource = readRepo("lib/queries/account.ts");
-  assert.match(accountSource, /fetchOwnOrderShipment\(supabase,/);
-  assert.equal(accountSource.includes("createServiceClient"), false);
-  assert.equal(accountSource.includes("createAdminClient"), false);
-  await disableStubs();
+    const orders = await listAccountOrdersFromSession();
+    assert.ok(orders.length >= 1);
+    assert.ok(track.rpcCalls.some((call) => call.name === "get_own_order_shipment"));
+    const accountSource = readRepo("lib/queries/account.ts");
+    assert.match(accountSource, /fetchOwnOrderShipment\(supabase,/);
+    assert.equal(accountSource.includes("createServiceClient"), false);
+    assert.equal(accountSource.includes("createAdminClient"), false);
+  });
 });
 
 // --- Intended own-id filter on *FromSession helpers (admin must not see others) -
@@ -656,31 +666,31 @@ test("getOwnProfileFromSession filters by session user id and never uses limit(1
     queries: [],
     rpcCalls: [],
   };
-  await enableStubs();
-  featureGlob().__featureTest = {
-    supabase: sessionScopedSupabase({ userId: ADMIN_ID, track }),
-  };
+  await withStubs(async () => {
+    featureGlob().__featureTest = {
+      supabase: sessionScopedSupabase({ userId: ADMIN_ID, track }),
+    };
 
-  assert.equal(await getSessionUserId(), ADMIN_ID);
-  const profile = await getOwnProfileFromSession();
-  assert.ok(profile);
-  assert.equal(profile.id, ADMIN_ID);
-  assert.equal(profile.role, "admin");
-  assert.ok(track.getSessionCalls >= 1, "must read the local cookie session via getSessionUserId");
-  assert.equal(track.getUserCalls, 0, "own-data narrowing must use getSession, not getUser");
-  assertOwnIdFilter(track, "profiles", "id", ADMIN_ID);
-  const profileQuery = track.queries.find((q) => q.table === "profiles");
-  assert.ok(profileQuery);
-  assert.equal(
-    Boolean(profileQuery.usedLimitWithoutIdEq),
-    false,
-    "getOwnProfileFromSession must not rely on limit(1) without an id filter",
-  );
-  assert.equal(
-    profileQuery.eqs.some((eq) => eq.column === "id" && eq.value === ADMIN_ID),
-    true,
-  );
-  await disableStubs();
+    assert.equal(await getSessionUserId(), ADMIN_ID);
+    const profile = await getOwnProfileFromSession();
+    assert.ok(profile);
+    assert.equal(profile.id, ADMIN_ID);
+    assert.equal(profile.role, "admin");
+    assert.ok(track.getSessionCalls >= 1, "must read the local cookie session via getSessionUserId");
+    assert.equal(track.getUserCalls, 0, "own-data narrowing must use getSession, not getUser");
+    assertOwnIdFilter(track, "profiles", "id", ADMIN_ID);
+    const profileQuery = track.queries.find((q) => q.table === "profiles");
+    assert.ok(profileQuery);
+    assert.equal(
+      Boolean(profileQuery.usedLimitWithoutIdEq),
+      false,
+      "getOwnProfileFromSession must not rely on limit(1) without an id filter",
+    );
+    assert.equal(
+      profileQuery.eqs.some((eq) => eq.column === "id" && eq.value === ADMIN_ID),
+      true,
+    );
+  });
 });
 
 test("admin *FromSession account helpers return only the admin's rows (orders, reviews, addresses, wishlist, returns)", async () => {
@@ -691,55 +701,54 @@ test("admin *FromSession account helpers return only the admin's rows (orders, r
     queries: [],
     rpcCalls: [],
   };
-  await enableStubs();
-  featureGlob().__featureTest = {
-    supabase: sessionScopedSupabase({ userId: ADMIN_ID, track }),
-  };
+  await withStubs(async () => {
+    featureGlob().__featureTest = {
+      supabase: sessionScopedSupabase({ userId: ADMIN_ID, track }),
+    };
 
-  const orders = await listAccountOrdersFromSession();
-  assert.deepEqual(
-    orders.map((row) => row.id).sort(),
-    [ADMIN_ORDER_ID],
-  );
-  assertOwnIdFilter(track, "orders", "user_id", ADMIN_ID);
+    const orders = await listAccountOrdersFromSession();
+    assert.deepEqual(
+      orders.map((row) => row.id).sort(),
+      [ADMIN_ORDER_ID],
+    );
+    assertOwnIdFilter(track, "orders", "user_id", ADMIN_ID);
 
-  const reviews = await listAccountReviewsFromSession();
-  assert.deepEqual(
-    reviews.map((row) => row.id).sort(),
-    [ADMIN_REVIEW_ID],
-  );
-  assertOwnIdFilter(track, "product_reviews", "user_id", ADMIN_ID);
+    const reviews = await listAccountReviewsFromSession();
+    assert.deepEqual(
+      reviews.map((row) => row.id).sort(),
+      [ADMIN_REVIEW_ID],
+    );
+    assertOwnIdFilter(track, "product_reviews", "user_id", ADMIN_ID);
 
-  const addresses = await listCustomerAddressesFromSession();
-  assert.deepEqual(
-    addresses.map((row) => row.id).sort(),
-    [ADMIN_ADDRESS_ID],
-  );
-  assertOwnIdFilter(track, "customer_addresses", "user_id", ADMIN_ID);
+    const addresses = await listCustomerAddressesFromSession();
+    assert.deepEqual(
+      addresses.map((row) => row.id).sort(),
+      [ADMIN_ADDRESS_ID],
+    );
+    assertOwnIdFilter(track, "customer_addresses", "user_id", ADMIN_ID);
 
-  const wishlist = await listWishlistItemsFromSession();
-  assert.deepEqual(
-    wishlist.map((row) => row.id).sort(),
-    [ADMIN_WISHLIST_ID],
-  );
-  assertOwnIdFilter(track, "wishlist_items", "user_id", ADMIN_ID);
+    const wishlist = await listWishlistItemsFromSession();
+    assert.deepEqual(
+      wishlist.map((row) => row.id).sort(),
+      [ADMIN_WISHLIST_ID],
+    );
+    assertOwnIdFilter(track, "wishlist_items", "user_id", ADMIN_ID);
 
-  const wishIds = await listWishlistProductIdsFromSession();
-  assert.deepEqual([...wishIds], [PRODUCT_ID]);
-  assertOwnIdFilter(track, "wishlist_items", "user_id", ADMIN_ID);
+    const wishIds = await listWishlistProductIdsFromSession();
+    assert.deepEqual([...wishIds], [PRODUCT_ID]);
+    assertOwnIdFilter(track, "wishlist_items", "user_id", ADMIN_ID);
 
-  const returns = await listAccountReturnRequestsFromSession(ADMIN_ORDER_ID);
-  assert.deepEqual(
-    returns.map((row) => row.id).sort(),
-    [ADMIN_RETURN_ID],
-  );
-  assertOwnIdFilter(track, "return_requests", "user_id", ADMIN_ID);
+    const returns = await listAccountReturnRequestsFromSession(ADMIN_ORDER_ID);
+    assert.deepEqual(
+      returns.map((row) => row.id).sort(),
+      [ADMIN_RETURN_ID],
+    );
+    assertOwnIdFilter(track, "return_requests", "user_id", ADMIN_ID);
 
-  // Foreign order id under the admin session must not surface the customer's return.
-  const foreignReturns = await listAccountReturnRequestsFromSession(CUSTOMER_ORDER_ID);
-  assert.equal(foreignReturns.length, 0);
-
-  await disableStubs();
+    // Foreign order id under the admin session must not surface the customer's return.
+    const foreignReturns = await listAccountReturnRequestsFromSession(CUSTOMER_ORDER_ID);
+    assert.equal(foreignReturns.length, 0);
+  });
 });
 
 test("getAccountOrderFromSession loads the admin's own order and returns null for another user's order id", async () => {
@@ -750,50 +759,50 @@ test("getAccountOrderFromSession loads the admin's own order and returns null fo
     queries: [],
     rpcCalls: [],
   };
-  await enableStubs();
-  featureGlob().__featureTest = {
-    supabase: sessionScopedSupabase({ userId: ADMIN_ID, track }),
-  };
+  await withStubs(async () => {
+    featureGlob().__featureTest = {
+      supabase: sessionScopedSupabase({ userId: ADMIN_ID, track }),
+    };
 
-  const own = await getAccountOrderFromSession(ADMIN_ORDER_ID);
-  assert.ok(own);
-  assert.equal(own.id, ADMIN_ORDER_ID);
+    const own = await getAccountOrderFromSession(ADMIN_ORDER_ID);
+    assert.ok(own);
+    assert.equal(own.id, ADMIN_ORDER_ID);
 
-  const foreign = await getAccountOrderFromSession(CUSTOMER_ORDER_ID);
-  assert.equal(foreign, null);
+    const foreign = await getAccountOrderFromSession(CUSTOMER_ORDER_ID);
+    assert.equal(foreign, null);
 
-  const orderQueries = track.queries.filter((q) => q.table === "orders");
-  assert.ok(orderQueries.length >= 2);
-  for (const query of orderQueries) {
+    const orderQueries = track.queries.filter((q) => q.table === "orders");
+    assert.ok(orderQueries.length >= 2);
+    for (const query of orderQueries) {
+      assert.ok(
+        query.eqs.some((eq) => eq.column === "user_id" && eq.value === ADMIN_ID),
+        `order detail must .eq('user_id', uid); saw ${JSON.stringify(query.eqs)}`,
+      );
+      assert.ok(
+        query.eqs.some((eq) => eq.column === "id"),
+        `order detail must .eq('id', orderId); saw ${JSON.stringify(query.eqs)}`,
+      );
+    }
     assert.ok(
-      query.eqs.some((eq) => eq.column === "user_id" && eq.value === ADMIN_ID),
-      `order detail must .eq('user_id', uid); saw ${JSON.stringify(query.eqs)}`,
+      orderQueries.some(
+        (q) =>
+          q.eqs.some((eq) => eq.column === "id" && eq.value === ADMIN_ORDER_ID) &&
+          q.eqs.some((eq) => eq.column === "user_id" && eq.value === ADMIN_ID),
+      ),
     );
     assert.ok(
-      query.eqs.some((eq) => eq.column === "id"),
-      `order detail must .eq('id', orderId); saw ${JSON.stringify(query.eqs)}`,
+      orderQueries.some(
+        (q) =>
+          q.eqs.some((eq) => eq.column === "id" && eq.value === CUSTOMER_ORDER_ID) &&
+          q.eqs.some((eq) => eq.column === "user_id" && eq.value === ADMIN_ID),
+      ),
     );
-  }
-  assert.ok(
-    orderQueries.some(
-      (q) =>
-        q.eqs.some((eq) => eq.column === "id" && eq.value === ADMIN_ORDER_ID) &&
-        q.eqs.some((eq) => eq.column === "user_id" && eq.value === ADMIN_ID),
-    ),
-  );
-  assert.ok(
-    orderQueries.some(
-      (q) =>
-        q.eqs.some((eq) => eq.column === "id" && eq.value === CUSTOMER_ORDER_ID) &&
-        q.eqs.some((eq) => eq.column === "user_id" && eq.value === ADMIN_ID),
-    ),
-  );
 
-  const page = readRepo("app/account/orders/[id]/page.tsx");
-  assert.match(page, /getAccountOrderFromSession/);
-  assert.match(page, /notFound\s*\(/);
-  assert.match(page, /listAccountReturnRequestsFromSession/);
-  await disableStubs();
+    const page = readRepo("app/account/orders/[id]/page.tsx");
+    assert.match(page, /getAccountOrderFromSession/);
+    assert.match(page, /notFound\s*\(/);
+    assert.match(page, /listAccountReturnRequestsFromSession/);
+  });
 });
 
 test("listAccountReturnRequestsForOrder filters by user_id and order_id", async () => {
@@ -804,31 +813,31 @@ test("listAccountReturnRequestsForOrder filters by user_id and order_id", async 
     queries: [],
     rpcCalls: [],
   };
-  await enableStubs();
-  featureGlob().__featureTest = {
-    supabase: sessionScopedSupabase({ userId: ADMIN_ID, track }),
-  };
+  await withStubs(async () => {
+    featureGlob().__featureTest = {
+      supabase: sessionScopedSupabase({ userId: ADMIN_ID, track }),
+    };
 
-  const own = await listAccountReturnRequestsForOrder(ADMIN_ID, ADMIN_ORDER_ID);
-  assert.deepEqual(
-    own.map((row) => row.id),
-    [ADMIN_RETURN_ID],
-  );
-  const foreignOrder = await listAccountReturnRequestsForOrder(ADMIN_ID, CUSTOMER_ORDER_ID);
-  assert.equal(foreignOrder.length, 0);
-  const foreignUser = await listAccountReturnRequestsForOrder(CUSTOMER_ID, CUSTOMER_ORDER_ID);
-  assert.deepEqual(
-    foreignUser.map((row) => row.id),
-    [CUSTOMER_RETURN_ID],
-  );
+    const own = await listAccountReturnRequestsForOrder(ADMIN_ID, ADMIN_ORDER_ID);
+    assert.deepEqual(
+      own.map((row) => row.id),
+      [ADMIN_RETURN_ID],
+    );
+    const foreignOrder = await listAccountReturnRequestsForOrder(ADMIN_ID, CUSTOMER_ORDER_ID);
+    assert.equal(foreignOrder.length, 0);
+    const foreignUser = await listAccountReturnRequestsForOrder(CUSTOMER_ID, CUSTOMER_ORDER_ID);
+    assert.deepEqual(
+      foreignUser.map((row) => row.id),
+      [CUSTOMER_RETURN_ID],
+    );
 
-  const returnQueries = track.queries.filter((q) => q.table === "return_requests");
-  assert.ok(returnQueries.length >= 3);
-  for (const query of returnQueries) {
-    assert.ok(query.eqs.some((eq) => eq.column === "user_id"), `missing user_id eq: ${JSON.stringify(query.eqs)}`);
-    assert.ok(query.eqs.some((eq) => eq.column === "order_id"), `missing order_id eq: ${JSON.stringify(query.eqs)}`);
-  }
-  await disableStubs();
+    const returnQueries = track.queries.filter((q) => q.table === "return_requests");
+    assert.ok(returnQueries.length >= 3);
+    for (const query of returnQueries) {
+      assert.ok(query.eqs.some((eq) => eq.column === "user_id"), `missing user_id eq: ${JSON.stringify(query.eqs)}`);
+      assert.ok(query.eqs.some((eq) => eq.column === "order_id"), `missing order_id eq: ${JSON.stringify(query.eqs)}`);
+    }
+  });
 });
 
 test("loadCanReviewFromSession scopes orders and reviews to the session user id", () => {
@@ -853,26 +862,26 @@ test("session helpers make no query when there is no session user id", async () 
     queries: [],
     rpcCalls: [],
   };
-  await enableStubs();
-  featureGlob().__featureTest = {
-    supabase: sessionScopedSupabase({ userId: null, track }),
-  };
+  await withStubs(async () => {
+    featureGlob().__featureTest = {
+      supabase: sessionScopedSupabase({ userId: null, track }),
+    };
 
-  assert.equal(await getSessionUserId(), null);
-  assert.equal(await getOwnProfileFromSession(), null);
-  assert.deepEqual(await listAccountOrdersFromSession(), []);
-  assert.equal(await getAccountOrderFromSession(ADMIN_ORDER_ID), null);
-  assert.deepEqual(await listAccountReviewsFromSession(), []);
-  assert.deepEqual(await listCustomerAddressesFromSession(), []);
-  assert.deepEqual(await listWishlistItemsFromSession(), []);
-  assert.deepEqual(await listWishlistProductIdsFromSession(), new Set());
-  assert.deepEqual(await listAccountReturnRequestsFromSession(ADMIN_ORDER_ID), []);
+    assert.equal(await getSessionUserId(), null);
+    assert.equal(await getOwnProfileFromSession(), null);
+    assert.deepEqual(await listAccountOrdersFromSession(), []);
+    assert.equal(await getAccountOrderFromSession(ADMIN_ORDER_ID), null);
+    assert.deepEqual(await listAccountReviewsFromSession(), []);
+    assert.deepEqual(await listCustomerAddressesFromSession(), []);
+    assert.deepEqual(await listWishlistItemsFromSession(), []);
+    assert.deepEqual(await listWishlistProductIdsFromSession(), new Set());
+    assert.deepEqual(await listAccountReturnRequestsFromSession(ADMIN_ORDER_ID), []);
 
-  assert.ok(track.getSessionCalls >= 1);
-  assert.equal(track.fromCalls.length, 0, `expected no table queries without a session; saw ${track.fromCalls.join(",")}`);
-  assert.equal(track.queries.length, 0);
-  assert.equal(track.rpcCalls.length, 0);
-  await disableStubs();
+    assert.ok(track.getSessionCalls >= 1);
+    assert.equal(track.fromCalls.length, 0, `expected no table queries without a session; saw ${track.fromCalls.join(",")}`);
+    assert.equal(track.queries.length, 0);
+    assert.equal(track.rpcCalls.length, 0);
+  });
 });
 
 test("account session helpers call getSessionUserId before querying", () => {
