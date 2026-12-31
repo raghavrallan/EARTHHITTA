@@ -20,6 +20,14 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 **Blast radius**: Auth signup server action (`app/auth/actions.ts`) and the #172 feature tests. No login/toast UI, RLS, migrations, commerce, env vars, or packages.
 
+## pg_cron → `/api/ops/*` gets 429 from Vercel bot protection (2027-01-01)
+
+**Open**: Since Vercel managed bot protection (`action: challenge`, since **2026-12-16**), every Supabase `pg_cron` HTTP call into the app (`/api/ops/jobs` and `/api/ops/email`) receives **429**. On **2027-01-01**, `net._http_response` showed **720/720** responses as 429 between **16:02 and 22:01 UTC**. Ops jobs and the email outbox have not run in that window (likely since bot protection went on). `expire_stale_orders` runs in SQL and is unaffected. Devops read-only check of `public.email_outbox` on **2027-01-01**: **0 pending rows**. Real outbox delivery to customers still waits on Resend SMTP (owner steps).
+
+**Fix (pending Raghav’s yes):** Release **v2.0.3** item **1b** — Vercel firewall bypass when the path starts with `/api/ops/` **and** an `authorization` header is present (rule holds **no** secret; handlers do the real Bearer check). Auditor cleared the rule shape; waits only on Raghav’s yes. Bot protection stays on challenge everywhere else. After bypass is live: hourly `net._http_response` monitor for non-200 on `/api/ops/*`. Spec: [docs/phases/v2.0.3.md](phases/v2.0.3.md).
+
+**Blast radius**: Prod Vercel firewall + ops/email cron reachability only. No intentional app auth change; no RLS/migrations in the fix itself.
+
 ## Signup on *.vercel.app sent confirmation links to the wrong host (2026-12-31)
 
 **Fixed**: Shoppers who signed up on a production `*.vercel.app` URL could get Auth confirmation / recovery links that pointed at that deployment host (or otherwise left the canonical storefront), so the mail origin did not match `www.earthhitta.com`. Separately, Supabase anti-enumeration (`user_repeated_signup`) can return success with **no session and no email** when an already-confirmed address signs up again — the UI still sent the shopper to `/login?registered=1` with “check your inbox,” so they waited for mail that was never sent.

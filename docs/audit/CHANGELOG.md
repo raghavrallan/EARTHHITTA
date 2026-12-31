@@ -4,6 +4,7 @@
 
 Speed release on `release/v2.0.3` (from `v2.0.2` / `main` `0f2a714f`). No migrations.
 
+- Docs release spec: [docs/phases/v2.0.3.md](../phases/v2.0.3.md) — six items (1 / [#174](https://github.com/raghavrallan/EARTHHITTA/pull/174) **merged**, 1b, 2–5). Phase 4 / Phase 5 stay on hold. Spec PR is docs-only (does not edit `FEATURE_MAP`).
 - v2.0.3 PR1 — Pin Vercel serverless functions to `bom1` (Mumbai) via `vercel.json` `"regions": ["bom1"]`, co-located with hosted Supabase `ap-south-1`. Fixes cross-region iad1↔ap-south-1 latency (~0.8 s per Supabase call). Hobby allows one region. Rollback: remove/revert `regions`, redeploy. No Vercel `crons`; pg_cron still hits `/api/ops/jobs` and `/api/ops/email` over HTTPS. Feature test `vercel-region`; docs: DEPLOYMENT_GUIDE, OPERATIONS, BUGS, FEATURE_MAP, CHANGELOG, ISSUES_AND_RESOLUTIONS.
 
 ## 2027-01-01 (v2.0.2)
