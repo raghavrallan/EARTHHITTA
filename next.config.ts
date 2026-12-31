@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import { nextImageOptimizationConfig } from "./lib/cwv-config";
 import { imageHostsFromEnv, securityHeadersConfig } from "./lib/security-headers";
+import { vercelAppHostRedirects } from "./lib/vercel-host-redirect";
 
 function getImageRemotePatterns() {
   const patterns: Array<{
@@ -59,6 +60,11 @@ const nextConfig: NextConfig = {
     return securityHeadersConfig({
       imageHosts: imageHostsFromEnv(),
     });
+  },
+  async redirects() {
+    // Production-only *.vercel.app → www.earthhitta.com (308). Preview
+    // VERCEL_ENV keeps Preview hosts usable. See lib/vercel-host-redirect.ts.
+    return vercelAppHostRedirects();
   },
   turbopack: {
     rules: {
