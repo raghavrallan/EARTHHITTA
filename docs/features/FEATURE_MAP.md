@@ -112,9 +112,9 @@ assertion: Confirmation-required signUp redirects to /login?registered=1, keeps 
 
 ```feature
 id: auth-signup-existing-account-copy
-status: built
+status: tested
 code: app/login/page.tsx, components/auth/auth-flash.tsx, components/ui/toast.tsx
-test:
+test: tests/features/auth-signup-existing-account-copy.test.ts
 assertion: /login?registered=1 toast and notice keep inbox confirmation wording and add a calm same-for-everyone hint to sign in or /forgot-password if no email arrives, without inspecting whether the email already has an account.
 ```
 
