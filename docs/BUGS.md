@@ -8,7 +8,7 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 **Fixed**: After soft-fail work, `activate()` early-returned only when `data-icons-ready` was set. A stylesheet `error` set `data-icons-failed`, but a later `load` (retry, flaky network, or a synthetic load) still cleared failed and revealed glyphs.
 
-**Fix**: `MaterialSymbolsLink` uses an explicit phase (`pending` | `ready` | `timed-out` | `error`). A real `error` latches `error` / `errorLocked` permanently and ignores later load. Only `timed-out` (the ~3 s failsafe with no load yet) may recover on a late load. Commit on `dev/v203-pr4-icon-font` (see git log for the fix SHA after push).
+**Fix**: `MaterialSymbolsLink` uses an explicit phase (`pending` | `ready` | `timed-out` | `error`). A real `error` latches `error` / `errorLocked` permanently and ignores later load. Only `timed-out` (the ~3 s failsafe with no load yet) may recover on a late load. Commit `1a36038` (`1a36038c5b54976fcbbed2f44abf6f50bedf06b2`) on `dev/v203-pr4-icon-font`.
 
 **Blast radius**: Storefront/desk Material Symbols reveal path only. No migrations, RLS, or `tests/` edits (coverage on stacked tests PR #183).
 
@@ -16,7 +16,7 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 **Fixed**: `MaterialSymbolsLink` attached both React `onLoad`/`onError` props and native `addEventListener("load"|"error")` in the mount effect, so load/error could run twice through parallel paths.
 
-**Fix**: Remove the React props. Exactly one load handler and one error handler — native listeners in `useLayoutEffect`, plus activate when `link.sheet` (or `media === "all"`) already succeeded before mount, and a best-effort already-failed resource check before starting the failsafe. No inline `onload=""`. Commit on `dev/v203-pr4-icon-font` (see git log for the fix SHA after push).
+**Fix**: Remove the React props. Exactly one load handler and one error handler — native listeners in `useLayoutEffect`, plus activate when `link.sheet` (or `media === "all"`) already succeeded before mount, and a best-effort already-failed resource check before starting the failsafe. No inline `onload=""`. Commit `1a36038` (`1a36038c5b54976fcbbed2f44abf6f50bedf06b2`) on `dev/v203-pr4-icon-font`.
 
 **Blast radius**: `components/storefront/material-symbols-link.tsx` only. No migrations, RLS, or `tests/` edits.
 
