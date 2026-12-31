@@ -10,6 +10,7 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 
 | Issue | Resolution |
 | --- | --- |
+| CI `test-db` flaked on PR #176 when `supabase start` could not bind Mailpit `0.0.0.0:54324` (runner leftover state; base/first head had passed). | CI-only: port/`docker ps` log before start; stop + remove `supabase_` containers + one retry; `supabase start -x mailpit` (DB tests never read 54324). |
 | Vercel functions in iad1 (US East) vs hosted Supabase ap-south-1 (Mumbai) added ~0.8 s RTT per Supabase call; multi-call pages had multi-second function medians. | v2.0.3 PR1: `vercel.json` `"regions": ["bom1"]` (Hobby one-region); feature test `vercel-region`; rollback by removing `regions` + redeploy. |
 | Signup returned “An account already uses that email…” on Auth `user_already_exists` / `email_exists`, revealing whether an address had an account (auditor minor). | v2.0.2 #170 (+ tests #172): `signUp` redirects to the same `/login?registered=1` path as confirmation-required success; other errors stay generic; old enumeration string removed. |
 | Signup on a production `*.vercel.app` URL produced Auth confirmation links / origins that did not match the canonical storefront; repeated signup (`user_repeated_signup`) also returned success with no email while the UI said “check your inbox.” | v2.0.1 #160 canonical Auth redirects; v2.0.2 #167 prod-only `*.vercel.app` → `www.earthhitta.com` 308; v2.0.2 #168 (+ tests #169) same-for-everyone `/forgot-password` hint on `/login?registered=1`. |
