@@ -4,6 +4,30 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Signup revealed whether an email already had an account (2026-12-31)
+
+**Fixed**: Auditor finding (minor): `signUp` returned “An account already uses that email…” when Supabase Auth reported `user_already_exists` / `email_exists`, which let an attacker learn whether an address was registered.
+
+**Fix**: v2.0.2 #170 — on those Auth codes (and the exact documented GoTrue message “User already registered”), `signUp` redirects to the same `/login?registered=1` path as confirmation-required success (sanitized `next` kept when not `/account`; never the email). Other signup errors stay generic. Removed the old enumeration string. Feature tests landed in stacked PR #172 (`tests/features/auth-signup-no-enumeration.test.ts` plus the updated stale assertion in `tests/features/auth-signup-toast-redirect.test.ts`). Dev commits on #170 that touched tests netted zero (commit that edited the stale assertion was reverted); the real test changes came via #172.
+
+**Blast radius**: Auth signup server action (`app/auth/actions.ts`) and the #172 feature tests. No login/toast UI, RLS, migrations, commerce, env vars, or packages.
+
+## Signup on *.vercel.app sent confirmation links to the wrong host (2026-12-31)
+
+**Fixed**: Shoppers who signed up on a production `*.vercel.app` URL could get Auth confirmation / recovery links that pointed at that deployment host (or otherwise left the canonical storefront), so the mail origin did not match `www.earthhitta.com`. Separately, Supabase anti-enumeration (`user_repeated_signup`) can return success with **no session and no email** when an already-confirmed address signs up again — the UI still sent the shopper to `/login?registered=1` with “check your inbox,” so they waited for mail that was never sent.
+
+**Fix**: v2.0.1 #160 (`lib/auth-redirect.ts`) makes signup `emailRedirectTo`, forgot-password `redirectTo`, and `/auth/callback` use the canonical origin (`NEXT_PUBLIC_SITE_URL` / production site origin), not the request Host. v2.0.2 #167 adds a production-only permanent **308** from Host `*.vercel.app` → `https://www.earthhitta.com` (path + query kept; `/api/*` and `/_next/*` excluded) so browser traffic leaves the alias. v2.0.2 #168 clarifies the `/login?registered=1` toast + notice with a same-for-everyone hint to sign in or `/forgot-password` when no email arrives (tests in stacked #169).
+
+**Blast radius**: Auth redirect helpers, production host redirects, and `/login` registered copy/tests only. No commerce, schema, RLS, migrations, or new env vars.
+
+## Existing-account signup showed only “check your inbox” with no email (2026-12-31)
+
+**Fixed**: Supabase anti-enumeration can return success with no session and no mail for a repeated signup (`user_repeated_signup`). `/login?registered=1` only said to check the inbox for a confirmation link, so shoppers with an existing account waited for mail that never arrives.
+
+**Fix**: v2.0.2 #168 — toast and persistent notice on `/login?registered=1` keep the calm inbox wording and add that if no email arrives in a few minutes they may already have an account — try signing in or reset via `/forgot-password`. Same copy for everyone; no `identities` / email inspection. Roles, aria-live, auto-dismiss, and reduced-motion unchanged. Feature tests landed in stacked PR #169 (`tests/features/auth-signup-existing-account-copy.test.ts`).
+
+**Blast radius**: Auth `/login` copy (`auth-flash`, login notice), optional toast design-token cleanup, and the #169 feature tests. No commerce, schema, RLS, migrations, env vars, or packages.
+
 ## Signup success left shoppers on /register with plain text (2026-12-25)
 
 **Fixed**: After signup on `/register` when email confirmation was required, the shopper only saw plain inline text (“Check your email…”) with no toast and no redirect to sign in.
@@ -267,6 +291,8 @@ alter table public.orders alter column user_id drop not null;
 
 | Fixed | Where | What broke | Change |
 | --- | --- | --- | --- |
+| 2026-12-31 | Signup email enumeration | `signUp` returned a distinct “account already uses that email” message on `user_already_exists` / `email_exists` (auditor minor). | Same `/login?registered=1` redirect as confirmation-required success; generic errors otherwise; old string removed. |
+| 2026-12-31 | Signup → login toast copy | Existing-account signup (anti-enumeration, no mail) still showed only “check your inbox”. | `/login?registered=1` toast + notice also hint sign in or `/forgot-password`; same copy for everyone. |
 | 2026-12-25 | Signup → login toast | After confirmation-required signup, `/register` showed only plain inline text; no toast or redirect to sign in. | `signUp` → `/login?registered=1` (+ safe `next` when non-default); toast + persistent notice; `error=link` toast/notice; no PII in URL. |
 | 2026-12-25 | Auth email templates | Confirm signup / Reset password mail used default Supabase branding. | Branded HTML in `supabase/templates/confirmation.html` + `recovery.html` (`{{ .ConfirmationURL }}`); wired in `supabase/config.jsonc`; hosted Dashboard/CLI sync needs owner approval. |
 | 2026-12-25 | Auth confirmation redirect | Signup/reset mail and `/auth/callback` could use a request Host `*.vercel.app` URL; missing `code` was not fail-closed; default `next` was `/reset-password`. | `lib/auth-redirect.ts` + `emailRedirectTo` / `redirectTo` / callback use canonical origin (`NEXT_PUBLIC_SITE_URL`); default `next` `/account`; missing/failed code → `/login?error=link`. |

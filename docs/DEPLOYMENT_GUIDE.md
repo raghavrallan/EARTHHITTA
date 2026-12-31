@@ -22,7 +22,7 @@ Jobs use checkout, pnpm, and a local Supabase CLI stack only—no repository sec
 
 ## Release branching and tagging
 
-Production on `main` is tagged with annotated semver tags. Package version in `package.json` tracks the current major.minor line (`1.0.0` for the v1 production line).
+Production on `main` is tagged with annotated semver tags. `package.json` `"version"` on this branch is **`2.0.2`** (current released line).
 
 ### Current production line
 
@@ -32,12 +32,14 @@ Production on `main` is tagged with annotated semver tags. Package version in `p
 | Branch `release/v1.0.0` | Hotfix line for patches against the v1.0.0 production cut |
 | Branch `release/v2.0.0` / annotated tag `v2.0.0` | Phase 3 major release (`v2.0.0`) |
 | Branch `release/v2.0.1` | Patch on `v2.0.0`: auth confirmation redirect (#160), branded Auth email templates (#162), signup toast + `/login?registered=1` (#164). No migrations. |
+| Branch `release/v2.0.2` | Patch on `v2.0.1` (**`2.0.2` released**): production-only 308 from `*.vercel.app` → `https://www.earthhitta.com` (#167; excludes `/api` and `/_next`); signup `/login?registered=1` existing-account copy (#168) + feature tests (#169); signup no-enumeration (#170) + feature tests (#172). No migrations. |
 
 ### Semver going forward
 
 - **`v1.x.y`** — Phase 2 completion work and minor/patch fixes on the v1 line
 - **`v2.0.0`** — Phase 3 major release
 - **`v2.0.1`** — Auth confirmation / branded Auth emails / signup toast patch (see above)
+- **`v2.0.2`** — Production `*.vercel.app` host redirect to www (#167), signup existing-account copy (#168 / tests #169), signup no-enumeration (#170 / tests #172); `package.json` **`2.0.2`** released
 - On every production release to `main`, cut a `release/vX.Y.Z` branch and an annotated `vX.Y.Z` tag on the production commit
 - **Hosted Supabase migrations must be applied and verified before merging to `main`**
 
@@ -214,7 +216,7 @@ In the Supabase dashboard for project `yagjnglohlhdazcabxvv`:
 
 2. **Authentication → Email:**
    - Enable email confirmations
-   - Configure SMTP settings
+   - Hosted Auth currently uses Supabase’s **built-in mailer** (team addresses only; a few emails per hour). Real customer confirmation/recovery mail needs **custom SMTP** — planned Resend via `smtp.resend.com` with the `earthhitta.com` domain verified (SPF/DKIM), a raised Auth email rate limit, and Vercel env **names** `RESEND_API_KEY` and `EMAIL_FROM`. **Pending / not yet configured** (see [SUPABASE_CONFIGURATION.md](SUPABASE_CONFIGURATION.md#mail)). Never put key values in docs.
 
 3. **Database → Extensions:**
    - Enable `pg_cron` extension (optional, see Order Expiry section)
@@ -226,6 +228,25 @@ The app is configured to serve images from:
 - `yagjnglohlhdazcabxvv.supabase.co/storage/v1/object/public/**` — Supabase Storage (bucket `product-images` for desk uploads; public read)
 
 `next.config.ts` → `images` keeps that host allow-list strict (no wildcard `**` hostnames), prefers `formats: ['image/avif', 'image/webp']`, and sets `minimumCacheTTL` from `lib/cwv-config.ts` (`IMAGE_MINIMUM_CACHE_TTL_SECONDS`, 31 days) so Hobby image optimization reuses cached derivatives. Storefront `Photo` uses layout-matched `IMAGE_SIZES` and Next 16 `preload` only on true LCP heroes. Brand icons are App Router metadata files: `app/favicon.ico`, `app/icon.svg`, `app/apple-icon.png` (Earthhitta wordmark leaf / primary + surface palette)—no manual `<link rel="icon">` in `app/layout.tsx`. Personalized `/cart`, `/checkout`, `/account/**`, `/admin/**`, and `/api/**` stay dynamic under `cacheComponents` (see `routeCachePolicy` in `lib/cwv-config.ts`). `vercel.json` `git.deploymentEnabled` and `scripts/vercel-ignore.sh` are unchanged.
+
+### Production `*.vercel.app` → www host redirect (v2.0.2)
+
+When `VERCEL_ENV === "production"` at build time, `next.config.ts` → `redirects()` (via `lib/vercel-host-redirect.ts`) emits one permanent **308** rule:
+
+| Field | Value |
+| --- | --- |
+| `has` | `{ type: "host", value: ".*\\.vercel\\.app" }` (matches `earthhitta.vercel.app`, project aliases, `*-git-main-*`, per-deployment prod URLs) |
+| `source` | `/:path((?!api(?:/|$)|_next(?:/|$)).*)` — every path **except** `/api` (+ nested) and `/_next` (+ nested) |
+| `destination` | `https://www.earthhitta.com/:path` (request query string is preserved by Next) |
+| `permanent` | `true` → HTTP 308 |
+
+**Why:** a test signup landed on the production `*.vercel.app` alias instead of www. Browser traffic on those hosts must move to the canonical storefront.
+
+**Exclusions:** `/api/:path*` stays on the request host so pg_net cron/webhook callers (`/api/ops/jobs`, `/api/ops/email`, Razorpay webhook, etc.) are not forced through a redirect they may not follow. `/_next/...` stays local for Next internals.
+
+**Preview:** when `VERCEL_ENV` is `preview` (or unset / not `production`), the rule is **absent** so Preview deployments on `*.vercel.app` keep working.
+
+**Unchanged:** security headers / CSP; apex `earthhitta.com` → `www.earthhitta.com` (Vercel domains 308); www itself is never redirected by this rule.
 
 Ensure migrations `20261216193240_product_images_bucket.sql`, `20261216193245_product_images_drop_list_select.sql`, and `20261216193400_product_images_admin_select.sql` are applied on hosted before relying on desk image upload. Additional hosts can be added in `next.config.ts` → `images.remotePatterns` only when the allow-list in `validateImageUrl` is updated to match.
 

@@ -70,7 +70,9 @@ The script creates that account if needed and sets `profiles.role` to `admin`. `
 
 ## Mail
 
-Hosted mail for Auth (password reset and signup confirmation) is Supabase's own mailer. The local mail catcher at http://127.0.0.1:54324 only sees mail from `npx supabase start`.
+Hosted mail for Auth (password reset and signup confirmation) is currently Supabase’s **built-in mailer**. That mailer only delivers to team/project member addresses and is rate-limited to a few emails per hour, so real customers will **not** reliably receive confirmation or recovery emails until custom SMTP is set. The local mail catcher at http://127.0.0.1:54324 only sees mail from `npx supabase start`.
+
+**Custom SMTP for Auth (pending / not yet configured):** plan is Resend via `smtp.resend.com` with the `earthhitta.com` sending domain verified (SPF/DKIM DNS records), a raised Auth email rate limit in the hosted Dashboard, and Vercel env **names** `RESEND_API_KEY` and `EMAIL_FROM` (same names already used by transactional `lib/email` Resend sends — never put values in docs). Until that lands, treat Auth mail delivery outside the team as unreliable.
 
 ### Auth email templates (Confirm signup / Reset password)
 

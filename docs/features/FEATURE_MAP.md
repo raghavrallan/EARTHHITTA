@@ -111,6 +111,22 @@ assertion: Confirmation-required signUp redirects to /login?registered=1, keeps 
 ```
 
 ```feature
+id: auth-signup-no-enumeration
+status: tested
+code: app/auth/actions.ts
+test: tests/features/auth-signup-no-enumeration.test.ts
+assertion: signUp treats Auth user_already_exists / email_exists (and the exact GoTrue message User already registered) like confirmation-required success with the same /login?registered=1 redirect and no distinguishable copy; other signup errors stay generic.
+```
+
+```feature
+id: auth-signup-existing-account-copy
+status: tested
+code: app/login/page.tsx, components/auth/auth-flash.tsx, components/ui/toast.tsx
+test: tests/features/auth-signup-existing-account-copy.test.ts
+assertion: /login?registered=1 toast and notice keep inbox confirmation wording and add a calm same-for-everyone hint to sign in or /forgot-password if no email arrives, without inspecting whether the email already has an account.
+```
+
+```feature
 id: oauth-consent
 status: tested
 code: lib/oauth.ts, app/oauth/consent/page.tsx, app/oauth/consent/actions.ts, app/oauth/consent/consent-form.tsx, lib/seo.ts, lib/navigation.ts, lib/supabase/server.ts, components/auth/auth-panel.tsx
@@ -650,7 +666,16 @@ id: vercel-ignore-script
 status: tested
 code: scripts/vercel-ignore.sh, vercel.json
 test: tests/features/vercel-ignore-script.test.ts
-assertion: vercel.json git.deploymentEnabled allows only main, shop-on-supabase, and release/* (default deny); ignoreCommand still skips non-allowlisted preview branches and docs/markdown/tests-only ranges since VERCEL_GIT_PREVIOUS_SHA; app or mixed ranges, missing ref or previous SHA, and production always build.```
+assertion: vercel.json git.deploymentEnabled allows only main, shop-on-supabase, and release/* (default deny); ignoreCommand still skips non-allowlisted preview branches and docs/markdown/tests-only ranges since VERCEL_GIT_PREVIOUS_SHA; app or mixed ranges, missing ref or previous SHA, and production always build.
+```
+
+```feature
+id: vercel-host-redirect
+status: tested
+code: lib/vercel-host-redirect.ts, next.config.ts
+test: tests/features/vercel-host-redirect.test.ts
+assertion: When VERCEL_ENV is production, next.config redirects() emits one permanent 308 from Host *.vercel.app to https://www.earthhitta.com/:path excluding /api and /_next; preview and unset VERCEL_ENV emit no host redirect so Preview deployments keep working.
+```
 
 ```feature
 id: seo-foundations
