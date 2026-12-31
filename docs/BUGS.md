@@ -4,6 +4,12 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Material Symbols late-load / permanent-error / visible-label gaps on #182 (2026-12-31)
+
+**Open**: Settled #182 contract (auditor + planner + docs + dev) is not fully on `dev/v203-pr4-icon-font` yet relative to head `bb3459b`. Gaps the feature test encodes: (1) after the ~3s failsafe sets `data-icons-failed`, a late `load` must clear failed, set `data-icons-ready`, and show icons — timeout-failed must not be treated as terminal the same way as a real `error`; (2) a real `error` latches failed permanently (no ligature text); (3) load and error are handled only via effect `addEventListener` (no React `onLoad` / `onError` props); (4) when `data-icons-failed` is set, every icon-only control shows its `aria-label` as readable visible text via `html[data-icons-failed] .icon-only::after { content: attr(aria-label) }` with an `icon-only` class on those controls. Feature test: `tests/features/material-symbols-nonblocking.test.ts`.
+
+**Blast radius**: Root icon font loader + icon-only storefront chrome when the Google stylesheet is slow, blocked, or errors.
+
 ## Material Symbols stylesheet blocked first paint (2026-12-31)
 
 **Fixed**: Root `app/layout.tsx` put a Google Fonts Material Symbols `<link rel="stylesheet">` in `<head>` with no `media` trick, so every page waited on that CSS before first paint. Ligature icon names could also flash under `font-display: swap`.
