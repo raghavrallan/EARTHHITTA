@@ -447,6 +447,14 @@ assertion: Brand favicon/icon/apple-icon match the Earthhitta wordmark palette; 
 ```
 
 ```feature
+id: material-symbols-nonblocking
+status: built
+code: app/layout.tsx, components/storefront/material-symbols-link.tsx, components/storefront/icon.tsx, app/globals.css
+test:
+assertion: Root layout loads Material Symbols via a client media=print→all stylesheet swap with font-display block and icons hidden until data-icons-ready, so the Google CSS is not render-blocking and ligature names do not flash; noscript keeps a stylesheet fallback.
+```
+
+```feature
 id: public-catalog-cache
 status: tested
 code: lib/cache/public-catalog-tags.ts, lib/cache/public-catalog.ts, lib/cache/defer-public-read.ts, lib/queries/live-stock.ts, lib/queries/catalog.ts, lib/queries/home.ts, lib/queries/frame.ts, lib/queries/content.ts, lib/queries/product-page.ts, lib/supabase/public.ts, scripts/check-use-cache-public-client.mjs, components/storefront/store-frame.tsx, app/api/home/route.ts, app/admin/actions.ts, app/admin/content/actions.ts, app/checkout/actions.ts

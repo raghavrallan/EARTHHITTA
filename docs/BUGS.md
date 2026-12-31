@@ -4,6 +4,14 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Material Symbols stylesheet blocked first paint (2026-12-31)
+
+**Fixed**: Root `app/layout.tsx` put a Google Fonts Material Symbols `<link rel="stylesheet">` in `<head>` with no `media` trick, so every page waited on that CSS before first paint. Ligature icon names could also flash under `font-display: swap`.
+
+**Fix**: v2.0.3 item 4 (font half) — `components/storefront/material-symbols-link.tsx` loads the sheet as `media="print"`, swaps to `media="all"` on load (client `onLoad` + `useLayoutEffect` for pre-hydration cache hits; no inline `onload` string). URL uses `display=block`. Icons stay `visibility: hidden` until `html[data-icons-ready="true"]` (or `@media (scripting: none)` / `<noscript>` stylesheet). Material Symbols is not in `next/font/google` here; index migration (item 4b) is a separate held PR.
+
+**Blast radius**: Every page `<head>` / storefront + desk icon glyphs. No migrations, RLS, or `tests/` edits.
+
 ## CI Build prerendered `"use cache"` public reads with no Supabase (2026-12-31)
 
 **Fixed**: After item 3 wrapped public readers in `"use cache"`, `next build` filled those entries at prerender. The CI Build job points `NEXT_PUBLIC_SUPABASE_URL` at `http://localhost:54321` with nothing listening, so `/account/addresses` and `/forgot-password` failed with `TypeError: fetch failed` from `getFrame` (`lib/queries/frame.ts`). `/ingredients` and `/story` hit the same class of error in `lib/queries/content.ts`. Wrapping `"use cache"` in `<Suspense>` alone did not help: a `hours`/`days` cache life is still included in the prerender.
