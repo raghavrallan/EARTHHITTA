@@ -460,6 +460,7 @@ function assertOwnIdFilter(track: SessionOptions["track"], table: string, column
 }
 
 let getOwnProfileFromSession: typeof import("../../lib/auth.ts").getOwnProfileFromSession;
+let getSessionUserId: typeof import("../../lib/auth.ts").getSessionUserId;
 let listAccountOrdersFromSession: typeof import("../../lib/queries/account.ts").listAccountOrdersFromSession;
 let getAccountOrderFromSession: typeof import("../../lib/queries/account.ts").getAccountOrderFromSession;
 let listAccountReviewsFromSession: typeof import("../../lib/queries/account.ts").listAccountReviewsFromSession;
@@ -467,6 +468,7 @@ let listCustomerAddressesFromSession: typeof import("../../lib/queries/account.t
 let listWishlistItemsFromSession: typeof import("../../lib/queries/account.ts").listWishlistItemsFromSession;
 let listWishlistProductIdsFromSession: typeof import("../../lib/queries/account.ts").listWishlistProductIdsFromSession;
 let listAccountReturnRequestsFromSession: typeof import("../../lib/queries/account.ts").listAccountReturnRequestsFromSession;
+let listAccountReturnRequestsForOrder: typeof import("../../lib/queries/account.ts").listAccountReturnRequestsForOrder;
 let proxy: typeof import("../../proxy.ts").proxy;
 let NextRequest: typeof import("next/server.js").NextRequest;
 
@@ -474,7 +476,8 @@ before(async () => {
   await enableStubs();
   // Real modules via relative paths so @/lib/auth is NOT the stub — we exercise
   // the intended FromSession helpers against the supabase stub only.
-  ({ getOwnProfileFromSession } = await import("../../lib/auth.ts"));
+  // account.ts still resolves getSessionUserId via @/lib/auth → stub (must export it).
+  ({ getOwnProfileFromSession, getSessionUserId } = await import("../../lib/auth.ts"));
   ({
     listAccountOrdersFromSession,
     getAccountOrderFromSession,
@@ -483,6 +486,7 @@ before(async () => {
     listWishlistItemsFromSession,
     listWishlistProductIdsFromSession,
     listAccountReturnRequestsFromSession,
+    listAccountReturnRequestsForOrder,
   } = await import("../../lib/queries/account.ts"));
   await disableStubs();
 
@@ -523,9 +527,20 @@ test("getAuthUser, getProfile, getCart, and getCartCount are wrapped in React ca
   const commerce = readRepo("lib/queries/commerce.ts");
   assert.match(auth, /export const getAuthUser = cache\(/);
   assert.match(auth, /export const getProfile = cache\(/);
+  assert.match(auth, /export const getSessionUserId = cache\(/);
+  assert.match(auth, /auth\.getSession\s*\(/);
   assert.match(commerce, /export const getCartCount = cache\(/);
   assert.match(commerce, /export const getCart = cache\(/);
 });
+
+/** True when proxy.ts matcher would run for this pathname (not skipped). */
+function proxyMatcherRuns(pathname: string): boolean {
+  const source = readRepo("proxy.ts");
+  const match = source.match(/matcher:\s*\[[\s\S]*?("(?:\\.|[^"\\])*")/);
+  assert.ok(match?.[1], "proxy matcher string missing");
+  const pattern = JSON.parse(match[1]) as string;
+  return new RegExp(`^${pattern}$`).test(pathname);
+}
 
 // --- Proxy: getUser (not getClaims), matcher, no auth header forwarding ------
 
@@ -541,11 +556,22 @@ test("proxy.ts still calls getUser (not getClaims) and never forwards user id/em
 
 test("proxy matcher still runs on account/cart/checkout/admin/auth/callback and skips public api + static assets", () => {
   const source = readRepo("proxy.ts");
+  // Anchored public API prefixes: /api/home and /api/home/… skip; /api/homeX must still run.
   assert.match(
     source,
-    /matcher:\s*\[[\s\S]*api\/home\|api\/newsletter\|api\/razorpay\|api\/ops/,
+    /api\/home\(\?:\/\|\$\)\|api\/newsletter\(\?:\/\|\$\)\|api\/razorpay\(\?:\/\|\$\)\|api\/ops\(\?:\/\|\$\)/,
   );
   assert.match(source, /_next\/static\|_next\/image\|favicon\.ico/);
+
+  for (const path of ["/account", "/cart", "/checkout", "/admin", "/auth/callback", "/api/cart"]) {
+    assert.equal(proxyMatcherRuns(path), true, `matcher must run on ${path}`);
+  }
+  for (const path of ["/api/home", "/api/home/", "/api/newsletter", "/api/razorpay", "/api/ops", "/api/ops/jobs", "/favicon.ico", "/_next/static/chunk.js"]) {
+    assert.equal(proxyMatcherRuns(path), false, `matcher must skip ${path}`);
+  }
+  assert.equal(proxyMatcherRuns("/api/homeX"), true, "/api/homeX must NOT be skipped by api/home(?:/|$)");
+  assert.equal(proxyMatcherRuns("/api/newsletterX"), true, "/api/newsletterX must NOT be skipped");
+
   for (const path of ["/account", "/cart", "/checkout", "/admin", "/auth/callback"]) {
     assert.equal(requiresSession(path) || adminPath(path) || path === "/auth/callback", true, path);
   }
@@ -635,16 +661,18 @@ test("getOwnProfileFromSession filters by session user id and never uses limit(1
     supabase: sessionScopedSupabase({ userId: ADMIN_ID, track }),
   };
 
+  assert.equal(await getSessionUserId(), ADMIN_ID);
   const profile = await getOwnProfileFromSession();
   assert.ok(profile);
   assert.equal(profile.id, ADMIN_ID);
   assert.equal(profile.role, "admin");
-  assert.ok(track.getSessionCalls >= 1, "must read the local cookie session for the caller id");
+  assert.ok(track.getSessionCalls >= 1, "must read the local cookie session via getSessionUserId");
+  assert.equal(track.getUserCalls, 0, "own-data narrowing must use getSession, not getUser");
   assertOwnIdFilter(track, "profiles", "id", ADMIN_ID);
   const profileQuery = track.queries.find((q) => q.table === "profiles");
   assert.ok(profileQuery);
   assert.equal(
-    profileQuery.usedLimitWithoutIdEq,
+    Boolean(profileQuery.usedLimitWithoutIdEq),
     false,
     "getOwnProfileFromSession must not rely on limit(1) without an id filter",
   );
@@ -739,14 +767,67 @@ test("getAccountOrderFromSession loads the admin's own order and returns null fo
   for (const query of orderQueries) {
     assert.ok(
       query.eqs.some((eq) => eq.column === "user_id" && eq.value === ADMIN_ID),
-      `order detail must scope to session user_id; saw ${JSON.stringify(query.eqs)}`,
+      `order detail must .eq('user_id', uid); saw ${JSON.stringify(query.eqs)}`,
+    );
+    assert.ok(
+      query.eqs.some((eq) => eq.column === "id"),
+      `order detail must .eq('id', orderId); saw ${JSON.stringify(query.eqs)}`,
     );
   }
+  assert.ok(
+    orderQueries.some(
+      (q) =>
+        q.eqs.some((eq) => eq.column === "id" && eq.value === ADMIN_ORDER_ID) &&
+        q.eqs.some((eq) => eq.column === "user_id" && eq.value === ADMIN_ID),
+    ),
+  );
+  assert.ok(
+    orderQueries.some(
+      (q) =>
+        q.eqs.some((eq) => eq.column === "id" && eq.value === CUSTOMER_ORDER_ID) &&
+        q.eqs.some((eq) => eq.column === "user_id" && eq.value === ADMIN_ID),
+    ),
+  );
 
   const page = readRepo("app/account/orders/[id]/page.tsx");
   assert.match(page, /getAccountOrderFromSession/);
   assert.match(page, /notFound\s*\(/);
   assert.match(page, /listAccountReturnRequestsFromSession/);
+  await disableStubs();
+});
+
+test("listAccountReturnRequestsForOrder filters by user_id and order_id", async () => {
+  const track: SessionOptions["track"] = {
+    getSessionCalls: 0,
+    getUserCalls: 0,
+    fromCalls: [],
+    queries: [],
+    rpcCalls: [],
+  };
+  await enableStubs();
+  featureGlob().__featureTest = {
+    supabase: sessionScopedSupabase({ userId: ADMIN_ID, track }),
+  };
+
+  const own = await listAccountReturnRequestsForOrder(ADMIN_ID, ADMIN_ORDER_ID);
+  assert.deepEqual(
+    own.map((row) => row.id),
+    [ADMIN_RETURN_ID],
+  );
+  const foreignOrder = await listAccountReturnRequestsForOrder(ADMIN_ID, CUSTOMER_ORDER_ID);
+  assert.equal(foreignOrder.length, 0);
+  const foreignUser = await listAccountReturnRequestsForOrder(CUSTOMER_ID, CUSTOMER_ORDER_ID);
+  assert.deepEqual(
+    foreignUser.map((row) => row.id),
+    [CUSTOMER_RETURN_ID],
+  );
+
+  const returnQueries = track.queries.filter((q) => q.table === "return_requests");
+  assert.ok(returnQueries.length >= 3);
+  for (const query of returnQueries) {
+    assert.ok(query.eqs.some((eq) => eq.column === "user_id"), `missing user_id eq: ${JSON.stringify(query.eqs)}`);
+    assert.ok(query.eqs.some((eq) => eq.column === "order_id"), `missing order_id eq: ${JSON.stringify(query.eqs)}`);
+  }
   await disableStubs();
 });
 
@@ -757,12 +838,11 @@ test("loadCanReviewFromSession scopes orders and reviews to the session user id"
   const end = pdp.indexOf("\nasync function Product", start);
   const body = pdp.slice(start, end > start ? end : undefined);
 
-  assert.match(body, /getSession\s*\(/);
+  assert.match(body, /getSessionUserId\s*\(/);
   assert.match(body, /\.eq\(\s*["']user_id["']/);
   // Both the paid-orders lookup and the existing-review lookup must be own-scoped.
   const userIdEqCount = (body.match(/\.eq\(\s*["']user_id["']/g) ?? []).length;
   assert.ok(userIdEqCount >= 2, `expected ≥2 user_id filters in loadCanReviewFromSession, saw ${userIdEqCount}`);
-  assert.equal(/\blimit\(1\)\s*(?![^;]*\.eq\(\s*["']user_id["'])/.test(body) && !body.includes('.eq("user_id"'), false);
 });
 
 test("session helpers make no query when there is no session user id", async () => {
@@ -778,6 +858,7 @@ test("session helpers make no query when there is no session user id", async () 
     supabase: sessionScopedSupabase({ userId: null, track }),
   };
 
+  assert.equal(await getSessionUserId(), null);
   assert.equal(await getOwnProfileFromSession(), null);
   assert.deepEqual(await listAccountOrdersFromSession(), []);
   assert.equal(await getAccountOrderFromSession(ADMIN_ORDER_ID), null);
@@ -789,8 +870,40 @@ test("session helpers make no query when there is no session user id", async () 
 
   assert.ok(track.getSessionCalls >= 1);
   assert.equal(track.fromCalls.length, 0, `expected no table queries without a session; saw ${track.fromCalls.join(",")}`);
+  assert.equal(track.queries.length, 0);
   assert.equal(track.rpcCalls.length, 0);
   await disableStubs();
+});
+
+test("account session helpers call getSessionUserId before querying", () => {
+  const account = readRepo("lib/queries/account.ts");
+  const auth = readRepo("lib/auth.ts");
+  assert.match(auth, /export const getSessionUserId = cache\(/);
+  assert.match(auth, /getOwnProfileFromSession[\s\S]*getSessionUserId\s*\(/);
+  for (const name of [
+    "listAccountOrdersFromSession",
+    "getAccountOrderFromSession",
+    "listAccountReviewsFromSession",
+    "listCustomerAddressesFromSession",
+    "listWishlistItemsFromSession",
+    "listWishlistProductIdsFromSession",
+    "listAccountReturnRequestsFromSession",
+  ]) {
+    const start = account.indexOf(`export async function ${name}`);
+    assert.ok(start >= 0, `${name} missing`);
+    const next = account.indexOf("export async function", start + 1);
+    const body = account.slice(start, next > start ? next : undefined);
+    assert.match(body, /getSessionUserId\s*\(/, `${name} must call getSessionUserId`);
+  }
+  assert.match(account, /export async function listAccountReturnRequestsForOrder/);
+  assert.match(
+    account,
+    /listAccountReturnRequestsForOrder[\s\S]*?\.eq\(\s*["']user_id["'][\s\S]*?\.eq\(\s*["']order_id["']/,
+  );
+  assert.match(
+    account,
+    /getAccountOrder[\s\S]*?\.eq\(\s*["']user_id["'][\s\S]*?\.eq\(\s*["']id["']/,
+  );
 });
 
 test("account layout and profile page stay behind session helpers (no page-level getUser)", () => {
