@@ -4,6 +4,14 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## `pnpm build` prerender fails when `"use cache"` public reads hit unreachable Supabase (2026-12-31)
+
+**Open**: On [#179](https://github.com/raghavrallan/EARTHHITTA/pull/179) (`dev/v203-pr3-cache-public-catalog`), CI **Build** fails and local `pnpm build` with the CI dummy env (`NEXT_PUBLIC_SUPABASE_URL=http://localhost:54321` + local anon demo JWT) fails while prerendering pages that call cached public helpers (`getFrame` / home / catalog). Next evaluates `"use cache"` scopes at build time; `createPublicClient()` no longer forces `no-store`, so the build worker fetches localhost Supabase. With no local stack running, fetch fails and prerender aborts (e.g. `/forgot-password`, `/account/addresses`). Observed on head `b41e715` (CI Build conclusion failure) and reproduced by the test-monitor stacked PR while running the required `pnpm build` gate. No hosted project was contacted.
+
+**Fix (pending, owns #179 / item 3 app PR — not tests):** Make build-time public cache population succeed without a live DB (seeded fixture / offline fallback), or keep prerender from requiring Supabase for chrome/catalog when URL is the CI dummy localhost (without weakening runtime cache or RLS). Do not point build at the hosted project.
+
+**Blast radius**: CI `build` job and any local/production build that prerenders storefront chrome while Supabase is unreachable. Runtime caching on a live deployment is separate. Test monitor coverage stays in `tests/features/public-catalog-cache.test.ts` + `tests/commerce.mjs` leak proof (CI `test-db`).
+
 ## Public catalog always hit Supabase (`no-store`, no `"use cache"`) (2026-12-31)
 
 **Fixed**: `createPublicClient()` forced `cache: "no-store"` on every fetch. Home, shop, product, and `/api/home` always paid full Supabase RTT for published catalog/home content even after BOM; `/api/home` was a sustained cache MISS (~1.4 s).

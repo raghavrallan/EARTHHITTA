@@ -553,6 +553,89 @@ try {
   assert(!anonUnpublishedError, anonUnpublishedError?.message ?? "Anonymous product select failed.");
   assert((anonUnpublished ?? []).length === 0, "Anonymous visitors can read unpublished products.");
 
+  // v2.0.3 item 3: admin → guest cache leak proof on seeded draft fixtures.
+  // Admin JWT (is_admin) can SELECT unpublished product + journal; anon gets empty;
+  // public-cache shaped queries (createPublicClient / published=true) never return drafts
+  // even after the admin session already read them.
+  const draftProductSlug = "cache-leak-proof-draft-oil";
+  const draftJournalSlug = "cache-leak-proof-draft-essay";
+  const { data: adminDraftProduct, error: adminDraftProductError } = await other
+    .from("products")
+    .select("id, slug, published, name")
+    .eq("slug", draftProductSlug);
+  assert(!adminDraftProductError, adminDraftProductError?.message ?? "Admin draft product select failed.");
+  assert(
+    (adminDraftProduct ?? []).length === 1 && adminDraftProduct[0]?.published === false,
+    "Admin JWT must see cache-leak-proof-draft-oil via is_admin().",
+  );
+  const { data: adminDraftJournal, error: adminDraftJournalError } = await other
+    .from("journal_posts")
+    .select("slug, published, title")
+    .eq("slug", draftJournalSlug);
+  assert(!adminDraftJournalError, adminDraftJournalError?.message ?? "Admin draft journal select failed.");
+  assert(
+    (adminDraftJournal ?? []).length === 1 && adminDraftJournal[0]?.published === false,
+    "Admin JWT must see cache-leak-proof-draft-essay via is_admin().",
+  );
+
+  const { data: anonDraftProduct, error: anonDraftProductError } = await anonCatalog
+    .from("products")
+    .select("id, slug")
+    .eq("slug", draftProductSlug);
+  assert(!anonDraftProductError, anonDraftProductError?.message ?? "Anon draft product select failed.");
+  assert((anonDraftProduct ?? []).length === 0, "Anon JWT must not see cache-leak-proof-draft-oil.");
+
+  const { data: anonDraftJournal, error: anonDraftJournalError } = await anonCatalog
+    .from("journal_posts")
+    .select("slug")
+    .eq("slug", draftJournalSlug);
+  assert(!anonDraftJournalError, anonDraftJournalError?.message ?? "Anon draft journal select failed.");
+  assert((anonDraftJournal ?? []).length === 0, "Anon JWT must not see cache-leak-proof-draft-essay.");
+
+  // Public-cache query shape (createPublicClient path): published-only filters after admin reads.
+  const publicCacheProducts = createClient(url, anon, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: cachedProducts, error: cachedProductsError } = await publicCacheProducts
+    .from("products")
+    .select("id, slug, name, stock")
+    .eq("published", true)
+    .order("sort_order");
+  assert(!cachedProductsError, cachedProductsError?.message ?? "Public-cache product list failed.");
+  assert(
+    !(cachedProducts ?? []).some((row) => row.slug === draftProductSlug),
+    "Public-cache product list must omit cache-leak-proof-draft-oil after admin session.",
+  );
+  assert(
+    !(cachedProducts ?? []).some((row) => String(row.name ?? "").includes("CACHE LEAK PROOF")),
+    "Public-cache product list must omit draft leak-proof names.",
+  );
+
+  const { data: cachedJournal, error: cachedJournalError } = await publicCacheProducts
+    .from("journal_posts")
+    .select("slug, title")
+    .eq("published", true)
+    .order("published_at", { ascending: false });
+  assert(!cachedJournalError, cachedJournalError?.message ?? "Public-cache journal list failed.");
+  assert(
+    !(cachedJournal ?? []).some((row) => row.slug === draftJournalSlug),
+    "Public-cache journal list must omit cache-leak-proof-draft-essay after admin session.",
+  );
+  assert(
+    !(cachedJournal ?? []).some((row) => String(row.title ?? "").includes("CACHE LEAK PROOF")),
+    "Public-cache journal list must omit draft leak-proof titles.",
+  );
+
+  const { data: cachedVariants, error: cachedVariantsError } = await publicCacheProducts
+    .from("product_variants")
+    .select("id, label, active, product_id")
+    .eq("active", true);
+  assert(!cachedVariantsError, cachedVariantsError?.message ?? "Public-cache active variants failed.");
+  assert(
+    (cachedVariants ?? []).every((row) => row.active === true),
+    "Public-cache variant path must only return active variants.",
+  );
+
   const adminUpdate = await other.from("products").update({ stock: 15 }).eq("id", probeId);
   assert(!adminUpdate.error, `Admin should be able to update products: ${adminUpdate.error?.message}`);
   const { data: updatedProbe } = await admin.from("products").select("stock").eq("id", probeId).single();
