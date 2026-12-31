@@ -236,17 +236,24 @@ test("checkout and cart pages load owner addresses with failure-safe empty fallb
   const checkout = readRepo("app/checkout/page.tsx");
   const cart = readRepo("app/cart/page.tsx");
 
+  // Checkout still gates with requireProfile and loads addresses by profile.id.
+  assert.match(checkout, /requireProfile\(["']\/checkout["']\)/);
   assert.match(checkout, /listCustomerAddresses/);
   assert.match(checkout, /loadSavedAddresses\(profile\.id\)/);
   assert.match(checkout, /savedAddresses=\{savedAddresses\}/);
   assert.match(checkout, /async function loadSavedAddresses/);
   assert.match(checkout, /try\s*\{[\s\S]*listCustomerAddresses\(userId\)[\s\S]*\}\s*catch\s*\{[\s\S]*return\s*\[\];/);
 
-  assert.match(cart, /listCustomerAddresses/);
-  assert.match(cart, /loadSavedAddresses\(profile\?\.id\)/);
+  // Cart is behind the proxy session gate + SessionChrome; session-RLS helper, no page-level getUser/requireProfile.
+  assert.match(cart, /listCustomerAddressesFromSession/);
+  assert.match(cart, /getOwnProfileFromSession/);
+  assert.match(cart, /getCartFromSession/);
+  assert.equal(/requireProfile\s*\(\s*["'`]/m.test(cart), false);
+  assert.equal(/await\s+requireProfile\s*\(/.test(cart), false);
+  assert.equal(/supabase\.auth\.getUser|\.auth\.getUser\s*\(/.test(cart), false);
+  assert.match(cart, /async function loadSavedAddresses\s*\(\s*\)/);
   assert.match(cart, /savedAddresses=\{savedAddresses\}/);
-  assert.match(cart, /if\s*\(\s*!userId\s*\)\s*return\s*\[\];/);
-  assert.match(cart, /try\s*\{[\s\S]*listCustomerAddresses\(userId\)[\s\S]*\}\s*catch\s*\{[\s\S]*return\s*\[\];/);
+  assert.match(cart, /try\s*\{[\s\S]*listCustomerAddressesFromSession\(\)[\s\S]*\}\s*catch\s*\{[\s\S]*return\s*\[\];/);
   assert.match(cart, /minimumCents\s*=\s*19900/);
 });
 
