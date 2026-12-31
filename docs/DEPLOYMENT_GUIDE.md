@@ -22,7 +22,7 @@ Jobs use checkout, pnpm, and a local Supabase CLI stack only—no repository sec
 
 ## Release branching and tagging
 
-Production on `main` is tagged with annotated semver tags. Package version in `package.json` tracks the current major.minor line (`1.0.0` for the v1 production line).
+Production on `main` is tagged with annotated semver tags. `package.json` `"version"` on this branch is **`2.0.1`** (current released line). **`v2.0.2` is in progress** on `release/v2.0.2` and has not bumped that field yet — do not invent a package version ahead of the tag.
 
 ### Current production line
 
@@ -32,14 +32,14 @@ Production on `main` is tagged with annotated semver tags. Package version in `p
 | Branch `release/v1.0.0` | Hotfix line for patches against the v1.0.0 production cut |
 | Branch `release/v2.0.0` / annotated tag `v2.0.0` | Phase 3 major release (`v2.0.0`) |
 | Branch `release/v2.0.1` | Patch on `v2.0.0`: auth confirmation redirect (#160), branded Auth email templates (#162), signup toast + `/login?registered=1` (#164). No migrations. |
-| Branch `release/v2.0.2` | Patch on `v2.0.1`: production-only 308 from `*.vercel.app` → `https://www.earthhitta.com` (excludes `/api` and `/_next`). No migrations. |
+| Branch `release/v2.0.2` | Patch on `v2.0.1` (in progress; `package.json` still `2.0.1`): production-only 308 from `*.vercel.app` → `https://www.earthhitta.com` (#167; excludes `/api` and `/_next`); signup `/login?registered=1` existing-account copy (#168) + feature tests (#169). No migrations. |
 
 ### Semver going forward
 
 - **`v1.x.y`** — Phase 2 completion work and minor/patch fixes on the v1 line
 - **`v2.0.0`** — Phase 3 major release
 - **`v2.0.1`** — Auth confirmation / branded Auth emails / signup toast patch (see above)
-- **`v2.0.2`** — Production `*.vercel.app` host redirect to www (see below)
+- **`v2.0.2`** — Production `*.vercel.app` host redirect to www (#167) plus signup existing-account copy (#168 / tests #169); `package.json` still `2.0.1` until the patch is tagged (see below)
 - On every production release to `main`, cut a `release/vX.Y.Z` branch and an annotated `vX.Y.Z` tag on the production commit
 - **Hosted Supabase migrations must be applied and verified before merging to `main`**
 
@@ -216,7 +216,7 @@ In the Supabase dashboard for project `yagjnglohlhdazcabxvv`:
 
 2. **Authentication → Email:**
    - Enable email confirmations
-   - Configure SMTP settings
+   - Hosted Auth currently uses Supabase’s **built-in mailer** (team addresses only; a few emails per hour). Real customer confirmation/recovery mail needs **custom SMTP** — planned Resend via `smtp.resend.com` with the `earthhitta.com` domain verified (SPF/DKIM), a raised Auth email rate limit, and Vercel env **names** `RESEND_API_KEY` and `EMAIL_FROM`. **Pending / not yet configured** (see [SUPABASE_CONFIGURATION.md](SUPABASE_CONFIGURATION.md#mail)). Never put key values in docs.
 
 3. **Database → Extensions:**
    - Enable `pg_cron` extension (optional, see Order Expiry section)
