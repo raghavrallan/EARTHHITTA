@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 export type ToastTone = "ok" | "error";
 
@@ -24,21 +24,26 @@ export function Toast({
   const startedAtRef = useRef<number | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pausedRef = useRef(false);
+  const onDismissRef = useRef(onDismiss);
 
-  const clearTimer = useEffectEvent(() => {
+  useEffect(() => {
+    onDismissRef.current = onDismiss;
+  }, [onDismiss]);
+
+  function clearTimer() {
     if (timerRef.current !== null) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-  });
+  }
 
-  const dismiss = useEffectEvent(() => {
+  function dismiss() {
     clearTimer();
     setOpen(false);
-    onDismiss?.();
-  });
+    onDismissRef.current?.();
+  }
 
-  const startTimer = useEffectEvent(() => {
+  function startTimer() {
     clearTimer();
     if (pausedRef.current || remainingRef.current <= 0) {
       return;
@@ -47,9 +52,9 @@ export function Toast({
     timerRef.current = setTimeout(() => {
       dismiss();
     }, remainingRef.current);
-  });
+  }
 
-  const pauseTimer = useEffectEvent(() => {
+  function pauseTimer() {
     if (pausedRef.current) {
       return;
     }
@@ -59,15 +64,15 @@ export function Toast({
       startedAtRef.current = null;
     }
     clearTimer();
-  });
+  }
 
-  const resumeTimer = useEffectEvent(() => {
+  function resumeTimer() {
     if (!pausedRef.current) {
       return;
     }
     pausedRef.current = false;
     startTimer();
-  });
+  }
 
   useEffect(() => {
     remainingRef.current = durationMs;
@@ -76,6 +81,8 @@ export function Toast({
     return () => {
       clearTimer();
     };
+    // Auto-dismiss timer is intentionally started once per mount / duration change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- startTimer closes over refs
   }, [durationMs]);
 
   if (!open) {
