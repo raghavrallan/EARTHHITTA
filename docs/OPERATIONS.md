@@ -2,7 +2,7 @@
 
 Inventory, payment, and delivery stay in this app. There is no second worker process. Postgres holds the queue. The Next.js server does the HTTP calls to Razorpay and Shiprocket.
 
-**CI**: `.github/workflows/ci.yml` runs on pull requests into any base branch, and on pushes to `main`, `shop-on-supabase`, and `release/**`. The `test-db` job logs holders of `:5432x` ports before `supabase start`, excludes Mailpit (`-x mailpit`; DB tests never read 54324), and on start failure runs `supabase stop --no-backup`, removes leftover `supabase_` containers, waits, and retries start once. See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) and [TESTING_STRATEGY.md](TESTING_STRATEGY.md).
+**CI**: `.github/workflows/ci.yml` runs on pull requests into any base branch, and on pushes to `main`, `shop-on-supabase`, and `release/**`. The `test-db` and `migrations` jobs share `.github/scripts/supabase-start-ci.sh`: log holders of `:5432x` ports before `supabase start`, exclude Mailpit (`-x mailpit`; neither job reads 54324), and on a port/bind start failure run `supabase stop --no-backup`, remove leftover `supabase_` containers, wait, and retry start once (other start failures fail immediately). See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) and [TESTING_STRATEGY.md](TESTING_STRATEGY.md).
 
 ### Release branching and tagging
 
