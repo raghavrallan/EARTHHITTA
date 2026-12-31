@@ -11,6 +11,7 @@ import { StoreFrame } from "@/components/storefront/store-frame";
 import { PageIntro } from "@/components/ui/forms";
 import { collectionPageCopy, faqEntriesFromBody } from "@/lib/collection-pages";
 import { formatMoney } from "@/lib/money";
+import { deferPublicCacheToRequest } from "@/lib/cache/defer-public-read";
 import { listCatalog } from "@/lib/queries/catalog";
 import { getEditorial } from "@/lib/queries/content";
 import { getSeo } from "@/lib/queries/home";
@@ -23,6 +24,7 @@ export async function generateMetadata({
 }: {
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
+  await deferPublicCacheToRequest();
   const { slug } = await params;
   const path = `/shop/${slug}`;
   const [catalog, seo] = await Promise.all([listCatalog({ collectionSlug: slug }), getSeo(path)]);
@@ -44,6 +46,7 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
 }
 
 async function Collection({ params }: { params: Promise<{ slug: string }> }) {
+  await deferPublicCacheToRequest();
   const { slug } = await params;
   const [catalog, faqPage] = await Promise.all([
     listCatalog({ collectionSlug: slug }),

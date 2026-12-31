@@ -21,6 +21,7 @@ import {
 } from "@/lib/catalog";
 import { formatMoney } from "@/lib/money";
 import { listWishlistProductIdsFromSession } from "@/lib/queries/account";
+import { deferPublicCacheToRequest } from "@/lib/cache/defer-public-read";
 import { listCatalog, listShopCollections } from "@/lib/queries/catalog";
 import { getSeo } from "@/lib/queries/home";
 import { withLiveStock } from "@/lib/queries/live-stock";
@@ -33,6 +34,7 @@ import {
 } from "@/lib/storefront-a11y";
 
 export async function generateMetadata(): Promise<Metadata> {
+  await deferPublicCacheToRequest();
   const seo = await getSeo("/shop");
   return publicPageMetadata({
     path: "/shop",
@@ -174,6 +176,7 @@ async function Shop({
 }: {
   searchParams: Promise<ShopSearchParams>;
 }) {
+  await deferPublicCacheToRequest();
   const params = await searchParams;
   const collections = await listShopCollections();
   const knownCollections = collections.map((item) => item.slug);

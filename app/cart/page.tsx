@@ -15,6 +15,7 @@ import {
   type CustomerAddress,
 } from "@/lib/queries/account";
 import { getCartFromSession, getShippingRule } from "@/lib/queries/commerce";
+import { deferPublicCacheToRequest } from "@/lib/cache/defer-public-read";
 import { getSeo } from "@/lib/queries/home";
 import { privatePageMetadata } from "@/lib/seo";
 
@@ -28,6 +29,7 @@ async function loadSavedAddresses(): Promise<CustomerAddress[]> {
 }
 
 export async function generateMetadata(): Promise<Metadata> {
+  await deferPublicCacheToRequest();
   const seo = await getSeo("/cart");
   return privatePageMetadata({
     path: "/cart",
@@ -47,6 +49,7 @@ export default function CartPage() {
 async function Cart() {
   // Public / non-session reads outside StoreFrame; session reads inside so they
   // share React cache() with the frame bag/account islands under PPR.
+  await deferPublicCacheToRequest();
   const [rule, chargesCard] = await Promise.all([getShippingRule(), checkoutChargesCard()]);
 
   return (

@@ -8,11 +8,13 @@ import { IngredientsLibrary } from "@/components/storefront/ingredients-library"
 import { IngredientsRitus } from "@/components/storefront/ingredients-ritus";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
+import { deferPublicCacheToRequest } from "@/lib/cache/defer-public-read";
 import { getEditorial, listBotanicals } from "@/lib/queries/content";
 import { getSeo } from "@/lib/queries/home";
 import { publicPageMetadata } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
+  await deferPublicCacheToRequest();
   const seo = await getSeo("/ingredients");
   return publicPageMetadata({
     path: "/ingredients",
@@ -30,6 +32,7 @@ export default function IngredientsPage() {
 }
 
 async function Ingredients() {
+  await deferPublicCacheToRequest();
   const [page, botanicals] = await Promise.all([getEditorial("ingredients"), listBotanicals()]);
   if (!page) {
     notFound();

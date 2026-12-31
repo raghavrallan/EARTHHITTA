@@ -4,6 +4,14 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## CI Build prerendered `"use cache"` public reads with no Supabase (2026-12-31)
+
+**Fixed**: After item 3 wrapped public readers in `"use cache"`, `next build` filled those entries at prerender. The CI Build job points `NEXT_PUBLIC_SUPABASE_URL` at `http://localhost:54321` with nothing listening, so `/account/addresses` and `/forgot-password` failed with `TypeError: fetch failed` from `getFrame` (`lib/queries/frame.ts`). `/ingredients` and `/story` hit the same class of error in `lib/queries/content.ts`. Wrapping `"use cache"` in `<Suspense>` alone did not help: a `hours`/`days` cache life is still included in the prerender.
+
+**Fix**: `StoreFrame` and every other prerender call site await `deferPublicCacheToRequest()` (`connection()`) under Suspense *outside* the cached function. The shell builds without a database. Cached readers still throw on fetch failure; they do not catch and return a fallback inside `"use cache"`.
+
+**Blast radius**: Storefront chrome, public catalog/editorial pages, `generateMetadata` SEO reads, `/sitemap.xml`, `/api/home`. Runtime still uses `"use cache"` after the first request.
+
 ## Public catalog always hit Supabase (`no-store`, no `"use cache"`) (2026-12-31)
 
 **Fixed**: `createPublicClient()` forced `cache: "no-store"` on every fetch. Home, shop, product, and `/api/home` always paid full Supabase RTT for published catalog/home content even after BOM; `/api/home` was a sustained cache MISS (~1.4 s).

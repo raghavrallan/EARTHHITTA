@@ -1,3 +1,4 @@
+import { deferPublicCacheToRequest } from "@/lib/cache/defer-public-read";
 import { getHomeContent } from "@/lib/queries/home";
 import { withLiveStock } from "@/lib/queries/live-stock";
 
@@ -7,6 +8,7 @@ import { withLiveStock } from "@/lib/queries/live-stock";
  * `routeCachePolicy("/api/home")` is `cacheable` (exact carve-out); other `/api/*` stay dynamic.
  */
 export async function GET() {
+  await deferPublicCacheToRequest();
   const content = await getHomeContent();
   const products = await withLiveStock(content.dispensary.products);
   return Response.json({
