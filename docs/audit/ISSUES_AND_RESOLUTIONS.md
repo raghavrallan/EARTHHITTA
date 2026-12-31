@@ -10,6 +10,7 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 
 | Issue | Resolution |
 | --- | --- |
+| Signup returned “An account already uses that email…” on Auth `user_already_exists` / `email_exists`, revealing whether an address had an account (auditor minor). | v2.0.2: `signUp` redirects to the same `/login?registered=1` path as confirmation-required success; other errors stay generic; old enumeration string removed. |
 | Existing-account signup (Supabase anti-enumeration, no confirmation mail) still showed only “check your inbox” on `/login?registered=1`. | v2.0.2: toast + persistent notice keep inbox wording and add calm hint to sign in or `/forgot-password` if no email arrives; same copy for everyone. |
 | After confirmation-required signup, `/register` showed only plain inline “Check your email…” text with no toast and no redirect to sign in. | v2.0.1 Patch PR 3/3: `signUp` redirects to `/login?registered=1` (safe `next` when non-default; no PII); accessible toast + persistent notice; `error=link` toast/notice. |
 | Auth Confirm signup and Reset password emails used default Supabase branding instead of the Earthhitta botanical apothecary look. | v2.0.1 Patch PR 2/3: branded HTML in `supabase/templates/confirmation.html` / `recovery.html` with `{{ .ConfirmationURL }}`; wired in `supabase/config.jsonc`; hosted Dashboard/CLI sync requires owner approval (no hosted write in this PR). |

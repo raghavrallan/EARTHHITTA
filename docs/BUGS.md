@@ -4,6 +4,14 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Signup revealed whether an email already had an account (2026-12-31)
+
+**Fixed**: Auditor finding (minor): `signUp` returned “An account already uses that email…” when Supabase Auth reported `user_already_exists` / `email_exists`, which let an attacker learn whether an address was registered.
+
+**Fix**: v2.0.2 — on those Auth codes (and Supabase’s documented “User already registered” message), `signUp` redirects to the same `/login?registered=1` path as confirmation-required success (same sanitized `next` rules; never the email). Other signup errors stay generic. Removed the old enumeration string.
+
+**Blast radius**: Auth signup server action only. No login/toast UI, RLS, migrations, commerce, env vars, packages, or `tests/` edits. The test monitor stacks a separate tests PR to update the stale `auth-signup-toast-redirect` assertion that still expects the old enumeration message, and to cover `auth-signup-no-enumeration`.
+
 ## Existing-account signup showed only “check your inbox” with no email (2026-12-31)
 
 **Fixed**: Supabase anti-enumeration can return success with no session and no mail for a repeated signup (`user_repeated_signup`). `/login?registered=1` only said to check the inbox for a confirmation link, so shoppers with an existing account waited for mail that never arrives.
@@ -275,6 +283,7 @@ alter table public.orders alter column user_id drop not null;
 
 | Fixed | Where | What broke | Change |
 | --- | --- | --- | --- |
+| 2026-12-31 | Signup email enumeration | `signUp` returned a distinct “account already uses that email” message on `user_already_exists` / `email_exists` (auditor minor). | Same `/login?registered=1` redirect as confirmation-required success; generic errors otherwise; old string removed. |
 | 2026-12-31 | Signup → login toast copy | Existing-account signup (anti-enumeration, no mail) still showed only “check your inbox”. | `/login?registered=1` toast + notice also hint sign in or `/forgot-password`; same copy for everyone. |
 | 2026-12-25 | Signup → login toast | After confirmation-required signup, `/register` showed only plain inline text; no toast or redirect to sign in. | `signUp` → `/login?registered=1` (+ safe `next` when non-default); toast + persistent notice; `error=link` toast/notice; no PII in URL. |
 | 2026-12-25 | Auth email templates | Confirm signup / Reset password mail used default Supabase branding. | Branded HTML in `supabase/templates/confirmation.html` + `recovery.html` (`{{ .ConfirmationURL }}`); wired in `supabase/config.jsonc`; hosted Dashboard/CLI sync needs owner approval. |

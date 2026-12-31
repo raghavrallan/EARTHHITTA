@@ -111,6 +111,14 @@ assertion: Confirmation-required signUp redirects to /login?registered=1, keeps 
 ```
 
 ```feature
+id: auth-signup-no-enumeration
+status: tested
+code: app/auth/actions.ts
+test: tests/features/auth-signup-no-enumeration.test.ts
+assertion: signUp treats Auth user_already_exists / email_exists (and the exact GoTrue message User already registered) like confirmation-required success with the same /login?registered=1 redirect and no distinguishable copy; other signup errors stay generic.
+```
+
+```feature
 id: auth-signup-existing-account-copy
 status: tested
 code: app/login/page.tsx, components/auth/auth-flash.tsx, components/ui/toast.tsx
