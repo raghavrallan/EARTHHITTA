@@ -449,9 +449,9 @@ assertion: Brand favicon/icon/apple-icon match the Earthhitta wordmark palette; 
 ```feature
 id: public-catalog-cache
 status: tested
-code: lib/cache/public-catalog-tags.ts, lib/cache/public-catalog.ts, lib/queries/live-stock.ts, lib/queries/catalog.ts, lib/queries/home.ts, lib/queries/frame.ts, lib/queries/content.ts, lib/queries/product-page.ts, lib/supabase/public.ts, scripts/check-use-cache-public-client.mjs, app/api/home/route.ts, app/admin/actions.ts, app/admin/content/actions.ts, app/checkout/actions.ts
+code: lib/cache/public-catalog-tags.ts, lib/cache/public-catalog.ts, lib/cache/defer-public-read.ts, lib/queries/live-stock.ts, lib/queries/catalog.ts, lib/queries/home.ts, lib/queries/frame.ts, lib/queries/content.ts, lib/queries/product-page.ts, lib/supabase/public.ts, scripts/check-use-cache-public-client.mjs, components/storefront/store-frame.tsx, app/api/home/route.ts, app/admin/actions.ts, app/admin/content/actions.ts, app/checkout/actions.ts
 test: tests/features/public-catalog-cache.test.ts
-assertion: Public catalog/home/journal/SEO reads use "use cache" with createPublicClient only; stock stays live via live-stock overlay; admin mutations updateTag affected tags; lint guard rejects cookie createClient inside use cache files; commerce.mjs proves admin JWT can see seed drafts while anon and public-cache queries cannot.
+assertion: Public catalog/home/journal/SEO reads use "use cache" with createPublicClient only; stock stays live via live-stock overlay; prerender defers those reads with connection() under Suspense so the shell builds without a DB; admin mutations updateTag affected tags; lint guard rejects cookie createClient inside use cache files; commerce.mjs proves admin JWT can see seed drafts while anon published-filter reads cannot.
 ```
 
 ```feature

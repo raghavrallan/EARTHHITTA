@@ -8,9 +8,6 @@ import {
   CACHE_TAG_JOURNAL,
   CACHE_TAG_PRODUCTS,
   CACHE_TAG_SEO,
-  journalPostCacheTag,
-  productCacheTag,
-  reviewsCacheTag,
   updatePublicCatalogTags,
   type PublicCatalogTag,
 } from "@/lib/cache/public-catalog";
@@ -405,12 +402,7 @@ export async function saveProduct(formData: FormData): Promise<void> {
   const jar = await cookies();
   jar.delete(PRODUCT_DRAFT_COOKIE);
   revalidatePath("/", "layout");
-  invalidateProductCatalog([
-    CACHE_TAG_PRODUCTS,
-    CACHE_TAG_HOME,
-    CACHE_TAG_CATEGORIES,
-    productCacheTag(parsed.data.slug),
-  ]);
+  invalidateProductCatalog([CACHE_TAG_PRODUCTS, CACHE_TAG_HOME, CACHE_TAG_CATEGORIES]);
   notice(back, "Formulation saved.");
 }
 
@@ -419,8 +411,6 @@ export async function deleteProduct(formData: FormData): Promise<void> {
   const id = String(formData.get("id") ?? "");
   const back = deskReturn(formData);
   const supabase = await createClient();
-  const prior = await supabase.from("products").select("slug").eq("id", id).maybeSingle();
-  const slug = prior.data?.slug;
   const { error } = await supabase.from("products").delete().eq("id", id);
   const removal = formulationRemoval(error?.code);
   if (removal === "archive") {
@@ -429,22 +419,14 @@ export async function deleteProduct(formData: FormData): Promise<void> {
       notice(back, "This formulation is on an order and could not be archived.");
     }
     revalidatePath("/", "layout");
-    invalidateProductCatalog([
-      CACHE_TAG_PRODUCTS,
-      CACHE_TAG_HOME,
-      ...(slug ? [productCacheTag(slug)] : []),
-    ]);
+    invalidateProductCatalog();
     notice(back, "This formulation is on an order, so it was archived instead of deleted.");
   }
   if (removal === "failed") {
     notice(back, "The formulation could not be deleted.");
   }
   revalidatePath("/", "layout");
-  invalidateProductCatalog([
-    CACHE_TAG_PRODUCTS,
-    CACHE_TAG_HOME,
-    ...(slug ? [productCacheTag(slug)] : []),
-  ]);
+  invalidateProductCatalog();
   notice(back, "Formulation deleted.");
 }
 
@@ -457,17 +439,12 @@ export async function setProductListed(formData: FormData): Promise<void> {
     notice(back, "Choose a formulation.");
   }
   const supabase = await createClient();
-  const prior = await supabase.from("products").select("slug").eq("id", id).maybeSingle();
   const { error } = await supabase.from("products").update({ published }).eq("id", id);
   if (error) {
     notice(back, "The formulation could not be updated.");
   }
   revalidatePath("/", "layout");
-  invalidateProductCatalog([
-    CACHE_TAG_PRODUCTS,
-    CACHE_TAG_HOME,
-    ...(prior.data?.slug ? [productCacheTag(prior.data.slug)] : []),
-  ]);
+  invalidateProductCatalog();
   notice(back, published ? "Formulation is on the shop again." : "Formulation archived. It is hidden from the shop.");
 }
 
@@ -691,7 +668,7 @@ export async function saveJournal(formData: FormData): Promise<void> {
   const jar = await cookies();
   jar.delete(JOURNAL_DRAFT_COOKIE);
   revalidatePath("/", "layout");
-  updatePublicCatalogTags(CACHE_TAG_JOURNAL, CACHE_TAG_HOME, journalPostCacheTag(parsed.data.slug));
+  updatePublicCatalogTags(CACHE_TAG_JOURNAL, CACHE_TAG_HOME);
   notice("/admin/journal", "Essay saved.");
 }
 
@@ -948,21 +925,12 @@ export async function deleteReviewAction(formData: FormData): Promise<void> {
   }
 
   const supabase = await createClient();
-  const prior = await supabase
-    .from("product_reviews")
-    .select("product_id")
-    .eq("id", parsed.data.reviewId)
-    .maybeSingle();
   const { error } = await supabase.rpc("delete_review", { p_review: parsed.data.reviewId });
   if (error) {
     notice("/admin/reviews", "The review could not be removed.");
   }
   revalidatePath("/", "layout");
-  updatePublicCatalogTags(
-    CACHE_TAG_PRODUCTS,
-    CACHE_TAG_HOME,
-    ...(prior.data?.product_id ? [reviewsCacheTag(prior.data.product_id)] : []),
-  );
+  updatePublicCatalogTags(CACHE_TAG_PRODUCTS, CACHE_TAG_HOME);
   notice("/admin/reviews", "Review removed.");
 }
 

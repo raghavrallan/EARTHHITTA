@@ -5,6 +5,7 @@ import { ProductDetail } from "@/components/storefront/product-detail";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { getOwnProfileFromSession, getSessionUserId } from "@/lib/auth";
+import { deferPublicCacheToRequest } from "@/lib/cache/defer-public-read";
 import { getProductBySlug, listCompanionProducts, listProductReviews } from "@/lib/queries/catalog";
 import { listWishlistProductIdsFromSession } from "@/lib/queries/account";
 import { getSeo } from "@/lib/queries/home";
@@ -20,6 +21,7 @@ export async function generateMetadata({
 }: {
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
+  await deferPublicCacheToRequest();
   const { slug } = await params;
   const path = `/products/${slug}`;
   const [product, seo] = await Promise.all([getProductBySlug(slug), getSeo(path)]);
@@ -67,6 +69,7 @@ async function loadCanReviewFromSession(productId: string): Promise<boolean> {
 }
 
 async function Product({ params }: { params: Promise<{ slug: string }> }) {
+  await deferPublicCacheToRequest();
   const { slug } = await params;
   const product = await getProductBySlug(slug);
   if (!product) {

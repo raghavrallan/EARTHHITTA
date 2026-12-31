@@ -11,9 +11,6 @@ import {
   CACHE_TAG_JOURNAL,
   CACHE_TAG_PRODUCTS,
   CACHE_TAG_SEO,
-  journalPostCacheTag,
-  productCacheTag,
-  reviewsCacheTag,
 } from "../../lib/cache/public-catalog-tags.ts";
 import {
   CACHEABLE_PUBLIC_API_PATHS,
@@ -434,15 +431,12 @@ afterEach(async () => {
 
 // --- Tag helpers -------------------------------------------------------------
 
-test("public catalog tag helpers build stable product review and journal tags", () => {
+test("public catalog tag constants are the five broad invalidation names", () => {
   assert.equal(CACHE_TAG_PRODUCTS, "products");
   assert.equal(CACHE_TAG_CATEGORIES, "categories");
   assert.equal(CACHE_TAG_HOME, "home");
   assert.equal(CACHE_TAG_JOURNAL, "journal");
   assert.equal(CACHE_TAG_SEO, "seo");
-  assert.equal(productCacheTag("kumkumadi-face-oil"), "product:kumkumadi-face-oil");
-  assert.equal(reviewsCacheTag(PRODUCT_ID), `reviews:${PRODUCT_ID}`);
-  assert.equal(journalPostCacheTag("slow-evening-tea"), "journal:slow-evening-tea");
 });
 
 test("next-cache stub records cacheLife cacheTag updateTag and revalidateTag calls", async () => {
@@ -474,13 +468,12 @@ test("updatePublicCatalogTags and revalidatePublicCatalogTags forward to recorde
   await enableStubs();
   featureGlob().__featureTest = { calls };
 
-  updatePublicCatalogTags(CACHE_TAG_PRODUCTS, CACHE_TAG_HOME, productCacheTag("x"));
+  updatePublicCatalogTags(CACHE_TAG_PRODUCTS, CACHE_TAG_HOME);
   revalidatePublicCatalogTags(CACHE_TAG_SEO, CACHE_TAG_JOURNAL);
 
   assert.deepEqual(updateTagCalls(calls), [
     "updateTag:products",
     "updateTag:home",
-    "updateTag:product:x",
   ]);
   assert.ok(calls.includes("revalidateTag:seo:max"));
   assert.ok(calls.includes("revalidateTag:journal:max"));
@@ -522,7 +515,10 @@ test("check-use-cache-public-client passes on the tree and fails on a violating 
   assert.equal(ok.status, 0, ok.stderr || ok.stdout);
   assert.match(ok.stdout, /check-use-cache-public-client: ok/);
 
-  const fixtureDir = join(repoRoot, "lib", "__cache_guard_fixture_probe__");
+  // Guard only walks the repo tree. Unique dir avoids colliding with a parallel
+  // walk of lib/ if another test process runs at the same time.
+  const fixtureName = `__cache_guard_fixture_probe__${process.pid}_${Date.now()}`;
+  const fixtureDir = join(repoRoot, "lib", fixtureName);
   const fixtureFile = join(fixtureDir, "bad-use-cache.ts");
   mkdirSync(fixtureDir, { recursive: true });
   writeFileSync(
@@ -655,6 +651,14 @@ test("live-stock module stays outside use cache and overlays shelf units onto ca
   const detail = readRepo("components/storefront/product-detail.tsx");
   assert.match(detail, /stock <= 0 \? "Out of stock"/);
   assert.match(detail, /AddButton[\s\S]*stock=\{product\.stock\}/);
+
+  const shopCards = readRepo("app/shop/page.tsx");
+  assert.match(shopCards, /\{product\.stock\} in this batch/);
+  assert.match(shopCards, /AddButton productId=\{product\.id\} productName=\{product\.name\} stock=\{product\.stock\}/);
+
+  const collectionView = readRepo("components/storefront/collection-view.tsx");
+  assert.match(collectionView, /\{product\.stock\} in this batch/);
+  assert.match(collectionView, /AddButton/);
 
   const pdp = readRepo("app/products/[slug]/page.tsx");
   assert.match(pdp, /withLiveProductStock/);
@@ -838,7 +842,7 @@ test("routeCachePolicy carves out /api/home as cacheable while other /api routes
 
 test("admin product publish archive delete and bulk mutations updateTag the products home map", async () => {
   const actions = readRepo("app/admin/actions.ts");
-  assert.match(actions, /invalidateProductCatalog\(\[\s*CACHE_TAG_PRODUCTS,\s*CACHE_TAG_HOME,\s*CACHE_TAG_CATEGORIES,\s*productCacheTag/);
+  assert.match(actions, /invalidateProductCatalog\(\[\s*CACHE_TAG_PRODUCTS,\s*CACHE_TAG_HOME,\s*CACHE_TAG_CATEGORIES\]/);
   assert.match(actions, /updatePublicCatalogTags\(CACHE_TAG_PRODUCTS,\s*CACHE_TAG_HOME\)/);
 
   await enableStubs();
@@ -857,7 +861,6 @@ test("admin product publish archive delete and bulk mutations updateTag the prod
     await catchRedirect(() => setProductListed(form));
     assert.ok(updateTagCalls(calls).includes("updateTag:products"));
     assert.ok(updateTagCalls(calls).includes("updateTag:home"));
-    assert.ok(updateTagCalls(calls).includes(`updateTag:product:${PRODUCT_SLUG}`));
   }
 
   {
@@ -873,7 +876,6 @@ test("admin product publish archive delete and bulk mutations updateTag the prod
     await catchRedirect(() => deleteProduct(form));
     assert.ok(updateTagCalls(calls).includes("updateTag:products"));
     assert.ok(updateTagCalls(calls).includes("updateTag:home"));
-    assert.ok(updateTagCalls(calls).includes(`updateTag:product:${PRODUCT_SLUG}`));
   }
 
   {
@@ -910,20 +912,14 @@ test("collection seo settings content and review mutations updateTag the documen
   assert.match(actions, /updatePublicCatalogTags\(CACHE_TAG_CATEGORIES,\s*CACHE_TAG_HOME,\s*CACHE_TAG_PRODUCTS\)/);
   assert.match(actions, /updatePublicCatalogTags\(CACHE_TAG_SEO\)/);
   assert.match(actions, /updatePublicCatalogTags\(CACHE_TAG_HOME\)/);
-  assert.match(actions, /updatePublicCatalogTags\(CACHE_TAG_JOURNAL,\s*CACHE_TAG_HOME,\s*journalPostCacheTag/);
-  assert.match(
-    actions,
-    /updatePublicCatalogTags\(\s*CACHE_TAG_PRODUCTS,\s*CACHE_TAG_HOME,\s*\.\.\.\(prior\.data\?\.product_id \? \[reviewsCacheTag/,
-  );
+  assert.match(actions, /updatePublicCatalogTags\(CACHE_TAG_JOURNAL,\s*CACHE_TAG_HOME\)/);
+  assert.match(actions, /updatePublicCatalogTags\(CACHE_TAG_PRODUCTS,\s*CACHE_TAG_HOME\)/);
 
   const contentActions = readRepo("app/admin/content/actions.ts");
   assert.match(contentActions, /updatePublicCatalogTags\(CACHE_TAG_HOME\)/);
 
   const checkout = readRepo("app/checkout/actions.ts");
-  assert.match(
-    checkout,
-    /updatePublicCatalogTags\(\s*CACHE_TAG_PRODUCTS,\s*CACHE_TAG_HOME,\s*reviewsCacheTag\(parsed\.data\.productId\)/,
-  );
+  assert.match(checkout, /updatePublicCatalogTags\(\s*CACHE_TAG_PRODUCTS,\s*CACHE_TAG_HOME/);
 
   await enableStubs();
 
@@ -1041,7 +1037,6 @@ test("collection seo settings content and review mutations updateTag the documen
     await catchRedirect(() => deleteReviewAction(form));
     assert.ok(updateTagCalls(calls).includes("updateTag:products"));
     assert.ok(updateTagCalls(calls).includes("updateTag:home"));
-    assert.ok(updateTagCalls(calls).includes(`updateTag:reviews:${PRODUCT_ID}`));
   }
 
   {
@@ -1061,7 +1056,6 @@ test("collection seo settings content and review mutations updateTag the documen
     assert.equal(result.status, "success");
     assert.ok(updateTagCalls(calls).includes("updateTag:products"));
     assert.ok(updateTagCalls(calls).includes("updateTag:home"));
-    assert.ok(updateTagCalls(calls).includes(`updateTag:reviews:${PRODUCT_ID}`));
   }
 });
 
@@ -1122,16 +1116,33 @@ test("stock-only SQL movers do not call updateTag; admin bulk stock still invali
   assert.ok(updateTagCalls(calls).includes("updateTag:home"));
 });
 
-test("saveProduct wiring includes categories and product slug tags in the invalidation map", () => {
+test("saveProduct wiring includes categories in the invalidation map", () => {
   const actions = readRepo("app/admin/actions.ts");
   assert.match(actions, /export async function saveProduct/);
   assert.match(
     actions,
-    /invalidateProductCatalog\(\[\s*CACHE_TAG_PRODUCTS,\s*CACHE_TAG_HOME,\s*CACHE_TAG_CATEGORIES,\s*productCacheTag\(parsed\.data\.slug\)/,
+    /invalidateProductCatalog\(\[\s*CACHE_TAG_PRODUCTS,\s*CACHE_TAG_HOME,\s*CACHE_TAG_CATEGORIES\]/,
   );
   assert.match(actions, /export async function saveJournal/);
-  assert.match(
-    actions,
-    /updatePublicCatalogTags\(CACHE_TAG_JOURNAL,\s*CACHE_TAG_HOME,\s*journalPostCacheTag\(parsed\.data\.slug\)\)/,
-  );
+  assert.match(actions, /updatePublicCatalogTags\(CACHE_TAG_JOURNAL,\s*CACHE_TAG_HOME\)/);
+});
+
+test("prerender call sites defer cached public reads with connection() outside use cache", () => {
+  const defer = readRepo("lib/cache/defer-public-read.ts");
+  assert.match(defer, /await connection\(\)/);
+  assert.equal(/^\s*["']use cache["']\s*;?\s*$/m.test(defer), false);
+
+  const frame = readRepo("components/storefront/store-frame.tsx");
+  assert.match(frame, /Suspense/);
+  assert.match(frame, /deferPublicCacheToRequest/);
+
+  for (const rel of [
+    "app/page.tsx",
+    "app/shop/page.tsx",
+    "app/products/[slug]/page.tsx",
+    "app/api/home/route.ts",
+    "app/sitemap.ts",
+  ]) {
+    assert.match(readRepo(rel), /deferPublicCacheToRequest/, rel);
+  }
 });

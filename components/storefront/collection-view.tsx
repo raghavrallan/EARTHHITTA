@@ -164,7 +164,7 @@ export function CollectionView({ collection, copy, products, faqEntries }: Colle
                         {formatMoney(product.priceCents)}
                       </span>
                       <p className="font-body text-xs text-on-surface-variant">
-                        {product.stock <= 0 ? "Out of stock" : `${product.stock} in this batch`}
+                        {product.stock} in this batch
                       </p>
                     </div>
                     <AddButton

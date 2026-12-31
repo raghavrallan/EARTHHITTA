@@ -1,9 +1,5 @@
 import { cacheLife, cacheTag } from "next/cache";
-import {
-  CACHE_TAG_HOME,
-  CACHE_TAG_JOURNAL,
-  journalPostCacheTag,
-} from "@/lib/cache/public-catalog-tags";
+import { CACHE_TAG_HOME, CACHE_TAG_JOURNAL } from "@/lib/cache/public-catalog-tags";
 import { createPublicClient } from "@/lib/supabase/public";
 
 export async function getEditorial(slug: string) {
@@ -43,7 +39,7 @@ export async function listPosts() {
 export async function getPost(slug: string) {
   "use cache";
   cacheLife("hours");
-  cacheTag(CACHE_TAG_JOURNAL, journalPostCacheTag(slug));
+  cacheTag(CACHE_TAG_JOURNAL);
 
   const supabase = createPublicClient();
   const { data, error } = await supabase
