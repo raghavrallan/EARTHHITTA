@@ -159,7 +159,12 @@ input[type="number"]::-webkit-inner-spin-button {
   user-select: none;
 }
 
-/* Hide ligature names until the non-blocking icon face is active (see MaterialSymbolsLink). */
+/*
+ * Hide ligature names until the non-blocking icon face is active
+ * (see MaterialSymbolsLink). On load failure we set data-icons-failed and
+ * keep icons hidden — blank is better than shopping_bag text. Icon-only
+ * controls stay usable via aria-label + ≥24×24 hit areas.
+ */
 html:not([data-icons-ready="true"]) .material-symbols-outlined {
   visibility: hidden;
 }

@@ -52,7 +52,7 @@ export function AccountMenu({ account }: { account: AccountMenuIdentity | null }
       <button
         ref={triggerRef}
         type="button"
-        className="p-1.5 text-on-surface-variant hover:text-primary"
+        className="inline-flex h-9 w-9 items-center justify-center text-on-surface-variant hover:text-primary"
         aria-label="Account"
         aria-haspopup="menu"
         aria-expanded={open}
