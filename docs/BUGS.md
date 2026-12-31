@@ -20,6 +20,14 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 **Blast radius**: Storefront session chrome, account/cart/shop/product session reads (including admin `/account`), `proxy.ts` matcher. No migrations, RLS weakening, or `getClaims`. Test monitor owns any `tests/` follow-up.
 
+## Admin `/account` shows other users' rows via `*FromSession` (v2.0.3 #176) (2026-12-31)
+
+**Fixed**: Auditor blocker on [#176](https://github.com/raghavrallan/EARTHHITTA/pull/176). The new `*FromSession` helpers dropped the caller `user_id` / `id` filter and relied on RLS alone. `profiles`, `orders`, `product_reviews`, and `return_requests` SELECT policies include `or is_admin()`, so an admin on `/account` could get an arbitrary profile (`limit(1)` with no id), every customer's orders/reviews/returns, and open another user's `/account/orders/[id]`.
+
+**Fix**: Dev on #176 — `getSessionUserId()` (cookie-local `getSession()`) narrows every `*FromSession` helper and `loadCanReviewFromSession` to the caller id; missing uid returns null/empty with no query. RLS stays the gate. Test monitor coverage: `tests/features/auth-request-dedupe.test.ts` + own-id filter documentation in `tests/commerce.mjs`.
+
+**Blast radius**: Account layout/profile/orders/reviews/returns, cart/addresses/wishlist session helpers, and PDP can-review eligibility for admin users. No RLS/policy migration.
+
 ## Signup revealed whether an email already had an account (2026-12-31)
 
 **Fixed**: Auditor finding (minor): `signUp` returned “An account already uses that email…” when Supabase Auth reported `user_already_exists` / `email_exists`, which let an attacker learn whether an address was registered.
@@ -315,6 +323,7 @@ alter table public.orders alter column user_id drop not null;
 
 | Fixed | Where | What broke | Change |
 | --- | --- | --- | --- |
+| 2026-12-31 | Admin `/account` (`*FromSession`) | v2.0.3 #176 helpers dropped own-id filters; admin RLS `or is_admin()` leaked other users' profile/orders/reviews/returns on `/account`. | `getSessionUserId()` + `.eq` caller id on every `*FromSession` helper and `loadCanReviewFromSession`; empty when no session. Tests in `auth-request-dedupe` + `tests/commerce.mjs`. |
 | 2026-12-31 | Signup email enumeration | `signUp` returned a distinct “account already uses that email” message on `user_already_exists` / `email_exists` (auditor minor). | Same `/login?registered=1` redirect as confirmation-required success; generic errors otherwise; old string removed. |
 | 2026-12-31 | Signup → login toast copy | Existing-account signup (anti-enumeration, no mail) still showed only “check your inbox”. | `/login?registered=1` toast + notice also hint sign in or `/forgot-password`; same copy for everyone. |
 | 2026-12-25 | Signup → login toast | After confirmation-required signup, `/register` showed only plain inline text; no toast or redirect to sign in. | `signUp` → `/login?registered=1` (+ safe `next` when non-default); toast + persistent notice; `error=link` toast/notice; no PII in URL. |
