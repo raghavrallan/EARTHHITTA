@@ -111,6 +111,14 @@ assertion: Confirmation-required signUp redirects to /login?registered=1, keeps 
 ```
 
 ```feature
+id: auth-signup-no-enumeration
+status: built
+code: app/auth/actions.ts
+test:
+assertion: signUp treats Auth user_already_exists / email_exists (and matching messages) like confirmation-required success with the same /login?registered=1 redirect and no distinguishable copy; other signup errors stay generic.
+```
+
+```feature
 id: oauth-consent
 status: tested
 code: lib/oauth.ts, app/oauth/consent/page.tsx, app/oauth/consent/actions.ts, app/oauth/consent/consent-form.tsx, lib/seo.ts, lib/navigation.ts, lib/supabase/server.ts, components/auth/auth-panel.tsx
