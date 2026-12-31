@@ -15,6 +15,31 @@ async function requestOrigin(): Promise<string> {
   return `${proto}://${host}`;
 }
 
+/** True when Auth refused signup because the email is already registered. */
+function isExistingEmailSignupError(error: { code?: string; message?: string }): boolean {
+  const code = error.code ?? "";
+  if (code === "user_already_exists" || code === "email_exists") {
+    return true;
+  }
+  const message = (error.message ?? "").toLowerCase();
+  return (
+    message.includes("user already registered") ||
+    message.includes("already been registered") ||
+    message.includes("email address is already") ||
+    message.includes("user_already_exists") ||
+    message.includes("email_exists")
+  );
+}
+
+/** Same redirect as confirmation-required signup success (no distinguishable signal). */
+function redirectAfterSignupRegistered(nextPath: string): never {
+  const params = new URLSearchParams({ registered: "1" });
+  if (nextPath !== "/account") {
+    params.set("next", nextPath);
+  }
+  redirect(`/login?${params.toString()}`);
+}
+
 export async function signIn(
   _state: SubscribeState,
   formData: FormData,
@@ -68,18 +93,14 @@ export async function signUp(
     },
   });
   if (error) {
-    const message =
-      error.code === "user_already_exists" || error.code === "email_exists"
-        ? "An account already uses that email. Sign in instead."
-        : "An account could not be created with that email.";
-    return { status: "error", message };
+    // Existing email must look identical to confirmation-required success (no enumeration).
+    if (isExistingEmailSignupError(error)) {
+      redirectAfterSignupRegistered(nextPath);
+    }
+    return { status: "error", message: "An account could not be created with that email." };
   }
   if (!data.session) {
-    const params = new URLSearchParams({ registered: "1" });
-    if (nextPath !== "/account") {
-      params.set("next", nextPath);
-    }
-    redirect(`/login?${params.toString()}`);
+    redirectAfterSignupRegistered(nextPath);
   }
 
   redirect(nextPath);
