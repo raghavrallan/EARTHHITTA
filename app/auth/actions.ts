@@ -2,12 +2,13 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { authCallbackUrl } from "@/lib/auth-redirect";
 import { safeNext } from "@/lib/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { loginSchema, passwordSchema, registerSchema } from "@/lib/validation";
 import type { SubscribeState } from "@/lib/types";
 
-async function origin(): Promise<string> {
+async function requestOrigin(): Promise<string> {
   const headerStore = await headers();
   const host = headerStore.get("x-forwarded-host") ?? headerStore.get("host") ?? "localhost:3000";
   const proto = headerStore.get("x-forwarded-proto") ?? "http";
@@ -55,11 +56,16 @@ export async function signUp(
     };
   }
 
+  const nextPath = safeNext(formData.get("next"));
+  const origin = await requestOrigin();
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
-    options: { data: { full_name: parsed.data.fullName } },
+    options: {
+      data: { full_name: parsed.data.fullName },
+      emailRedirectTo: authCallbackUrl(nextPath, { requestOrigin: origin }),
+    },
   });
   if (error) {
     const message =
@@ -69,13 +75,14 @@ export async function signUp(
     return { status: "error", message };
   }
   if (!data.session) {
-    return {
-      status: "success",
-      message: "Check your email to confirm the account, then sign in.",
-    };
+    const params = new URLSearchParams({ registered: "1" });
+    if (nextPath !== "/account") {
+      params.set("next", nextPath);
+    }
+    redirect(`/login?${params.toString()}`);
   }
 
-  redirect(safeNext(formData.get("next")));
+  redirect(nextPath);
 }
 
 export async function requestPasswordReset(
@@ -88,9 +95,9 @@ export async function requestPasswordReset(
   }
 
   const supabase = await createClient();
-  const site = await origin();
+  const origin = await requestOrigin();
   await supabase.auth.resetPasswordForEmail(parsed.data, {
-    redirectTo: `${site}/auth/callback?next=/reset-password`,
+    redirectTo: authCallbackUrl("/reset-password", { requestOrigin: origin }),
   });
 
   return {

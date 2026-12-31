@@ -4,6 +4,32 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Signup success left shoppers on /register with plain text (2026-12-25)
+
+**Fixed**: After signup on `/register` when email confirmation was required, the shopper only saw plain inline text (“Check your email…”) with no toast and no redirect to sign in.
+
+**Fix**: v2.0.1 Patch PR 3/3 — `signUp` redirects to `/login?registered=1` (plus sanitized `next` only when it is not `/account`; never email/PII). `/login` shows an accessible Earthhitta toast (`components/ui/toast.tsx`) and a persistent inline notice. `/login?error=link` gets an error toast and clearer inline hint. Register no longer shows the superseded success copy.
+
+**Blast radius**: Auth pages and `signUp` only. No commerce, schema, RLS, migrations, env vars, packages, or `tests/` edits.
+
+## Auth Confirm / Reset mail used default Supabase branding (2026-12-25)
+
+**Fixed**: Signup confirmation and password-reset emails used Supabase's default Auth template HTML. Shoppers saw unbranded mail that did not match the Earthhitta botanical apothecary look used by transactional outbox mail.
+
+**Fix**: v2.0.1 Patch PR 2/3 — branded HTML in `supabase/templates/confirmation.html` and `supabase/templates/recovery.html` (parchment canvas, forest-green CTA `#1e3423`, Georgia serif, `{{ .ConfirmationURL }}` only). Wired under `auth.email.template.confirmation` / `auth.email.template.recovery` in `supabase/config.jsonc`. Hosted Dashboard (or owner-approved CLI sync) must paste the same HTML — this PR does not push to hosted Supabase.
+
+**Blast radius**: Auth email HTML/subjects for Confirm signup and Reset password only. No schema, RLS, migrations, env vars, packages, or `tests/` edits.
+
+## Auth confirmation / reset mail used request Host (*.vercel.app) (2026-12-25)
+
+**Fixed**: Signup confirmation did not set `emailRedirectTo`, and forgot-password built `redirectTo` from the request `Host` / `x-forwarded-host`. On Vercel that host can be a `*.vercel.app` deployment URL, so mail links left the canonical storefront. `/auth/callback` also defaulted missing `next` to `/reset-password` and ignored a missing `code` instead of failing closed.
+
+**Fix**: v2.0.1 patch — `lib/auth-redirect.ts` (`authCallbackUrl` / `authRedirectOrigin`) prefers env **name** `NEXT_PUBLIC_SITE_URL`, else the production site origin when `VERCEL_ENV` is `production`, and only then a local request origin. `signUp` sets `emailRedirectTo`; `requestPasswordReset` uses the same helper for `redirectTo`. Callback defaults `next` to `/account`, keeps `safeNext` open-redirect rejection, and redirects missing/failed `code` to `/login?error=link` on the canonical origin.
+
+**Blast radius**: Auth email links and `/auth/callback` redirects only. No schema, RLS, env vars, or packages.
+
+---
+
 ## Storefront unlabeled controls, missing skip link & nav focus (2026-12-24)
 
 **Fixed**: Critical storefront journey (header → shop → PDP → cart → checkout → account) had gaps for keyboard and assistive tech: no skip-to-content target on `<main>`, menu open control lacked an explicit `aria-label`, nav drawer closed on Escape but did not trap focus or restore it to the opener, repeated cart/wishlist/address/order actions reused generic visible text without unique names, newsletter email ids were static, and account nav used `overflow-x-auto` so destinations could scroll off a 375–390px viewport.
@@ -241,6 +267,9 @@ alter table public.orders alter column user_id drop not null;
 
 | Fixed | Where | What broke | Change |
 | --- | --- | --- | --- |
+| 2026-12-25 | Signup → login toast | After confirmation-required signup, `/register` showed only plain inline text; no toast or redirect to sign in. | `signUp` → `/login?registered=1` (+ safe `next` when non-default); toast + persistent notice; `error=link` toast/notice; no PII in URL. |
+| 2026-12-25 | Auth email templates | Confirm signup / Reset password mail used default Supabase branding. | Branded HTML in `supabase/templates/confirmation.html` + `recovery.html` (`{{ .ConfirmationURL }}`); wired in `supabase/config.jsonc`; hosted Dashboard/CLI sync needs owner approval. |
+| 2026-12-25 | Auth confirmation redirect | Signup/reset mail and `/auth/callback` could use a request Host `*.vercel.app` URL; missing `code` was not fail-closed; default `next` was `/reset-password`. | `lib/auth-redirect.ts` + `emailRedirectTo` / `redirectTo` / callback use canonical origin (`NEXT_PUBLIC_SITE_URL`); default `next` `/account`; missing/failed code → `/login?error=link`. |
 | 2026-12-24 | 3G.6 docs parity | Phase 3 docs still said **30/36**, **14** pending migrations, and “no CSP” after Wave 3G feature PRs shipped. | Docs sweep: **36/36** / tip `5996ac9e`; **15** Phase 3 migrations through `20261225020000_rls_security_definer_hardening.sql`; CSP/headers match 3G.1; Wave 3G shipped table recorded. |
 | 2026-12-24 | 3G.5 OAuth consent | Hosted Supabase OAuth 2.1 Server had no storefront Authorization Path. | `/oauth/consent` + `lib/oauth.ts`; `/oauth` in `privatePrefixes` / robots; cutover Authorization Path note. |
 | 2026-12-24 | 3G.4 favicon / CWV | Browser tab used the default Next.js “N” favicon; storefront images lacked shared sizes/TTL helpers. | Earthhitta `favicon.ico` / `icon.svg` / `apple-icon.png`; `lib/cwv-config.ts` + `Photo` `preload`/`IMAGE_SIZES`; `images.formats` + `minimumCacheTTL` on Hobby. |

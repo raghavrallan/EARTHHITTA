@@ -1,5 +1,32 @@
 # Changelog
 
+## v2.0.1
+
+Patch release on `release/v2.0.1` (from `v2.0.0` / `main` `8e6b4797`). No migrations.
+
+- [#160](https://github.com/raghavrallan/EARTHHITTA/pull/160) — Auth confirmation / password-reset mail and `/auth/callback` use the canonical site origin (`NEXT_PUBLIC_SITE_URL` / production site), not the request Host or `*.vercel.app` deployment URL; failed/missing `code` → `/login?error=link`.
+- [#162](https://github.com/raghavrallan/EARTHHITTA/pull/162) — Branded Confirm signup / Reset password HTML in `supabase/templates/` (wired in local `supabase/config.jsonc`); hosted Auth templates must be applied separately for production mail.
+- [#164](https://github.com/raghavrallan/EARTHHITTA/pull/164) — Confirmation-required signup redirects to `/login?registered=1` with an accessible toast + persistent notice (and clearer `/login?error=link` handling).
+
+## 2026-12-25 (v2.0.1 Patch PR 3/3 — Auth signup toast + login redirect)
+
+- When email confirmation is required (no session from `signUp`), redirect to `/login?registered=1`; include sanitized `next` only when it is not the default `/account`; never put email/PII in the URL. Session returned (confirmation off) still redirects to sanitized `next`.
+- Added reusable accessible toast at `components/ui/toast.tsx` (parchment card, forest-green accent, dismiss control, ~7s auto-dismiss pausing on hover/focus, `prefers-reduced-motion`, `role="status"`/`aria-live="polite"` or `role="alert"` for errors). `/login` shows toast + persistent inline notice for `registered=1` and for `error=link`.
+- Removed superseded plain success copy on `/register`. Docs: AUTHENTICATION_AND_AUTHORIZATION, APPLICATION_WORKFLOWS, PAGE_INVENTORY, BUGS, FEATURE_MAP (`auth-signup-toast-redirect` as `built`; empty `test:`), CHANGELOG, ISSUES_AND_RESOLUTIONS. Screenshots under `docs/audit/screenshots/v201-login-*.png`. No migration. No new packages. No `tests/` edits.
+
+## 2026-12-25 (v2.0.1 Patch PR 2/3 — Branded Auth email templates)
+
+- Added `supabase/templates/confirmation.html` (Confirm signup) and `supabase/templates/recovery.html` (Reset password): Earthhitta parchment card, Georgia serif, forest-green CTA (`#1e3423`), hidden preheader, single CTA + plain `{{ .ConfirmationURL }}` fallback, ignore-if-unsolicited note. CTA links use `target="_blank"` with `rel="noopener noreferrer"`. No external images; no invented Go variables; no secrets. Recovery HTML shares the same layout and styles as confirmation.
+- Wired both under `auth.email.template.confirmation` / `auth.email.template.recovery` in `supabase/config.jsonc` (subjects + `content_path`). Local Docker only until the owner pastes the same HTML into the hosted Dashboard (or approves a CLI sync) — this PR does not write to hosted Supabase.
+- Docs: SUPABASE_CONFIGURATION (templates, subjects, `{{ .ConfirmationURL }}`, Dashboard/CLI sync steps), AUTHENTICATION_AND_AUTHORIZATION, BUGS, FEATURE_MAP (`auth-email-templates` as `built`; empty `test:` — test monitor owns `tests/`), CHANGELOG, ISSUES_AND_RESOLUTIONS. Screenshots: `docs/audit/screenshots/v201-auth-email-confirmation-desktop.png`, `v201-auth-email-confirmation-mobile.png`. No migration. No new packages or env vars. No `tests/` edits.
+
+## 2026-12-25 (v2.0.1 Patch PR 1/3 — Auth confirmation redirect URL)
+
+- Added `lib/auth-redirect.ts` (`authCallbackUrl` / `authRedirectOrigin`): production Auth mail links use env **name** `NEXT_PUBLIC_SITE_URL` (else the production site origin), never the request Host / `*.vercel.app` deployment URL; local/non-production may fall back to the request origin. Origins are parsed as absolute `http:` / `https:` URLs so a malformed site URL is ignored instead of throwing in `/auth/callback`.
+- `signUp` sets `emailRedirectTo` via `authCallbackUrl` (with `safeNext` on form `next`, default `/account`). `requestPasswordReset` uses the same helper for `redirectTo` (`next=/reset-password`).
+- `/auth/callback` defaults missing `next` to `/account`, rejects open redirects through `safeNext`, and on missing or failed `code` redirects to `/login?error=link` on the canonical origin (no raw error leak).
+- Docs: AUTHENTICATION_AND_AUTHORIZATION, BUGS, FEATURE_MAP (`auth-confirmation-redirect` as `built`; empty `test:` — test monitor owns `tests/`), CHANGELOG. Local `supabase/config.jsonc` already lists `/auth/callback`. No migration. No new packages or env vars. No `tests/` edits.
+
 ## 2026-12-24 (release — `v2.0.0` merge of `origin/main` into `release/v2.0.0`)
 
 - Merged `origin/main` into `release/v2.0.0` for production PR #158. Kept Phase 3 code, migrations, tests, and docs; conflict resolutions favored release (`DEPLOYMENT_GUIDE`, `OPERATIONS`, `CHANGELOG`, `FEATURE_MAP`, `vercel-ignore-script` test).

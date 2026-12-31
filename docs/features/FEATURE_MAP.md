@@ -87,6 +87,30 @@ assertion: Sign-in stays on an in-app next path, account checkout cart and the d
 ```
 
 ```feature
+id: auth-confirmation-redirect
+status: tested
+code: lib/auth-redirect.ts, app/auth/actions.ts, app/auth/callback/route.ts
+test: tests/features/auth-confirmation-redirect.test.ts
+assertion: Signup confirmation and password-reset emails use authCallbackUrl so production links stay on NEXT_PUBLIC_SITE_URL or the production site origin, never a request Host *.vercel.app URL; callback defaults next to /account, sanitizes via safeNext, and missing or failed code redirects to /login?error=link on the canonical origin.
+```
+
+```feature
+id: auth-email-templates
+status: tested
+code: supabase/templates/confirmation.html, supabase/templates/recovery.html, supabase/config.jsonc
+test: tests/features/auth-email-templates.test.ts
+assertion: Confirm signup and Reset password Auth emails use branded Earthhitta HTML (parchment card, forest-green CTA, {{ .ConfirmationURL }} only) wired under auth.email.template.confirmation and auth.email.template.recovery in supabase/config.jsonc.
+```
+
+```feature
+id: auth-signup-toast-redirect
+status: tested
+code: app/auth/actions.ts, app/login/page.tsx, components/auth/auth-flash.tsx, components/auth/forms.tsx, components/ui/toast.tsx, app/globals.css
+test: tests/features/auth-signup-toast-redirect.test.ts
+assertion: Confirmation-required signUp redirects to /login?registered=1, keeps a non-default safe next, never puts PII in the URL, and login shows a toast with role/aria-live plus a persistent notice (and an error=link toast/notice).
+```
+
+```feature
 id: oauth-consent
 status: tested
 code: lib/oauth.ts, app/oauth/consent/page.tsx, app/oauth/consent/actions.ts, app/oauth/consent/consent-form.tsx, lib/seo.ts, lib/navigation.ts, lib/supabase/server.ts, components/auth/auth-panel.tsx
