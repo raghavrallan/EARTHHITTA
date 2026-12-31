@@ -8,11 +8,13 @@ import { IMAGE_SIZES } from "@/lib/cwv-config";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { buildJournalIndex } from "@/lib/journal";
+import { deferPublicCacheToRequest } from "@/lib/cache/defer-public-read";
 import { listPosts } from "@/lib/queries/content";
 import { getSeo } from "@/lib/queries/home";
 import { publicPageMetadata } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
+  await deferPublicCacheToRequest();
   const seo = await getSeo("/journal");
   return publicPageMetadata({
     path: "/journal",
@@ -45,6 +47,7 @@ async function JournalIndex({
 }: {
   searchParams: Promise<{ category?: string | string[] }>;
 }) {
+  await deferPublicCacheToRequest();
   const params = await searchParams;
   const posts = await listPosts();
   const { categories, selectedCategory, filtered, featured, rest } = buildJournalIndex(
