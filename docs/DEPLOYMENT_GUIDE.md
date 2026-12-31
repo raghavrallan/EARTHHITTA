@@ -24,22 +24,32 @@ Jobs use checkout, pnpm, and a local Supabase CLI stack only—no repository sec
 
 Production on `main` is tagged with annotated semver tags. Package version in `package.json` tracks the current major.minor line (`1.0.0` for the v1 production line).
 
-### Current production line (v1)
+### Current production line
 
 | Artifact | Purpose |
 | --- | --- |
 | Annotated tag `v1.0.0` on `main` at `9f0cc1ca` (PR #65) | First production release — Phase 1 complete + Phase 2 PR1/PR2/PR3/PR5; live at https://earthhitta.vercel.app |
 | Branch `release/v1.0.0` | Hotfix line for patches against the v1.0.0 production cut |
-| Branch `release/v2.0.0` | Integration branch for the Phase 3 major release (`v2.0.0`) |
+| Branch `release/v2.0.0` / annotated tag `v2.0.0` | Phase 3 major release (`v2.0.0`) |
+| Branch `release/v2.0.1` | Patch on `v2.0.0`: auth confirmation redirect (#160), branded Auth email templates (#162), signup toast + `/login?registered=1` (#164). No migrations. |
 
 ### Semver going forward
 
 - **`v1.x.y`** — Phase 2 completion work and minor/patch fixes on the v1 line
 - **`v2.0.0`** — Phase 3 major release
+- **`v2.0.1`** — Auth confirmation / branded Auth emails / signup toast patch (see above)
 - On every production release to `main`, cut a `release/vX.Y.Z` branch and an annotated `vX.Y.Z` tag on the production commit
 - **Hosted Supabase migrations must be applied and verified before merging to `main`**
 
 Example tag message shape: `vX.Y.Z — Earthhitta production release (…)`.
+
+### Hosted Auth checklist for `v2.0.1`
+
+After merge / before tagging production, verify hosted Supabase Auth (env **names** only — never paste secret values into docs):
+
+- **Site URL** must be `https://www.earthhitta.com`
+- **Redirect URLs** must include `https://www.earthhitta.com/auth/callback` and `https://earthhitta.com/auth/callback`
+- Apply the repo’s `supabase/templates/confirmation.html` and `supabase/templates/recovery.html` to hosted Auth (Confirm signup / Reset password) so branded email HTML shows in production mail — local `supabase/config.jsonc` alone does not update hosted templates
 
 ---
 

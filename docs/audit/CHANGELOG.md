@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.0.1
+
+Patch release on `release/v2.0.1` (from `v2.0.0` / `main` `8e6b4797`). No migrations.
+
+- [#160](https://github.com/raghavrallan/EARTHHITTA/pull/160) — Auth confirmation / password-reset mail and `/auth/callback` use the canonical site origin (`NEXT_PUBLIC_SITE_URL` / production site), not the request Host or `*.vercel.app` deployment URL; failed/missing `code` → `/login?error=link`.
+- [#162](https://github.com/raghavrallan/EARTHHITTA/pull/162) — Branded Confirm signup / Reset password HTML in `supabase/templates/` (wired in local `supabase/config.jsonc`); hosted Auth templates must be applied separately for production mail.
+- [#164](https://github.com/raghavrallan/EARTHHITTA/pull/164) — Confirmation-required signup redirects to `/login?registered=1` with an accessible toast + persistent notice (and clearer `/login?error=link` handling).
+
 ## 2026-12-25 (v2.0.1 Patch PR 3/3 — Auth signup toast + login redirect)
 
 - When email confirmation is required (no session from `signUp`), redirect to `/login?registered=1`; include sanitized `next` only when it is not the default `/account`; never put email/PII in the URL. Session returned (confirmation off) still redirects to sanitized `next`.
