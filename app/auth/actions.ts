@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { authCallbackUrl } from "@/lib/auth-redirect";
 import { safeNext } from "@/lib/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getRecoverySession } from "@/lib/auth-recovery-session";
 import { loginSchema, registerSchema, resetPasswordSchema } from "@/lib/validation";
 import type { SubscribeState } from "@/lib/types";
 
@@ -139,18 +140,19 @@ export async function updatePassword(
     confirmPassword: formData.get("confirmPassword"),
   });
   if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const field = typeof issue?.path[0] === "string" ? issue.path[0] : undefined;
     return {
       status: "error",
-      message: parsed.error.issues[0]?.message ?? "Check the new password.",
+      message: issue?.message ?? "Check the new password.",
+      field,
     };
   }
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  // Server-side recovery session gate: no valid session → safe error, never /account.
-  if (!user) {
+  // Recovery AMR gate (not merely "signed in"). Stolen/password sessions cannot reset.
+  const recovery = await getRecoverySession();
+  if (!recovery) {
     return {
       status: "error",
       message: "That reset link has expired or is invalid. Request a new link, then try again.",

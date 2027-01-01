@@ -25,6 +25,7 @@ export const resetPasswordSchema = z
   })
   .refine((value) => value.password === value.confirmPassword, {
     message: "The new passwords do not match.",
+    path: ["confirmPassword"],
   });
 
 export const loginSchema = z.object({

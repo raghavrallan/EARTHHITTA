@@ -105,9 +105,9 @@ assertion: Signup confirmation and password-reset emails use authCallbackUrl so 
 ```feature
 id: auth-password-reset-pages
 status: tested
-code: app/forgot-password/page.tsx, app/reset-password/page.tsx, app/login/page.tsx, app/auth/actions.ts, app/auth/callback/route.ts, components/auth/forms.tsx, components/auth/auth-flash.tsx, components/auth/auth-panel.tsx, lib/auth-callback-errors.ts, lib/validation.ts, lib/navigation.ts, lib/security-headers.ts
+code: app/forgot-password/page.tsx, app/reset-password/page.tsx, app/login/page.tsx, app/auth/actions.ts, app/auth/callback/route.ts, components/auth/forms.tsx, components/auth/auth-flash.tsx, components/auth/auth-panel.tsx, lib/auth-callback-errors.ts, lib/auth-recovery-session.ts, lib/validation.ts, lib/navigation.ts, lib/security-headers.ts, lib/types.ts
 test: tests/features/auth-password-reset-pages.test.ts
-assertion: Forgot-password returns one success shape for existing and unknown emails; expired /reset-password never reads email from the URL; updatePassword rejects without a recovery session and on success signs out to /login?reset=1 with AuthFlash reset copy; resetPasswordSchema matches signup password rules plus confirm; callback maps provider error/error_description to error=link|denied without echoing raw text; sanitizeNextPath keeps same-origin relative next only; customer copy has no mail-catcher/Supabase jargon; commerce.mjs asserts updateUser without a session cannot change the password.
+assertion: Forgot-password returns one success shape for existing and unknown emails; expired /reset-password never reads email from the URL; page and updatePassword require a recovery AMR session (amr method recovery within 15 minutes) so password, unmarked otp, stale recovery, and missing sessions are rejected and never call updateUser; on success signs out to /login?reset=1 with AuthFlash reset copy; resetPasswordSchema matches signup password rules plus confirm; callback maps provider error/error_description to error=link|denied without echoing raw text; sanitizeNextPath keeps same-origin relative next only; customer copy has no mail-catcher/Supabase jargon; commerce.mjs asserts updateUser without a session cannot change the password.
 ```
 
 ```feature

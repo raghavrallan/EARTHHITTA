@@ -4,13 +4,12 @@
  *
  * Allowlist outcomes:
  * - `denied` — access cancelled/denied
- * - `link` — expired/invalid OTP or any other provider error (generic fallback)
+ * - `link` — any other provider error (expired/invalid/generic fallback)
  * - `null` — no provider error present
  */
 export type AuthCallbackErrorToken = "link" | "denied";
 
 const DENIED_CODES = new Set(["access_denied"]);
-const EXPIRED_CODES = new Set(["otp_expired", "expired_token", "flow_state_expired"]);
 
 function normalizeToken(value: string | null | undefined): string {
   return (value ?? "").trim().toLowerCase();
@@ -32,15 +31,6 @@ export function mapAuthCallbackError(
 
   if (DENIED_CODES.has(code) || DENIED_CODES.has(description)) {
     return "denied";
-  }
-
-  if (
-    EXPIRED_CODES.has(code) ||
-    EXPIRED_CODES.has(description) ||
-    description.includes("otp_expired") ||
-    description.includes("expired")
-  ) {
-    return "link";
   }
 
   return "link";
