@@ -33,7 +33,7 @@ Production on `main` is tagged with annotated semver tags. `package.json` `"vers
 | Branch `release/v2.0.0` / annotated tag `v2.0.0` | Phase 3 major release (`v2.0.0`) |
 | Branch `release/v2.0.1` | Patch on `v2.0.0`: auth confirmation redirect (#160), branded Auth email templates (#162), signup toast + `/login?registered=1` (#164). No migrations. |
 | Branch `release/v2.0.2` | Patch on `v2.0.1` (**`2.0.2` released**): production-only 308 from `*.vercel.app` → `https://www.earthhitta.com` (#167; excludes `/api` and `/_next`); signup `/login?registered=1` existing-account copy (#168) + feature tests (#169); signup no-enumeration (#170) + feature tests (#172). No migrations. |
-| Branch `release/v2.0.3` | Speed release (**in progress**): pin Vercel serverless functions to `bom1` (Mumbai) next to hosted Supabase `ap-south-1`. No migrations. |
+| Branch `release/v2.0.3` | Speed + reset-pages release (**shipped into branch** tip `bf69816`): `bom1` region (#174), ops cron firewall bypass (1b), auth dedupe (#176/#177), public catalog cache (#179/#180), Material Symbols font (#182–#184), reset pages (#185/#186), CI supabase-start retry (#178/#181). **No new schema migrations on this tip** — item **4b** FK indexes held pending owner's `migration ok`. |
 
 ### Semver going forward
 
@@ -41,7 +41,7 @@ Production on `main` is tagged with annotated semver tags. `package.json` `"vers
 - **`v2.0.0`** — Phase 3 major release
 - **`v2.0.1`** — Auth confirmation / branded Auth emails / signup toast patch (see above)
 - **`v2.0.2`** — Production `*.vercel.app` host redirect to www (#167), signup existing-account copy (#168 / tests #169), signup no-enumeration (#170 / tests #172); `package.json` **`2.0.2`** released
-- **`v2.0.3`** — Speed release (**in progress**): Vercel function region `bom1` co-located with Supabase `ap-south-1`
+- **`v2.0.3`** — Speed + reset pages on `release/v2.0.3` (items 1, 1b, 2–5; font half of 4; **4b** indexes held): `bom1`, ops cron bypass, auth dedupe, public `"use cache"`, Material Symbols non-blocking, recovery-hardened reset pages
 - On every production release to `main`, cut a `release/vX.Y.Z` branch and an annotated `vX.Y.Z` tag on the production commit
 - **Hosted Supabase migrations must be applied and verified before merging to `main`**
 
@@ -144,6 +144,15 @@ Serverless / Node functions defaulted to **iad1** (US East) while hosted Supabas
 **Rollback:** remove or revert the `regions` key in `vercel.json`, redeploy; functions return to the platform default (historically iad1). No env changes and no database migrations.
 
 **Crons / webhooks:** `vercel.json` has **no** `crons` array. Schedules run via Supabase **pg_cron** + **pg_net** calling `/api/ops/jobs` and `/api/ops/email` over HTTPS (region-agnostic). Razorpay posts to `/api/razorpay/webhook` over HTTPS (also region-agnostic). Moving functions to `bom1` does not change those URLs or secrets.
+
+### Ops cron firewall bypass (`ops cron bypass`)
+
+Vercel managed bot protection (`action: challenge`) was returning **429** to every pg_cron HTTP call into `/api/ops/*`. Prod firewall rule **`ops cron bypass`** bypasses the challenge when:
+
+- the path **starts with** `/api/ops/`, **and**
+- an `authorization` header is **present** (presence only).
+
+The rule holds **no** secret. Handlers still authorize with length + `timingSafeEqual` on Bearer `CRON_SECRET` / `JOBS_SECRET` (`app/api/ops/jobs/route.ts`, `isEmailOutboxCronAuthorized`). Bot protection stays on **challenge** everywhere else. Never put secret values in the firewall rule, `vercel.json`, or docs.
 
 ### Git deployment allowlist (`git.deploymentEnabled`)
 
