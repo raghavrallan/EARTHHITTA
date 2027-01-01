@@ -17,8 +17,11 @@ const FONT_LOAD_MS = 2000;
  */
 const FAILSAFE_MS = 3000;
 
-/** Explicit load phase — `error` is terminal; `timed-out` is recoverable. */
-type IconsPhase = "pending" | "ready" | "timed-out" | "error";
+/**
+ * Explicit load phase — `error` is terminal; `timed-out` is recoverable.
+ * `activating` guards a second entry from native `load` plus the `link.sheet` path.
+ */
+type IconsPhase = "pending" | "activating" | "ready" | "timed-out" | "error";
 
 function revealIcons() {
   document.documentElement.setAttribute(ICONS_READY_ATTR, "true");
@@ -27,20 +30,6 @@ function revealIcons() {
 
 function markIconsFailed() {
   document.documentElement.setAttribute(ICONS_FAILED_ATTR, "true");
-}
-
-/** Best-effort: stylesheet may have failed before the effect attached listeners. */
-function stylesheetAlreadyFailed(href: string): boolean {
-  for (const entry of performance.getEntriesByName(href)) {
-    if (entry.entryType !== "resource") continue;
-    const timing = entry as PerformanceResourceTiming & { responseStatus?: number };
-    if (typeof timing.responseStatus === "number") {
-      if (timing.responseStatus === 0 || timing.responseStatus >= 400) {
-        return true;
-      }
-    }
-  }
-  return false;
 }
 
 /**
@@ -83,11 +72,16 @@ export function MaterialSymbolsLink() {
     const activate = (target: HTMLLinkElement) => {
       // Permanent error latch: a real error ignores later load.
       const errorLocked = phaseRef.current === "error";
-      if (errorLocked || phaseRef.current === "ready") {
+      if (
+        errorLocked ||
+        phaseRef.current === "ready" ||
+        phaseRef.current === "activating"
+      ) {
         return;
       }
 
       clearFailsafe();
+      phaseRef.current = "activating";
       if (target.media !== "all") {
         target.media = "all";
       }
@@ -140,11 +134,10 @@ export function MaterialSymbolsLink() {
     link.addEventListener("error", handleError);
 
     // Sheet already loaded before mount (cache / race ahead of hydration).
+    // Do not infer failure from Resource Timing: a no-cors Google Fonts
+    // fetch reports responseStatus 0 on both success and failure.
     if (link.sheet || link.media === "all") {
       activate(link);
-    } else if (stylesheetAlreadyFailed(link.href)) {
-      // Sheet already errored before listeners attached.
-      handleError();
     } else {
       failsafeRef.current = window.setTimeout(fail, FAILSAFE_MS);
     }
