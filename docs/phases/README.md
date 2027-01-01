@@ -14,6 +14,6 @@ Phased specs that Dev builds against, the auditor reviews against, and the test 
 
 | Release | Document | Status |
 | --- | --- | --- |
-| v2.0.3 — Speed + reset pages | [v2.0.3.md](v2.0.3.md) | **In progress** (docs spec). Six items (1, 1b, 2–5) into `release/v2.0.3`. Phase 4 / Phase 5 stay on hold. |
+| v2.0.3 — Speed + reset pages | [v2.0.3.md](v2.0.3.md) | **Shipped into `release/v2.0.3`** (items 1, 1b, 2–5; font half of 4; **4b** indexes held). Phase 4 / Phase 5 stay on hold. |
 
 Earlier product notes for the desk live in [../audit/ADMIN_ROADMAP.md](../audit/ADMIN_ROADMAP.md). Phase docs narrow that roadmap into mergeable PR scopes.
