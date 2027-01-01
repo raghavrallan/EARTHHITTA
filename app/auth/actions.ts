@@ -5,8 +5,12 @@ import { redirect } from "next/navigation";
 import { authCallbackUrl } from "@/lib/auth-redirect";
 import { safeNext } from "@/lib/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { loginSchema, passwordSchema, registerSchema } from "@/lib/validation";
+import { loginSchema, registerSchema, resetPasswordSchema } from "@/lib/validation";
 import type { SubscribeState } from "@/lib/types";
+
+/** Same success copy for every forgot-password attempt (anti-enumeration). */
+const RESET_REQUEST_SUCCESS =
+  "If that account exists, we'll email you a link to choose a new password.";
 
 async function requestOrigin(): Promise<string> {
   const headerStore = await headers();
@@ -112,6 +116,8 @@ export async function requestPasswordReset(
     return { status: "error", message: "Enter a valid email address." };
   }
 
+  // Always take the same Auth path and return the same success shape whether or
+  // not the address has an account. Never log the email or branch on existence.
   const supabase = await createClient();
   const origin = await requestOrigin();
   await supabase.auth.resetPasswordForEmail(parsed.data, {
@@ -120,7 +126,7 @@ export async function requestPasswordReset(
 
   return {
     status: "success",
-    message: "If that account exists, a reset link is in the mail. In local development, open the mail catcher.",
+    message: RESET_REQUEST_SUCCESS,
   };
 }
 
@@ -128,25 +134,37 @@ export async function updatePassword(
   _state: SubscribeState,
   formData: FormData,
 ): Promise<SubscribeState> {
-  const parsed = passwordSchema.safeParse(formData.get("password"));
+  const parsed = resetPasswordSchema.safeParse({
+    password: formData.get("password"),
+    confirmPassword: formData.get("confirmPassword"),
+  });
   if (!parsed.success) {
-    return { status: "error", message: "Use at least 8 characters." };
+    return {
+      status: "error",
+      message: parsed.error.issues[0]?.message ?? "Check the new password.",
+    };
   }
 
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  // Server-side recovery session gate: no valid session → safe error, never /account.
   if (!user) {
-    return { status: "error", message: "Open the reset link again, then choose a password." };
+    return {
+      status: "error",
+      message: "That reset link has expired or is invalid. Request a new link, then try again.",
+    };
   }
 
-  const { error } = await supabase.auth.updateUser({ password: parsed.data });
+  const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
   if (error) {
     return { status: "error", message: "The password could not be changed." };
   }
 
-  redirect("/account");
+  // End the recovery session so /login?reset=1 can show the success flash.
+  await supabase.auth.signOut();
+  redirect("/login?reset=1");
 }
 
 export async function signOut(): Promise<void> {

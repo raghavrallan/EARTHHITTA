@@ -17,6 +17,16 @@ export const changePasswordSchema = z
     message: "Choose a password that is different from the current one.",
   });
 
+/** Recovery reset: same password min/max as signup, plus matching confirm. */
+export const resetPasswordSchema = z
+  .object({
+    password: passwordSchema,
+    confirmPassword: z.string(),
+  })
+  .refine((value) => value.password === value.confirmPassword, {
+    message: "The new passwords do not match.",
+  });
+
 export const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1, "Enter your password."),
