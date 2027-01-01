@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { getValidatedAuthAccess } from "@/lib/auth";
+import { getValidatedAuthAccess } from "@/lib/auth-access";
 import type { User } from "@supabase/supabase-js";
 
 /** Recovery AMR must be this recent (seconds). Named once for page + action. */
@@ -73,7 +73,7 @@ export type RecoverySession = {
  */
 export const getRecoverySession = cache(async (): Promise<RecoverySession | null> => {
   const access = await getValidatedAuthAccess();
-  if (!access) {
+  if (!access?.accessToken) {
     return null;
   }
 
