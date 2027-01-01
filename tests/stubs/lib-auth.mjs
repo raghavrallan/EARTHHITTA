@@ -1,35 +1,14 @@
 /**
  * Feature-test stub for @/lib/auth.
- * Mirrors the exports pages/actions import after the v2.0.3 request-dedupe work
- * and the recovery-AMR getValidatedAuthAccess helper.
+ * Mirrors the exports pages/actions import after the v2.0.3 request-dedupe work.
+ * getValidatedAuthAccess lives on the @/lib/auth-access stub.
  * getAuthUser falls through to the supabase stub when no profile is set.
  * getSessionUserId mirrors the cookie-local id used to narrow *FromSession reads.
  */
 
-export async function getValidatedAuthAccess() {
-  const client = globalThis.__featureTest?.supabase;
-  if (!client?.auth?.getSession) {
-    return null;
-  }
-  const {
-    data: { session },
-  } = await client.auth.getSession();
-  const accessToken = session?.access_token;
-  if (!accessToken) {
-    return null;
-  }
-  if (!client.auth.getUser) {
-    return null;
-  }
-  const {
-    data: { user },
-    error,
-  } = await client.auth.getUser(accessToken);
-  if (error || !user) {
-    return null;
-  }
-  return { user, accessToken };
-}
+import { getValidatedAuthAccess } from "./lib-auth-access.mjs";
+
+export { getValidatedAuthAccess };
 
 export async function getAuthUser() {
   const profile = globalThis.__featureTest?.profile;

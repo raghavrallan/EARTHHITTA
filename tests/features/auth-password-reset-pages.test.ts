@@ -98,8 +98,6 @@ type AmrSessionOptions = {
   amr?: Array<{ method: string; timestamp: number }>;
   /** JWT `sub` override; defaults to the session user id. */
   sub?: string;
-  /** Omit any callback recovery marker / cookie; default true for these cases. */
-  recoveryMarker?: boolean;
 };
 
 function authSessionStub(options: AmrSessionOptions & {
@@ -112,8 +110,6 @@ function authSessionStub(options: AmrSessionOptions & {
   const token = user
     ? sessionToken({ amr, userId: user.id, sub: options.sub })
     : "";
-  // Plain sessions never attach a callback recovery marker in this stub.
-  void options.recoveryMarker;
 
   return {
     auth: {
@@ -285,11 +281,15 @@ afterEach(async () => {
 let requestPasswordReset: typeof import("../../app/auth/actions.ts").requestPasswordReset;
 let updatePassword: typeof import("../../app/auth/actions.ts").updatePassword;
 let authCallbackGet: typeof import("../../app/auth/callback/route.ts").GET;
+let getValidatedAuthAccess: typeof import("../../lib/auth-access.ts").getValidatedAuthAccess;
+let getRecoverySession: typeof import("../../lib/auth-recovery-session.ts").getRecoverySession;
 
 before(async () => {
   await enableStubs();
   ({ requestPasswordReset, updatePassword } = await import("../../app/auth/actions.ts"));
   ({ GET: authCallbackGet } = await import("../../app/auth/callback/route.ts"));
+  ({ getValidatedAuthAccess } = await import("@/lib/auth-access"));
+  ({ getRecoverySession } = await import("../../lib/auth-recovery-session.ts"));
   await disableStubs();
 });
 
@@ -454,16 +454,14 @@ test("updatePassword rejects a signed-in password session and never calls update
   assert.equal(updateCalls.length, 0);
 });
 
-test("updatePassword rejects a plain otp amr without a callback recovery marker", async () => {
+test("updatePassword rejects a plain otp amr", async () => {
   const updateCalls: UpdateUserCall[] = [];
   const now = Math.floor(Date.now() / 1000);
 
   await enableStubs();
-  // No recovery marker is set on the stub session or request.
   featureGlob().__featureTest = {
     supabase: authSessionStub({
       amr: [{ method: "otp", timestamp: now }],
-      recoveryMarker: false,
       updateCalls,
     }),
   };
@@ -509,6 +507,44 @@ test("updatePassword rejects a recovery token whose sub does not match the user"
   assert.equal(result.status, "error");
   assert.equal(result.message, NO_SESSION_MESSAGE);
   assert.equal(updateCalls.length, 0);
+});
+
+test("getValidatedAuthAccess with a null accessToken fails the recovery gate", async () => {
+  const updateCalls: UpdateUserCall[] = [];
+  const user = { id: USER_ID };
+
+  await enableStubs();
+  // getUser-only stub: getValidatedAuthAccess returns the user with accessToken null.
+  featureGlob().__featureTest = {
+    supabase: {
+      auth: {
+        async getUser() {
+          return { data: { user }, error: null };
+        },
+        async updateUser(args: UpdateUserCall) {
+          updateCalls.push(args);
+          return { data: { user }, error: null };
+        },
+        async signOut() {
+          return { error: null };
+        },
+      },
+    },
+  };
+
+  const access = await getValidatedAuthAccess();
+  assert.ok(access);
+  assert.equal(access.user.id, USER_ID);
+  assert.equal(access.accessToken, null);
+  assert.equal(await getRecoverySession(), null);
+
+  const result = await updatePassword(idle, resetForm());
+  assert.equal(result.status, "error");
+  assert.equal(result.message, NO_SESSION_MESSAGE);
+  assert.equal(updateCalls.length, 0);
+
+  const html = await renderResetPasswordPage();
+  assertExpiredResetHtml(html, { signedIn: true });
 });
 
 // --- 4. reset schema: confirm match + same password rules as sign-up --------
