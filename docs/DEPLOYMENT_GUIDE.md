@@ -33,7 +33,7 @@ Production on `main` is tagged with annotated semver tags. `package.json` `"vers
 | Branch `release/v2.0.0` / annotated tag `v2.0.0` | Phase 3 major release (`v2.0.0`) |
 | Branch `release/v2.0.1` | Patch on `v2.0.0`: auth confirmation redirect (#160), branded Auth email templates (#162), signup toast + `/login?registered=1` (#164). No migrations. |
 | Branch `release/v2.0.2` | Patch on `v2.0.1` (**`2.0.2` released**): production-only 308 from `*.vercel.app` → `https://www.earthhitta.com` (#167; excludes `/api` and `/_next`); signup `/login?registered=1` existing-account copy (#168) + feature tests (#169); signup no-enumeration (#170) + feature tests (#172). No migrations. |
-| Branch `release/v2.0.3` | Speed + reset-pages release (**shipped into branch** tip `bf69816` for items 1–5 code): `bom1` region (#174), ops cron firewall bypass (1b), auth dedupe (#176/#177), public catalog cache (#179/#180), Material Symbols font (#182–#184), reset pages (#185/#186), CI supabase-start retry (#178/#181). Item **4b** FK indexes merge via [#189](https://github.com/raghavrallan/EARTHHITTA/pull/189) (`20270101120000_fk_covering_indexes.sql` on `customer_notes.author_id`, `order_refund_notes.created_by`, `wishlist_items.product_id`); hosted apply devops at release under owner **migration ok**. |
+| Branch `release/v2.0.3` | Speed + reset-pages release (**shipped into branch** tip `bf69816` for items 1–5 code): `bom1` region (#174), ops cron firewall bypass (1b), auth dedupe (#176/#177), public catalog cache (#179/#180), Material Symbols font (#182–#184), reset pages (#185/#186), CI supabase-start retry (#178/#181). Item **4b** FK indexes merged in [#189](https://github.com/raghavrallan/EARTHHITTA/pull/189) (`02a78dcb`) with tests in [#190](https://github.com/raghavrallan/EARTHHITTA/pull/190) (`20270101120000_fk_covering_indexes.sql` on `customer_notes.author_id`, `order_refund_notes.created_by`, `wishlist_items.product_id`); hosted apply devops at release under owner **migration ok**. |
 
 ### Semver going forward
 
@@ -41,7 +41,7 @@ Production on `main` is tagged with annotated semver tags. `package.json` `"vers
 - **`v2.0.0`** — Phase 3 major release
 - **`v2.0.1`** — Auth confirmation / branded Auth emails / signup toast patch (see above)
 - **`v2.0.2`** — Production `*.vercel.app` host redirect to www (#167), signup existing-account copy (#168 / tests #169), signup no-enumeration (#170 / tests #172); `package.json` **`2.0.2`** released
-- **`v2.0.3`** — Speed + reset pages on `release/v2.0.3` (items 1, 1b, 2–5; font half of 4; **4b** via [#189](https://github.com/raghavrallan/EARTHHITTA/pull/189) / `20270101120000_fk_covering_indexes.sql`): `bom1`, ops cron bypass, auth dedupe, public `"use cache"`, Material Symbols non-blocking, recovery-hardened reset pages
+- **`v2.0.3`** — Speed + reset pages on `release/v2.0.3` (items 1, 1b, 2–5; font half of 4; **4b** merged in [#189](https://github.com/raghavrallan/EARTHHITTA/pull/189) (`02a78dcb`) with tests in [#190](https://github.com/raghavrallan/EARTHHITTA/pull/190) / `20270101120000_fk_covering_indexes.sql`): `bom1`, ops cron bypass, auth dedupe, public `"use cache"`, Material Symbols non-blocking, recovery-hardened reset pages
 - On every production release to `main`, cut a `release/vX.Y.Z` branch and an annotated `vX.Y.Z` tag on the production commit
 - **Hosted Supabase migrations must be applied and verified before merging to `main`**
 
