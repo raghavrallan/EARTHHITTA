@@ -2,11 +2,11 @@
 
 ## v2.0.3
 
-Speed + reset-pages release on `release/v2.0.3` (from `v2.0.2` / `main` `0f2a714f`). Tip `bf69816` for items 1–5 code; item **4b** is owner-approved and **in this release, PR pending**. Phase 4 / Phase 5 stay on hold. Spec: [docs/phases/v2.0.3.md](../phases/v2.0.3.md).
+Speed + reset-pages release on `release/v2.0.3` (from `v2.0.2` / `main` `0f2a714f`). Tip `bf69816` for items 1–5 code; item **4b** merges via [#189](https://github.com/raghavrallan/EARTHHITTA/pull/189) (`20270101120000_fk_covering_indexes.sql`). Phase 4 / Phase 5 stay on hold. Spec: [docs/phases/v2.0.3.md](../phases/v2.0.3.md).
 
 ### Migrations
 
-- Item **4b** (owner-approved; PR pending): additive indexes on `customer_notes.author_id`, `order_refund_notes.created_by`, and `wishlist_items.product_id` (`create index if not exists`; no RLS/policy edits). Filename and PR number TBD when the implementing PR opens — do not invent them.
+- Item **4b** ([#189](https://github.com/raghavrallan/EARTHHITTA/pull/189)): `20270101120000_fk_covering_indexes.sql` — `create index if not exists` on `customer_notes.author_id`, `order_refund_notes.created_by`, `wishlist_items.product_id`. Hosted apply: devops at release (owner **migration ok**).
 
 ### PRs into `release/v2.0.3`
 
@@ -19,7 +19,7 @@ Speed + reset-pages release on `release/v2.0.3` (from `v2.0.2` / `main` `0f2a714
 | [#179](https://github.com/raghavrallan/EARTHHITTA/pull/179) / [#180](https://github.com/raghavrallan/EARTHHITTA/pull/180) | Item 3 — public catalog `"use cache"` + tests |
 | [#182](https://github.com/raghavrallan/EARTHHITTA/pull/182) / [#183](https://github.com/raghavrallan/EARTHHITTA/pull/183) / [#184](https://github.com/raghavrallan/EARTHHITTA/pull/184) | Item 4 font half — non-blocking Material Symbols + tests |
 | [#185](https://github.com/raghavrallan/EARTHHITTA/pull/185) / [#186](https://github.com/raghavrallan/EARTHHITTA/pull/186) | Item 5 — reset pages + recovery hardening + tests |
-| (pending) | Item **4b** — FK indexes on `customer_notes.author_id`, `order_refund_notes.created_by`, `wishlist_items.product_id` |
+| [#189](https://github.com/raghavrallan/EARTHHITTA/pull/189) | Item **4b** — `20270101120000_fk_covering_indexes.sql` (`customer_notes.author_id`, `order_refund_notes.created_by`, `wishlist_items.product_id`) |
 
 Item **1b** (ops cron firewall bypass) is prod Vercel config, not an app PR: rule **`ops cron bypass`** (path starts with `/api/ops/` + `authorization` header present; holds no secret).
 
@@ -45,7 +45,7 @@ Item **1b** (ops cron firewall bypass) is prod Vercel config, not an app PR: rul
 - Item 3 — `"use cache"` only on anon `createPublicClient()` reads (lint guard); price cacheable; stock / add-to-bag / low-stock live; cart/checkout/account/admin/`quote_amounts` never cached; `updateTag` in admin actions; `revalidateTag(tag, "max")` in route handlers; `/api/home` carve-out. Branch `dev/v203-pr3-cache-public-catalog`. Tests: `public-catalog-cache`.
 - Item 3 incident (2026-12-31 ~23:11–23:12 UTC) — Cache-leak proof wrote to hosted Supabase via the owner's Cursor Supabase connector (`execute_sql`): unpublished fixtures + rewrite of `desk@earthhitta.test` password hash; rows later removed; second hash rewrite left the password unknown. Owner must reset that desk account. No secrets recorded. Consistent with [ISSUES_AND_RESOLUTIONS.md](ISSUES_AND_RESOLUTIONS.md) / BUGS Open — no new detail.
 - Item 4 (font half) — `MaterialSymbolsLink`: `media="print"`→`all`, `display=block`, **no inline `onload`**, noscript fallback, hide until `data-icons-ready`, `FAILSAFE_MS` ~3 s soft fail + late-load recovery, terminal real `error`, Resource Timing status 0 does not fail. Tests: `material-symbols-nonblocking`.
-- Item **4b** — Owner-approved FK indexes on `customer_notes.author_id`, `order_refund_notes.created_by`, `wishlist_items.product_id`; **in this release, PR pending**.
+- Item **4b** — [#189](https://github.com/raghavrallan/EARTHHITTA/pull/189) / `20270101120000_fk_covering_indexes.sql`; hosted apply devops at release (owner **migration ok**).
 - Item 5 — Login AuthPanel shell; confirm; AuthFlash `reset`/`denied`; `getRecoverySession` (`amr` method `recovery` within 15 min; `otp` rejected; HMAC otp marker backlog); PKCE `?code=` via `/auth/callback?next=/reset-password`; success signs out → `/login?reset=1`. Local recovery template `{{ .ConfirmationURL }}`; **hosted Reset password template check still pending with the owner**. Tests: `auth-password-reset-pages`.
 
 ## 2027-01-01 (v2.0.2)
