@@ -1,20 +1,52 @@
 # Changelog
 
-## v2.0.3 (in progress)
+## v2.0.3
 
-Speed release on `release/v2.0.3` (from `v2.0.2` / `main` `0f2a714f`). No migrations.
+Speed + reset-pages release on `release/v2.0.3` (from `v2.0.2` / `main` `0f2a714f`). Tip `bf69816` for items 1–5 code; item **4b** merges via [#189](https://github.com/raghavrallan/EARTHHITTA/pull/189) (`20270101120000_fk_covering_indexes.sql`). Phase 4 / Phase 5 stay on hold. Spec: [docs/phases/v2.0.3.md](../phases/v2.0.3.md).
 
-- Docs release spec: [docs/phases/v2.0.3.md](../phases/v2.0.3.md) — six items (1 / [#174](https://github.com/raghavrallan/EARTHHITTA/pull/174) **merged**, 1b, 2–5). Phase 4 / Phase 5 stay on hold. Spec PR is docs-only (does not edit `FEATURE_MAP`).
-- v2.0.3 item 5 — Reset pages match sign-in: forgot/reset reuse login AuthPanel shell and field/button styles; customer copy (“we'll email you a link”); `ResetForm` confirm-password (`resetPasswordSchema`, signup min rules) + back to sign in + a11y (`aria-describedby`, focus first error from zod field keys); `/reset-password` and `updatePassword` share `getRecoverySession` (`getValidatedAuthAccess` → `getUser(accessToken)` + that same JWT’s `amr` method `recovery` within 15 minutes; `getClaims` off); callback is PKCE `?code=` only; missing/stale/non-recovery sessions (including a normal signed-in user) see expired/invalid + send-a-new-link (never email from URL); signed-in non-recovery also gets a pointer to `/account/profile`; success signs out → `/login?reset=1` (`AuthFlash` `reset`); `/auth/callback` maps `error`/`error_description` via allowlist to fixed `/login?error=link|denied` (never raw provider text); forgot-password same success path for existing/unknown emails; redirects stay on `safeNext`/`sanitizeNextPath`; no email/token in URLs or logs. FEATURE_MAP `auth-password-reset-pages` `built` (test monitor owns tests). Screenshots `docs/audit/screenshots/v203-pr5-*`. Docs: AUTHENTICATION_AND_AUTHORIZATION, APPLICATION_WORKFLOWS, PAGE_INVENTORY, APPLICATION_ARCHITECTURE, BUGS, FEATURE_MAP, CHANGELOG, ISSUES_AND_RESOLUTIONS. No migrations. No RLS changes. No `tests/` edits.
-- v2.0.3 PR1 — Pin Vercel serverless functions to `bom1` (Mumbai) via `vercel.json` `"regions": ["bom1"]`, co-located with hosted Supabase `ap-south-1`. Fixes cross-region iad1↔ap-south-1 latency (~0.8 s per Supabase call). Hobby allows one region. Rollback: remove/revert `regions`, redeploy. No Vercel `crons`; pg_cron still hits `/api/ops/jobs` and `/api/ops/email` over HTTPS. Feature test `vercel-region`; docs: DEPLOYMENT_GUIDE, OPERATIONS, BUGS, FEATURE_MAP, CHANGELOG, ISSUES_AND_RESOLUTIONS.
-- v2.0.3 item 2 — Dedupe / parallelize per-request auth, profile, and cart: React `cache()` on `getAuthUser` / `getProfile` / `getCart` / `getCartCount`; single `SessionChrome` Suspense island; public-only `getFrame`; session-RLS helpers for account/cart/shop/product page segments (no second render `getUser`); narrowed `proxy.ts` matcher (skip RSC prefetch on public paths + public `/api`); keep proxy `getUser` (no auth headers to the page); `Promise.all` batch for `get_own_order_shipment`. Gate: 1 proxy + 1 render `getUser` on `/`, `/shop`, `/cart`, product, `/account`. No migrations. No `tests/` edits (test monitor). Docs: AUTHENTICATION_AND_AUTHORIZATION, APPLICATION_ARCHITECTURE, BUGS, FEATURE_MAP, CHANGELOG, ISSUES_AND_RESOLUTIONS.
-- v2.0.3 item 2 follow-up — Own-data `*FromSession` helpers and product `loadCanReviewFromSession` filter to the cookie session user id (`getSessionUserId` via local `getSession()`, not `getUser`); missing uid returns empty/null/false with no unfiltered query. Covers profile, orders, reviews, returns on `/account/orders/[id]`, addresses, wishlist, cart, and PDP review eligibility so an admin `/account` cannot read other customers' rows under `is_admin()` select policies. Matcher public `/api` prefixes anchored (`api/home(?:/|$)` etc.). Docs: AUTHENTICATION_AND_AUTHORIZATION, APPLICATION_ARCHITECTURE, APPLICATION_WORKFLOWS, PAGE_INVENTORY, BUGS, FEATURE_MAP, CHANGELOG, ISSUES_AND_RESOLUTIONS. No migrations. No `tests/` edits.
-- v2.0.3 item 3 — Cache public catalog with `"use cache"`: anon `createPublicClient` reads for home/shop/product/journal/SEO/frame tagged (`products`, `categories`, `home`, `journal`, `seo`); stock stays live via `lib/queries/live-stock.ts` (never cached); admin/content/review mutations `updateTag`; `/api/home` overlays live stock; `routeCachePolicy` carves out `/api/home`; lint guard `scripts/check-use-cache-public-client.mjs`. Prerender defers those cached reads with `connection()` under Suspense so CI Build needs no database. Checkout/`quote_amounts` stay live. No migrations. No RLS. No `tests/` edits (test monitor). Docs: APPLICATION_ARCHITECTURE, APPLICATION_WORKFLOWS, BUGS, FEATURE_MAP, CHANGELOG, ISSUES_AND_RESOLUTIONS.
-- v2.0.3 item 3 incident (2026-12-31 ~23:11–23:12 UTC) — A cache-leak proof wrote to hosted Supabase with Supabase MCP `execute_sql` via the owner's Cursor connector, in breach of the no-hosted-writes rule: unpublished product/journal rows, a rewrite of `desk@earthhitta.test` `auth.users.encrypted_password`, then deletion of those rows and a second password rewrite to an unknown value. Owner must reset that desk test admin password. No secrets recorded. Docs: BUGS, ISSUES_AND_RESOLUTIONS.
-- v2.0.3 item 4 (font half) — Non-blocking Material Symbols: root layout uses `MaterialSymbolsLink` (`media="print"` → `all`, `display=block`, hide until `data-icons-ready`, native load/error listeners only) instead of a render-blocking Google stylesheet. Soft fail (~3 s timed-out) sets `data-icons-failed` (glyphs stay hidden; `.icon-only` shows `aria-label` text) and a late load may recover; a real `error` latches permanently. Icon-only chrome controls ≥24×24. Index migration (4b) held for owner approval — not in this PR. No migrations. No `tests/` edits. Docs: APPLICATION_ARCHITECTURE, BUGS, FEATURE_MAP, CHANGELOG, ISSUES_AND_RESOLUTIONS; before/after head proof + screenshots under `docs/audit/screenshots/v203-pr4-*`.
-- Material Symbols loader hardening (auditor / tests #183) — drop React `onLoad`/`onError` props (effect listeners only); explicit phase `pending|activating|ready|timed-out|error` so error is terminal and timed-out stays recoverable.
-- Material Symbols 0-status false fail — removed Resource Timing `stylesheetAlreadyFailed` (no-cors `responseStatus` is 0 on success). Pre-mount failure uses the failsafe / real `error` only. Failed-state drawer close CSS scoped to `.store-nav-close`.
-- Material Symbols font-load fallback — `FONT_LOAD_MS` reveal timer checks the error latch and is cleared on error and unmount.
+### Migrations
+
+- Item **4b** ([#189](https://github.com/raghavrallan/EARTHHITTA/pull/189)): `20270101120000_fk_covering_indexes.sql` — `create index if not exists` on `customer_notes.author_id`, `order_refund_notes.created_by`, `wishlist_items.product_id`. Hosted apply: devops at release (owner **migration ok**).
+
+### PRs into `release/v2.0.3`
+
+| PR | What |
+| --- | --- |
+| [#174](https://github.com/raghavrallan/EARTHHITTA/pull/174) | Item 1 — `vercel.json` `"regions": ["bom1"]` |
+| [#175](https://github.com/raghavrallan/EARTHHITTA/pull/175) | Docs release spec |
+| [#176](https://github.com/raghavrallan/EARTHHITTA/pull/176) / [#177](https://github.com/raghavrallan/EARTHHITTA/pull/177) | Item 2 — auth/profile/cart dedupe + tests |
+| [#178](https://github.com/raghavrallan/EARTHHITTA/pull/178) / [#181](https://github.com/raghavrallan/EARTHHITTA/pull/181) | CI `supabase start` retry + `-x mailpit` (test-db + migrations) |
+| [#179](https://github.com/raghavrallan/EARTHHITTA/pull/179) / [#180](https://github.com/raghavrallan/EARTHHITTA/pull/180) | Item 3 — public catalog `"use cache"` + tests |
+| [#182](https://github.com/raghavrallan/EARTHHITTA/pull/182) / [#183](https://github.com/raghavrallan/EARTHHITTA/pull/183) / [#184](https://github.com/raghavrallan/EARTHHITTA/pull/184) | Item 4 font half — non-blocking Material Symbols + tests |
+| [#185](https://github.com/raghavrallan/EARTHHITTA/pull/185) / [#186](https://github.com/raghavrallan/EARTHHITTA/pull/186) | Item 5 — reset pages + recovery hardening + tests |
+| [#189](https://github.com/raghavrallan/EARTHHITTA/pull/189) | Item **4b** — `20270101120000_fk_covering_indexes.sql` (`customer_notes.author_id`, `order_refund_notes.created_by`, `wishlist_items.product_id`) |
+
+Item **1b** (ops cron firewall bypass) is prod Vercel config, not an app PR: rule **`ops cron bypass`** (path starts with `/api/ops/` + `authorization` header present; holds no secret).
+
+### bom1 preview p50 (before → after, ms)
+
+| Surface | Before | After |
+| --- | ---: | ---: |
+| `/` | 1010 | 232 |
+| `/shop` | 2145 | 343 |
+| `/products/[slug]` | 2257 | 244 |
+| `/api/home` | 1423 | 52 |
+| `/login` | 889 | 47 |
+| `/forgot-password` | 275 | 67 |
+| `/reset-password` | n/a | 48 |
+| Supabase origin median | 877 | 11 |
+| Supabase origin p95 | 1718 | 423 |
+
+### Item notes
+
+- Item 1 — Pin functions to `bom1` next to Supabase `ap-south-1`. Hobby one region. Feature test `vercel-region`. Rollback: remove/revert `regions`, redeploy.
+- Item 1b — Firewall bypass for pg_cron → `/api/ops/*`; handlers still `timingSafeEqual` Bearer check. BUGS entry closed.
+- Item 2 — Proxy `getUser` plus one React `cache()`-deduped render call via `getValidatedAuthAccess`; no header identity; `getClaims` off; own-id filtering via `getSessionUserId()`. Branch `dev/v203-pr2-dedupe-auth-reads`. Tests: `auth-request-dedupe`.
+- Item 3 — `"use cache"` only on anon `createPublicClient()` reads (lint guard); price cacheable; stock / add-to-bag / low-stock live; cart/checkout/account/admin/`quote_amounts` never cached; `updateTag` in admin actions; `revalidateTag(tag, "max")` in route handlers; `/api/home` carve-out. Branch `dev/v203-pr3-cache-public-catalog`. Tests: `public-catalog-cache`.
+- Item 3 incident (2026-12-31 ~23:11–23:12 UTC) — Cache-leak proof wrote to hosted Supabase via the owner's Cursor Supabase connector (`execute_sql`): unpublished fixtures + rewrite of `desk@earthhitta.test` password hash; rows later removed; second hash rewrite left the password unknown. Owner must reset that desk account. No secrets recorded. Consistent with [ISSUES_AND_RESOLUTIONS.md](ISSUES_AND_RESOLUTIONS.md) / BUGS Open — no new detail.
+- Item 4 (font half) — `MaterialSymbolsLink`: `media="print"`→`all`, `display=block`, **no inline `onload`**, noscript fallback, hide until `data-icons-ready`, `FAILSAFE_MS` ~3 s soft fail + late-load recovery, terminal real `error`, Resource Timing status 0 does not fail. Tests: `material-symbols-nonblocking`.
+- Item **4b** — [#189](https://github.com/raghavrallan/EARTHHITTA/pull/189) / `20270101120000_fk_covering_indexes.sql`; hosted apply devops at release (owner **migration ok**).
+- Item 5 — Login AuthPanel shell; confirm; AuthFlash `reset`/`denied`; `getRecoverySession` (`amr` method `recovery` within 15 min; `otp` rejected; HMAC otp marker backlog); PKCE `?code=` via `/auth/callback?next=/reset-password`; success signs out → `/login?reset=1`. Local recovery template `{{ .ConfirmationURL }}`; **hosted Reset password template check still pending with the owner**. Tests: `auth-password-reset-pages`.
 
 ## 2027-01-01 (v2.0.2)
 

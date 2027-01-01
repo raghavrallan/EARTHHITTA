@@ -24,6 +24,7 @@ This document describes the testing approach for Earthhitta.
 - Wave 3B transactional email (outbox enqueue/send/runner, Resend dry-run, templates, payment/expiry/ship/cancel/return hooks, `/admin/email` resend — see `docs/features/FEATURE_MAP.md`)
 - Wave 3C customer self-serve (addresses, checkout picker, wishlist, return requests, pay-again — see `docs/features/FEATURE_MAP.md`)
 - Wave 3D discovery & engagement (`shop-facets`, verified-buyer `reviews`, `ritual-companions`, `newsletter-admin`, `inquiries` — see `docs/features/FEATURE_MAP.md`)
+- v2.0.3 speed / auth surfaces (see `docs/features/FEATURE_MAP.md` for status): `tests/features/vercel-region.test.ts`, `tests/features/auth-request-dedupe.test.ts`, `tests/features/public-catalog-cache.test.ts`, `tests/features/material-symbols-nonblocking.test.ts`, `tests/features/auth-password-reset-pages.test.ts`
 
 **Verification**: `tests/check-feature-map.mjs` ensures all features in `docs/features/FEATURE_MAP.md` have:
 - Code paths listed
@@ -57,7 +58,7 @@ This document describes the testing approach for Earthhitta.
 
 **CI**:
 - Required for merge
-- `supabase/setup-cli@v1` at `v4.0.0-next.100`, then `supabase start`
+- `supabase/setup-cli@v1` at `v4.0.0-next.100`, then shared `.github/scripts/supabase-start-ci.sh` (`supabase start -x mailpit`, bind-only retry on flaky `0.0.0.0:54324` — see [#178](https://github.com/raghavrallan/EARTHHITTA/pull/178) / [#181](https://github.com/raghavrallan/EARTHHITTA/pull/181))
 - URL, keys, and `DB_URL` come from `supabase status -o env` on that local stack and are written to `$GITHUB_ENV`. Hosted project keys are not used.
 
 ---
@@ -71,7 +72,7 @@ This document describes the testing approach for Earthhitta.
 - Schema, functions, RLS, and grants
 - `pg_cron` / `pg_net` jobs from `20261210050000_schedule_ops_crons.sql` and `20261224150000_email_outbox_cron.sql`
 
-**Environment**: `supabase/setup-cli@v1` pinned to `v4.0.0-next.100`. The job runs `supabase start`, then `supabase db reset` so the same files apply again to an empty database. `psql` uses `ON_ERROR_STOP=1`. The script is `set -euo pipefail` and does not hide a failed command.
+**Environment**: `supabase/setup-cli@v1` pinned to `v4.0.0-next.100`. The job starts via the same `.github/scripts/supabase-start-ci.sh` as Database Tests (`-x mailpit`, bind-only retry), then runs `supabase db reset` so the same files apply again to an empty database. `psql` uses `ON_ERROR_STOP=1`. The script is `set -euo pipefail` and does not hide a failed command.
 
 **Verification**: After start and again after reset, `public.place_order` exists exactly once (9 arguments: address, phone, idempotency key, optional `p_discount_code`), and the migrations CI job asserts `cron.job` contains `earthhitta-email-outbox`, `earthhitta-expire-stale-orders`, and `earthhitta-ops-jobs`. `earthhitta-email-outbox` is created by `20261224150000_email_outbox_cron.sql` and is also asserted in `pnpm test:db` (`tests/commerce.mjs`).
 
@@ -93,7 +94,7 @@ This document describes the testing approach for Earthhitta.
 ### 5. Lint
 
 **Command**: `pnpm lint`  
-**Purpose**: ESLint checks for code quality and Next.js best practices
+**Purpose**: ESLint checks for code quality and Next.js best practices, plus `scripts/check-use-cache-public-client.mjs` (every `"use cache"` file that talks to Supabase must use `createPublicClient` and must not import the cookie session client — file-level guard)
 
 **CI**: Runs on every PR and push, **required for merge**
 
