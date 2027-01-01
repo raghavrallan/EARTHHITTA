@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, before, test } from "node:test";
+import { renderLoginPage } from "../helpers/render-login-page.mjs";
 
 type FeatureStubControl = {
   enable: () => Promise<void>;
@@ -178,6 +179,16 @@ function assertNoPiiInLocation(location: string, email: string) {
   assert.equal(url.searchParams.has("name"), false, location);
 }
 
+function assertRegisteredCopy(html: string) {
+  assert.equal(html.includes("Check your inbox"), true);
+  assert.equal(html.includes(INBOX_FRAGMENT), true);
+  assert.equal(html.includes(HINT_FRAGMENT), true);
+  assert.equal(html.includes("reset your password"), true);
+  assert.match(html, /href="\/forgot-password"/);
+  // Shared calm hint for everyone — not a distinct enumeration path.
+  assert.equal(html.includes("already have an account"), true);
+}
+
 snapshotEnv();
 
 afterEach(async () => {
@@ -278,110 +289,67 @@ test("signUp action does not branch on identities or account existence before th
   assert.match(signUpBody, /redirect\(`\/login\?\$\{params\.toString\(\)\}`\)/);
 });
 
-// --- Same toast + notice copy for everyone; forgot-password link -------------
+// --- Same toast + notice copy for everyone (rendered) ------------------------
 
-test("registered toast and /login notice share the inbox + existing-account hint and both link to /forgot-password", () => {
-  const flash = readRepo("components/auth/auth-flash.tsx");
-  const login = readRepo("app/login/page.tsx");
-
-  const registeredFlash = flash.match(
-    /registered:\s*\{[\s\S]*?["']link-error["']/,
-  );
-  assert.ok(registeredFlash, "expected registered flash copy block");
-  const flashBlock = registeredFlash[0];
-
-  assert.match(flashBlock, /Check your inbox/);
-  assert.match(flashBlock, new RegExp(INBOX_FRAGMENT.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-  assert.match(
-    flashBlock,
-    /If no\s+email arrives in a few minutes, you may already have an account — try signing\s+in or/,
-  );
-  assert.match(
-    flashBlock,
-    /<Link\s+href=["']\/forgot-password["'][\s\S]*?>\s*reset your password\s*<\/Link>/,
+test("existing-email and new-email signups land on the same registered=1 copy", async () => {
+  const newCalls: SignUpCall[] = [];
+  await enableStubs();
+  featureGlob().__featureTest = {
+    supabase: signUpStub({ calls: newCalls, user: newAccountUser() }),
+  };
+  const newLocation = redirectPath(
+    await catchRedirect(() => signUp(idle, registerForm(NEW_EMAIL))),
   );
 
-  const noticeBlock = login.match(
-    /\{registered\s*\?\s*\([\s\S]*?<Notice\s+tone=["']ok["']>[\s\S]*?<\/Notice>[\s\S]*?\)\s*:\s*null\}/,
-  );
-  assert.ok(noticeBlock, "expected registered Notice block");
-  const notice = noticeBlock[0];
-
-  assert.match(notice, /Check your inbox/);
-  assert.match(notice, new RegExp(INBOX_FRAGMENT.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-  assert.match(
-    notice,
-    /If\s+no email arrives in a few minutes, you may already have an account — try signing in or/,
-  );
-  assert.match(
-    notice,
-    /<Link\s+href=["']\/forgot-password["'][\s\S]*?>\s*reset your password\s*<\/Link>/,
+  const existingCalls: SignUpCall[] = [];
+  featureGlob().__featureTest = {
+    supabase: signUpStub({ calls: existingCalls, user: existingAccountUser() }),
+  };
+  const existingLocation = redirectPath(
+    await catchRedirect(() => signUp(idle, registerForm(EXISTING_EMAIL))),
   );
 
-  // Same calm hint for everyone: UI never inspects whether the email exists.
-  assert.equal(flash.includes("identities"), false);
-  assert.equal(login.includes("identities"), false);
-  assert.equal(login.includes("user_repeated_signup"), false);
-  assert.equal(flash.includes("user_repeated_signup"), false);
-  assert.equal(/already\s+have\s+an\s+account/.test(flashBlock), true);
-  assert.equal(/already\s+have\s+an\s+account/.test(notice), true);
-  assert.equal(HINT_FRAGMENT.length > 0, true);
+  assert.equal(newLocation, "/login?registered=1");
+  assert.equal(existingLocation, newLocation);
+
+  const html = await renderLoginPage({ registered: "1" });
+  assertRegisteredCopy(html);
+  // No email-specific branching in what the shopper sees after either signup.
+  assert.equal(html.includes(NEW_EMAIL), false);
+  assert.equal(html.includes(EXISTING_EMAIL), false);
+  assert.equal(html.includes(FULL_NAME), false);
 });
 
-test("login and AuthFlash never branch registered copy on account existence; only registered=1 shows the hint", () => {
-  const login = readRepo("app/login/page.tsx");
-  const flash = readRepo("components/auth/auth-flash.tsx");
-
-  assert.match(login, /firstQueryValue\(params\.registered\) === ["']1["']/);
-  // registered=1 still wins the flash kind (ahead of reset / link / denied allowlist tokens).
-  assert.match(login, /registered\s*\?\s*["']registered["']/);
-  assert.match(login, /linkError\s*\?\s*["']link-error["']/);
-  assert.match(login, /\{flashKind\s*\?\s*<AuthFlash\s+kind=\{flashKind\}\s*\/>\s*:\s*null\}/);
-  assert.match(login, /\{registered\s*\?\s*\([\s\S]*?<Notice\s+tone=["']ok["']/);
-
-  // Hint lives only inside the registered-gated notice / registered flash kind.
-  const beforeRegisteredNotice = login.slice(0, login.indexOf("{registered ?"));
-  assert.equal(beforeRegisteredNotice.includes("forgot-password"), false);
-  assert.equal(beforeRegisteredNotice.includes("already have an account"), false);
-
-  assert.match(flash, /export type AuthFlashKind =/);
-  assert.match(flash, /["']registered["']/);
-  assert.match(flash, /["']link-error["']/);
-  assert.equal(flash.includes('"registered"'), true);
-  assert.equal(flash.includes('"link-error"'), true);
+test("login?registered=1 renders the fixed Check your inbox flash and notice with forgot-password hint", async () => {
+  const html = await renderLoginPage({ registered: "1" });
+  assertRegisteredCopy(html);
+  assert.equal(html.includes('data-notice="ok"'), true);
+  assert.equal(html.includes("That confirmation or reset link has expired or is invalid"), false);
+  assert.equal(html.includes("Access was denied or cancelled"), false);
 });
 
-test("unknown registered values and missing param show no existing-account hint; error=link notice is unchanged", () => {
-  const login = readRepo("app/login/page.tsx");
-  const flash = readRepo("components/auth/auth-flash.tsx");
+test("unknown registered values and missing param show no existing-account hint; error=link notice is unchanged", async () => {
+  const missing = await renderLoginPage({});
+  assert.equal(missing.includes("Check your inbox"), false);
+  assert.equal(missing.includes("already have an account"), false);
+  assert.equal(missing.includes(HINT_FRAGMENT), false);
+  assert.equal(missing.includes('href="/forgot-password"'), false);
 
-  // Only exact registered=1 unlocks the ok notice / registered flash.
-  assert.match(login, /firstQueryValue\(params\.registered\) === ["']1["']/);
-  assert.equal(/registered\s*===\s*["']true["']/.test(login), false);
-  assert.equal(/params\.registered\)\s*!==\s*null/.test(login), false);
+  const registeredTrue = await renderLoginPage({ registered: "true" });
+  assert.equal(registeredTrue.includes("Check your inbox"), false);
+  assert.equal(registeredTrue.includes("already have an account"), false);
+  assert.equal(registeredTrue.includes(HINT_FRAGMENT), false);
 
-  const linkErrorNotice = login.match(
-    /\{linkError\s*\?\s*\([\s\S]*?<Notice\s+tone=["']error["']>[\s\S]*?<\/Notice>[\s\S]*?\)\s*:\s*null\}/,
+  const linkHtml = await renderLoginPage({ error: "link" });
+  assert.equal(
+    linkHtml.includes(
+      "That confirmation or reset link has expired or is invalid. Request a new link, or sign in if your account is already confirmed.",
+    ),
+    true,
   );
-  assert.ok(linkErrorNotice, "expected linkError Notice block");
-  const linkNotice = linkErrorNotice[0];
-  assert.match(
-    linkNotice,
-    /That confirmation or reset link has expired or is invalid\.\s+Request a new link, or sign in if your\s+account is already confirmed\./,
-  );
-  assert.equal(linkNotice.includes("already have an account"), false);
-  assert.equal(linkNotice.includes("forgot-password"), false);
-  assert.equal(linkNotice.includes("If no email arrives"), false);
-
-  const linkErrorFlash = flash.match(
-    /["']link-error["']:\s*\{[\s\S]*?\},\s*\};/,
-  );
-  assert.ok(linkErrorFlash, "expected link-error flash copy");
-  assert.match(
-    linkErrorFlash[0],
-    /Request a new confirmation or reset link, or sign in if your account is already confirmed\./,
-  );
-  assert.equal(linkErrorFlash[0].includes("already have an account"), false);
-  assert.equal(linkErrorFlash[0].includes("forgot-password"), false);
-  assert.equal(linkErrorFlash[0].includes("If no email arrives"), false);
+  assert.equal(linkHtml.includes("already have an account"), false);
+  assert.equal(linkHtml.includes(HINT_FRAGMENT), false);
+  assert.equal(linkHtml.includes("If no email arrives"), false);
+  // Link-error path must not point shoppers at forgot-password via the registered hint.
+  assert.equal(linkHtml.includes("reset your password"), false);
 });

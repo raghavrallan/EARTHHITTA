@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, before, test } from "node:test";
+import { renderResetPasswordPage } from "../helpers/render-reset-password-page.mjs";
 import {
   mapAuthCallbackError,
   type AuthCallbackErrorToken,
@@ -36,6 +37,12 @@ type FeatureTestGlob = {
           options?: { redirectTo?: string },
         ) => Promise<{ data: unknown; error: { message: string } | null }>;
         getUser?: () => Promise<{ data: { user: { id: string } | null }; error: null }>;
+        getSession?: () => Promise<{
+          data: {
+            session: { access_token: string; user: { id: string } } | null;
+          };
+          error: null;
+        }>;
         updateUser?: (
           args: UpdateUserCall,
         ) => Promise<{ data: unknown; error: { message: string } | null }>;
@@ -64,6 +71,83 @@ const RESET_SUCCESS =
   "If that account exists, we'll email you a link to choose a new password.";
 const NO_SESSION_MESSAGE =
   "That reset link has expired or is invalid. Request a new link, then try again.";
+const USER_ID = "user-1";
+/** Recovery AMR window is 15 minutes; stay inside / outside without naming the helper. */
+const RECOVERY_WINDOW_SECONDS = 15 * 60;
+
+function unsignedJwt(payload: Record<string, unknown>): string {
+  const header = Buffer.from(JSON.stringify({ alg: "none", typ: "JWT" })).toString("base64url");
+  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  return `${header}.${body}.sig`;
+}
+
+function sessionToken(options: {
+  amr: Array<{ method: string; timestamp: number }>;
+  userId?: string;
+}): string {
+  const userId = options.userId ?? USER_ID;
+  return unsignedJwt({
+    sub: userId,
+    amr: options.amr,
+  });
+}
+
+type AmrSessionOptions = {
+  user?: { id: string } | null;
+  amr?: Array<{ method: string; timestamp: number }>;
+  /** Omit any callback recovery marker / cookie; default true for these cases. */
+  recoveryMarker?: boolean;
+};
+
+function authSessionStub(options: AmrSessionOptions & {
+  updateCalls?: UpdateUserCall[];
+  onSignOut?: () => void;
+}) {
+  const user = options.user === undefined ? { id: USER_ID } : options.user;
+  const now = Math.floor(Date.now() / 1000);
+  const amr = options.amr ?? [{ method: "recovery", timestamp: now }];
+  const token = user ? sessionToken({ amr, userId: user.id }) : "";
+  // Plain sessions never attach a callback recovery marker in this stub.
+  void options.recoveryMarker;
+
+  return {
+    auth: {
+      async getUser() {
+        return { data: { user }, error: null };
+      },
+      async getSession() {
+        if (!user) {
+          return { data: { session: null }, error: null };
+        }
+        return {
+          data: { session: { access_token: token, user } },
+          error: null,
+        };
+      },
+      async updateUser(args: UpdateUserCall) {
+        options.updateCalls?.push(args);
+        return { data: { user }, error: null };
+      },
+      async signOut() {
+        options.onSignOut?.();
+        return { error: null };
+      },
+    },
+  };
+}
+
+function assertExpiredResetHtml(html: string, options: { signedIn?: boolean } = {}) {
+  assert.equal(html.includes("That reset link has expired or is invalid"), true);
+  assert.equal(html.includes("Send a new link"), true);
+  assert.equal(html.includes("data-reset-form"), false);
+  assert.equal(html.includes("Save password"), false);
+  assert.match(html, /href="\/forgot-password"/);
+  assert.equal(html.includes("We never use an email from the"), true);
+  if (options.signedIn) {
+    assert.equal(html.includes("Change password on your account"), true);
+    assert.match(html, /href="\/account\/profile"/);
+  }
+}
 
 const FORBIDDEN_CUSTOMER_COPY = ["supabase", "mail catcher", "mail-catcher", "mailcatcher"];
 
@@ -271,16 +355,16 @@ test("requestPasswordReset does not branch copy on Auth error or account existen
 
 // --- 2. send-new-link / expired UI never reads email from URL ----------------
 
-test("reset-password expired state links to forgot-password without reading email or tokens from the URL", () => {
+test("reset-password expired state links to forgot-password without reading email or tokens from the URL", async () => {
+  await enableStubs();
+  featureGlob().__featureTest = {
+    supabase: authSessionStub({ user: null }),
+  };
+  const html = await renderResetPasswordPage();
+  assertExpiredResetHtml(html);
+
   const page = readRepo("app/reset-password/page.tsx");
   const forms = readRepo("components/auth/forms.tsx");
-
-  assert.match(page, /Session-only check\. Never read email/);
-  assert.match(page, /await supabase\.auth\.getUser\(\)/);
-  assert.match(page, /That reset link has expired or is invalid/);
-  assert.match(page, /Send a new link/);
-  assert.match(page, /href=["']\/forgot-password["']/);
-  assert.match(page, /We never use an email from the\s+address bar/);
 
   // No searchParams / email query / recovery-token wiring on the page or ResetForm.
   assert.equal(page.includes("searchParams"), false);
@@ -331,21 +415,13 @@ test("updatePassword rejects with no valid recovery session and never calls upda
 
   await enableStubs();
   featureGlob().__featureTest = {
-    supabase: {
-      auth: {
-        async getUser() {
-          return { data: { user: null }, error: null };
-        },
-        async updateUser(args) {
-          updateCalls.push(args);
-          return { data: {}, error: null };
-        },
-        async signOut() {
-          signedOut = true;
-          return { error: null };
-        },
+    supabase: authSessionStub({
+      user: null,
+      updateCalls,
+      onSignOut: () => {
+        signedOut = true;
       },
-    },
+    }),
   };
 
   const result = await updatePassword(idle, resetForm());
@@ -353,6 +429,62 @@ test("updatePassword rejects with no valid recovery session and never calls upda
   assert.equal(result.message, NO_SESSION_MESSAGE);
   assert.equal(updateCalls.length, 0);
   assert.equal(signedOut, false);
+});
+
+test("updatePassword rejects a signed-in password session and never calls updateUser", async () => {
+  const updateCalls: UpdateUserCall[] = [];
+  const now = Math.floor(Date.now() / 1000);
+
+  await enableStubs();
+  featureGlob().__featureTest = {
+    supabase: authSessionStub({
+      amr: [{ method: "password", timestamp: now }],
+      updateCalls,
+    }),
+  };
+
+  const result = await updatePassword(idle, resetForm());
+  assert.equal(result.status, "error");
+  assert.equal(result.message, NO_SESSION_MESSAGE);
+  assert.equal(updateCalls.length, 0);
+});
+
+test("updatePassword rejects a plain otp amr without a callback recovery marker", async () => {
+  const updateCalls: UpdateUserCall[] = [];
+  const now = Math.floor(Date.now() / 1000);
+
+  await enableStubs();
+  // No recovery marker is set on the stub session or request.
+  featureGlob().__featureTest = {
+    supabase: authSessionStub({
+      amr: [{ method: "otp", timestamp: now }],
+      recoveryMarker: false,
+      updateCalls,
+    }),
+  };
+
+  const result = await updatePassword(idle, resetForm());
+  assert.equal(result.status, "error");
+  assert.equal(result.message, NO_SESSION_MESSAGE);
+  assert.equal(updateCalls.length, 0);
+});
+
+test("updatePassword rejects a recovery amr older than 15 minutes", async () => {
+  const updateCalls: UpdateUserCall[] = [];
+  const stale = Math.floor(Date.now() / 1000) - RECOVERY_WINDOW_SECONDS - 60;
+
+  await enableStubs();
+  featureGlob().__featureTest = {
+    supabase: authSessionStub({
+      amr: [{ method: "recovery", timestamp: stale }],
+      updateCalls,
+    }),
+  };
+
+  const result = await updatePassword(idle, resetForm());
+  assert.equal(result.status, "error");
+  assert.equal(result.message, NO_SESSION_MESSAGE);
+  assert.equal(updateCalls.length, 0);
 });
 
 // --- 4. reset schema: confirm match + same password rules as sign-up --------
@@ -442,27 +574,20 @@ test("updatePassword surfaces signup password rules and confirm mismatch before 
 
 // --- 5. success: signOut + /login?reset=1 + AuthFlash reset copy -------------
 
-test("updatePassword with a session updates password, signs out, and redirects to /login?reset=1", async () => {
+test("updatePassword with a fresh recovery amr updates password, signs out, and redirects to /login?reset=1", async () => {
   const updateCalls: UpdateUserCall[] = [];
   let signedOut = false;
+  const now = Math.floor(Date.now() / 1000);
 
   await enableStubs();
   featureGlob().__featureTest = {
-    supabase: {
-      auth: {
-        async getUser() {
-          return { data: { user: { id: "user-1" } }, error: null };
-        },
-        async updateUser(args) {
-          updateCalls.push(args);
-          return { data: { user: { id: "user-1" } }, error: null };
-        },
-        async signOut() {
-          signedOut = true;
-          return { error: null };
-        },
+    supabase: authSessionStub({
+      amr: [{ method: "recovery", timestamp: now }],
+      updateCalls,
+      onSignOut: () => {
+        signedOut = true;
       },
-    },
+    }),
   };
 
   const location = redirectPath(
@@ -499,14 +624,42 @@ test("AuthFlash reset kind and login?reset=1 render the password-updated copy", 
 
 // --- 6. /reset-password with no session shows expired-link state ------------
 
-test("reset-password without a session shows expired-link UI instead of ResetForm", () => {
-  const page = readRepo("app/reset-password/page.tsx");
+test("reset-password without a session shows expired-link UI instead of ResetForm", async () => {
+  await enableStubs();
+  featureGlob().__featureTest = {
+    supabase: authSessionStub({ user: null }),
+  };
+  const html = await renderResetPasswordPage();
+  assertExpiredResetHtml(html);
+  assert.equal(html.includes("Back to sign in"), true);
+  assert.equal(html.includes("Change password on your account"), false);
+});
 
-  assert.match(page, /user\s*\?\s*\([\s\S]*?<ResetForm\s*\/>\s*\)\s*:\s*\(/);
-  assert.match(page, /lede=\{user \? ["']Use at least 8 characters\.["'] : ["']That reset link has expired or is invalid\.["']\}/);
-  assert.match(page, /Send a new link/);
-  assert.match(page, /Back to sign in/);
-  assert.match(page, /tone=["']error["']/);
+test("reset-password with a password session shows the expired state and account change-password pointer", async () => {
+  const now = Math.floor(Date.now() / 1000);
+  await enableStubs();
+  featureGlob().__featureTest = {
+    supabase: authSessionStub({
+      amr: [{ method: "password", timestamp: now }],
+    }),
+  };
+  const html = await renderResetPasswordPage();
+  assertExpiredResetHtml(html, { signedIn: true });
+});
+
+test("reset-password with a fresh recovery amr shows the new-password form", async () => {
+  const now = Math.floor(Date.now() / 1000);
+  await enableStubs();
+  featureGlob().__featureTest = {
+    supabase: authSessionStub({
+      amr: [{ method: "recovery", timestamp: now }],
+    }),
+  };
+  const html = await renderResetPasswordPage();
+  assert.equal(html.includes("Use at least 8 characters"), true);
+  assert.equal(html.includes("data-reset-form"), true);
+  assert.equal(html.includes("That reset link has expired or is invalid"), false);
+  assert.equal(html.includes("Send a new link"), false);
 });
 
 // --- 7. callback maps error / error_description via allowlist ---------------

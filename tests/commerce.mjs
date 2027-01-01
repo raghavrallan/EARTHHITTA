@@ -8644,8 +8644,8 @@ try {
   const { data: demotedBlocked } = await other.from("orders").select(packSelect).eq("id", packOrderId);
   assert((demotedBlocked ?? []).length === 0, "A demoted non-admin can still read another customer's order pack columns.");
 
-  // v2.0.3 item 5: without a recovery session, Auth must not change the password
-  // (mirrors updatePassword's server-side getUser() gate before updateUser).
+  // v2.0.3 item 5: Auth itself must not change a password when the caller has
+  // no session. App-level recovery AMR gating is covered in feature tests.
   {
     const resetGateEmail = `reset.gate.${stamp}@earthhitta.test`;
     const resetGatePassword = "ritual-test-pass";

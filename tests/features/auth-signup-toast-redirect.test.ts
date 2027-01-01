@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, before, test } from "node:test";
+import { renderLoginPage } from "../helpers/render-login-page.mjs";
 
 type FeatureStubControl = {
   enable: () => Promise<void>;
@@ -42,6 +43,12 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const EMAIL = "shopper@example.com";
 const FULL_NAME = "Test Shopper";
 const PASSWORD = "password12";
+
+const LINK_ERROR_NOTICE =
+  "That confirmation or reset link has expired or is invalid. Request a new link, or sign in if your account is already confirmed.";
+const LINK_ERROR_FLASH_TITLE = "That link is no longer valid";
+const DENIED_COPY = "Access was denied or cancelled";
+const REGISTERED_TITLE = "Check your inbox";
 
 const envKeys = ["NEXT_PUBLIC_SITE_URL", "VERCEL_ENV"] as const;
 const savedEnv = new Map<string, string | undefined>();
@@ -286,71 +293,62 @@ test("signUp unknown Auth errors return a generic message without redirecting", 
   assert.equal(calls.length, 1);
 });
 
-// --- /login notice + AuthFlash mapping (source + exported AuthFlash surface) -
+// --- /login AuthFlash + Notice mapping (rendered behavior) -------------------
 
-test("login page maps registered=1 and error=link to AuthFlash and Notice; unknown values are ignored", () => {
-  const login = readRepo("app/login/page.tsx");
-  const flash = readRepo("components/auth/auth-flash.tsx");
+test("login page maps registered=1 and error=link to AuthFlash and Notice; unknown values are ignored", async () => {
+  const registeredHtml = await renderLoginPage({ registered: "1" });
+  assert.equal(registeredHtml.includes(REGISTERED_TITLE), true);
+  assert.equal(
+    registeredHtml.includes(
+      "We sent a confirmation link to your email. Confirm it, then sign in.",
+    ),
+    true,
+  );
+  assert.equal(
+    registeredHtml.includes(
+      "If no email arrives in a few minutes, you may already have an account — try signing in or",
+    ),
+    true,
+  );
+  assert.match(registeredHtml, /href="\/forgot-password"/);
+  assert.equal(registeredHtml.includes("reset your password"), true);
+  assert.equal(registeredHtml.includes(LINK_ERROR_FLASH_TITLE), false);
+  assert.equal(registeredHtml.includes(LINK_ERROR_NOTICE), false);
 
-  assert.match(login, /firstQueryValue\(params\.registered\) === ["']1["']/);
-  // error=link still drives the link-error toast/notice (via allowlisted errorToken).
-  assert.match(login, /const errorToken = firstQueryValue\(params\.error\)/);
-  assert.match(login, /errorToken === ["']link["']/);
-  assert.match(login, /const linkError = errorToken === ["']link["']/);
-  assert.match(login, /registered\s*\?\s*["']registered["']/);
-  assert.match(login, /linkError\s*\?\s*["']link-error["']/);
-  assert.match(login, /\{flashKind\s*\?\s*<AuthFlash\s+kind=\{flashKind\}\s*\/>\s*:\s*null\}/);
+  const linkHtml = await renderLoginPage({ error: "link" });
+  assert.equal(linkHtml.includes(LINK_ERROR_FLASH_TITLE), true);
+  assert.equal(linkHtml.includes(LINK_ERROR_NOTICE), true);
+  assert.equal(
+    linkHtml.includes("Request a new confirmation or reset link, or sign in if your account is already confirmed."),
+    true,
+  );
+  assert.equal(linkHtml.includes(REGISTERED_TITLE), false);
+  assert.equal(linkHtml.includes("already have an account"), false);
 
-  assert.match(login, /\{registered\s*\?\s*\([\s\S]*?<Notice\s+tone=["']ok["']/);
-  assert.match(
-    login,
-    /Check your inbox\. We sent a confirmation link to your email\. Confirm it, then sign in\./,
-  );
-  assert.match(
-    login,
-    /If\s+no email arrives in a few minutes, you may already have an account — try signing in or/,
-  );
-  assert.match(
-    login,
-    /\{registered\s*\?\s*\([\s\S]*?<Link\s+href=["']\/forgot-password["'][\s\S]*?>\s*reset your password\s*<\/Link>/,
-  );
-  assert.match(login, /\{linkError\s*\?\s*\([\s\S]*?<Notice\s+tone=["']error["']/);
-  assert.match(
-    login,
-    /That confirmation or reset link has expired or is invalid/,
-  );
+  const deniedHtml = await renderLoginPage({ error: "denied" });
+  assert.equal(deniedHtml.includes(DENIED_COPY), true);
+  assert.equal(deniedHtml.includes("That sign-in was cancelled"), true);
+  assert.equal(deniedHtml.includes(LINK_ERROR_FLASH_TITLE), false);
+  assert.equal(deniedHtml.includes(REGISTERED_TITLE), false);
 
-  // registered + link-error kinds remain; unknown free-text query values never become a kind.
-  assert.match(flash, /export type AuthFlashKind =/);
-  assert.equal(flash.includes('"registered"'), true);
-  assert.equal(flash.includes('"link-error"'), true);
-  assert.equal(/AuthFlashKind\s*=\s*[^;]*unknown/.test(flash), false);
-  assert.equal(login.includes('errorToken === "'), true);
-  assert.match(
-    flash,
-    /registered:\s*\{[\s\S]*?tone:\s*["']ok["'][\s\S]*?title:\s*["']Check your inbox["']/,
-  );
-  assert.match(
-    flash,
-    /registered:[\s\S]*?If no\s+email arrives in a few minutes, you may already have an account — try signing\s+in or/,
-  );
-  assert.match(
-    flash,
-    /registered:[\s\S]*?<Link\s+href=["']\/forgot-password["'][\s\S]*?>\s*reset your password\s*<\/Link>/,
-  );
-  assert.match(
-    flash,
-    /["']link-error["']:\s*\{[\s\S]*?tone:\s*["']error["'][\s\S]*?title:\s*["']That link is no longer valid["']/,
-  );
-  assert.match(flash, /<Toast\s+tone=\{flash\.tone\}\s+title=\{flash\.title\}>/);
+  for (const raw of ["<script>x</script>", "somethingrandom"]) {
+    const html = await renderLoginPage({ error: raw });
+    assert.equal(html.includes(REGISTERED_TITLE), false, raw);
+    assert.equal(html.includes(LINK_ERROR_FLASH_TITLE), false, raw);
+    assert.equal(html.includes(LINK_ERROR_NOTICE), false, raw);
+    assert.equal(html.includes(DENIED_COPY), false, raw);
+    assert.equal(html.includes("That sign-in was cancelled"), false, raw);
+    assert.equal(html.includes("Password updated"), false, raw);
+    assert.equal(html.includes(raw), false, `raw error echoed: ${raw}`);
+    assert.equal(html.includes("somethingrandom"), false);
+    assert.equal(html.includes("<script>"), false);
+  }
 
-  // Login search params never include an email field for the flash path.
-  assert.equal(login.includes("params.email"), false);
-  assert.match(
-    login,
-    /type LoginSearchParams = Promise<\{\s*next\?:[\s\S]*?error\?:[\s\S]*?registered\?:/,
-  );
-  assert.equal(/type LoginSearchParams = Promise<\{[^}]*email/.test(login), false);
+  // registered=1 wins the AuthFlash kind over an allowlisted error token.
+  const both = await renderLoginPage({ registered: "1", error: "link" });
+  assert.equal(both.includes(REGISTERED_TITLE), true);
+  assert.equal(both.includes(LINK_ERROR_FLASH_TITLE), false);
+  assert.equal(both.includes("already have an account"), true);
 });
 
 // --- Toast accessibility contract --------------------------------------------
