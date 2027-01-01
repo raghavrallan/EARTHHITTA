@@ -714,7 +714,7 @@ id: fk-covering-indexes
 status: tested
 code: supabase/migrations/20270101120000_fk_covering_indexes.sql
 test: tests/features/fk-covering-indexes.test.ts
-assertion: Migration file is only create index if not exists on customer_notes.author_id, order_refund_notes.created_by, and wishlist_items.product_id with no policy/function/grant/DML; commerce.mjs asserts each FK has a leading-column index via pg_index/pg_attribute, the unindexed-FK query for those three returns 0 rows, and re-applying the SQL is a no-op that leaves policies and functions unchanged.
+assertion: Migration file is only create index if not exists on customer_notes.author_id, order_refund_notes.created_by, and wishlist_items.product_id with no drop index, policy, function, grant, or DML; commerce.mjs asserts each FK has a leading-column index via pg_index.indkey[0]/pg_attribute, a user_id-led unique index does not count as covering product_id, the unindexed-FK query for those three returns 0 rows, and re-applying the SQL is a no-op that leaves policies and functions unchanged.
 ```
 
 ```feature

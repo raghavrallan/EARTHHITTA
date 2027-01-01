@@ -40,7 +40,12 @@ test("fk covering indexes migration only creates three IF NOT EXISTS indexes", (
   const createIndexMatches = body.match(/create\s+index\s+if\s+not\s+exists/gi) ?? [];
   assert.equal(createIndexMatches.length, 3, "migration must contain exactly three create index if not exists statements");
 
-  assert.equal(/create\s+index(?!\s+if\s+not\s+exists)/i.test(body), false, "every index create must use if not exists");
+  assert.equal(
+    /create\s+(unique\s+)?index(\s+concurrently)?(?!\s+if\s+not\s+exists)/i.test(body),
+    false,
+    "every create index / create unique index must use if not exists",
+  );
+  assert.equal(/\bdrop\s+index\b/i.test(body), false, "migration must not drop indexes");
   assert.equal(/\bcreate\s+policy\b/i.test(body), false, "migration must not create policies");
   assert.equal(/\balter\s+policy\b/i.test(body), false, "migration must not alter policies");
   assert.equal(/\bdrop\s+policy\b/i.test(body), false, "migration must not drop policies");

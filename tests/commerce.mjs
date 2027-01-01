@@ -8697,7 +8697,7 @@ try {
           FROM pg_index i
           JOIN pg_attribute a
             ON a.attrelid = i.indrelid
-           AND a.attnum = (i.indkey::int2[])[1]
+           AND a.attnum = i.indkey[0]
           WHERE i.indrelid = 'public.${table}'::regclass
             AND i.indisvalid
             AND a.attname = '${column}'
@@ -8705,6 +8705,9 @@ try {
       );
     }
 
+    // pg_index.indkey is int2vector (0-based); pg_constraint.conkey is int2[] (1-based).
+    // generate_subscripts(i.indkey, 1) therefore yields 0..n-1, so the covering prefix
+    // is k < cardinality(c.conkey), not k <= cardinality(c.conkey).
     const unindexedFkSql = `
       SELECT count(*)::text
       FROM pg_constraint c
@@ -8723,7 +8726,7 @@ try {
             AND (
               SELECT array_agg(i.indkey[k] ORDER BY k)
               FROM generate_subscripts(i.indkey, 1) AS k
-              WHERE k <= cardinality(c.conkey)
+              WHERE k < cardinality(c.conkey)
             ) = c.conkey
         )
     `;
@@ -8772,6 +8775,41 @@ try {
         `expected a valid index whose leading column is public.${target.table}.${target.column}, saw ${count}.`,
       );
     }
+
+    const uniqueWishlistLead = pgScalar(`
+      SELECT a.attname
+      FROM pg_index i
+      JOIN pg_class ic ON ic.oid = i.indexrelid
+      JOIN pg_attribute a
+        ON a.attrelid = i.indrelid
+       AND a.attnum = i.indkey[0]
+      WHERE ic.relname = 'wishlist_items_user_id_product_id_key'
+    `);
+    assert(
+      uniqueWishlistLead === "user_id",
+      `wishlist unique (user_id, product_id) must lead with user_id, saw '${uniqueWishlistLead}'.`,
+    );
+    const uniqueWishlistLeadsProductId = Number(
+      pgScalar(`
+        SELECT count(*)::text
+        FROM pg_index i
+        JOIN pg_class ic ON ic.oid = i.indexrelid
+        JOIN pg_attribute a
+          ON a.attrelid = i.indrelid
+         AND a.attnum = i.indkey[0]
+        WHERE ic.relname = 'wishlist_items_user_id_product_id_key'
+          AND a.attname = 'product_id'
+      `),
+    );
+    assert(
+      uniqueWishlistLeadsProductId === 0,
+      "user_id-led unique (user_id, product_id) must not count as covering wishlist_items.product_id.",
+    );
+    const createdAtLeadCount = leadingFkIndexCount("customer_notes", "created_at");
+    assert(
+      createdAtLeadCount === 0,
+      `customer_notes.created_at appears only as the second column of (customer_id, created_at); leading-column helper must not count it, saw ${createdAtLeadCount}.`,
+    );
 
     const unindexedBefore = Number(pgScalar(unindexedFkSql));
     assert(
