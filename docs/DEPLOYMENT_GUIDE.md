@@ -22,7 +22,7 @@ Jobs use checkout, pnpm, and a local Supabase CLI stack only—no repository sec
 
 ## Release branching and tagging
 
-Production on `main` is tagged with annotated semver tags. `package.json` `"version"` on this branch is **`2.0.2`** (current released line).
+Production on `main` is tagged with annotated semver tags. **Current production:** annotated tag [`v2.0.3`](https://github.com/raghavrallan/EARTHHITTA/releases/tag/v2.0.3) on `d64e97b` (merge `d64e97b2`, PR [#187](https://github.com/raghavrallan/EARTHHITTA/pull/187)); deploy `dpl_JAuHpzddhNV3LNbd4biPinwDhTih` READY on `www.earthhitta.com`, region `bom1`. Rollback target: v2.0.2 `dpl_7jmCamWKxPaw478HchnLESLsDLhc`. (`package.json` `"version"` on that commit is still **`2.0.2`**.)
 
 ### Current production line
 
@@ -33,7 +33,7 @@ Production on `main` is tagged with annotated semver tags. `package.json` `"vers
 | Branch `release/v2.0.0` / annotated tag `v2.0.0` | Phase 3 major release (`v2.0.0`) |
 | Branch `release/v2.0.1` | Patch on `v2.0.0`: auth confirmation redirect (#160), branded Auth email templates (#162), signup toast + `/login?registered=1` (#164). No migrations. |
 | Branch `release/v2.0.2` | Patch on `v2.0.1` (**`2.0.2` released**): production-only 308 from `*.vercel.app` → `https://www.earthhitta.com` (#167; excludes `/api` and `/_next`); signup `/login?registered=1` existing-account copy (#168) + feature tests (#169); signup no-enumeration (#170) + feature tests (#172). No migrations. |
-| Branch `release/v2.0.3` | Speed + reset-pages release (**shipped into branch** tip `bf69816` for items 1–5 code): `bom1` region (#174), ops cron firewall bypass (1b), auth dedupe (#176/#177), public catalog cache (#179/#180), Material Symbols font (#182–#184), reset pages (#185/#186), CI supabase-start retry (#178/#181). Item **4b** FK indexes merged in [#189](https://github.com/raghavrallan/EARTHHITTA/pull/189) (`02a78dcb`) with tests in [#190](https://github.com/raghavrallan/EARTHHITTA/pull/190) (`20270101120000_fk_covering_indexes.sql` on `customer_notes.author_id`, `order_refund_notes.created_by`, `wishlist_items.product_id`); hosted apply devops at release under owner **migration ok**. |
+| Annotated tag `v2.0.3` / deploy `dpl_JAuHpzddhNV3LNbd4biPinwDhTih` | **Current prod** (2027-01-01): speed + reset pages on `main` `d64e97b` / PR [#187](https://github.com/raghavrallan/EARTHHITTA/pull/187); `bom1`, ops cron bypass, auth dedupe, public catalog cache, Material Symbols, reset pages; item **4b** FK indexes **hosted applied** (`20270101120000_fk_covering_indexes.sql`). Hosted migrations: **31**. |
 
 ### Semver going forward
 
@@ -41,19 +41,22 @@ Production on `main` is tagged with annotated semver tags. `package.json` `"vers
 - **`v2.0.0`** — Phase 3 major release
 - **`v2.0.1`** — Auth confirmation / branded Auth emails / signup toast patch (see above)
 - **`v2.0.2`** — Production `*.vercel.app` host redirect to www (#167), signup existing-account copy (#168 / tests #169), signup no-enumeration (#170 / tests #172); `package.json` **`2.0.2`** released
-- **`v2.0.3`** — Speed + reset pages on `release/v2.0.3` (items 1, 1b, 2–5; font half of 4; **4b** merged in [#189](https://github.com/raghavrallan/EARTHHITTA/pull/189) (`02a78dcb`) with tests in [#190](https://github.com/raghavrallan/EARTHHITTA/pull/190) / `20270101120000_fk_covering_indexes.sql`): `bom1`, ops cron bypass, auth dedupe, public `"use cache"`, Material Symbols non-blocking, recovery-hardened reset pages
+- **`v2.0.3`** — **Released** (tag on `d64e97b`, prod `dpl_JAuHpzddhNV3LNbd4biPinwDhTih`): items 1, 1b, 2–5; font half of 4; **4b** hosted applied — `bom1`, ops cron bypass, auth dedupe, public `"use cache"`, Material Symbols non-blocking, recovery-hardened reset pages
 - On every production release to `main`, cut a `release/vX.Y.Z` branch and an annotated `vX.Y.Z` tag on the production commit
 - **Hosted Supabase migrations must be applied and verified before merging to `main`**
 
 Example tag message shape: `vX.Y.Z — Earthhitta production release (…)`.
 
-### Hosted Auth checklist for `v2.0.1`
+### Hosted Auth URL Configuration (standing prod requirement)
 
-After merge / before tagging production, verify hosted Supabase Auth (env **names** only — never paste secret values into docs):
+Hosted Supabase Auth → Authentication → URL Configuration (env **names** / public URLs only — never paste secret values into docs):
 
-- **Site URL** must be `https://www.earthhitta.com`
-- **Redirect URLs** must include `https://www.earthhitta.com/auth/callback` and `https://earthhitta.com/auth/callback`
-- Apply the repo’s `supabase/templates/confirmation.html` and `supabase/templates/recovery.html` to hosted Auth (Confirm signup / Reset password) so branded email HTML shows in production mail — local `supabase/config.jsonc` alone does not update hosted templates
+- **Site URL** = `https://www.earthhitta.com`
+- **Redirect URLs** must include `https://www.earthhitta.com/auth/callback**`
+- Keep the allow-list tight: no bare `**` and no `https://*.vercel.app/**` wildcards; do not keep a vercel.app alias as Site URL
+- Apply the repo’s `supabase/templates/confirmation.html` and `supabase/templates/recovery.html` to hosted Auth (Confirm signup / Reset password) so branded email HTML shows in production mail — local `supabase/config.jsonc` alone does not update hosted templates. **Hosted Reset password template check still pending.**
+
+Also mirrored in [SUPABASE_CONFIGURATION.md](SUPABASE_CONFIGURATION.md). Incident + fix: [BUGS.md](BUGS.md).
 
 ---
 
@@ -99,7 +102,7 @@ Before deployment, ensure the hosted Supabase project has the migrations under `
 - `20261225010000_customer_notes.sql` — admin-only `customer_notes` for `/admin/customers/[id]` (**local/CI only** until the owner approves hosted apply)
 - `20261225020000_rls_security_definer_hardening.sql` — revoke `PUBLIC`/`anon`/`authenticated` `EXECUTE` on `set_return_requests_updated_at()` (3G.2; **local/CI only** until the owner approves hosted apply)
 
-**Hosted today (`yagjnglohlhdazcabxvv`):** **28** `schema_migrations` rows = the **27** `main` migrations **plus** out-of-band `20261224132042` (`customer_addresses` applied during 3C.1 verification; additive; 0 health lints; no prod impact). That version **differs** from repo `20261224170000_customer_addresses.sql` and uses non-idempotent `create table` / `create policy`.
+**Hosted today (`yagjnglohlhdazcabxvv`):** **31** `schema_migrations` rows (devops 2027-01-01). Includes out-of-band `20261224132042` (`customer_addresses` from 3C.1 verification; differs from repo `20261224170000_customer_addresses.sql`) and v2.0.3 item **4b** `20270101120000_fk_covering_indexes` (**applied** after owner **migration ok**; indexes `customer_notes_author_id_idx`, `order_refund_notes_created_by_idx`, `wishlist_items_product_id_idx` valid; no RLS/policy/data changes). Remaining Phase 3 migration files on `shop-on-supabase` through `20261225020000_rls_security_definer_hardening.sql` still need owner + `@earthhitta supabase` reconcile/apply for full Phase 3 cutover (see list above).
 
 **Pending hosted (15 Phase 3 migration files on `shop-on-supabase`, with address reconcile first):** `20261224120000_order_refund_notes.sql`, `20261224130000_mark_order_returned.sql`, `20261224140000_email_outbox.sql`, `20261224150000_email_outbox_cron.sql`, `20261224160000_expire_stale_orders_email.sql`, `20261224170000_customer_addresses.sql` (vs hosted `20261224132042`), `20261224180000_wishlist_items.sql`, `20261224190000_return_requests.sql`, `20261224200000_verified_buyer_reviews.sql`, `20261224210000_newsletter_unsubscribe.sql`, `20261224220000_inquiries.sql`, `20261224230000_stock_ledger.sql`, `20261225000000_discount_codes.sql`, `20261225010000_customer_notes.sql`, `20261225020000_rls_security_definer_hardening.sql`.
 
@@ -232,9 +235,7 @@ Configure these environment variables in Vercel for each environment (Production
 
 In the Supabase dashboard for project `yagjnglohlhdazcabxvv`:
 
-1. **Authentication → URL Configuration:**
-   - Site URL: currently the Vercel production host (`https://earthhitta.vercel.app`); switch to `https://www.earthhitta.com` only at [cutover](#wwwearthhittacom-production-cutover-deferred)
-   - Redirect URLs: include the matching `/auth/callback` for the active Site URL (and keep preview URLs as needed)
+1. **Authentication → URL Configuration:** standing prod values — Site URL `https://www.earthhitta.com`; Redirect URLs include `https://www.earthhitta.com/auth/callback**`; tight allow-list (see [Hosted Auth URL Configuration](#hosted-auth-url-configuration-standing-prod-requirement)). Do not set Site URL to a vercel.app alias.
 
 2. **Authentication → Email:**
    - Enable email confirmations
@@ -398,7 +399,7 @@ Owner decision **2026-12-24:** defer the custom-domain cutover until Phase 3 is 
 | Step | Status | Action |
 | --- | --- | --- |
 | 1. Vault site URL | **Pending** owner confirmation (1:1 with `@earthhitta supabase`) | Hosted Supabase Vault: update secret **name** `earthhitta_site_url` (used by `earthhitta-ops-jobs` and `earthhitta-email-outbox` pg_cron via `pg_net`) from `https://earthhitta.vercel.app` to `https://www.earthhitta.com` (no trailing slash). |
-| 2. Auth URLs | **Pending** owner confirmation (1:1 with `@earthhitta supabase`) | Hosted Supabase Auth → URL Configuration: Site URL `https://www.earthhitta.com`; Redirect URLs include `https://www.earthhitta.com/auth/callback` (and keep any still-needed preview URLs until cutover is verified). |
+| 2. Auth URLs | **Done** (owner 2027-01-01; reset redirect verified 10:13 PM IST) | Hosted Supabase Auth → URL Configuration: Site URL `https://www.earthhitta.com`; Redirect URLs include `https://www.earthhitta.com/auth/callback**`; tight allow-list (no bare `**` / `https://*.vercel.app/**`). See [Hosted Auth URL Configuration](#hosted-auth-url-configuration-standing-prod-requirement). |
 | 2b. OAuth Server Authorization Path | **Pending** owner confirmation at Phase 3 prod cutover (1:1 with `@earthhitta supabase`) | When OAuth 2.1 Server is enabled: set Auth OAuth Server **Authorization Path** to `/oauth/consent` (`https://www.earthhitta.com/oauth/consent`). Storefront route is `app/oauth/consent`. Env **names** only (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`) — never values. No new env vars. |
 | 3. Hosted Phase 3 migrations | **Pending** owner + `@earthhitta supabase` | Reconcile hosted `20261224132042` vs repo `20261224170000_customer_addresses.sql`, then apply the remaining queued Phase 3 migrations through `20261225020000_rls_security_definer_hardening.sql` (**15** files; see Prerequisites). |
 | 4. Vercel prod bake | **Done** on `main` (`f0c558ce`, [#84](https://github.com/raghavrallan/EARTHHITTA/pull/84)) | `NEXT_PUBLIC_SITE_URL=https://www.earthhitta.com` is already live in the production build (sitemap, robots, metadata). No further prod redeploy required for this env name alone. |

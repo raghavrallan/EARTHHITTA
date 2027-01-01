@@ -4,6 +4,18 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Password reset email redirected to vercel.app alias (2027-01-01)
+
+**Fixed (hosted config, not app code):** The first real password-reset test failed because the reset email’s `redirect_to` was the Vercel alias `https://earthhitta-raghavrallan80-8387s-projects.vercel.app/` (behind Vercel login), not the app’s requested `https://www.earthhitta.com/auth/callback?next=/reset-password`.
+
+**Cause:** Hosted Supabase Auth Site URL was still that vercel.app alias, and the www callback was not on the Redirect URLs allow-list, so Supabase ignored the app `redirectTo` and fell back to Site URL. This predates v2.0.3 (observed 2026-12-31); rolling back the app would not fix it. App code was already correct: `requestPasswordReset` in `app/auth/actions.ts` builds `redirectTo` via `authCallbackUrl("/reset-password", { requestOrigin })`.
+
+**Fix (owner, Supabase Dashboard → Authentication → URL Configuration):** Site URL = `https://www.earthhitta.com`; Redirect URLs include `https://www.earthhitta.com/auth/callback**`; keep the allow-list tight (no bare `**` or `https://*.vercel.app/**` wildcards; drop the vercel.app alias). Standing requirement: [SUPABASE_CONFIGURATION.md](SUPABASE_CONFIGURATION.md) / [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md).
+
+**Verified 2027-01-01 10:13 PM IST:** `redirect_to` became `https://www.earthhitta.com/auth/callback?next=%2Freset-password`; link landed on `/reset-password` in the recovery state with both password fields. Form was not submitted (no password changed).
+
+**Blast radius:** Hosted Auth URL Configuration only. No app, migration, or RLS change.
+
 ## Reset password accepted any signed-in session (2027-01-01)
 
 **Fixed**: `/reset-password` and `updatePassword` only checked that someone was signed in. A stolen or shared password session could open the reset form and set a new password without the recovery email.
@@ -48,7 +60,7 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 **Fixed**: Root `app/layout.tsx` put a Google Fonts Material Symbols `<link rel="stylesheet">` in `<head>` with no `media` trick, so every page waited on that CSS before first paint. Ligature icon names could also flash under `font-display: swap`.
 
-**Fix**: v2.0.3 item 4 (font half) — `components/storefront/material-symbols-link.tsx` loads the sheet as `media="print"`, swaps to `media="all"` on load via native effect listeners only (no React `onLoad`/`onError`, **no inline `onload`** string). URL uses `display=block`. Icons stay `visibility: hidden` until `html[data-icons-ready="true"]` (or `@media (scripting: none)` / `<noscript>` stylesheet). Soft fail (~3 s timed-out) sets `html[data-icons-failed="true"]` and keeps glyphs hidden; `.icon-only` controls show `attr(aria-label)` as visible text; a late load recovers from timed-out. A real `error` latches permanently. Material Symbols is not in `next/font/google` here; index migration (item **4b**) merged in [#189](https://github.com/raghavrallan/EARTHHITTA/pull/189) (`02a78dcb`) with tests in [#190](https://github.com/raghavrallan/EARTHHITTA/pull/190) (`20270101120000_fk_covering_indexes.sql`; hosted apply devops at release under owner **migration ok**).
+**Fix**: v2.0.3 item 4 (font half) — `components/storefront/material-symbols-link.tsx` loads the sheet as `media="print"`, swaps to `media="all"` on load via native effect listeners only (no React `onLoad`/`onError`, **no inline `onload`** string). URL uses `display=block`. Icons stay `visibility: hidden` until `html[data-icons-ready="true"]` (or `@media (scripting: none)` / `<noscript>` stylesheet). Soft fail (~3 s timed-out) sets `html[data-icons-failed="true"]` and keeps glyphs hidden; `.icon-only` controls show `attr(aria-label)` as visible text; a late load recovers from timed-out. A real `error` latches permanently. Material Symbols is not in `next/font/google` here; index migration (item **4b**) merged in [#189](https://github.com/raghavrallan/EARTHHITTA/pull/189) (`02a78dcb`) with tests in [#190](https://github.com/raghavrallan/EARTHHITTA/pull/190) (`20270101120000_fk_covering_indexes.sql`; **hosted applied** 2027-01-01 after owner **migration ok**).
 
 **Blast radius**: Every page `<head>` / storefront + desk icon glyphs and icon-only control hit targets / fail-state labels. No migrations, RLS, or `tests/` edits.
 
