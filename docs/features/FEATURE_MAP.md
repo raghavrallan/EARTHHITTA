@@ -105,9 +105,9 @@ assertion: Signup confirmation and password-reset emails use authCallbackUrl so 
 ```feature
 id: auth-password-reset-pages
 status: built
-code: app/forgot-password/page.tsx, app/reset-password/page.tsx, app/login/page.tsx, app/auth/actions.ts, app/auth/callback/route.ts, components/auth/forms.tsx, components/auth/auth-flash.tsx, components/auth/auth-panel.tsx, lib/auth-callback-errors.ts, lib/auth-recovery-session.ts, lib/validation.ts, lib/navigation.ts, lib/security-headers.ts, lib/types.ts
+code: app/forgot-password/page.tsx, app/reset-password/page.tsx, app/login/page.tsx, app/auth/actions.ts, app/auth/callback/route.ts, components/auth/forms.tsx, components/auth/auth-flash.tsx, components/auth/auth-panel.tsx, lib/auth.ts, lib/auth-callback-errors.ts, lib/auth-recovery-session.ts, lib/validation.ts, lib/navigation.ts, lib/security-headers.ts, lib/types.ts
 test:
-assertion: Forgot/reset match the login AuthPanel shell; customer reset copy; ResetForm confirm matches signup password rules with back-to-sign-in and a11y; page and updatePassword require getRecoverySession (getUser + amr recovery within 15 minutes) and on success go to /login?reset=1; signed-in non-recovery and missing sessions show send-a-new-link without reading email from the URL; callback maps provider errors to fixed login error tokens; forgot-password does not enumerate accounts; redirects stay on safeNext.
+assertion: Forgot/reset match the login AuthPanel shell; customer reset copy; ResetForm confirm matches signup password rules with back-to-sign-in and a11y; page and updatePassword require getRecoverySession (getUser on the cookie access token then that same token amr recovery within 15 minutes) and on success go to /login?reset=1; signed-in non-recovery and missing sessions show send-a-new-link without reading email from the URL; callback exchanges PKCE code only and maps provider errors to fixed login error tokens; forgot-password does not enumerate accounts; redirects stay on safeNext.
 ```
 
 ```feature

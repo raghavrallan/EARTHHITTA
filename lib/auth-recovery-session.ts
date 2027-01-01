@@ -1,6 +1,5 @@
 import { cache } from "react";
-import { getAuthUser } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { getValidatedAuthAccess } from "@/lib/auth";
 import type { User } from "@supabase/supabase-js";
 
 /** Recovery AMR must be this recent (seconds). Named once for page + action. */
@@ -10,8 +9,8 @@ type AmrEntry = { method?: unknown; timestamp?: unknown };
 
 /**
  * Decode a JWT payload without verifying the signature. Call only after
- * `getAuthUser()` / `auth.getUser()` has already validated the same access
- * token with the Auth server. Never log the token or payload.
+ * `getUser(accessToken)` has already validated that same access token string
+ * with the Auth server. Never log the token or payload.
  */
 function decodeJwtPayload(accessToken: string): Record<string, unknown> | null {
   const parts = accessToken.split(".");
@@ -39,6 +38,9 @@ function asAmrEntries(value: unknown): AmrEntry[] {
 
 function recoveryAmrIsRecent(amr: unknown, nowSeconds: number): boolean {
   for (const entry of asAmrEntries(amr)) {
+    // Recovery-only by design: accept method "recovery" only. amr "otp"
+    // (e.g. verifyOtp type=recovery, or signup-confirm) is always rejected.
+    // An HMAC recovery marker for otp is backlog — not implemented here.
     if (entry.method !== "recovery") {
       continue;
     }
@@ -61,29 +63,22 @@ export type RecoverySession = {
 
 /**
  * True recovery session for password reset.
- * 1. `getAuthUser()` server-validates the JWT (`getClaims` stays off).
- * 2. Read `amr` from that same session access token (`getSession` is local).
- * 3. Require method `recovery` within RECOVERY_AMR_MAX_AGE_SECONDS.
- * Password / OTP sessions fail this check. React `cache()` shares one
- * getUser + one local getSession with the rest of the render.
+ * 1. `getValidatedAuthAccess()` reads the cookie token locally, then
+ *    `getUser(accessToken)` server-validates that exact JWT (`getClaims` off).
+ * 2. Read `amr` from that same `accessToken` string (not a second getSession parse).
+ * 3. Require method `recovery` within RECOVERY_AMR_MAX_AGE_SECONDS
+ *    (otp is always rejected — recovery-only by design).
+ * Password / OTP sessions fail this check. React `cache()` shares the one
+ * getUser with getAuthUser / SessionChrome for the request.
  */
 export const getRecoverySession = cache(async (): Promise<RecoverySession | null> => {
-  const user = await getAuthUser();
-  if (!user) {
+  const access = await getValidatedAuthAccess();
+  if (!access) {
     return null;
   }
 
-  const supabase = await createClient();
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  const accessToken = session?.access_token;
-  if (!accessToken || session?.user?.id !== user.id) {
-    return null;
-  }
-
-  const payload = decodeJwtPayload(accessToken);
-  if (!payload || payload.sub !== user.id) {
+  const payload = decodeJwtPayload(access.accessToken);
+  if (!payload || payload.sub !== access.user.id) {
     return null;
   }
 
@@ -91,5 +86,5 @@ export const getRecoverySession = cache(async (): Promise<RecoverySession | null
     return null;
   }
 
-  return { user };
+  return { user: access.user };
 });
