@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { createClient } from "@supabase/supabase-js";
 
 function loadEnv() {
@@ -8678,6 +8679,142 @@ try {
       password: resetGateNext,
     });
     assert(rejectedNew.error, "New password must not work when updateUser ran without a session.");
+  }
+
+  // v2.0.3 item 4b: covering indexes on three FKs (leading column via pg_index /
+  // pg_attribute — not by index name). Re-apply migration SQL is idempotent.
+  {
+    const fkCoveringTargets = [
+      { table: "customer_notes", column: "author_id", fkey: "customer_notes_author_id_fkey" },
+      { table: "order_refund_notes", column: "created_by", fkey: "order_refund_notes_created_by_fkey" },
+      { table: "wishlist_items", column: "product_id", fkey: "wishlist_items_product_id_fkey" },
+    ];
+
+    function leadingFkIndexCount(table, column) {
+      return Number(
+        pgScalar(`
+          SELECT count(*)::text
+          FROM pg_index i
+          JOIN pg_attribute a
+            ON a.attrelid = i.indrelid
+           AND a.attnum = (i.indkey::int2[])[1]
+          WHERE i.indrelid = 'public.${table}'::regclass
+            AND i.indisvalid
+            AND a.attname = '${column}'
+        `),
+      );
+    }
+
+    const unindexedFkSql = `
+      SELECT count(*)::text
+      FROM pg_constraint c
+      WHERE c.contype = 'f'
+        AND c.connamespace = 'public'::regnamespace
+        AND c.conname IN (
+          'customer_notes_author_id_fkey',
+          'order_refund_notes_created_by_fkey',
+          'wishlist_items_product_id_fkey'
+        )
+        AND NOT EXISTS (
+          SELECT 1
+          FROM pg_index i
+          WHERE i.indrelid = c.conrelid
+            AND i.indisvalid
+            AND (
+              SELECT array_agg(i.indkey[k] ORDER BY k)
+              FROM generate_subscripts(i.indkey, 1) AS k
+              WHERE k <= cardinality(c.conkey)
+            ) = c.conkey
+        )
+    `;
+
+    const policyFingerprintSql = `
+      SELECT coalesce(
+        string_agg(
+          tablename || ':' || policyname || ':' || cmd || ':' || coalesce(qual, '') || ':' || coalesce(with_check, ''),
+          '|'
+          ORDER BY tablename, policyname, cmd
+        ),
+        ''
+      )
+      FROM pg_policies
+      WHERE schemaname = 'public'
+        AND tablename IN ('customer_notes', 'order_refund_notes', 'wishlist_items')
+    `;
+
+    const functionFingerprintSql = `
+      SELECT coalesce(
+        string_agg(
+          p.oid::regprocedure::text || ':' || md5(coalesce(pg_get_functiondef(p.oid), '')),
+          '|'
+          ORDER BY p.oid::regprocedure::text
+        ),
+        ''
+      )
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'public'
+        AND p.proname IN (
+          'is_admin',
+          'place_order',
+          'set_default_customer_address',
+          'mark_order_returned',
+          'enqueue_email_outbox',
+          'claim_email_outbox',
+          'expire_stale_orders'
+        )
+    `;
+
+    for (const target of fkCoveringTargets) {
+      const count = leadingFkIndexCount(target.table, target.column);
+      assert(
+        count >= 1,
+        `expected a valid index whose leading column is public.${target.table}.${target.column}, saw ${count}.`,
+      );
+    }
+
+    const unindexedBefore = Number(pgScalar(unindexedFkSql));
+    assert(
+      unindexedBefore === 0,
+      `unindexed-FK query for the three item-4b FKs must return 0 rows, saw ${unindexedBefore}.`,
+    );
+
+    const policiesBefore = pgScalar(policyFingerprintSql);
+    const functionsBefore = pgScalar(functionFingerprintSql);
+    assert(policiesBefore.length > 0, "expected policies on customer_notes / order_refund_notes / wishlist_items.");
+    assert(functionsBefore.length > 0, "expected public function fingerprint for policy/function unchanged check.");
+
+    const migrationPath = fileURLToPath(
+      new URL("../supabase/migrations/20270101120000_fk_covering_indexes.sql", import.meta.url),
+    );
+    execFileSync("psql", [resolveDbUrl(), "-v", "ON_ERROR_STOP=1", "-f", migrationPath], {
+      encoding: "utf8",
+    });
+
+    for (const target of fkCoveringTargets) {
+      const count = leadingFkIndexCount(target.table, target.column);
+      assert(
+        count >= 1,
+        `after re-apply, expected a leading-column index on public.${target.table}.${target.column}, saw ${count}.`,
+      );
+    }
+
+    const unindexedAfter = Number(pgScalar(unindexedFkSql));
+    assert(
+      unindexedAfter === 0,
+      `after re-apply, unindexed-FK query must still return 0 rows, saw ${unindexedAfter}.`,
+    );
+
+    const policiesAfter = pgScalar(policyFingerprintSql);
+    const functionsAfter = pgScalar(functionFingerprintSql);
+    assert(
+      policiesAfter === policiesBefore,
+      "re-applying fk covering indexes migration must not change policies on the three tables.",
+    );
+    assert(
+      functionsAfter === functionsBefore,
+      "re-applying fk covering indexes migration must not change public function definitions.",
+    );
   }
 
   console.log(`commerce checks passed (${assertions} assertions)`);
