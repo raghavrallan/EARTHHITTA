@@ -171,6 +171,25 @@ insert into public.products (
   'Small glass lip elixir roller beside dried damask rose petals on warm sandstone.',
   true,
   6
+),
+(
+  -- Unpublished fixture for cache-leak proofs (admin RLS can see; anon / public cache must not).
+  'cace0000-0000-4000-8000-000000000001',
+  'a0000000-0000-4000-8000-000000000002',
+  'cache-leak-proof-draft-oil',
+  'CACHE LEAK PROOF Draft Oil',
+  'skincare',
+  'Proofus Draftus',
+  'Draft',
+  'primary',
+  99900,
+  7,
+  'Unpublished fixture for cache leak proof — must never appear on the public storefront.',
+  'Unpublished fixture for cache leak proof — must never appear on the public storefront.',
+  'https://lh3.googleusercontent.com/aida-public/AB6AXuDZUwAfWRVn-AzItCuJWuRU3B1gMPXXPP6sT-vadK_YWBRS-bKX0mZYRDJJLctO93cdz5UQEkUM9wTMvbSfehdZgNjmIG4iuPpWuMCr4scEnPYYCVUTWJHtAy3sRmbkf606Ot5GKzgHqA2ZWj05rcs-YC8NnlMWjiMWH3ig9hzuig6LdqHcpLbe8KDlALmf9RGQE9hXjnVBKLuJ5UkOOOctimAiDRd4AuZMHSyNgIC1',
+  'Draft fixture image',
+  false,
+  99
 );
 
 -- PDP gallery, vessel options, ritual steps, and results panel from the Stitch Kumkumadi detail screen.
@@ -558,6 +577,20 @@ If you want the cup that goes with the hour, it is Mindful Herbal Tea. If you wa
   -- Older than the three flagship teasers so home shows Slow Evening Tea, Micro-Batches, Abhyanga first.
   now() - interval '10 days',
   'Vaidya Rameshwar Shastri'
+),
+(
+  -- Unpublished fixture for cache-leak proofs (admin RLS can see; anon / public cache must not).
+  'cache-leak-proof-draft-essay',
+  'Proof',
+  'CACHE LEAK PROOF Draft Essay',
+  'Unpublished journal fixture for cache leak proof.',
+  'Unpublished journal fixture for cache leak proof — must never appear on the public journal.',
+  1,
+  'https://lh3.googleusercontent.com/aida-public/AB6AXuAH4Lf-W099msbQATOepjb2uQvbkA7UPxxbIxoh1pmlAsuUn62WBVFU5qEFoXSNwoG-m6JNFNLzqIAnEu3l8vIG69cj4iixf3PSirLUhtBwdL2MyM1jAVbyp0OotVkMyahcHHMvFbHKkwSoBn87NSvePuE7aDebZstyT9v3VcoHbLu9pa8CewEGS99nBZeBNJkyGyWcybUXtM9MyUJwG5PQ5LaLGa-ugJ4jmspTya79',
+  'Draft essay fixture',
+  false,
+  null,
+  'Proof Desk'
 );
 
 insert into public.seo_entries (path, title, description) values

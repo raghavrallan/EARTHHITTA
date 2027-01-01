@@ -11,9 +11,11 @@ import { StoreFrame } from "@/components/storefront/store-frame";
 import { PageIntro } from "@/components/ui/forms";
 import { collectionPageCopy, faqEntriesFromBody } from "@/lib/collection-pages";
 import { formatMoney } from "@/lib/money";
+import { deferPublicCacheToRequest } from "@/lib/cache/defer-public-read";
 import { listCatalog } from "@/lib/queries/catalog";
 import { getEditorial } from "@/lib/queries/content";
 import { getSeo } from "@/lib/queries/home";
+import { withLiveStock } from "@/lib/queries/live-stock";
 import { publicPageMetadata } from "@/lib/seo";
 import { productCardLinkLabel } from "@/lib/storefront-a11y";
 
@@ -22,6 +24,7 @@ export async function generateMetadata({
 }: {
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
+  await deferPublicCacheToRequest();
   const { slug } = await params;
   const path = `/shop/${slug}`;
   const [catalog, seo] = await Promise.all([listCatalog({ collectionSlug: slug }), getSeo(path)]);
@@ -43,6 +46,7 @@ export default function CollectionPage({ params }: { params: Promise<{ slug: str
 }
 
 async function Collection({ params }: { params: Promise<{ slug: string }> }) {
+  await deferPublicCacheToRequest();
   const { slug } = await params;
   const [catalog, faqPage] = await Promise.all([
     listCatalog({ collectionSlug: slug }),
@@ -52,6 +56,7 @@ async function Collection({ params }: { params: Promise<{ slug: string }> }) {
     notFound();
   }
 
+  const products = await withLiveStock(catalog.products);
   const copy = collectionPageCopy(slug);
   if (copy) {
     return (
@@ -59,7 +64,7 @@ async function Collection({ params }: { params: Promise<{ slug: string }> }) {
         <CollectionView
           collection={catalog.collection}
           copy={copy}
-          products={catalog.products}
+          products={products}
           faqEntries={faqEntriesFromBody(faqPage?.body ?? "")}
         />
       </StoreFrame>
@@ -74,12 +79,12 @@ async function Collection({ params }: { params: Promise<{ slug: string }> }) {
         lede={catalog.collection.description}
       />
       <section className="mx-auto grid max-w-7xl gap-8 px-5 pb-16 sm:grid-cols-2 lg:grid-cols-3 md:px-10 lg:px-16">
-        {catalog.products.length === 0 ? (
+        {products.length === 0 ? (
           <p className="font-body text-body text-on-surface-variant">
             This collection has no published formulations.
           </p>
         ) : null}
-        {catalog.products.map((product) => (
+        {products.map((product) => (
           <article key={product.id} className="flex flex-col overflow-hidden rounded-xl bg-surface-low shadow-sm">
             <Link
               href={`/products/${product.slug}`}
@@ -95,7 +100,9 @@ async function Collection({ params }: { params: Promise<{ slug: string }> }) {
                 </Link>
               </h2>
               <p className="font-body text-body text-primary">{formatMoney(product.priceCents)}</p>
-              <p className="font-body text-xs text-on-surface-variant">{product.stock} in this batch</p>
+              <p className="font-body text-xs text-on-surface-variant">
+                {product.stock} in this batch
+              </p>
               <AddButton productId={product.id} productName={product.name} stock={product.stock} />
             </div>
           </article>

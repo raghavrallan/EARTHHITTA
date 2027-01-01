@@ -13,6 +13,7 @@ let stubsEnabled = process.env.EARTHHITTA_FEATURE_STUBS === "1";
 
 const stubSpecifiers = new Map([
   ["@/lib/auth", path.join(stubsDir, "lib-auth.mjs")],
+  ["@/lib/auth-access", path.join(stubsDir, "lib-auth-access.mjs")],
   ["@/lib/supabase/server", path.join(stubsDir, "lib-supabase-server.mjs")],
   ["@/lib/supabase/service", path.join(stubsDir, "lib-supabase-service.mjs")],
   ["@/lib/supabase/public", path.join(stubsDir, "lib-supabase-public.mjs")],
@@ -21,6 +22,7 @@ const stubSpecifiers = new Map([
   ["@/lib/payments/checkout", path.join(stubsDir, "lib-payments-checkout.mjs")],
   ["@/lib/payments/razorpay", path.join(stubsDir, "lib-payments-razorpay.mjs")],
   ["next/cache", path.join(stubsDir, "next-cache.mjs")],
+  ["next/headers", path.join(stubsDir, "next-headers.mjs")],
 ]);
 
 const nextEntrypoints = new Map([

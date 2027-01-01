@@ -4,7 +4,7 @@ Earthhitta baseline browser and route security for Phase 3 PR **3G.1**. No secre
 
 ## Security headers & CSP
 
-Headers are built by pure helpers in `lib/security-headers.ts` and applied in `next.config.ts` via `async headers()` for source `/(.*)` (Vercel Hobby compatible). `vercel.json` is unchanged: it still only gates deployments with `git.deploymentEnabled` and `ignoreCommand`.
+Headers are built by pure helpers in `lib/security-headers.ts` and applied in `next.config.ts` via `async headers()` for source `/(.*)` (Vercel Hobby compatible). `vercel.json` sets `regions` (`bom1`), `git.deploymentEnabled`, and `ignoreCommand` — not security headers.
 
 | Header | Value / notes |
 | --- | --- |

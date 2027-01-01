@@ -22,24 +22,38 @@ Jobs use checkout, pnpm, and a local Supabase CLI stack only—no repository sec
 
 ## Release branching and tagging
 
-Production on `main` is tagged with annotated semver tags. Package version in `package.json` tracks the current major.minor line (`1.0.0` for the v1 production line).
+Production on `main` is tagged with annotated semver tags. `package.json` `"version"` on this branch is **`2.0.2`** (current released line).
 
-### Current production line (v1)
+### Current production line
 
 | Artifact | Purpose |
 | --- | --- |
 | Annotated tag `v1.0.0` on `main` at `9f0cc1ca` (PR #65) | First production release — Phase 1 complete + Phase 2 PR1/PR2/PR3/PR5; live at https://earthhitta.vercel.app |
 | Branch `release/v1.0.0` | Hotfix line for patches against the v1.0.0 production cut |
-| Branch `release/v2.0.0` | Integration branch for the Phase 3 major release (`v2.0.0`) |
+| Branch `release/v2.0.0` / annotated tag `v2.0.0` | Phase 3 major release (`v2.0.0`) |
+| Branch `release/v2.0.1` | Patch on `v2.0.0`: auth confirmation redirect (#160), branded Auth email templates (#162), signup toast + `/login?registered=1` (#164). No migrations. |
+| Branch `release/v2.0.2` | Patch on `v2.0.1` (**`2.0.2` released**): production-only 308 from `*.vercel.app` → `https://www.earthhitta.com` (#167; excludes `/api` and `/_next`); signup `/login?registered=1` existing-account copy (#168) + feature tests (#169); signup no-enumeration (#170) + feature tests (#172). No migrations. |
+| Branch `release/v2.0.3` | Speed + reset-pages release (**shipped into branch** tip `bf69816` for items 1–5 code): `bom1` region (#174), ops cron firewall bypass (1b), auth dedupe (#176/#177), public catalog cache (#179/#180), Material Symbols font (#182–#184), reset pages (#185/#186), CI supabase-start retry (#178/#181). Item **4b** FK indexes merged in [#189](https://github.com/raghavrallan/EARTHHITTA/pull/189) (`02a78dcb`) with tests in [#190](https://github.com/raghavrallan/EARTHHITTA/pull/190) (`20270101120000_fk_covering_indexes.sql` on `customer_notes.author_id`, `order_refund_notes.created_by`, `wishlist_items.product_id`); hosted apply devops at release under owner **migration ok**. |
 
 ### Semver going forward
 
 - **`v1.x.y`** — Phase 2 completion work and minor/patch fixes on the v1 line
 - **`v2.0.0`** — Phase 3 major release
+- **`v2.0.1`** — Auth confirmation / branded Auth emails / signup toast patch (see above)
+- **`v2.0.2`** — Production `*.vercel.app` host redirect to www (#167), signup existing-account copy (#168 / tests #169), signup no-enumeration (#170 / tests #172); `package.json` **`2.0.2`** released
+- **`v2.0.3`** — Speed + reset pages on `release/v2.0.3` (items 1, 1b, 2–5; font half of 4; **4b** merged in [#189](https://github.com/raghavrallan/EARTHHITTA/pull/189) (`02a78dcb`) with tests in [#190](https://github.com/raghavrallan/EARTHHITTA/pull/190) / `20270101120000_fk_covering_indexes.sql`): `bom1`, ops cron bypass, auth dedupe, public `"use cache"`, Material Symbols non-blocking, recovery-hardened reset pages
 - On every production release to `main`, cut a `release/vX.Y.Z` branch and an annotated `vX.Y.Z` tag on the production commit
 - **Hosted Supabase migrations must be applied and verified before merging to `main`**
 
 Example tag message shape: `vX.Y.Z — Earthhitta production release (…)`.
+
+### Hosted Auth checklist for `v2.0.1`
+
+After merge / before tagging production, verify hosted Supabase Auth (env **names** only — never paste secret values into docs):
+
+- **Site URL** must be `https://www.earthhitta.com`
+- **Redirect URLs** must include `https://www.earthhitta.com/auth/callback` and `https://earthhitta.com/auth/callback`
+- Apply the repo’s `supabase/templates/confirmation.html` and `supabase/templates/recovery.html` to hosted Auth (Confirm signup / Reset password) so branded email HTML shows in production mail — local `supabase/config.jsonc` alone does not update hosted templates
 
 ---
 
@@ -116,14 +130,33 @@ npx supabase db push --include-all
 5. Output directory: `.next` (auto-detected)
 6. Git deployment allowlist: `vercel.json` → `git.deploymentEnabled` (only `main`, `shop-on-supabase`, and `release/*` create deployments)
 7. Ignored Build Step: `bash scripts/vercel-ignore.sh` (set in `vercel.json` as `ignoreCommand`; defense-in-depth on allowlisted branches)
-8. Web Analytics: root layout includes `@vercel/analytics/next`; turn on **Web Analytics** for the project in the Vercel dashboard (no extra env vars). Phase **3G.1** enforceable CSP in `next.config.ts` already allow-lists `https://va.vercel-scripts.com` (see [SECURITY.md](SECURITY.md))
-9. Speed Insights: root layout includes `@vercel/speed-insights/next` (`<SpeedInsights />` in `app/layout.tsx`); turn on **Speed Insights** for the project in the Vercel dashboard (no extra env vars). CSP `script-src` / `connect-src` already allow Vercel Analytics / Speed Insights endpoints (see [SECURITY.md](SECURITY.md))
-10. Security headers: `lib/security-headers.ts` + `next.config.ts` `headers()` for `/(.*)` — `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options`, HSTS when `VERCEL=1`, and enforceable `Content-Security-Policy` (Razorpay, Supabase, allow-listed images, Next/Tailwind inline, Vercel vitals). `vercel.json` stays ignoreCommand / deployment allowlist only.
+8. Function region: `vercel.json` → `"regions": ["bom1"]` (Mumbai; co-located with hosted Supabase `ap-south-1` — see [Function region (bom1)](#function-region-bom1))
+9. Web Analytics: root layout includes `@vercel/analytics/next`; turn on **Web Analytics** for the project in the Vercel dashboard (no extra env vars). Phase **3G.1** enforceable CSP in `next.config.ts` already allow-lists `https://va.vercel-scripts.com` (see [SECURITY.md](SECURITY.md))
+10. Speed Insights: root layout includes `@vercel/speed-insights/next` (`<SpeedInsights />` in `app/layout.tsx`); turn on **Speed Insights** for the project in the Vercel dashboard (no extra env vars). CSP `script-src` / `connect-src` already allow Vercel Analytics / Speed Insights endpoints (see [SECURITY.md](SECURITY.md))
+11. Security headers: `lib/security-headers.ts` + `next.config.ts` `headers()` for `/(.*)` — `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `X-Frame-Options`, HSTS when `VERCEL=1`, and enforceable `Content-Security-Policy` (Razorpay, Supabase, allow-listed images, Next/Tailwind inline, Vercel vitals). `vercel.json` holds `regions`, `git.deploymentEnabled`, and `ignoreCommand` (no Vercel `crons` key).
+
+### Function region (`bom1`)
+
+Serverless / Node functions defaulted to **iad1** (US East) while hosted Supabase is **ap-south-1** (Mumbai). Each Supabase REST/Auth round trip from iad1 was ~0.8 s of network latency; storefront pages make several sequential calls, so function medians sat in the multi-second range (`/cart` ~3041 ms, `/shop` ~2141 ms, product ~2257 ms).
+
+`vercel.json` pins `"regions": ["bom1"]` so functions run in Mumbai next to Supabase. The Vercel **Hobby** plan allows **one** region; this project uses that single slot for `bom1`.
+
+**Rollback:** remove or revert the `regions` key in `vercel.json`, redeploy; functions return to the platform default (historically iad1). No env changes and no database migrations.
+
+**Crons / webhooks:** `vercel.json` has **no** `crons` array. Schedules run via Supabase **pg_cron** + **pg_net** calling `/api/ops/jobs` and `/api/ops/email` over HTTPS (region-agnostic). Razorpay posts to `/api/razorpay/webhook` over HTTPS (also region-agnostic). Moving functions to `bom1` does not change those URLs or secrets.
+
+### Ops cron firewall bypass (`ops cron bypass`)
+
+Vercel managed bot protection (`action: challenge`) was returning **429** to every pg_cron HTTP call into `/api/ops/*`. Prod firewall rule **`ops cron bypass`** bypasses the challenge when:
+
+- the path **starts with** `/api/ops/`, **and**
+- an `authorization` header is **present** (presence only).
+
+The rule holds **no** secret. Handlers still authorize with length + `timingSafeEqual` on Bearer `CRON_SECRET` / `JOBS_SECRET` (`app/api/ops/jobs/route.ts`, `isEmailOutboxCronAuthorized`). Bot protection stays on **challenge** everywhere else. Never put secret values in the firewall rule, `vercel.json`, or docs.
 
 ### Git deployment allowlist (`git.deploymentEnabled`)
 
 On the Vercel Hobby plan, every deployment record counts toward the 100 deployments / 24h cap — including builds that later become `CANCELED` via `ignoreCommand`. `vercel.json` therefore sets `git.deploymentEnabled` with minimatch rules so Vercel evaluates the branch allowlist at the Git webhook **before** creating any deployment:
-
 | Rule | Effect |
 | --- | --- |
 | `"*": false` and `"**/*": false` | Default: no Vercel deployment for any branch |
@@ -205,7 +238,7 @@ In the Supabase dashboard for project `yagjnglohlhdazcabxvv`:
 
 2. **Authentication → Email:**
    - Enable email confirmations
-   - Configure SMTP settings
+   - Hosted Auth currently uses Supabase’s **built-in mailer** (team addresses only; a few emails per hour). Real customer confirmation/recovery mail needs **custom SMTP** — planned Resend via `smtp.resend.com` with the `earthhitta.com` domain verified (SPF/DKIM), a raised Auth email rate limit, and Vercel env **names** `RESEND_API_KEY` and `EMAIL_FROM`. **Pending / not yet configured** (see [SUPABASE_CONFIGURATION.md](SUPABASE_CONFIGURATION.md#mail)). Never put key values in docs.
 
 3. **Database → Extensions:**
    - Enable `pg_cron` extension (optional, see Order Expiry section)
@@ -217,6 +250,25 @@ The app is configured to serve images from:
 - `yagjnglohlhdazcabxvv.supabase.co/storage/v1/object/public/**` — Supabase Storage (bucket `product-images` for desk uploads; public read)
 
 `next.config.ts` → `images` keeps that host allow-list strict (no wildcard `**` hostnames), prefers `formats: ['image/avif', 'image/webp']`, and sets `minimumCacheTTL` from `lib/cwv-config.ts` (`IMAGE_MINIMUM_CACHE_TTL_SECONDS`, 31 days) so Hobby image optimization reuses cached derivatives. Storefront `Photo` uses layout-matched `IMAGE_SIZES` and Next 16 `preload` only on true LCP heroes. Brand icons are App Router metadata files: `app/favicon.ico`, `app/icon.svg`, `app/apple-icon.png` (Earthhitta wordmark leaf / primary + surface palette)—no manual `<link rel="icon">` in `app/layout.tsx`. Personalized `/cart`, `/checkout`, `/account/**`, `/admin/**`, and `/api/**` stay dynamic under `cacheComponents` (see `routeCachePolicy` in `lib/cwv-config.ts`). `vercel.json` `git.deploymentEnabled` and `scripts/vercel-ignore.sh` are unchanged.
+
+### Production `*.vercel.app` → www host redirect (v2.0.2)
+
+When `VERCEL_ENV === "production"` at build time, `next.config.ts` → `redirects()` (via `lib/vercel-host-redirect.ts`) emits one permanent **308** rule:
+
+| Field | Value |
+| --- | --- |
+| `has` | `{ type: "host", value: ".*\\.vercel\\.app" }` (matches `earthhitta.vercel.app`, project aliases, `*-git-main-*`, per-deployment prod URLs) |
+| `source` | `/:path((?!api(?:/|$)|_next(?:/|$)).*)` — every path **except** `/api` (+ nested) and `/_next` (+ nested) |
+| `destination` | `https://www.earthhitta.com/:path` (request query string is preserved by Next) |
+| `permanent` | `true` → HTTP 308 |
+
+**Why:** a test signup landed on the production `*.vercel.app` alias instead of www. Browser traffic on those hosts must move to the canonical storefront.
+
+**Exclusions:** `/api/:path*` stays on the request host so pg_net cron/webhook callers (`/api/ops/jobs`, `/api/ops/email`, Razorpay webhook, etc.) are not forced through a redirect they may not follow. `/_next/...` stays local for Next internals.
+
+**Preview:** when `VERCEL_ENV` is `preview` (or unset / not `production`), the rule is **absent** so Preview deployments on `*.vercel.app` keep working.
+
+**Unchanged:** security headers / CSP; apex `earthhitta.com` → `www.earthhitta.com` (Vercel domains 308); www itself is never redirected by this rule.
 
 Ensure migrations `20261216193240_product_images_bucket.sql`, `20261216193245_product_images_drop_list_select.sql`, and `20261216193400_product_images_admin_select.sql` are applied on hosted before relying on desk image upload. Additional hosts can be added in `next.config.ts` → `images.remotePatterns` only when the allow-list in `validateImageUrl` is updated to match.
 

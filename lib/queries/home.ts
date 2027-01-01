@@ -1,7 +1,16 @@
+import { cacheLife, cacheTag } from "next/cache";
 import { z } from "zod";
 import { formatAnnouncement } from "@/lib/announcement";
 import { averageRating, collectionCountLabel } from "@/lib/catalog";
+import {
+  CACHE_TAG_CATEGORIES,
+  CACHE_TAG_HOME,
+  CACHE_TAG_JOURNAL,
+  CACHE_TAG_PRODUCTS,
+  CACHE_TAG_SEO,
+} from "@/lib/cache/public-catalog-tags";
 import { storeNavigation, wisdomLinks } from "@/lib/navigation";
+import { CACHED_STOCK_PLACEHOLDER } from "@/lib/queries/live-stock";
 import { createPublicClient } from "@/lib/supabase/public";
 import type {
   BadgeTone,
@@ -102,12 +111,17 @@ function toProduct(row: ProductRow, ratings: { rating: number }[]): Product {
     summary: row.summary,
     image: row.image_url,
     imageAlt: row.image_alt,
-    stock: row.stock,
+    // Cached home never carries live shelf units — overlay via live-stock.
+    stock: CACHED_STOCK_PLACEHOLDER,
     collectionId: row.collection_id,
   };
 }
 
 export async function getHomeContent(): Promise<HomeContent> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(CACHE_TAG_HOME, CACHE_TAG_PRODUCTS, CACHE_TAG_CATEGORIES, CACHE_TAG_JOURNAL);
+
   const supabase = createPublicClient();
   const [settingsResult, pagesResult, collectionsResult, stepsResult, productsResult, botanicalsResult, postsResult, reviewsResult, ratingsResult] =
     await Promise.all([
@@ -311,6 +325,10 @@ export async function getHomeContent(): Promise<HomeContent> {
 }
 
 export async function getSeo(path: string): Promise<{ title: string; description: string } | null> {
+  "use cache";
+  cacheLife("days");
+  cacheTag(CACHE_TAG_SEO);
+
   const supabase = createPublicClient();
   const { data } = await supabase
     .from("seo_entries")

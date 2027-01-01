@@ -4,12 +4,13 @@ import { Suspense } from "react";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { StoryScreen } from "@/components/storefront/story-screen";
+import { deferPublicCacheToRequest } from "@/lib/cache/defer-public-read";
 import { getEditorial } from "@/lib/queries/content";
 import { getSeo } from "@/lib/queries/home";
 import { publicPageMetadata } from "@/lib/seo";
-import { STORY_EDITORIAL_SLUG } from "@/lib/story";
 
 export async function generateMetadata(): Promise<Metadata> {
+  await deferPublicCacheToRequest();
   const seo = await getSeo("/story");
   return publicPageMetadata({
     path: "/story",
@@ -27,7 +28,8 @@ export default function StoryPage() {
 }
 
 async function Story() {
-  const page = await getEditorial(STORY_EDITORIAL_SLUG);
+  await deferPublicCacheToRequest();
+  const page = await getEditorial("story");
   if (!page) {
     notFound();
   }

@@ -114,13 +114,14 @@ jobs:
         with:
           version: v4.0.0-next.100
       
-      - name: Start Supabase and apply migrations
+      - name: Start Supabase local stack
+        run: bash .github/scripts/supabase-start-ci.sh
+
+      - name: Apply and verify migrations
         run: |
           set -euo pipefail
 
-          # Fresh local stack. `supabase start` applies migrations; `db reset` applies them again from an empty database.
-          supabase start
-
+          # Fresh local stack already started (migrations applied on start); `db reset` applies them again from an empty database.
           status_env="$(supabase status -o env)"
           DB_URL="$(printf '%s\n' "$status_env" | sed -n 's/^DB_URL=//p' | tr -d '"' | tr -d "'")"
           if [ -z "$DB_URL" ]; then
@@ -210,10 +211,8 @@ jobs:
           version: v4.0.0-next.100
       
       - name: Start Supabase local stack
-        run: |
-          # Config already exists in repo, skip init
-          supabase start
-      
+        run: bash .github/scripts/supabase-start-ci.sh
+
       - name: Get Supabase local credentials
         id: supabase-creds
         run: |

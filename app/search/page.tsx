@@ -5,11 +5,13 @@ import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
 import { PageIntro, fieldClass, primaryButton } from "@/components/ui/forms";
 import { formatMoney } from "@/lib/money";
+import { deferPublicCacheToRequest } from "@/lib/cache/defer-public-read";
 import { listCatalog, searchJournal } from "@/lib/queries/catalog";
 import { getSeo } from "@/lib/queries/home";
 import { publicPageMetadata } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
+  await deferPublicCacheToRequest();
   const seo = await getSeo("/search");
   return publicPageMetadata({
     path: "/search",
@@ -27,6 +29,7 @@ export default function SearchPage({ searchParams }: { searchParams: Promise<{ q
 }
 
 async function Search({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  await deferPublicCacheToRequest();
   const { q = "" } = await searchParams;
   const [catalog, essays] = await Promise.all([
     listCatalog({ q, page: 1 }),

@@ -1,4 +1,10 @@
 import type { Metadata, MetadataRoute } from "next";
+import { cacheLife, cacheTag } from "next/cache";
+import {
+  CACHE_TAG_CATEGORIES,
+  CACHE_TAG_JOURNAL,
+  CACHE_TAG_PRODUCTS,
+} from "@/lib/cache/public-catalog-tags";
 import { policyLinks } from "@/lib/navigation";
 import { createPublicClient } from "@/lib/supabase/public";
 
@@ -171,6 +177,11 @@ const staticPublicPaths = [
   ...policyLinks.map((link) => link.href),
 ] as const;
 
+/**
+ * Public sitemap rows (published products / collections / journal only).
+ * Cache wrapper: {@link getCachedSitemapEntries} — keep this free of `"use cache"`
+ * so Node feature tests can exercise the query without Next cacheComponents.
+ */
 export async function buildSitemapEntries(): Promise<MetadataRoute.Sitemap> {
   const origin = siteOrigin();
   const staticEntries: MetadataRoute.Sitemap = staticPublicPaths.map((path) => ({
@@ -209,4 +220,12 @@ export async function buildSitemapEntries(): Promise<MetadataRoute.Sitemap> {
   }));
 
   return [...staticEntries, ...collectionEntries, ...productEntries, ...postEntries];
+}
+
+/** Cached public sitemap — anon client only; tags match catalog/journal publishes. */
+export async function getCachedSitemapEntries(): Promise<MetadataRoute.Sitemap> {
+  "use cache";
+  cacheLife("days");
+  cacheTag(CACHE_TAG_PRODUCTS, CACHE_TAG_CATEGORIES, CACHE_TAG_JOURNAL);
+  return buildSitemapEntries();
 }

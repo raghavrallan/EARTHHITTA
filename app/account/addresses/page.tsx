@@ -9,8 +9,7 @@ import {
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { Field, primaryButton, quietButton } from "@/components/ui/forms";
 import { shownPhone } from "@/lib/account";
-import { requireProfile } from "@/lib/auth";
-import { listCustomerAddresses, type CustomerAddress } from "@/lib/queries/account";
+import { listCustomerAddressesFromSession, type CustomerAddress } from "@/lib/queries/account";
 import {
   addressEditLabel,
   addressRemoveLabel,
@@ -29,10 +28,10 @@ export default function AddressesPage({
   );
 }
 
+/** Layout already verified the session (proxy + session RLS profile) — avoid a second auth.getUser() in this segment. */
 async function Addresses({ searchParams }: { searchParams: Promise<{ notice?: string; edit?: string }> }) {
-  const profile = await requireProfile("/account/addresses");
   const { notice, edit } = await searchParams;
-  const addresses = await listCustomerAddresses(profile.id);
+  const addresses = await listCustomerAddressesFromSession();
   const editing = edit ? addresses.find((address) => address.id === edit) ?? null : null;
 
   return (

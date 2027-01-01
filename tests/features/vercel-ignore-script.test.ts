@@ -123,7 +123,6 @@ function runIgnore(
 
 /** Allowlisted preview branch so existing SHA/docs checks still run. */
 const ALLOWED_REF = "shop-on-supabase";
-
 test("vercel.json gates deployments with git.deploymentEnabled allowlist", () => {
   const config = JSON.parse(readFileSync(vercelJsonPath, "utf8")) as {
     git?: { deploymentEnabled?: Record<string, boolean> };

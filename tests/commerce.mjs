@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { createClient } from "@supabase/supabase-js";
 
 function loadEnv() {
@@ -552,6 +553,91 @@ try {
     .eq("id", probeId);
   assert(!anonUnpublishedError, anonUnpublishedError?.message ?? "Anonymous product select failed.");
   assert((anonUnpublished ?? []).length === 0, "Anonymous visitors can read unpublished products.");
+
+  // v2.0.3 item 3: admin → guest unpublished leak proof on seeded draft fixtures.
+  // Admin JWT (is_admin) can SELECT unpublished product + journal; anon gets empty.
+  // After the admin session reads, a second anon client with the same published=true
+  // / active=true filters the cached public readers use must still omit the drafts.
+  // This block does not invoke createPublicClient or Next "use cache"; cache isolation
+  // is the static guard in tests/features/public-catalog-cache.test.ts.
+  const draftProductSlug = "cache-leak-proof-draft-oil";
+  const draftJournalSlug = "cache-leak-proof-draft-essay";
+  const { data: adminDraftProduct, error: adminDraftProductError } = await other
+    .from("products")
+    .select("id, slug, published, name")
+    .eq("slug", draftProductSlug);
+  assert(!adminDraftProductError, adminDraftProductError?.message ?? "Admin draft product select failed.");
+  assert(
+    (adminDraftProduct ?? []).length === 1 && adminDraftProduct[0]?.published === false,
+    "Admin JWT must see cache-leak-proof-draft-oil via is_admin().",
+  );
+  const { data: adminDraftJournal, error: adminDraftJournalError } = await other
+    .from("journal_posts")
+    .select("slug, published, title")
+    .eq("slug", draftJournalSlug);
+  assert(!adminDraftJournalError, adminDraftJournalError?.message ?? "Admin draft journal select failed.");
+  assert(
+    (adminDraftJournal ?? []).length === 1 && adminDraftJournal[0]?.published === false,
+    "Admin JWT must see cache-leak-proof-draft-essay via is_admin().",
+  );
+
+  const { data: anonDraftProduct, error: anonDraftProductError } = await anonCatalog
+    .from("products")
+    .select("id, slug")
+    .eq("slug", draftProductSlug);
+  assert(!anonDraftProductError, anonDraftProductError?.message ?? "Anon draft product select failed.");
+  assert((anonDraftProduct ?? []).length === 0, "Anon JWT must not see cache-leak-proof-draft-oil.");
+
+  const { data: anonDraftJournal, error: anonDraftJournalError } = await anonCatalog
+    .from("journal_posts")
+    .select("slug")
+    .eq("slug", draftJournalSlug);
+  assert(!anonDraftJournalError, anonDraftJournalError?.message ?? "Anon draft journal select failed.");
+  assert((anonDraftJournal ?? []).length === 0, "Anon JWT must not see cache-leak-proof-draft-essay.");
+
+  // Anon client + published=true / active=true filters (same predicates cached public readers apply).
+  const publicCacheProducts = createClient(url, anon, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: cachedProducts, error: cachedProductsError } = await publicCacheProducts
+    .from("products")
+    .select("id, slug, name, stock")
+    .eq("published", true)
+    .order("sort_order");
+  assert(!cachedProductsError, cachedProductsError?.message ?? "Anon published product list failed.");
+  assert(
+    !(cachedProducts ?? []).some((row) => row.slug === draftProductSlug),
+    "Anon published=true product list must omit cache-leak-proof-draft-oil after admin session.",
+  );
+  assert(
+    !(cachedProducts ?? []).some((row) => String(row.name ?? "").includes("CACHE LEAK PROOF")),
+    "Anon published=true product list must omit draft leak-proof names.",
+  );
+
+  const { data: cachedJournal, error: cachedJournalError } = await publicCacheProducts
+    .from("journal_posts")
+    .select("slug, title")
+    .eq("published", true)
+    .order("published_at", { ascending: false });
+  assert(!cachedJournalError, cachedJournalError?.message ?? "Anon published journal list failed.");
+  assert(
+    !(cachedJournal ?? []).some((row) => row.slug === draftJournalSlug),
+    "Anon published=true journal list must omit cache-leak-proof-draft-essay after admin session.",
+  );
+  assert(
+    !(cachedJournal ?? []).some((row) => String(row.title ?? "").includes("CACHE LEAK PROOF")),
+    "Anon published=true journal list must omit draft leak-proof titles.",
+  );
+
+  const { data: cachedVariants, error: cachedVariantsError } = await publicCacheProducts
+    .from("product_variants")
+    .select("id, label, active, product_id")
+    .eq("active", true);
+  assert(!cachedVariantsError, cachedVariantsError?.message ?? "Anon active variants failed.");
+  assert(
+    (cachedVariants ?? []).every((row) => row.active === true),
+    "Anon active=true variant path must only return active variants.",
+  );
 
   const adminUpdate = await other.from("products").update({ stock: 15 }).eq("id", probeId);
   assert(!adminUpdate.error, `Admin should be able to update products: ${adminUpdate.error?.message}`);
@@ -8290,6 +8376,266 @@ try {
     }
   }
 
+  // v2.0.3 #176 follow-up (test monitor): profiles / orders / product_reviews SELECT
+  // policies include `or is_admin()`, so an admin JWT without an app-level user-id
+  // filter sees other customers' account rows. Document that leak, then prove the
+  // own-id filter returns only the admin's rows (the *FromSession helpers must keep
+  // that filter — cookie getSession() id, never service role).
+  // Mutates shared state: desk-admin cart, order_attempts, a paid admin order +
+  // review + return, and product stock reserved by that order. Keep this last
+  // before demotion. Later blocks must not assume the desk admin has no
+  // orders/reviews or the pre-block stock.
+  {
+    const deskAdminId = created[1];
+    const customerId = created[0];
+
+    // --- Documented: unfiltered admin RLS also returns the customer's rows -----
+    const { data: unfilteredProfiles, error: unfilteredProfilesError } = await other
+      .from("profiles")
+      .select("id, role");
+    assert(!unfilteredProfilesError, unfilteredProfilesError?.message ?? "Admin could not select profiles.");
+    assert(
+      (unfilteredProfiles ?? []).some((row) => row.id === customerId),
+      "Documented assertion: without a user-id filter, admin RLS returns the customer's profile too.",
+    );
+    assert(
+      (unfilteredProfiles ?? []).some((row) => row.id === deskAdminId),
+      "Admin should still see their own profile under RLS.",
+    );
+
+    const { data: unfilteredOrders, error: unfilteredOrdersError } = await other
+      .from("orders")
+      .select("id, user_id");
+    assert(!unfilteredOrdersError, unfilteredOrdersError?.message ?? "Admin could not select orders.");
+    assert(
+      (unfilteredOrders ?? []).some((row) => row.user_id === customerId),
+      "Documented assertion: without a user-id filter, admin RLS returns the customer's orders too.",
+    );
+
+    // Seed the admin's own paid order + review so filtered selects have a positive case.
+    const { data: adminCartRow, error: adminCartError } = await other
+      .from("carts")
+      .select("id")
+      .eq("user_id", deskAdminId)
+      .maybeSingle();
+    assert(!adminCartError && adminCartRow?.id, adminCartError?.message ?? "Desk admin cart missing.");
+    await other.from("cart_items").delete().eq("cart_id", adminCartRow.id);
+    const { data: adminBagProduct, error: adminBagProductError } = await admin
+      .from("products")
+      .select("price_cents, stock")
+      .eq("id", productId)
+      .single();
+    assert(!adminBagProductError && adminBagProduct, adminBagProductError?.message ?? "Desk admin bag product missing.");
+    const { data: adminBagSettings, error: adminBagSettingsError } = await admin
+      .from("store_settings")
+      .select("minimum_order_cents")
+      .maybeSingle();
+    assert(!adminBagSettingsError, adminBagSettingsError?.message ?? "Could not read minimum_order_cents.");
+    const adminMinCents = adminBagSettings?.minimum_order_cents ?? 19900;
+    const adminBagQty = Math.max(1, Math.ceil(adminMinCents / adminBagProduct.price_cents));
+    if (adminBagProduct.stock < adminBagQty) {
+      const { error: adminBagStockError } = await admin
+        .from("products")
+        .update({ stock: adminBagQty })
+        .eq("id", productId);
+      assert(!adminBagStockError, adminBagStockError?.message ?? "Could not top up stock for the desk admin bag.");
+    }
+    const adminBagLine = await other.from("cart_items").insert({
+      cart_id: adminCartRow.id,
+      product_id: productId,
+      quantity: adminBagQty,
+    });
+    assert(!adminBagLine.error, adminBagLine.error?.message ?? "Could not fill the desk admin bag.");
+    await admin.from("order_attempts").delete().eq("user_id", deskAdminId);
+    const { data: adminOwnOrderId, error: adminOwnOrderError } = await other.rpc("place_order", {
+      ...address,
+      p_phone: "9000000099",
+      p_idempotency_key: `admin-own-account-${stamp}`,
+    });
+    assert(
+      !adminOwnOrderError && adminOwnOrderId,
+      adminOwnOrderError?.message ?? "Desk admin could not place their own account order.",
+    );
+    const { error: adminPayError } = await admin
+      .from("orders")
+      .update({ payment_status: "paid" })
+      .eq("id", adminOwnOrderId);
+    assert(!adminPayError, adminPayError?.message ?? "Could not mark the desk admin order paid.");
+
+    const { data: adminReviewId, error: adminReviewError } = await other.rpc("submit_review", {
+      p_product: productId,
+      p_rating: 5,
+      p_body: "Desk admin own-account review for FromSession filter coverage.",
+      p_location: "Kochi",
+    });
+    assert(
+      !adminReviewError && adminReviewId,
+      adminReviewError?.message ?? "Desk admin could not submit their own review.",
+    );
+
+    // Customer already has packOrderId; ensure a customer review exists for the leak doc.
+    // (May already exist from earlier review fixtures — insert via service if missing.)
+    const { data: customerReviewExisting } = await admin
+      .from("product_reviews")
+      .select("id")
+      .eq("user_id", customerId)
+      .eq("product_id", productId)
+      .maybeSingle();
+    if (!customerReviewExisting?.id) {
+      const { error: customerReviewSeedError } = await admin.from("product_reviews").insert({
+        product_id: productId,
+        user_id: customerId,
+        rating: 4,
+        body: "Customer review seeded for admin own-id filter documentation.",
+        location: "Kochi",
+      });
+      assert(
+        !customerReviewSeedError,
+        customerReviewSeedError?.message ?? "Could not seed a customer review for the leak doc.",
+      );
+    }
+
+    const { data: unfilteredReviews, error: unfilteredReviewsError } = await other
+      .from("product_reviews")
+      .select("id, user_id");
+    assert(!unfilteredReviewsError, unfilteredReviewsError?.message ?? "Admin could not select reviews.");
+    assert(
+      (unfilteredReviews ?? []).some((row) => row.user_id === customerId),
+      "Documented assertion: without a user-id filter, admin RLS returns the customer's reviews too.",
+    );
+
+    // --- Own-id filter (what *FromSession helpers must keep) ------------------
+    const { data: ownProfileRows, error: ownProfileError } = await other
+      .from("profiles")
+      .select("id, role")
+      .eq("id", deskAdminId);
+    assert(!ownProfileError, ownProfileError?.message ?? "Admin own-id profile select failed.");
+    assert(
+      (ownProfileRows ?? []).length === 1 && ownProfileRows[0].id === deskAdminId,
+      "Admin own-id profile filter must return exactly the admin row.",
+    );
+    assert(
+      !(ownProfileRows ?? []).some((row) => row.id === customerId),
+      "Admin own-id profile filter must not return the customer.",
+    );
+
+    const { data: ownOrderRows, error: ownOrderError } = await other
+      .from("orders")
+      .select("id, user_id")
+      .eq("user_id", deskAdminId);
+    assert(!ownOrderError, ownOrderError?.message ?? "Admin own-id order select failed.");
+    assert(
+      (ownOrderRows ?? []).length >= 1 && (ownOrderRows ?? []).every((row) => row.user_id === deskAdminId),
+      "Admin own-id order filter must return only the admin's orders.",
+    );
+    assert(
+      !(ownOrderRows ?? []).some((row) => row.user_id === customerId || row.id === packOrderId),
+      "Admin own-id order filter must not return the customer's pack order.",
+    );
+
+    const { data: ownOrderById, error: ownOrderByIdError } = await other
+      .from("orders")
+      .select("id, user_id")
+      .eq("id", adminOwnOrderId)
+      .eq("user_id", deskAdminId)
+      .maybeSingle();
+    assert(
+      !ownOrderByIdError && ownOrderById?.id === adminOwnOrderId,
+      ownOrderByIdError?.message ?? "Admin could not load their own order by id with user_id filter.",
+    );
+    const { data: foreignOrderHidden, error: foreignOrderHiddenError } = await other
+      .from("orders")
+      .select("id, user_id")
+      .eq("id", packOrderId)
+      .eq("user_id", deskAdminId)
+      .maybeSingle();
+    assert(!foreignOrderHiddenError, foreignOrderHiddenError?.message ?? "Foreign order probe failed.");
+    assert(
+      foreignOrderHidden == null,
+      "Admin opening another user's order id with own user_id filter must get no row (account detail not-found).",
+    );
+
+    const { data: ownReviewRows, error: ownReviewError } = await other
+      .from("product_reviews")
+      .select("id, user_id")
+      .eq("user_id", deskAdminId);
+    assert(!ownReviewError, ownReviewError?.message ?? "Admin own-id review select failed.");
+    assert(
+      (ownReviewRows ?? []).length >= 1 && (ownReviewRows ?? []).every((row) => row.user_id === deskAdminId),
+      "Admin own-id review filter must return only the admin's reviews.",
+    );
+    assert(
+      !(ownReviewRows ?? []).some((row) => row.user_id === customerId),
+      "Admin own-id review filter must not return the customer's reviews.",
+    );
+
+    // Returns: seed one open request each (service role bypasses INSERT eligibility), then own-id filter.
+    const deliveredAt = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+    await admin.from("shipments").upsert(
+      {
+        order_id: adminOwnOrderId,
+        provider: "shiprocket",
+        status: "delivered",
+        awb: null,
+        updated_at: deliveredAt,
+      },
+      { onConflict: "order_id" },
+    );
+    await admin.from("shipments").upsert(
+      {
+        order_id: packOrderId,
+        provider: "shiprocket",
+        status: "delivered",
+        awb: null,
+        updated_at: deliveredAt,
+      },
+      { onConflict: "order_id" },
+    );
+    const { data: adminReturnId, error: adminReturnError } = await admin
+      .from("return_requests")
+      .insert({
+        order_id: adminOwnOrderId,
+        user_id: deskAdminId,
+        reason: "Admin own return for FromSession filter coverage.",
+        status: "open",
+      })
+      .select("id")
+      .single();
+    assert(!adminReturnError && adminReturnId?.id, adminReturnError?.message ?? "Could not seed admin return.");
+    const { data: customerReturnExisting } = await admin
+      .from("return_requests")
+      .select("id")
+      .eq("order_id", packOrderId)
+      .eq("user_id", customerId)
+      .maybeSingle();
+    if (!customerReturnExisting?.id) {
+      const { error: customerReturnSeedError } = await admin.from("return_requests").insert({
+        order_id: packOrderId,
+        user_id: customerId,
+        reason: "Customer return seeded for admin own-id filter documentation.",
+        status: "open",
+      });
+      assert(
+        !customerReturnSeedError,
+        customerReturnSeedError?.message ?? "Could not seed a customer return request.",
+      );
+    }
+
+    const { data: ownReturns, error: ownReturnsError } = await other
+      .from("return_requests")
+      .select("id, user_id, order_id")
+      .eq("user_id", deskAdminId);
+    assert(!ownReturnsError, ownReturnsError?.message ?? "Admin own-id return select failed.");
+    assert(
+      (ownReturns ?? []).length >= 1 && (ownReturns ?? []).every((row) => row.user_id === deskAdminId),
+      "Admin own-id return filter must return only the admin's return requests.",
+    );
+    assert(
+      !(ownReturns ?? []).some((row) => row.user_id === customerId || row.order_id === packOrderId),
+      "Admin own-id return filter must not return the customer's return requests.",
+    );
+  }
+
   // Demote the desk account: pack reads of other people's orders must fail again.
   const { error: demoteError } = await admin.from("profiles").update({ role: "customer" }).eq("id", created[1]);
   assert(!demoteError, demoteError?.message ?? "Could not demote the desk role.");
@@ -8298,6 +8644,216 @@ try {
   assert(!demotedSignIn.error, demotedSignIn.error?.message ?? "Demoted account could not sign in.");
   const { data: demotedBlocked } = await other.from("orders").select(packSelect).eq("id", packOrderId);
   assert((demotedBlocked ?? []).length === 0, "A demoted non-admin can still read another customer's order pack columns.");
+
+  // v2.0.3 item 5: Auth itself must not change a password when the caller has
+  // no session. App-level recovery AMR gating is covered in feature tests.
+  {
+    const resetGateEmail = `reset.gate.${stamp}@earthhitta.test`;
+    const resetGatePassword = "ritual-test-pass";
+    const resetGateNext = "ritual-test-pass-new";
+    const { data: resetGateAuth, error: resetGateCreateError } = await admin.auth.admin.createUser({
+      email: resetGateEmail,
+      password: resetGatePassword,
+      email_confirm: true,
+      user_metadata: { full_name: "Reset Gate Fixture" },
+    });
+    assert(!resetGateCreateError && resetGateAuth?.user, resetGateCreateError?.message ?? "Could not create reset-gate fixture.");
+    created.push(resetGateAuth.user.id);
+
+    const noSession = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: noSessionUser } = await noSession.auth.getUser();
+    assert(!noSessionUser?.user, "Anon client must have no recovery session for the reset-gate check.");
+
+    const { error: noSessionUpdateError } = await noSession.auth.updateUser({ password: resetGateNext });
+    assert(noSessionUpdateError, "updateUser without a session must fail (updatePassword gate).");
+
+    const stillOld = await noSession.auth.signInWithPassword({
+      email: resetGateEmail,
+      password: resetGatePassword,
+    });
+    assert(!stillOld.error, stillOld.error?.message ?? "Original password must still sign in after no-session updateUser.");
+    await noSession.auth.signOut();
+
+    const rejectedNew = await noSession.auth.signInWithPassword({
+      email: resetGateEmail,
+      password: resetGateNext,
+    });
+    assert(rejectedNew.error, "New password must not work when updateUser ran without a session.");
+  }
+
+  // v2.0.3 item 4b: covering indexes on three FKs (leading column via pg_index /
+  // pg_attribute — not by index name). Re-apply migration SQL is idempotent.
+  {
+    const fkCoveringTargets = [
+      { table: "customer_notes", column: "author_id", fkey: "customer_notes_author_id_fkey" },
+      { table: "order_refund_notes", column: "created_by", fkey: "order_refund_notes_created_by_fkey" },
+      { table: "wishlist_items", column: "product_id", fkey: "wishlist_items_product_id_fkey" },
+    ];
+
+    function leadingFkIndexCount(table, column) {
+      return Number(
+        pgScalar(`
+          SELECT count(*)::text
+          FROM pg_index i
+          JOIN pg_attribute a
+            ON a.attrelid = i.indrelid
+           AND a.attnum = i.indkey[0]
+          WHERE i.indrelid = 'public.${table}'::regclass
+            AND i.indisvalid
+            AND a.attname = '${column}'
+        `),
+      );
+    }
+
+    // pg_index.indkey is int2vector (0-based); pg_constraint.conkey is int2[] (1-based).
+    // generate_subscripts(i.indkey, 1) therefore yields 0..n-1, so the covering prefix
+    // is k < cardinality(c.conkey), not k <= cardinality(c.conkey).
+    const unindexedFkSql = `
+      SELECT count(*)::text
+      FROM pg_constraint c
+      WHERE c.contype = 'f'
+        AND c.connamespace = 'public'::regnamespace
+        AND c.conname IN (
+          'customer_notes_author_id_fkey',
+          'order_refund_notes_created_by_fkey',
+          'wishlist_items_product_id_fkey'
+        )
+        AND NOT EXISTS (
+          SELECT 1
+          FROM pg_index i
+          WHERE i.indrelid = c.conrelid
+            AND i.indisvalid
+            AND (
+              SELECT array_agg(i.indkey[k] ORDER BY k)
+              FROM generate_subscripts(i.indkey, 1) AS k
+              WHERE k < cardinality(c.conkey)
+            ) = c.conkey
+        )
+    `;
+
+    const policyFingerprintSql = `
+      SELECT coalesce(
+        string_agg(
+          tablename || ':' || policyname || ':' || cmd || ':' || coalesce(qual, '') || ':' || coalesce(with_check, ''),
+          '|'
+          ORDER BY tablename, policyname, cmd
+        ),
+        ''
+      )
+      FROM pg_policies
+      WHERE schemaname = 'public'
+        AND tablename IN ('customer_notes', 'order_refund_notes', 'wishlist_items')
+    `;
+
+    const functionFingerprintSql = `
+      SELECT coalesce(
+        string_agg(
+          p.oid::regprocedure::text || ':' || md5(coalesce(pg_get_functiondef(p.oid), '')),
+          '|'
+          ORDER BY p.oid::regprocedure::text
+        ),
+        ''
+      )
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'public'
+        AND p.proname IN (
+          'is_admin',
+          'place_order',
+          'set_default_customer_address',
+          'mark_order_returned',
+          'enqueue_email_outbox',
+          'claim_email_outbox',
+          'expire_stale_orders'
+        )
+    `;
+
+    for (const target of fkCoveringTargets) {
+      const count = leadingFkIndexCount(target.table, target.column);
+      assert(
+        count >= 1,
+        `expected a valid index whose leading column is public.${target.table}.${target.column}, saw ${count}.`,
+      );
+    }
+
+    const uniqueWishlistLead = pgScalar(`
+      SELECT a.attname
+      FROM pg_index i
+      JOIN pg_class ic ON ic.oid = i.indexrelid
+      JOIN pg_attribute a
+        ON a.attrelid = i.indrelid
+       AND a.attnum = i.indkey[0]
+      WHERE ic.relname = 'wishlist_items_user_id_product_id_key'
+    `);
+    assert(
+      uniqueWishlistLead === "user_id",
+      `wishlist unique (user_id, product_id) must lead with user_id, saw '${uniqueWishlistLead}'.`,
+    );
+    const uniqueWishlistLeadsProductId = Number(
+      pgScalar(`
+        SELECT count(*)::text
+        FROM pg_index i
+        JOIN pg_class ic ON ic.oid = i.indexrelid
+        JOIN pg_attribute a
+          ON a.attrelid = i.indrelid
+         AND a.attnum = i.indkey[0]
+        WHERE ic.relname = 'wishlist_items_user_id_product_id_key'
+          AND a.attname = 'product_id'
+      `),
+    );
+    assert(
+      uniqueWishlistLeadsProductId === 0,
+      "user_id-led unique (user_id, product_id) must not count as covering wishlist_items.product_id.",
+    );
+    const createdAtLeadCount = leadingFkIndexCount("customer_notes", "created_at");
+    assert(
+      createdAtLeadCount === 0,
+      `customer_notes.created_at appears only as the second column of (customer_id, created_at); leading-column helper must not count it, saw ${createdAtLeadCount}.`,
+    );
+
+    const unindexedBefore = Number(pgScalar(unindexedFkSql));
+    assert(
+      unindexedBefore === 0,
+      `unindexed-FK query for the three item-4b FKs must return 0 rows, saw ${unindexedBefore}.`,
+    );
+
+    const policiesBefore = pgScalar(policyFingerprintSql);
+    const functionsBefore = pgScalar(functionFingerprintSql);
+    assert(policiesBefore.length > 0, "expected policies on customer_notes / order_refund_notes / wishlist_items.");
+    assert(functionsBefore.length > 0, "expected public function fingerprint for policy/function unchanged check.");
+
+    const migrationPath = fileURLToPath(
+      new URL("../supabase/migrations/20270101120000_fk_covering_indexes.sql", import.meta.url),
+    );
+    execFileSync("psql", [resolveDbUrl(), "-v", "ON_ERROR_STOP=1", "-f", migrationPath], {
+      encoding: "utf8",
+    });
+
+    for (const target of fkCoveringTargets) {
+      const count = leadingFkIndexCount(target.table, target.column);
+      assert(
+        count >= 1,
+        `after re-apply, expected a leading-column index on public.${target.table}.${target.column}, saw ${count}.`,
+      );
+    }
+
+    const unindexedAfter = Number(pgScalar(unindexedFkSql));
+    assert(
+      unindexedAfter === 0,
+      `after re-apply, unindexed-FK query must still return 0 rows, saw ${unindexedAfter}.`,
+    );
+
+    const policiesAfter = pgScalar(policyFingerprintSql);
+    const functionsAfter = pgScalar(functionFingerprintSql);
+    assert(
+      policiesAfter === policiesBefore,
+      "re-applying fk covering indexes migration must not change policies on the three tables.",
+    );
+    assert(
+      functionsAfter === functionsBefore,
+      "re-applying fk covering indexes migration must not change public function definitions.",
+    );
+  }
 
   console.log(`commerce checks passed (${assertions} assertions)`);
 } finally {

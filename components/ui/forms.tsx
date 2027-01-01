@@ -41,9 +41,18 @@ export function Field({
   );
 }
 
-export function Notice({ tone, children }: { tone: "error" | "ok"; children: ReactNode }) {
+export function Notice({
+  tone,
+  children,
+  id,
+}: {
+  tone: "error" | "ok";
+  children: ReactNode;
+  id?: string;
+}) {
   return (
     <p
+      id={id}
       role={tone === "error" ? "alert" : "status"}
       className={`font-body text-body ${tone === "error" ? "text-tertiary" : "text-primary"}`}
     >
