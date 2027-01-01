@@ -4,6 +4,14 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Material Symbols Resource Timing latched a permanent error on success (2026-12-31)
+
+**Fixed**: `stylesheetAlreadyFailed` treated `PerformanceResourceTiming.responseStatus === 0` as failure. The Material Symbols `<link>` has no `crossorigin`, so it is a no-cors cross-origin fetch: Chromium reports status `0` on a successful 200 and on a hidden 4xx. If the mount effect ran after the response but before `link.sheet` was set, `handleError()` latched phase `error`, ignored the later `load`, and icons never showed.
+
+**Fix**: Removed `stylesheetAlreadyFailed` and its mount branch. Pre-mount success still uses `link.sheet` / `media === "all"`. A sheet that already failed before listeners attach falls through to the ~3 s failsafe (`timed-out`, recoverable on a late `load`) or a real `error` event. Test monitor owns the 0-status regression test. Commit `fbb5371` (`fbb537110bc450162b99f9ec5394991af78f34d1`) on `dev/v203-pr4-icon-font`.
+
+**Blast radius**: Icon font loader only. No `tests/` edits in this fix.
+
 ## Material Symbols real error cleared by a later load (2026-12-31)
 
 **Fixed**: After soft-fail work, `activate()` early-returned only when `data-icons-ready` was set. A stylesheet `error` set `data-icons-failed`, but a later `load` (retry, flaky network, or a synthetic load) still cleared failed and revealed glyphs.
@@ -16,7 +24,7 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 **Fixed**: `MaterialSymbolsLink` attached both React `onLoad`/`onError` props and native `addEventListener("load"|"error")` in the mount effect, so load/error could run twice through parallel paths.
 
-**Fix**: Remove the React props. Exactly one load handler and one error handler — native listeners in `useLayoutEffect`, plus activate when `link.sheet` (or `media === "all"`) already succeeded before mount, and a best-effort already-failed resource check before starting the failsafe. No inline `onload=""`. Commit `1a36038` (`1a36038c5b54976fcbbed2f44abf6f50bedf06b2`) on `dev/v203-pr4-icon-font`.
+**Fix**: Remove the React props. Exactly one load handler and one error handler — native listeners in `useLayoutEffect`, plus activate when `link.sheet` (or `media === "all"`) already succeeded before mount. Pre-mount failure is not inferred from Resource Timing (see the later 0-status bug). No inline `onload=""`. Commit `1a36038` (`1a36038c5b54976fcbbed2f44abf6f50bedf06b2`) on `dev/v203-pr4-icon-font`.
 
 **Blast radius**: `components/storefront/material-symbols-link.tsx` only. No migrations, RLS, or `tests/` edits.
 
