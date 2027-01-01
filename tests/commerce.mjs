@@ -8644,6 +8644,42 @@ try {
   const { data: demotedBlocked } = await other.from("orders").select(packSelect).eq("id", packOrderId);
   assert((demotedBlocked ?? []).length === 0, "A demoted non-admin can still read another customer's order pack columns.");
 
+  // v2.0.3 item 5: Auth itself must not change a password when the caller has
+  // no session. App-level recovery AMR gating is covered in feature tests.
+  {
+    const resetGateEmail = `reset.gate.${stamp}@earthhitta.test`;
+    const resetGatePassword = "ritual-test-pass";
+    const resetGateNext = "ritual-test-pass-new";
+    const { data: resetGateAuth, error: resetGateCreateError } = await admin.auth.admin.createUser({
+      email: resetGateEmail,
+      password: resetGatePassword,
+      email_confirm: true,
+      user_metadata: { full_name: "Reset Gate Fixture" },
+    });
+    assert(!resetGateCreateError && resetGateAuth?.user, resetGateCreateError?.message ?? "Could not create reset-gate fixture.");
+    created.push(resetGateAuth.user.id);
+
+    const noSession = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: noSessionUser } = await noSession.auth.getUser();
+    assert(!noSessionUser?.user, "Anon client must have no recovery session for the reset-gate check.");
+
+    const { error: noSessionUpdateError } = await noSession.auth.updateUser({ password: resetGateNext });
+    assert(noSessionUpdateError, "updateUser without a session must fail (updatePassword gate).");
+
+    const stillOld = await noSession.auth.signInWithPassword({
+      email: resetGateEmail,
+      password: resetGatePassword,
+    });
+    assert(!stillOld.error, stillOld.error?.message ?? "Original password must still sign in after no-session updateUser.");
+    await noSession.auth.signOut();
+
+    const rejectedNew = await noSession.auth.signInWithPassword({
+      email: resetGateEmail,
+      password: resetGateNext,
+    });
+    assert(rejectedNew.error, "New password must not work when updateUser ran without a session.");
+  }
+
   console.log(`commerce checks passed (${assertions} assertions)`);
 } finally {
   await admin.from("email_outbox").delete().like("idempotency_key", `commerce-outbox-${stamp}%`);
