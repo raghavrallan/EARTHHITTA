@@ -166,7 +166,7 @@ export function CartEditor({ lines, lineIssues }: CartEditorProps) {
                       aria-label={cartQtyDecrementLabel(line.name)}
                       disabled={pending || line.quantity <= 1}
                       onClick={() => update(line.id, line.quantity - 1)}
-                      className="px-1 font-body text-sm text-on-surface hover:text-primary disabled:opacity-40"
+                      className="inline-flex h-6 w-6 items-center justify-center font-body text-sm text-on-surface hover:text-primary disabled:opacity-40"
                     >
                       −
                     </button>
@@ -181,7 +181,7 @@ export function CartEditor({ lines, lineIssues }: CartEditorProps) {
                       aria-label={cartQtyIncrementLabel(line.name)}
                       disabled={pending || line.quantity >= cap}
                       onClick={() => update(line.id, line.quantity + 1)}
-                      className="px-1 font-body text-sm text-on-surface hover:text-primary disabled:opacity-40"
+                      className="inline-flex h-6 w-6 items-center justify-center font-body text-sm text-on-surface hover:text-primary disabled:opacity-40"
                     >
                       +
                     </button>

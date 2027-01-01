@@ -66,7 +66,7 @@ export function AddButton({
               aria-label={cartQtyDecrementLabel(named)}
               disabled={soldOut || count <= 1}
               onClick={() => setCount((value) => Math.max(1, value - 1))}
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-primary transition-colors hover:bg-surface disabled:opacity-40"
+              className="icon-only flex h-10 w-10 items-center justify-center rounded-lg text-primary transition-colors hover:bg-surface disabled:opacity-40"
             >
               <Icon name="remove" className="text-[18px]" />
             </button>
@@ -81,7 +81,7 @@ export function AddButton({
               aria-label={cartQtyIncrementLabel(named)}
               disabled={soldOut || count >= max}
               onClick={() => setCount((value) => Math.min(max, value + 1))}
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-primary transition-colors hover:bg-surface disabled:opacity-40"
+              className="icon-only flex h-10 w-10 items-center justify-center rounded-lg text-primary transition-colors hover:bg-surface disabled:opacity-40"
             >
               <Icon name="add" className="text-[18px]" />
             </button>

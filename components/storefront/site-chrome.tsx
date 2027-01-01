@@ -107,7 +107,7 @@ export function SiteChrome({
             <button
               ref={menuButtonRef}
               type="button"
-              className="group flex items-center gap-2.5 px-1 py-2 text-primary"
+              className="group flex min-h-6 min-w-6 items-center gap-2.5 px-1 py-2 text-primary"
               aria-label={openNavMenuLabel()}
               aria-expanded={open}
               aria-controls="store-navigation"
@@ -127,7 +127,11 @@ export function SiteChrome({
             <Wordmark />
           </Link>
           <div className="flex items-center justify-end gap-4">
-            <Link href="/search" aria-label="Search" className="p-1.5 text-on-surface-variant hover:text-primary">
+            <Link
+              href="/search"
+              aria-label="Search"
+              className="icon-only inline-flex h-9 w-9 items-center justify-center text-on-surface-variant hover:text-primary"
+            >
               <Icon name="search" className="text-[20px]" />
             </Link>
             {session}
@@ -163,7 +167,7 @@ export function SiteChrome({
               ref={closeButtonRef}
               type="button"
               aria-label={closeNavMenuLabel()}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-surface-container text-primary hover:bg-primary hover:text-on-primary"
+              className="store-nav-close icon-only flex h-9 w-9 items-center justify-center rounded-full bg-surface-container text-primary hover:bg-primary hover:text-on-primary"
               onClick={() => setOpen(false)}
             >
               <Icon name="close" className="text-[20px]" />

@@ -4,6 +4,38 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Material Symbols Resource Timing latched a permanent error on success (2026-12-31)
+
+**Fixed**: `stylesheetAlreadyFailed` treated `PerformanceResourceTiming.responseStatus === 0` as failure. The Material Symbols `<link>` has no `crossorigin`, so it is a no-cors cross-origin fetch: Chromium reports status `0` on a successful 200 and on a hidden 4xx. If the mount effect ran after the response but before `link.sheet` was set, `handleError()` latched phase `error`, ignored the later `load`, and icons never showed.
+
+**Fix**: Removed `stylesheetAlreadyFailed` and its mount branch. Pre-mount success still uses `link.sheet` / `media === "all"`. A sheet that already failed before listeners attach falls through to the ~3 s failsafe (`timed-out`, recoverable on a late `load`) or a real `error` event. Test monitor owns the 0-status regression test. Commit `fbb5371` (`fbb537110bc450162b99f9ec5394991af78f34d1`) on `dev/v203-pr4-icon-font`.
+
+**Blast radius**: Icon font loader only. No `tests/` edits in this fix.
+
+## Material Symbols real error cleared by a later load (2026-12-31)
+
+**Fixed**: After soft-fail work, `activate()` early-returned only when `data-icons-ready` was set. A stylesheet `error` set `data-icons-failed`, but a later `load` (retry, flaky network, or a synthetic load) still cleared failed and revealed glyphs.
+
+**Fix**: `MaterialSymbolsLink` uses an explicit phase (`pending` | `activating` | `ready` | `timed-out` | `error`). A real `error` latches `error` / `errorLocked` permanently and ignores later load. Only `timed-out` (the ~3 s failsafe with no load yet) may recover on a late load. The `FONT_LOAD_MS` reveal fallback also refuses to reveal after `error`, and that timer is cleared on error and on unmount. Commit `1a36038` (`1a36038c5b54976fcbbed2f44abf6f50bedf06b2`) on `dev/v203-pr4-icon-font`.
+
+**Blast radius**: Storefront/desk Material Symbols reveal path only. No migrations, RLS, or `tests/` edits (coverage on stacked tests PR #183).
+
+## Material Symbols duplicated React and native load/error handlers (2026-12-31)
+
+**Fixed**: `MaterialSymbolsLink` attached both React `onLoad`/`onError` props and native `addEventListener("load"|"error")` in the mount effect, so load/error could run twice through parallel paths.
+
+**Fix**: Remove the React props. Exactly one load handler and one error handler — native listeners in `useLayoutEffect`, plus activate when `link.sheet` (or `media === "all"`) already succeeded before mount. Pre-mount failure is not inferred from Resource Timing (see the later 0-status bug). No inline `onload=""`. Commit `1a36038` (`1a36038c5b54976fcbbed2f44abf6f50bedf06b2`) on `dev/v203-pr4-icon-font`.
+
+**Blast radius**: `components/storefront/material-symbols-link.tsx` only. No migrations, RLS, or `tests/` edits.
+
+## Material Symbols stylesheet blocked first paint (2026-12-31)
+
+**Fixed**: Root `app/layout.tsx` put a Google Fonts Material Symbols `<link rel="stylesheet">` in `<head>` with no `media` trick, so every page waited on that CSS before first paint. Ligature icon names could also flash under `font-display: swap`.
+
+**Fix**: v2.0.3 item 4 (font half) — `components/storefront/material-symbols-link.tsx` loads the sheet as `media="print"`, swaps to `media="all"` on load via native effect listeners only (no React `onLoad`/`onError`, no inline `onload` string). URL uses `display=block`. Icons stay `visibility: hidden` until `html[data-icons-ready="true"]` (or `@media (scripting: none)` / `<noscript>` stylesheet). Soft fail (~3 s timed-out) sets `html[data-icons-failed="true"]` and keeps glyphs hidden; `.icon-only` controls show `attr(aria-label)` as visible text; a late load recovers from timed-out. A real `error` latches permanently. Material Symbols is not in `next/font/google` here; index migration (item 4b) is a separate held PR.
+
+**Blast radius**: Every page `<head>` / storefront + desk icon glyphs and icon-only control hit targets / fail-state labels. No migrations, RLS, or `tests/` edits.
+
 ## CI Build prerendered `"use cache"` public reads with no Supabase (2026-12-31)
 
 **Fixed**: After item 3 wrapped public readers in `"use cache"`, `next build` filled those entries at prerender. The CI Build job points `NEXT_PUBLIC_SUPABASE_URL` at `http://localhost:54321` with nothing listening, so `/account/addresses` and `/forgot-password` failed with `TypeError: fetch failed` from `getFrame` (`lib/queries/frame.ts`). `/ingredients` and `/story` hit the same class of error in `lib/queries/content.ts`. Wrapping `"use cache"` in `<Suspense>` alone did not help: a `hours`/`days` cache life is still included in the prerender.

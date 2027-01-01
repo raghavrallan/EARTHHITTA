@@ -447,6 +447,14 @@ assertion: Brand favicon/icon/apple-icon match the Earthhitta wordmark palette; 
 ```
 
 ```feature
+id: material-symbols-nonblocking
+status: tested
+code: app/layout.tsx, components/storefront/material-symbols-link.tsx, components/storefront/icon.tsx, app/globals.css
+test: tests/features/material-symbols-nonblocking.test.ts
+assertion: Root layout loads Material Symbols via a single client media=print→all link (display=block; load/error via effect listeners only; no inline onload) with icons hidden until data-icons-ready; an opaque Google Fonts resource-timing responseStatus 0 on mount does not set data-icons-failed, and after stylesheet load data-icons-ready is set with the failed flag absent; ~3s failsafe sets data-icons-failed (late load recovers) while a real error latches failed permanently; data-icons-failed shows icon-only aria-labels via .icon-only::after; noscript fallback; icon-only controls keep accessible names and ≥24px hit areas with decorative Icons aria-hidden.
+```
+
+```feature
 id: public-catalog-cache
 status: tested
 code: lib/cache/public-catalog-tags.ts, lib/cache/public-catalog.ts, lib/cache/defer-public-read.ts, lib/queries/live-stock.ts, lib/queries/catalog.ts, lib/queries/home.ts, lib/queries/frame.ts, lib/queries/content.ts, lib/queries/product-page.ts, lib/supabase/public.ts, scripts/check-use-cache-public-client.mjs, components/storefront/store-frame.tsx, app/api/home/route.ts, app/admin/actions.ts, app/admin/content/actions.ts, app/checkout/actions.ts
