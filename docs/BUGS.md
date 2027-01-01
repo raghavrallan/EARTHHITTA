@@ -16,7 +16,7 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 **Fixed**: After soft-fail work, `activate()` early-returned only when `data-icons-ready` was set. A stylesheet `error` set `data-icons-failed`, but a later `load` (retry, flaky network, or a synthetic load) still cleared failed and revealed glyphs.
 
-**Fix**: `MaterialSymbolsLink` uses an explicit phase (`pending` | `ready` | `timed-out` | `error`). A real `error` latches `error` / `errorLocked` permanently and ignores later load. Only `timed-out` (the ~3 s failsafe with no load yet) may recover on a late load. Commit `1a36038` (`1a36038c5b54976fcbbed2f44abf6f50bedf06b2`) on `dev/v203-pr4-icon-font`.
+**Fix**: `MaterialSymbolsLink` uses an explicit phase (`pending` | `activating` | `ready` | `timed-out` | `error`). A real `error` latches `error` / `errorLocked` permanently and ignores later load. Only `timed-out` (the ~3 s failsafe with no load yet) may recover on a late load. The `FONT_LOAD_MS` reveal fallback also refuses to reveal after `error`, and that timer is cleared on error and on unmount. Commit `1a36038` (`1a36038c5b54976fcbbed2f44abf6f50bedf06b2`) on `dev/v203-pr4-icon-font`.
 
 **Blast radius**: Storefront/desk Material Symbols reveal path only. No migrations, RLS, or `tests/` edits (coverage on stacked tests PR #183).
 
