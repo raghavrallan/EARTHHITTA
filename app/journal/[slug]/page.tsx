@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { EditorialArticle } from "@/components/storefront/editorial-article";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { StoreFrame } from "@/components/storefront/store-frame";
+import { deferPublicCacheToRequest } from "@/lib/cache/defer-public-read";
 import { listPublishedProducts } from "@/lib/queries/catalog";
 import { getPost, listRelatedPosts } from "@/lib/queries/content";
 import { publicPageMetadata } from "@/lib/seo";
@@ -19,6 +20,7 @@ export async function generateMetadata({
 }: {
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
+  await deferPublicCacheToRequest();
   const { slug } = await params;
   const post = await getPost(slug);
   return publicPageMetadata({
@@ -39,6 +41,7 @@ export default function JournalArticlePage({ params }: { params: Promise<{ slug:
 }
 
 async function Article({ params }: { params: Promise<{ slug: string }> }) {
+  await deferPublicCacheToRequest();
   const { slug } = await params;
   const post = await getPost(slug);
   if (!post) {

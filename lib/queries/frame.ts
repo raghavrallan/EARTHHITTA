@@ -1,18 +1,25 @@
+import { cacheLife, cacheTag } from "next/cache";
 import { formatAnnouncement } from "@/lib/announcement";
-import { getProfile } from "@/lib/auth";
+import { CACHE_TAG_CATEGORIES, CACHE_TAG_HOME } from "@/lib/cache/public-catalog-tags";
 import { wisdomLinks } from "@/lib/navigation";
-import { getCartCount } from "@/lib/queries/commerce";
 import { createPublicClient } from "@/lib/supabase/public";
 import type { HomeContent } from "@/lib/types";
 
+/**
+ * Public storefront chrome only (announcement + footer). Profile and cart count
+ * stream via Suspense islands in StoreFrame so they do not block the shell.
+ * Anon client only — safe under `"use cache"`.
+ */
 export async function getFrame(): Promise<{
   announcement: string;
   footer: HomeContent["footer"];
-  account: { name: string; email: string; desk: boolean } | null;
-  cartCount: number;
 }> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(CACHE_TAG_HOME, CACHE_TAG_CATEGORIES);
+
   const supabase = createPublicClient();
-  const [settingsResult, collectionsResult, profile, cartCount] = await Promise.all([
+  const [settingsResult, collectionsResult] = await Promise.all([
     supabase
       .from("store_settings")
       .select(
@@ -21,8 +28,6 @@ export async function getFrame(): Promise<{
       .eq("id", 1)
       .single(),
     supabase.from("collections").select("name, slug").order("sort_order"),
-    getProfile(),
-    getCartCount(),
   ]);
 
   if (settingsResult.error || !settingsResult.data) {
@@ -35,10 +40,6 @@ export async function getFrame(): Promise<{
   const settings = settingsResult.data;
   return {
     announcement: formatAnnouncement(settings.announcement, settings.minimum_order_cents),
-    account: profile
-      ? { name: profile.full_name || "Your account", email: profile.email, desk: profile.role === "admin" }
-      : null,
-    cartCount,
     footer: {
       blurb: settings.footer_blurb,
       originLabel: settings.footer_origin_label,

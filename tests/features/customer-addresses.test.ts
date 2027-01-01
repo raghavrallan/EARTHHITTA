@@ -229,8 +229,9 @@ before(async () => {
   await disableStubs();
 });
 
-afterEach(() => {
+afterEach(async () => {
   delete featureGlob().__featureTest;
+  await disableStubs();
 });
 
 // --- 1. Migration contract ---------------------------------------------------
@@ -298,12 +299,18 @@ test("/account/addresses requires a session and the account nav links to it", ()
   assert.match(profile, /Saved addresses/);
 });
 
-test("addresses page requires a profile, lists owner rows, and wires create/edit/delete/set-default", () => {
+test("addresses page is session-gated, lists owner rows via session RLS, and wires create/edit/delete/set-default", () => {
   const page = readRepo("app/account/addresses/page.tsx");
+  const layout = readRepo("app/account/layout.tsx");
   const actions = readRepo("app/account/addresses/actions.ts");
 
-  assert.match(page, /requireProfile\(["']\/account\/addresses["']\)/);
-  assert.match(page, /listCustomerAddresses\(profile\.id\)/);
+  // Layout (proxy + getOwnProfileFromSession) guards /account/*; page must not re-call requireProfile/getUser.
+  assert.match(layout, /getOwnProfileFromSession/);
+  assert.match(layout, /redirect\(loginPath\(["']\/account["']\)\)/);
+  assert.equal(/requireProfile\s*\(\s*["'`]/m.test(page), false);
+  assert.equal(/await\s+requireProfile\s*\(/.test(page), false);
+  assert.equal(/supabase\.auth\.getUser|\.auth\.getUser\s*\(/.test(page), false);
+  assert.match(page, /listCustomerAddressesFromSession\s*\(/);
   assert.match(page, /No saved addresses yet/);
   assert.match(page, /form action=\{setDefaultCustomerAddress\}/);
   assert.match(page, /form action=\{deleteCustomerAddress\}/);

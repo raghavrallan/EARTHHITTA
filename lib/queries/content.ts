@@ -1,6 +1,12 @@
+import { cacheLife, cacheTag } from "next/cache";
+import { CACHE_TAG_HOME, CACHE_TAG_JOURNAL } from "@/lib/cache/public-catalog-tags";
 import { createPublicClient } from "@/lib/supabase/public";
 
 export async function getEditorial(slug: string) {
+  "use cache";
+  cacheLife("days");
+  cacheTag(CACHE_TAG_HOME);
+
   const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("editorial_pages")
@@ -14,6 +20,10 @@ export async function getEditorial(slug: string) {
 }
 
 export async function listPosts() {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(CACHE_TAG_JOURNAL);
+
   const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("journal_posts")
@@ -27,6 +37,10 @@ export async function listPosts() {
 }
 
 export async function getPost(slug: string) {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(CACHE_TAG_JOURNAL);
+
   const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("journal_posts")
@@ -41,6 +55,10 @@ export async function getPost(slug: string) {
 }
 
 export async function listRelatedPosts(excludeSlug: string, limit = 3) {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(CACHE_TAG_JOURNAL);
+
   const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("journal_posts")
@@ -53,4 +71,24 @@ export async function listRelatedPosts(excludeSlug: string, limit = 3) {
     throw new Error(error.message);
   }
   return data ?? [];
+}
+
+export async function listBotanicals() {
+  "use cache";
+  cacheLife("days");
+  cacheTag(CACHE_TAG_HOME);
+
+  const supabase = createPublicClient();
+  const { data, error } = await supabase.from("botanicals").select("*").order("sort_order");
+  if (error) {
+    throw new Error(error.message);
+  }
+  return (data ?? []).map((item) => ({
+    id: item.id as string,
+    origin: item.origin as string,
+    name: item.name as string,
+    latin: item.latin as string,
+    body: item.body as string,
+    icon: item.icon as string,
+  }));
 }

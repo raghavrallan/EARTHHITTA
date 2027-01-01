@@ -7,9 +7,8 @@ import { Photo } from "@/components/storefront/photo";
 import { IMAGE_SIZES } from "@/lib/cwv-config";
 import { RouteLoading } from "@/components/storefront/route-loading";
 import { quietButton } from "@/components/ui/forms";
-import { requireProfile } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
-import { listWishlistItems } from "@/lib/queries/account";
+import { listWishlistItemsFromSession } from "@/lib/queries/account";
 import { privatePageMetadata } from "@/lib/seo";
 import { productCardLinkLabel, wishlistRemoveLabel } from "@/lib/storefront-a11y";
 
@@ -31,10 +30,10 @@ export default function WishlistPage({
   );
 }
 
+/** Layout already verified the session (proxy + session RLS profile) — avoid a second auth.getUser() in this segment. */
 async function Wishlist({ searchParams }: { searchParams: Promise<{ notice?: string }> }) {
-  const profile = await requireProfile("/account/wishlist");
   const { notice } = await searchParams;
-  const items = await listWishlistItems(profile.id);
+  const items = await listWishlistItemsFromSession();
 
   return (
     <div className="flex flex-col gap-8">

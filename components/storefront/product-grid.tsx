@@ -126,7 +126,7 @@ export function ProductGrid({ dispensary }: ProductGridProps) {
                     aria-label={addToBagLabel(product.name)}
                     disabled={pending || soldOut}
                     onClick={() => add(product.id)}
-                    className="absolute right-3 bottom-3 flex h-10 w-10 items-center justify-center rounded-full bg-surface/90 text-primary shadow-md transition-colors hover:bg-primary hover:text-on-primary disabled:opacity-60"
+                    className="icon-only absolute right-3 bottom-3 flex h-10 w-10 items-center justify-center rounded-full bg-surface/90 text-primary shadow-md transition-colors hover:bg-primary hover:text-on-primary disabled:opacity-60"
                   >
                     <Icon name={added ? "check" : "add"} className="text-[20px]" />
                   </button>

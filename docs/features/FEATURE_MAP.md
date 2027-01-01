@@ -81,9 +81,17 @@ assertion: place_order rejects a phone with fewer than 10 digits, stores a valid
 ```feature
 id: auth-account
 status: tested
-code: app/login/page.tsx, app/register/page.tsx, app/forgot-password/page.tsx, app/reset-password/page.tsx, app/auth/actions.ts, app/auth/callback/route.ts, app/account/page.tsx, app/account/profile/page.tsx, app/account/orders/page.tsx, app/account/orders/[id]/page.tsx, app/account/actions.ts, components/account/order-card.tsx, lib/auth.ts, lib/queries/account.ts, lib/account.ts, lib/navigation.ts, lib/validation.ts, proxy.ts
+code: app/login/page.tsx, app/register/page.tsx, app/forgot-password/page.tsx, app/reset-password/page.tsx, app/auth/actions.ts, app/auth/callback/route.ts, app/account/layout.tsx, app/account/page.tsx, app/account/profile/page.tsx, app/account/orders/page.tsx, app/account/orders/[id]/page.tsx, app/account/actions.ts, components/account/order-card.tsx, components/storefront/session-chrome.tsx, components/storefront/store-frame.tsx, lib/auth.ts, lib/queries/account.ts, lib/queries/commerce.ts, lib/account.ts, lib/navigation.ts, lib/validation.ts, proxy.ts
 test: tests/features/auth-account.test.ts
-assertion: Sign-in stays on an in-app next path, account checkout cart and the desk require a session, only an admin enters the desk including /admin/reviews and /admin/orders/export, cancelled orders are left out of the amount spent, orderStatusLabel maps expired/placed/fulfilled/cancelled, paymentLabel Failed pairs as status · payment on cards, and shipmentBlocksCancel plus canCancelAccountOrder match cancel_order (unpaid placed with null/queued/failed null-awb shows Cancel; paid, non-placed, awb, or booked/shipped hides it).
+assertion: Sign-in stays on an in-app next path, account checkout cart and the desk require a session, only an admin enters the desk including /admin/reviews and /admin/orders/export, account own-data reads (orders, returns on /account/orders/[id], profile) stay filtered to the caller's id even when the viewer is an admin, cancelled orders are left out of the amount spent, orderStatusLabel maps expired/placed/fulfilled/cancelled, paymentLabel Failed pairs as status · payment on cards, and shipmentBlocksCancel plus canCancelAccountOrder match cancel_order (unpaid placed with null/queued/failed null-awb shows Cancel; paid, non-placed, awb, or booked/shipped hides it).
+```
+
+```feature
+id: auth-request-dedupe
+status: tested
+code: lib/auth.ts, lib/queries/account.ts, lib/queries/commerce.ts, proxy.ts, app/account/layout.tsx, app/account/profile/page.tsx, app/account/orders/page.tsx, app/account/orders/[id]/page.tsx, app/products/[slug]/page.tsx, components/storefront/session-chrome.tsx
+test: tests/features/auth-request-dedupe.test.ts
+assertion: Per-request getAuthUser/getProfile/getCartCount share one auth.getUser via React cache(); proxy keeps getUser (not getClaims), never forwards user id/email/token headers, still gates /account /cart /checkout /admin and skips public api/static; account *FromSession helpers (and loadCanReviewFromSession) filter by the cookie-session user id so an admin /account cannot see other users' profile/orders/reviews/returns, foreign order ids 404, and missing session makes no query.
 ```
 
 ```feature
@@ -92,6 +100,14 @@ status: tested
 code: lib/auth-redirect.ts, app/auth/actions.ts, app/auth/callback/route.ts
 test: tests/features/auth-confirmation-redirect.test.ts
 assertion: Signup confirmation and password-reset emails use authCallbackUrl so production links stay on NEXT_PUBLIC_SITE_URL or the production site origin, never a request Host *.vercel.app URL; callback defaults next to /account, sanitizes via safeNext, and missing or failed code redirects to /login?error=link on the canonical origin.
+```
+
+```feature
+id: auth-password-reset-pages
+status: tested
+code: app/forgot-password/page.tsx, app/reset-password/page.tsx, app/login/page.tsx, app/auth/actions.ts, app/auth/callback/route.ts, components/auth/forms.tsx, components/auth/auth-flash.tsx, components/auth/auth-panel.tsx, lib/auth.ts, lib/auth-access.ts, lib/auth-callback-errors.ts, lib/auth-recovery-session.ts, lib/validation.ts, lib/navigation.ts, lib/security-headers.ts, lib/types.ts
+test: tests/features/auth-password-reset-pages.test.ts
+assertion: Forgot-password returns one success shape for existing and unknown emails; expired /reset-password never reads email from the URL; page and updatePassword require a recovery-only AMR session decoded from the same cookie access token Auth validated (amr method recovery within 15 minutes) so password, otp, stale recovery, missing session, and a user whose accessToken is null are all rejected and never call updateUser; a recovery token whose sub does not match the user is also rejected; on success signs out to /login?reset=1 with AuthFlash reset copy; resetPasswordSchema matches signup password rules plus confirm; callback exchanges PKCE code only and maps provider error/error_description to error=link|denied without echoing raw text; sanitizeNextPath keeps same-origin relative next only; customer copy has no mail-catcher/Supabase jargon; commerce.mjs asserts updateUser without a session cannot change the password.
 ```
 
 ```feature
@@ -139,7 +155,7 @@ id: customer-addresses
 status: tested
 code: supabase/migrations/20261224170000_customer_addresses.sql, app/account/addresses/page.tsx, app/account/addresses/actions.ts, components/account/account-nav.tsx, lib/validation.ts, lib/queries/account.ts
 test: tests/features/customer-addresses.test.ts
-assertion: Owner create/edit/delete/set-default on /account/addresses against customer_addresses with phone ≥10 digits and a single default per user; another signed-in user sees zero rows under owner-only RLS; set_default_customer_address requires auth.uid ownership.
+assertion: Owner create/edit/delete/set-default on /account/addresses against customer_addresses with phone ≥10 digits and a single default per user; another signed-in user (including an admin on /account/addresses) sees zero rows because the list is filtered to the caller's id plus owner-only RLS; set_default_customer_address requires auth.uid ownership.
 ```
 
 ```feature
@@ -155,7 +171,7 @@ id: wishlist
 status: tested
 code: supabase/migrations/20261224180000_wishlist_items.sql, app/account/wishlist/page.tsx, app/account/wishlist/actions.ts, components/storefront/wishlist-button.tsx, components/storefront/product-detail.tsx, app/shop/page.tsx, components/account/account-nav.tsx, lib/queries/account.ts, lib/validation.ts
 test: tests/features/wishlist.test.ts
-assertion: Owner can save and remove published products on /account/wishlist with heart toggles on PDP and shop cards; owner-only RLS; unpublished products excluded on read; wishlist never reserves stock.
+assertion: Owner can save and remove published products on /account/wishlist with heart toggles on PDP and shop cards; wishlist reads filter to the caller's id plus owner-only RLS; unpublished products excluded on read; wishlist never reserves stock.
 ```
 
 ```feature
@@ -163,7 +179,7 @@ id: return-requests
 status: tested
 code: supabase/migrations/20261224190000_return_requests.sql, lib/returns.ts, lib/validation.ts, lib/account.ts, lib/queries/account.ts, app/account/orders/actions.ts, app/account/orders/[id]/page.tsx, components/account/return-request-panel.tsx, app/admin/returns/page.tsx, app/admin/returns/actions.ts, app/admin/desk-chrome.tsx
 test: tests/features/return-requests.test.ts
-assertion: Owner can submit one open return request when is_order_return_eligible is true (paid + delivered within 7 days of shipments.updated_at, no open/approved/completed sibling on that order); intake reads get_own_order_return_window; admin approve/reject/complete on /admin/returns; complete calls mark_order_returned once; stock restore only via that RPC.
+assertion: Owner can submit one open return request when is_order_return_eligible is true (paid + delivered within 7 days of shipments.updated_at, no open/approved/completed sibling on that order); /account/orders/[id] lists return_requests filtered to the caller's id (admin account is own rows only; desk queue stays on /admin/returns); intake reads get_own_order_return_window; admin approve/reject/complete on /admin/returns; complete calls mark_order_returned once; stock restore only via that RPC.
 ```
 
 ```feature
@@ -187,7 +203,7 @@ id: reviews
 status: tested
 code: components/storefront/review-form.tsx, components/storefront/product-detail.tsx, app/products/[slug]/page.tsx, app/checkout/actions.ts, app/admin/reviews/page.tsx, app/admin/actions.ts, app/admin/desk.ts, lib/validation.ts, lib/catalog.ts, lib/reviews.ts, supabase/migrations/20261224200000_verified_buyer_reviews.sql
 test: tests/features/reviews.test.ts
-assertion: A review needs a rating from 1 to 5 and at least 20 characters, it opens only after a paid non-cancelled order for that formulation and only once, isVerifiedBuyerOrder and pickReviewOrderContext prefer paid non-cancelled orders for desk context, shortOrderId and status formatters handle blank and long ids, mapListReviewRow exposes verifiedBuyer for the PDP badge, desk delete requires a review id with confirm copy that names the product and reviewer, and the storefront average drops when a moderated rating row is removed.
+assertion: A review needs a rating from 1 to 5 and at least 20 characters, it opens only after the signed-in person's own paid non-cancelled order for that formulation and only once (admin PDP eligibility uses that admin's orders and review, not every customer's), isVerifiedBuyerOrder and pickReviewOrderContext prefer paid non-cancelled orders for desk context, shortOrderId and status formatters handle blank and long ids, mapListReviewRow exposes verifiedBuyer for the PDP badge, desk delete requires a review id with confirm copy that names the product and reviewer, and the storefront average drops when a moderated rating row is removed.
 ```
 
 ```feature
@@ -435,7 +451,23 @@ id: cwv-caching-favicon
 status: tested
 code: lib/cwv-config.ts, next.config.ts, components/storefront/photo.tsx, components/storefront/hero.tsx, app/favicon.ico, app/icon.svg, app/apple-icon.png
 test: tests/features/cwv-caching-favicon.test.ts
-assertion: Brand favicon/icon/apple-icon match the Earthhitta wordmark palette; IMAGE_SIZES and preload wire into Photo; next/image formats and minimumCacheTTL come from cwv-config; routeCachePolicy keeps cart checkout account admin and api dynamic.
+assertion: Brand favicon/icon/apple-icon match the Earthhitta wordmark palette; IMAGE_SIZES and preload wire into Photo; next/image formats and minimumCacheTTL come from cwv-config; routeCachePolicy keeps cart checkout account admin and api dynamic, with /api/home as an exact cacheable carve-out.
+```
+
+```feature
+id: material-symbols-nonblocking
+status: tested
+code: app/layout.tsx, components/storefront/material-symbols-link.tsx, components/storefront/icon.tsx, app/globals.css
+test: tests/features/material-symbols-nonblocking.test.ts
+assertion: Root layout loads Material Symbols via a single client media=print→all link (display=block; load/error via effect listeners only; no inline onload) with icons hidden until data-icons-ready; an opaque Google Fonts resource-timing responseStatus 0 on mount does not set data-icons-failed, and after stylesheet load data-icons-ready is set with the failed flag absent; ~3s failsafe sets data-icons-failed (late load recovers) while a real error latches failed permanently; data-icons-failed shows icon-only aria-labels via .icon-only::after; noscript fallback; icon-only controls keep accessible names and ≥24px hit areas with decorative Icons aria-hidden.
+```
+
+```feature
+id: public-catalog-cache
+status: tested
+code: lib/cache/public-catalog-tags.ts, lib/cache/public-catalog.ts, lib/cache/defer-public-read.ts, lib/queries/live-stock.ts, lib/queries/catalog.ts, lib/queries/home.ts, lib/queries/frame.ts, lib/queries/content.ts, lib/queries/product-page.ts, lib/supabase/public.ts, scripts/check-use-cache-public-client.mjs, components/storefront/store-frame.tsx, app/api/home/route.ts, app/admin/actions.ts, app/admin/content/actions.ts, app/checkout/actions.ts
+test: tests/features/public-catalog-cache.test.ts
+assertion: Public catalog/home/journal/SEO reads use "use cache" with createPublicClient only; stock stays live via live-stock overlay; prerender defers those reads with connection() under Suspense so the shell builds without a DB; admin mutations updateTag affected tags; lint guard rejects cookie createClient inside use cache files; commerce.mjs proves admin JWT can see seed drafts while anon published-filter reads cannot.
 ```
 
 ```feature
@@ -667,6 +699,22 @@ status: tested
 code: scripts/vercel-ignore.sh, vercel.json
 test: tests/features/vercel-ignore-script.test.ts
 assertion: vercel.json git.deploymentEnabled allows only main, shop-on-supabase, and release/* (default deny); ignoreCommand still skips non-allowlisted preview branches and docs/markdown/tests-only ranges since VERCEL_GIT_PREVIOUS_SHA; app or mixed ranges, missing ref or previous SHA, and production always build.
+```
+
+```feature
+id: vercel-region
+status: tested
+code: vercel.json
+test: tests/features/vercel-region.test.ts
+assertion: vercel.json regions deep-equals ["bom1"] so serverless functions run in Mumbai next to hosted Supabase ap-south-1.
+```
+
+```feature
+id: fk-covering-indexes
+status: tested
+code: supabase/migrations/20270101120000_fk_covering_indexes.sql
+test: tests/features/fk-covering-indexes.test.ts
+assertion: Migration file is only create index if not exists on customer_notes.author_id, order_refund_notes.created_by, and wishlist_items.product_id with no drop index, policy, function, grant, or DML; commerce.mjs asserts each FK has a leading-column index via pg_index.indkey[0]/pg_attribute, a user_id-led unique index does not count as covering product_id, the unindexed-FK query for those three returns 0 rows, and re-applying the SQL is a no-op that leaves policies and functions unchanged.
 ```
 
 ```feature

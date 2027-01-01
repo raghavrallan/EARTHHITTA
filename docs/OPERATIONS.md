@@ -2,7 +2,7 @@
 
 Inventory, payment, and delivery stay in this app. There is no second worker process. Postgres holds the queue. The Next.js server does the HTTP calls to Razorpay and Shiprocket.
 
-**CI**: `.github/workflows/ci.yml` runs on pull requests into any base branch, and on pushes to `main`, `shop-on-supabase`, and `release/**`. See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) and [TESTING_STRATEGY.md](TESTING_STRATEGY.md).
+**CI**: `.github/workflows/ci.yml` runs on pull requests into any base branch, and on pushes to `main`, `shop-on-supabase`, and `release/**`. The `test-db` and `migrations` jobs share `.github/scripts/supabase-start-ci.sh`: log holders of `:5432x` ports before `supabase start`, exclude Mailpit (`-x mailpit`; neither job reads 54324), and on a port/bind start failure run `supabase stop --no-backup`, remove leftover `supabase_` containers, wait, and retry start once (other start failures fail immediately). See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) and [TESTING_STRATEGY.md](TESTING_STRATEGY.md).
 
 ### Release branching and tagging
 
@@ -12,10 +12,12 @@ Ops and deploy follow the same release cut as [DEPLOYMENT_GUIDE.md](DEPLOYMENT_G
 - Phase 3 major work integrates on **`release/v2.0.0`** and ships as **`v2.0.0`**.
 - **`v2.0.1`** patch on **`release/v2.0.1`**: auth confirmation redirect (#160), branded Auth email templates (#162), signup toast + `/login?registered=1` (#164). No migrations.
 - **`v2.0.2`** patch on **`release/v2.0.2`** (**`2.0.2` released**): production-only 308 from Host `*.vercel.app` → `https://www.earthhitta.com` (#167; same path + query; excludes `/api` and `/_next`); signup `/login?registered=1` existing-account copy (#168) + feature tests (#169); signup no-enumeration (#170) + feature tests (#172). No migrations.
-- Semver: **`v1.x.y`** for Phase 2 completion / minor & patch fixes; **`v2.0.0`** for the Phase 3 major release; **`v2.0.1`** / **`v2.0.2`** for the Auth and vercel.app-host patches above. Every production release to `main` gets a `release/vX.Y.Z` branch and an annotated `vX.Y.Z` tag.
+- **`v2.0.3`** speed + reset-pages release on **`release/v2.0.3`** (**shipped into branch** tip `bf69816` for items 1–5 code): `bom1` (#174), ops cron firewall bypass (1b), auth dedupe (#176/#177), public catalog cache (#179/#180), Material Symbols font (#182–#184), reset pages (#185/#186), CI supabase-start retry (#178/#181). Item **4b** FK indexes merged in [#189](https://github.com/raghavrallan/EARTHHITTA/pull/189) (`02a78dcb`) with tests in [#190](https://github.com/raghavrallan/EARTHHITTA/pull/190) (`20270101120000_fk_covering_indexes.sql`); hosted apply devops at release under owner **migration ok**.
+- Semver: **`v1.x.y`** for Phase 2 completion / minor & patch fixes; **`v2.0.0`** for the Phase 3 major release; **`v2.0.1`** / **`v2.0.2`** for the Auth and vercel.app-host patches above; **`v2.0.3`** for speed + reset pages. Every production release to `main` gets a `release/vX.Y.Z` branch and an annotated `vX.Y.Z` tag.
 - **Hosted Supabase migrations must be applied and verified before merging to `main`.**
 - For **`v2.0.1`**, hosted Auth Site URL must be `https://www.earthhitta.com` with redirect URLs `https://www.earthhitta.com/auth/callback` and `https://earthhitta.com/auth/callback`. Apply `supabase/templates` confirmation/recovery HTML to hosted Auth so branded email shows in production.
 - For **`v2.0.2`**, production builds bake `next.config.ts` `redirects()` from `lib/vercel-host-redirect.ts` only when `VERCEL_ENV === "production"`: Host `.*\\.vercel\\.app` → `https://www.earthhitta.com/:path` (308). `/api` and `/_next` are excluded so pg_net cron/webhooks are not redirected. Preview `VERCEL_ENV` omits the rule. Apex → www remains a Vercel domain redirect (unchanged).
+- For **`v2.0.3`**, `vercel.json` sets `"regions": ["bom1"]` so serverless functions run in Mumbai next to Supabase `ap-south-1`. Hobby allows one region. Rollback: remove/revert `regions` and redeploy. Schedules stay on Supabase pg_cron → HTTPS `/api/ops/jobs` and `/api/ops/email` (region-agnostic); Razorpay webhook stays HTTPS `/api/razorpay/webhook`. Prod firewall rule **`ops cron bypass`** lets those cron calls through bot protection when the path starts with `/api/ops/` **and** an `authorization` header is present (rule holds **no** secret; handlers still Bearer-check with `timingSafeEqual`).
 
 `20261207233000_operations.sql`, `20261208013000_place_order_phone.sql`, and `20261208040000_catalog_inr.sql` are applied on the hosted database. Checkout calls `place_order`, which stores the delivery phone and leaves `payment_status` at `unpaid`. `store_settings.currency` is `INR`. Prices, shipping, and order totals are the stored paise shown as rupees. Checkout opens Razorpay only when both `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are set. Until then the page says no card is charged. `book_shipment` refuses unless the currency is `INR`, `payment_status` is `paid`, the phone has at least 10 digits, and the Shiprocket settings below are set.
 
@@ -131,6 +133,14 @@ Root `app/layout.tsx` renders `<Analytics />` from `@vercel/analytics/next` and 
 ## Core Web Vitals & brand icons (Hobby)
 
 Phase 3 **3G.4** keeps the storefront on Vercel Hobby without extra always-on services. `lib/cwv-config.ts` exports `IMAGE_SIZES`, `IMAGE_FORMATS` / `IMAGE_MINIMUM_CACHE_TTL_SECONDS`, brand icon paths/colors, and `routeCachePolicy` / `PERSONALIZED_ROUTE_PREFIXES` so cart, checkout, account, admin, and API routes stay dynamic while public catalog/home/editorial may use `cacheComponents`. Optimized images use AVIF+WebP with a 31-day minimum cache TTL. Browser tab / home-screen icons are the Earthhitta botanical mark (`/favicon.ico`, `/icon.svg`, `/apple-icon.png`)—not the default Next.js “N”.
+
+## Vercel function region (`bom1`)
+
+`vercel.json` pins `"regions": ["bom1"]` (Mumbai) so Next.js serverless functions run next to hosted Supabase **ap-south-1**. Before this pin, functions ran in **iad1** (US East); each Supabase REST/Auth call paid ~0.8 s of cross-region RTT, and pages that issue 3–6 sequential calls saw multi-second function medians. Hobby allows **one** region — this project uses that slot for `bom1`.
+
+**Rollback:** remove or revert `regions` in `vercel.json` and redeploy (no env or migration changes). **Crons/webhooks:** no Vercel `crons` in `vercel.json`; pg_cron + pg_net call `/api/ops/jobs` and `/api/ops/email` over HTTPS (region-agnostic); Razorpay uses `/api/razorpay/webhook` over HTTPS.
+
+See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#function-region-bom1) and [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md#ops-cron-firewall-bypass-ops-cron-bypass).
 
 ## Vercel deployments (Hobby quota)
 

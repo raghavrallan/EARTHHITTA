@@ -18,6 +18,7 @@ type LoginSearchParams = Promise<{
   next?: string | string[];
   error?: string | string[];
   registered?: string | string[];
+  reset?: string | string[];
 }>;
 
 function firstQueryValue(value: string | string[] | undefined): string | undefined {
@@ -39,8 +40,19 @@ async function Login({ searchParams }: { searchParams: LoginSearchParams }) {
   const params = await searchParams;
   const nextPath = safeNext(firstQueryValue(params.next));
   const registered = firstQueryValue(params.registered) === "1";
-  const linkError = firstQueryValue(params.error) === "link";
-  const flashKind: AuthFlashKind | null = registered ? "registered" : linkError ? "link-error" : null;
+  const resetDone = firstQueryValue(params.reset) === "1";
+  const errorToken = firstQueryValue(params.error);
+  const linkError = errorToken === "link";
+  const denied = errorToken === "denied";
+  const flashKind: AuthFlashKind | null = registered
+    ? "registered"
+    : resetDone
+      ? "reset"
+      : linkError
+        ? "link-error"
+        : denied
+          ? "denied"
+          : null;
   const profile = await getProfile();
   if (profile) {
     redirect(nextPath);
@@ -60,10 +72,22 @@ async function Login({ searchParams }: { searchParams: LoginSearchParams }) {
             .
           </Notice>
         ) : null}
+        {resetDone ? (
+          <Notice tone="ok">Your password was changed. Sign in with your new password.</Notice>
+        ) : null}
         {linkError ? (
           <Notice tone="error">
             That confirmation or reset link has expired or is invalid. Request a new link, or sign in if your
             account is already confirmed.
+          </Notice>
+        ) : null}
+        {denied ? (
+          <Notice tone="error">
+            Access was denied or cancelled. Try again, or{" "}
+            <Link href="/forgot-password" className="text-primary underline-offset-4 hover:underline">
+              request a new reset link
+            </Link>
+            .
           </Notice>
         ) : null}
         <LoginForm nextPath={nextPath} />

@@ -194,6 +194,8 @@ export interface CartLine {
 export interface SubscribeState {
   status: "idle" | "success" | "error";
   message: string;
+  /** Optional form field to focus after a validation error. */
+  field?: string;
 }
 
 export interface CheckoutPayment {
