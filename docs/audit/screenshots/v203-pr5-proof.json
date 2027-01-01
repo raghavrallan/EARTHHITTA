@@ -1,0 +1,13 @@
+{
+  "ok": true,
+  "screenshots": [
+    "v203-pr5-login.png",
+    "v203-pr5-forgot-password.png",
+    "v203-pr5-reset-expired.png",
+    "v203-pr5-reset-valid-session.png",
+    "v203-pr5-reset-validation-error.png",
+    "v203-pr5-login-reset-flash.png"
+  ],
+  "antiEnumerationSameCopy": true,
+  "customerCopyOk": true
+}
