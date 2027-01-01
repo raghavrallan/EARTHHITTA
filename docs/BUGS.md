@@ -4,6 +4,14 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Forgot / reset pages lagged sign-in shell and recovery UX (2027-01-01)
+
+**Fixed**: Forgot/reset used the same frame/panel primitives but carried vendor/dev copy (“Supabase sends…”, “mail catcher”), `ResetForm` had no confirm field or back-to-sign-in link, `/reset-password` did not detect a missing recovery session on load, `updatePassword` redirected to `/account` on success, and `/auth/callback` ignored provider `error` / `error_description`.
+
+**Fix**: v2.0.3 item 5 — customer-facing reset copy; confirm-password via `resetPasswordSchema` (signup min rules + match); AuthFlash `reset` / `denied`; expired session notice with send-a-new-link (no email from URL); `updatePassword` rejects without a session and on success signs out then `/login?reset=1`; callback maps provider errors through an allowlist to fixed `/login?error=` tokens only (never raw text, never email/token in URL or logs). Safe redirects stay on `safeNext` / `sanitizeNextPath`. Screenshots under `docs/audit/screenshots/v203-pr5-*`.
+
+**Blast radius**: Auth forgot/reset/login flash paths and `/auth/callback` only. No migrations, RLS, or `tests/` edits (test monitor).
+
 ## Material Symbols Resource Timing latched a permanent error on success (2026-12-31)
 
 **Fixed**: `stylesheetAlreadyFailed` treated `PerformanceResourceTiming.responseStatus === 0` as failure. The Material Symbols `<link>` has no `crossorigin`, so it is a no-cors cross-origin fetch: Chromium reports status `0` on a successful 200 and on a hidden 4xx. If the mount effect ran after the response but before `link.sheet` was set, `handleError()` latched phase `error`, ignored the later `load`, and icons never showed.

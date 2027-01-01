@@ -103,6 +103,14 @@ assertion: Signup confirmation and password-reset emails use authCallbackUrl so 
 ```
 
 ```feature
+id: auth-password-reset-pages
+status: built
+code: app/forgot-password/page.tsx, app/reset-password/page.tsx, app/login/page.tsx, app/auth/actions.ts, app/auth/callback/route.ts, components/auth/forms.tsx, components/auth/auth-flash.tsx, components/auth/auth-panel.tsx, lib/auth-callback-errors.ts, lib/validation.ts, lib/navigation.ts, lib/security-headers.ts
+test:
+assertion: Forgot/reset match the login AuthPanel shell; customer reset copy; ResetForm confirm matches signup password rules with back-to-sign-in and a11y; updatePassword rejects without a recovery session and on success goes to /login?reset=1; expired reset shows send-a-new-link without reading email from the URL; callback maps provider errors to fixed login error tokens; forgot-password does not enumerate accounts; redirects stay on safeNext.
+```
+
+```feature
 id: auth-email-templates
 status: tested
 code: supabase/templates/confirmation.html, supabase/templates/recovery.html, supabase/config.jsonc
