@@ -1,8 +1,10 @@
 // feature: material-symbols-nonblocking
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "node:test";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -392,4 +394,348 @@ test("shop pagination prev/next have accessible names", () => {
   const shop = readRepo("app/shop/page.tsx");
   assert.match(shop, /aria-label=\{paginationPreviousLabel/);
   assert.match(shop, /aria-label=\{paginationNextLabel/);
+});
+
+// --- Mount with opaque Resource Timing status 0; load reveals icons ---------
+
+const MATERIAL_SYMBOLS_HREF =
+  "https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0..1,0&display=block";
+
+type MiniListener = (event: { type: string; target?: unknown }) => void;
+
+class MiniEventTarget {
+  _listeners = new Map<string, MiniListener[]>();
+  addEventListener(type: string, fn: MiniListener): void {
+    const list = this._listeners.get(type) ?? [];
+    list.push(fn);
+    this._listeners.set(type, list);
+  }
+  removeEventListener(type: string, fn: MiniListener): void {
+    const list = this._listeners.get(type) ?? [];
+    this._listeners.set(
+      type,
+      list.filter((entry) => entry !== fn),
+    );
+  }
+  dispatchEvent(event: { type: string; target?: unknown }): boolean {
+    event.target = this;
+    for (const fn of this._listeners.get(event.type) ?? []) {
+      fn.call(this, event);
+    }
+    return true;
+  }
+}
+
+class MiniNode extends MiniEventTarget {
+  nodeType: number;
+  nodeName: string;
+  childNodes: MiniNode[] = [];
+  parentNode: MiniNode | null = null;
+  ownerDocument: MiniDocument | null = null;
+  nodeValue: string | null = null;
+  constructor(nodeType: number, nodeName: string) {
+    super();
+    this.nodeType = nodeType;
+    this.nodeName = nodeName;
+  }
+  appendChild(child: MiniNode): MiniNode {
+    child.parentNode = this;
+    this.childNodes.push(child);
+    return child;
+  }
+  removeChild(child: MiniNode): MiniNode {
+    this.childNodes = this.childNodes.filter((node) => node !== child);
+    child.parentNode = null;
+    return child;
+  }
+  insertBefore(child: MiniNode, ref: MiniNode | null): MiniNode {
+    if (!ref) return this.appendChild(child);
+    const index = this.childNodes.indexOf(ref);
+    child.parentNode = this;
+    this.childNodes.splice(index, 0, child);
+    return child;
+  }
+  get firstChild(): MiniNode | null {
+    return this.childNodes[0] ?? null;
+  }
+  get lastChild(): MiniNode | null {
+    return this.childNodes[this.childNodes.length - 1] ?? null;
+  }
+  get nextSibling(): MiniNode | null {
+    if (!this.parentNode) return null;
+    const index = this.parentNode.childNodes.indexOf(this);
+    return this.parentNode.childNodes[index + 1] ?? null;
+  }
+  get textContent(): string {
+    return this.childNodes
+      .map((child) => child.textContent ?? child.nodeValue ?? "")
+      .join("");
+  }
+  set textContent(value: string) {
+    this.childNodes = [];
+    if (value && this.ownerDocument) {
+      this.appendChild(this.ownerDocument.createTextNode(String(value)));
+    }
+  }
+}
+
+class MiniElement extends MiniNode {
+  tagName: string;
+  localName: string;
+  attributes = new Map<string, string>();
+  style: Record<string, string> = {};
+  namespaceURI = "http://www.w3.org/1999/xhtml";
+  media = "";
+  href = "";
+  rel = "";
+  sheet: object | null = null;
+  constructor(tag: string, ownerDocument: MiniDocument) {
+    super(1, tag.toUpperCase());
+    this.tagName = tag.toUpperCase();
+    this.localName = tag.toLowerCase();
+    this.ownerDocument = ownerDocument;
+  }
+  setAttribute(name: string, value: string): void {
+    this.attributes.set(name, String(value));
+    if (name === "media") this.media = String(value);
+    if (name === "href") this.href = String(value);
+    if (name === "rel") this.rel = String(value);
+  }
+  getAttribute(name: string): string | null {
+    return this.attributes.has(name) ? (this.attributes.get(name) ?? null) : null;
+  }
+  hasAttribute(name: string): boolean {
+    return this.attributes.has(name);
+  }
+  removeAttribute(name: string): void {
+    this.attributes.delete(name);
+  }
+  getAttributeNames(): string[] {
+    return [...this.attributes.keys()];
+  }
+  get children(): MiniElement[] {
+    return this.childNodes.filter((node): node is MiniElement => node.nodeType === 1);
+  }
+}
+
+class MiniDocument {
+  nodeType = 9;
+  documentElement: MiniElement;
+  head: MiniElement;
+  body: MiniElement;
+  defaultView: Record<string, unknown> | null = null;
+  fonts = {
+    load: async () => [],
+  };
+  constructor() {
+    this.documentElement = new MiniElement("html", this);
+    this.head = new MiniElement("head", this);
+    this.body = new MiniElement("body", this);
+    this.documentElement.appendChild(this.head);
+    this.documentElement.appendChild(this.body);
+  }
+  createElement(tag: string): MiniElement {
+    return new MiniElement(tag, this);
+  }
+  createElementNS(_ns: string, tag: string): MiniElement {
+    return this.createElement(tag);
+  }
+  createTextNode(text: string): MiniNode {
+    const node = new MiniNode(3, "#text");
+    node.nodeValue = String(text);
+    node.ownerDocument = this;
+    return node;
+  }
+  createComment(text: string): MiniNode {
+    const node = new MiniNode(8, "#comment");
+    node.nodeValue = String(text);
+    node.ownerDocument = this;
+    return node;
+  }
+  addEventListener(): void {}
+  removeEventListener(): void {}
+  getElementById(): null {
+    return null;
+  }
+  querySelector(): null {
+    return null;
+  }
+}
+
+class MiniEvent {
+  type: string;
+  target: unknown = null;
+  constructor(type: string) {
+    this.type = type;
+  }
+}
+
+function defineGlobal(name: string, value: unknown): void {
+  Object.defineProperty(globalThis, name, {
+    value,
+    configurable: true,
+    writable: true,
+  });
+}
+
+async function loadMaterialSymbolsLink(): Promise<{
+  MaterialSymbolsLink: () => unknown;
+}> {
+  const require = createRequire(join(repoRoot, "package.json"));
+  const ts = require("typescript") as typeof import("typescript");
+  const source = readRepo("components/storefront/material-symbols-link.tsx");
+  const transpiled = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.ESNext,
+      jsx: ts.JsxEmit.ReactJSX,
+      target: ts.ScriptTarget.ES2022,
+      esModuleInterop: true,
+    },
+    fileName: "material-symbols-link.tsx",
+  });
+  const reactUrl = pathToFileURL(require.resolve("react")).href;
+  const jsxUrl = pathToFileURL(require.resolve("react/jsx-runtime")).href;
+  const rewritten = transpiled.outputText
+    .replaceAll('from "react"', `from ${JSON.stringify(reactUrl)}`)
+    .replaceAll("from 'react'", `from ${JSON.stringify(reactUrl)}`)
+    .replaceAll('from "react/jsx-runtime"', `from ${JSON.stringify(jsxUrl)}`)
+    .replaceAll("from 'react/jsx-runtime'", `from ${JSON.stringify(jsxUrl)}`);
+  const dir = mkdtempSync(join(tmpdir(), "material-symbols-link-"));
+  const file = join(dir, "material-symbols-link.mjs");
+  writeFileSync(file, rewritten);
+  return import(pathToFileURL(file).href) as Promise<{
+    MaterialSymbolsLink: () => unknown;
+  }>;
+}
+
+function findLink(root: MiniNode): MiniElement | null {
+  if (root instanceof MiniElement && root.tagName === "LINK") return root;
+  for (const child of root.childNodes) {
+    const found = findLink(child);
+    if (found) return found;
+  }
+  return null;
+}
+
+async function waitFor(
+  predicate: () => boolean,
+  timeoutMs: number,
+): Promise<boolean> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    if (predicate()) return true;
+    await new Promise((resolveWait) => setTimeout(resolveWait, 10));
+  }
+  return predicate();
+}
+
+test("opaque Google Fonts resource timing status 0 does not mark icons failed on mount; load reveals icons", async () => {
+  const previous = {
+    window: globalThis.window,
+    document: globalThis.document,
+    navigator: globalThis.navigator,
+    HTMLElement: globalThis.HTMLElement,
+    HTMLIFrameElement: (globalThis as { HTMLIFrameElement?: unknown }).HTMLIFrameElement,
+    Node: globalThis.Node,
+    performance: globalThis.performance,
+    Event: globalThis.Event,
+  };
+
+  const document = new MiniDocument();
+  const windowObj = {
+    document,
+    setTimeout: globalThis.setTimeout.bind(globalThis),
+    clearTimeout: globalThis.clearTimeout.bind(globalThis),
+    addEventListener() {},
+    removeEventListener() {},
+    getComputedStyle: () => ({ getPropertyValue: () => "" }),
+    HTMLIFrameElement: function HTMLIFrameElement() {},
+    HTMLElement: MiniElement,
+    Node: MiniNode,
+    Event: MiniEvent,
+    navigator: { userAgent: "node-feature-test" },
+  };
+  document.defaultView = windowObj;
+
+  const opaqueSuccessTiming = [
+    {
+      name: MATERIAL_SYMBOLS_HREF,
+      entryType: "resource",
+      responseStatus: 0,
+    },
+  ];
+  const performanceStub = {
+    getEntriesByName(name: string) {
+      return opaqueSuccessTiming.filter(
+        (entry) => entry.name === name || name === MATERIAL_SYMBOLS_HREF,
+      );
+    },
+  };
+
+  defineGlobal("window", windowObj);
+  defineGlobal("document", document);
+  defineGlobal("navigator", windowObj.navigator);
+  defineGlobal("HTMLElement", MiniElement);
+  defineGlobal("HTMLIFrameElement", windowObj.HTMLIFrameElement);
+  defineGlobal("Node", MiniNode);
+  defineGlobal("performance", performanceStub);
+  defineGlobal("Event", MiniEvent);
+
+  const require = createRequire(join(repoRoot, "package.json"));
+  const React = (await import(pathToFileURL(require.resolve("react")).href)) as {
+    createElement: (type: unknown) => unknown;
+  };
+  const { createRoot } = (await import(
+    pathToFileURL(require.resolve("react-dom/client")).href
+  )) as {
+    createRoot: (container: MiniElement) => {
+      render: (element: unknown) => void;
+      unmount: () => void;
+    };
+  };
+  const { MaterialSymbolsLink } = await loadMaterialSymbolsLink();
+
+  const root = createRoot(document.body);
+  try {
+    root.render(React.createElement(MaterialSymbolsLink));
+    await waitFor(() => findLink(document.body) !== null, 500);
+
+    const html = document.documentElement;
+    assert.equal(
+      html.getAttribute("data-icons-failed"),
+      null,
+      "mount with a Google Fonts resource-timing responseStatus 0 must not set data-icons-failed",
+    );
+
+    const link = findLink(document.body);
+    assert.ok(link, "MaterialSymbolsLink must render the stylesheet link");
+    assert.equal(link.sheet, null, "sheet is not ready yet on this mount");
+    link.dispatchEvent(new MiniEvent("load"));
+
+    const revealed = await waitFor(
+      () => html.getAttribute("data-icons-ready") === "true",
+      2500,
+    );
+    assert.equal(
+      revealed,
+      true,
+      "after the stylesheet load event, icons must show via data-icons-ready",
+    );
+    assert.equal(
+      html.getAttribute("data-icons-failed"),
+      null,
+      "after a successful load, the failed flag must be absent",
+    );
+  } finally {
+    root.unmount();
+    await new Promise((resolveWait) => setTimeout(resolveWait, 50));
+    defineGlobal("window", previous.window);
+    defineGlobal("document", previous.document);
+    defineGlobal("navigator", previous.navigator);
+    defineGlobal("HTMLElement", previous.HTMLElement);
+    defineGlobal("HTMLIFrameElement", previous.HTMLIFrameElement);
+    defineGlobal("Node", previous.Node);
+    defineGlobal("performance", previous.performance);
+    defineGlobal("Event", previous.Event);
+  }
 });
