@@ -84,10 +84,11 @@ function unsignedJwt(payload: Record<string, unknown>): string {
 function sessionToken(options: {
   amr: Array<{ method: string; timestamp: number }>;
   userId?: string;
+  sub?: string;
 }): string {
   const userId = options.userId ?? USER_ID;
   return unsignedJwt({
-    sub: userId,
+    sub: options.sub ?? userId,
     amr: options.amr,
   });
 }
@@ -95,6 +96,8 @@ function sessionToken(options: {
 type AmrSessionOptions = {
   user?: { id: string } | null;
   amr?: Array<{ method: string; timestamp: number }>;
+  /** JWT `sub` override; defaults to the session user id. */
+  sub?: string;
   /** Omit any callback recovery marker / cookie; default true for these cases. */
   recoveryMarker?: boolean;
 };
@@ -106,7 +109,9 @@ function authSessionStub(options: AmrSessionOptions & {
   const user = options.user === undefined ? { id: USER_ID } : options.user;
   const now = Math.floor(Date.now() / 1000);
   const amr = options.amr ?? [{ method: "recovery", timestamp: now }];
-  const token = user ? sessionToken({ amr, userId: user.id }) : "";
+  const token = user
+    ? sessionToken({ amr, userId: user.id, sub: options.sub })
+    : "";
   // Plain sessions never attach a callback recovery marker in this stub.
   void options.recoveryMarker;
 
@@ -477,6 +482,25 @@ test("updatePassword rejects a recovery amr older than 15 minutes", async () => 
   featureGlob().__featureTest = {
     supabase: authSessionStub({
       amr: [{ method: "recovery", timestamp: stale }],
+      updateCalls,
+    }),
+  };
+
+  const result = await updatePassword(idle, resetForm());
+  assert.equal(result.status, "error");
+  assert.equal(result.message, NO_SESSION_MESSAGE);
+  assert.equal(updateCalls.length, 0);
+});
+
+test("updatePassword rejects a recovery token whose sub does not match the user", async () => {
+  const updateCalls: UpdateUserCall[] = [];
+  const now = Math.floor(Date.now() / 1000);
+
+  await enableStubs();
+  featureGlob().__featureTest = {
+    supabase: authSessionStub({
+      amr: [{ method: "recovery", timestamp: now }],
+      sub: "other-user",
       updateCalls,
     }),
   };

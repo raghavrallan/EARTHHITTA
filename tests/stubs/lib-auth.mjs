@@ -1,10 +1,35 @@
 /**
  * Feature-test stub for @/lib/auth.
- * Mirrors the exports pages/actions import after the v2.0.3 request-dedupe work.
- * getAuthUser falls through to the supabase stub's auth.getUser when no profile
- * is set, so commerce getCart / getCartCount keep working under stubs.
+ * Mirrors the exports pages/actions import after the v2.0.3 request-dedupe work
+ * and the recovery-AMR getValidatedAuthAccess helper.
+ * getAuthUser falls through to the supabase stub when no profile is set.
  * getSessionUserId mirrors the cookie-local id used to narrow *FromSession reads.
  */
+
+export async function getValidatedAuthAccess() {
+  const client = globalThis.__featureTest?.supabase;
+  if (!client?.auth?.getSession) {
+    return null;
+  }
+  const {
+    data: { session },
+  } = await client.auth.getSession();
+  const accessToken = session?.access_token;
+  if (!accessToken) {
+    return null;
+  }
+  if (!client.auth.getUser) {
+    return null;
+  }
+  const {
+    data: { user },
+    error,
+  } = await client.auth.getUser(accessToken);
+  if (error || !user) {
+    return null;
+  }
+  return { user, accessToken };
+}
 
 export async function getAuthUser() {
   const profile = globalThis.__featureTest?.profile;
@@ -13,6 +38,10 @@ export async function getAuthUser() {
       id: profile.id,
       email: profile.email ?? `${profile.id}@example.com`,
     };
+  }
+  const access = await getValidatedAuthAccess();
+  if (access?.user) {
+    return access.user;
   }
   const client = globalThis.__featureTest?.supabase;
   if (client?.auth?.getUser) {
