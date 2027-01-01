@@ -14,6 +14,6 @@ Phased specs that Dev builds against, the auditor reviews against, and the test 
 
 | Release | Document | Status |
 | --- | --- | --- |
-| v2.0.3 — Speed + reset pages | [v2.0.3.md](v2.0.3.md) | **Shipped into `release/v2.0.3`** (items 1, 1b, 2–5; font half of 4; **4b** merged in [#189](https://github.com/raghavrallan/EARTHHITTA/pull/189) (`02a78dcb`) with tests in [#190](https://github.com/raghavrallan/EARTHHITTA/pull/190) / `20270101120000_fk_covering_indexes.sql`). Phase 4 / Phase 5 stay on hold. |
+| v2.0.3 — Speed + reset pages | [v2.0.3.md](v2.0.3.md) | **Shipped / released** — tag [`v2.0.3`](https://github.com/raghavrallan/EARTHHITTA/releases/tag/v2.0.3) on `d64e97b`; prod `dpl_JAuHpzddhNV3LNbd4biPinwDhTih` (`bom1`). Items 1, 1b, 2–5; font half of 4; **4b** hosted applied 2027-01-01. Phase 4 / Phase 5 stay on hold. |
 
 Earlier product notes for the desk live in [../audit/ADMIN_ROADMAP.md](../audit/ADMIN_ROADMAP.md). Phase docs narrow that roadmap into mergeable PR scopes.
