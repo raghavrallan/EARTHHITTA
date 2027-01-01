@@ -167,7 +167,7 @@ export function SiteChrome({
               ref={closeButtonRef}
               type="button"
               aria-label={closeNavMenuLabel()}
-              className="icon-only flex h-9 w-9 items-center justify-center rounded-full bg-surface-container text-primary hover:bg-primary hover:text-on-primary"
+              className="store-nav-close icon-only flex h-9 w-9 items-center justify-center rounded-full bg-surface-container text-primary hover:bg-primary hover:text-on-primary"
               onClick={() => setOpen(false)}
             >
               <Icon name="close" className="text-[20px]" />

@@ -197,9 +197,9 @@ html[data-icons-failed="true"] .icon-only::after {
   white-space: normal;
 }
 
-/* Nav drawer / roomier surfaces: grow the hit area so long labels stay readable. */
-html[data-icons-failed="true"] aside .icon-only {
-  width: max-content !important;
+/* Nav drawer close: grow the hit area so the long aria-label stays readable. */
+html[data-icons-failed="true"] .store-nav-close.icon-only {
+  width: max-content;
   max-width: 9rem;
   min-width: 2.25rem;
   padding-inline: 0.5rem;
