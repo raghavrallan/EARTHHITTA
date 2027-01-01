@@ -110,12 +110,12 @@ export function ResetForm() {
     if (state.status !== "error" || !state.message) {
       return;
     }
-    if (state.message.toLowerCase().includes("match")) {
+    if (state.field === "confirmPassword") {
       confirmRef.current?.focus();
       return;
     }
     passwordRef.current?.focus();
-  }, [state.status, state.message]);
+  }, [state.status, state.message, state.field]);
 
   const hasError = state.status === "error" && Boolean(state.message);
 
