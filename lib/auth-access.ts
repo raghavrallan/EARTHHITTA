@@ -49,7 +49,10 @@ export const getValidatedAuthAccess = cache(async (): Promise<ValidatedAuthAcces
     return { user, accessToken };
   }
 
-  // Fallback for probes that stub getUser only (no getSession).
+  // Probe-only fallback: real `@supabase/ssr` clients always expose
+  // `getSession`, so this branch is unreachable in production. Stubs that
+  // omit it get a user with `accessToken: null`; `getRecoverySession` then
+  // fails closed (requires a non-null token for amr).
   const {
     data: { user },
     error,
