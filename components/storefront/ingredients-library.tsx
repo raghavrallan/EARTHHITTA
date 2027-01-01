@@ -3,15 +3,52 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Icon } from "@/components/storefront/icon";
-import {
-  BOTANICAL_CATEGORIES,
-  botanicalCategoryCounts,
-  filterBotanicalsByCategory,
-  type BotanicalCategory,
-  type IngredientsBotanicalRow,
-} from "@/lib/ingredients";
 
-export type IngredientsBotanical = IngredientsBotanicalRow;
+export interface IngredientsBotanical {
+  id: string;
+  origin: string;
+  name: string;
+  latin: string;
+  body: string;
+  icon: string;
+}
+
+type BotanicalCategory = "all" | "roots" | "flowers" | "resins" | "leaves" | "fruits";
+
+const CATEGORIES: { id: BotanicalCategory; label: string }[] = [
+  { id: "all", label: "All Botanicals" },
+  { id: "roots", label: "Roots & Barks" },
+  { id: "flowers", label: "Sacred Flowers" },
+  { id: "resins", label: "Medicinal Resins & Woods" },
+  { id: "leaves", label: "Leaves & Herbs" },
+  { id: "fruits", label: "Sun-Dried Fruits & Seeds" },
+];
+
+function categoryFor(name: string, latin: string): BotanicalCategory {
+  const key = `${name} ${latin}`.toLowerCase();
+  if (key.includes("saffron") || key.includes("crocus") || key.includes("rose") || key.includes("rosa")) {
+    return "flowers";
+  }
+  if (key.includes("sandal") || key.includes("santalum")) {
+    return "resins";
+  }
+  if (key.includes("tulsi") || key.includes("ocimum")) {
+    return "leaves";
+  }
+  if (
+    key.includes("turmeric") ||
+    key.includes("curcuma") ||
+    key.includes("vetiver") ||
+    key.includes("manjistha") ||
+    key.includes("root")
+  ) {
+    return "roots";
+  }
+  if (key.includes("amla") || key.includes("emblica") || key.includes("seed")) {
+    return "fruits";
+  }
+  return "all";
+}
 
 interface IngredientsLibraryProps {
   botanicals: IngredientsBotanical[];
@@ -20,12 +57,30 @@ interface IngredientsLibraryProps {
 export function IngredientsLibrary({ botanicals }: IngredientsLibraryProps) {
   const [category, setCategory] = useState<BotanicalCategory>("all");
 
-  const counts = useMemo(() => botanicalCategoryCounts(botanicals), [botanicals]);
+  const counts = useMemo(() => {
+    const next: Record<BotanicalCategory, number> = {
+      all: botanicals.length,
+      roots: 0,
+      flowers: 0,
+      resins: 0,
+      leaves: 0,
+      fruits: 0,
+    };
+    for (const item of botanicals) {
+      const mapped = categoryFor(item.name, item.latin);
+      if (mapped !== "all") {
+        next[mapped] += 1;
+      }
+    }
+    return next;
+  }, [botanicals]);
 
-  const visible = useMemo(
-    () => filterBotanicalsByCategory(botanicals, category),
-    [botanicals, category],
-  );
+  const visible = useMemo(() => {
+    if (category === "all") {
+      return botanicals;
+    }
+    return botanicals.filter((item) => categoryFor(item.name, item.latin) === category);
+  }, [botanicals, category]);
 
   return (
     <>
@@ -35,7 +90,7 @@ export function IngredientsLibrary({ botanicals }: IngredientsLibraryProps) {
             Botanical type
           </p>
           <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Filter botanicals">
-            {BOTANICAL_CATEGORIES.map((chip) => {
+            {CATEGORIES.map((chip) => {
               const selected = category === chip.id;
               const count = counts[chip.id];
               return (
