@@ -16,6 +16,7 @@ const reactUrl = pathToFileURL(require.resolve("react")).href;
 const jsxUrl = pathToFileURL(require.resolve("react/jsx-runtime")).href;
 const reactDomServerUrl = pathToFileURL(require.resolve("react-dom/server")).href;
 const authStubUrl = pathToFileURL(join(repoRoot, "tests/stubs/lib-auth.mjs")).href;
+const authAccessStubUrl = pathToFileURL(join(repoRoot, "tests/stubs/lib-auth-access.mjs")).href;
 const supabaseStubUrl = pathToFileURL(join(repoRoot, "tests/stubs/lib-supabase-server.mjs")).href;
 
 function transpile(relPath, outFile, rewrites = {}) {
@@ -124,6 +125,7 @@ export function Notice({ tone, children, id }) {
   transpile("components/auth/auth-panel.tsx", stubs.panel);
   transpile("lib/auth-recovery-session.ts", stubs.recovery, {
     "@/lib/auth": authStubUrl,
+    "@/lib/auth-access": authAccessStubUrl,
     "@/lib/supabase/server": supabaseStubUrl,
   });
   transpile("app/reset-password/page.tsx", stubs.page, {
