@@ -10,6 +10,7 @@ The living list, including open bugs, is [../BUGS.md](../BUGS.md). This table is
 
 | Issue | Resolution |
 | --- | --- |
+| `/reset-password` and `updatePassword` treated any signed-in session as a recovery session, so a stolen or shared cookie could set a new password. | Shared `getRecoverySession`: `getAuthUser()` then JWT `amr` method `recovery` within 15 minutes; signed-in non-recovery sees expired state; `updatePassword` returns the safe expired-link error. |
 | Forgot/reset lagged the sign-in look and recovery UX (vendor/dev copy, no confirm, no expired-session state, success → `/account`, callback ignored provider errors). | v2.0.3 item 5: login shell parity; confirm + AuthFlash `reset`; session gate + `/login?reset=1`; callback error allowlist; anti-enumeration forgot copy; safe redirects; screenshots `v203-pr5-*`. |
 | Root layout Material Symbols `<link rel="stylesheet">` was render-blocking on every page; `display=swap` could flash ligature icon names. | v2.0.3 item 4 font half: client `media="print"` → `all` loader + `display=block` + hide until `data-icons-ready`; soft fail timed-out + `.icon-only` aria-label text (late load recovers); real error latches; indexes (4b) held separately. |
 | MaterialSymbolsLink duplicated React `onLoad`/`onError` props with native listeners; a post-error `load` could clear `data-icons-failed`. | Effect-only load/error listeners; phase `pending\|activating\|ready\|timed-out\|error` with permanent error latch (#182 / tests #183). |
