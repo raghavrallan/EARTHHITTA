@@ -27,6 +27,20 @@ let getUserCalls = 0;
 globalThis.__featureTest = {
   supabase: {
     auth: {
+      async getSession() {
+        return {
+          data: {
+            session: {
+              access_token: "probe-access-token",
+              user: {
+                id: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+                email: "buyer@example.com",
+              },
+            },
+          },
+          error: null,
+        };
+      },
       async getUser() {
         getUserCalls += 1;
         return {

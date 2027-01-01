@@ -4,6 +4,22 @@ Living log. Open items stay until the code changes. Fixed items stay, with the d
 
 ---
 
+## Reset password accepted any signed-in session (2027-01-01)
+
+**Fixed**: `/reset-password` and `updatePassword` only checked that someone was signed in. A stolen or shared password session could open the reset form and set a new password without the recovery email.
+
+**Fix**: Shared `getRecoverySession` (`lib/auth-recovery-session.ts`) uses `getValidatedAuthAccess()` — local cookie token, then `getUser(accessToken)`, then `amr` from that same token string — and requires method `recovery` within 15 minutes (`getClaims` off; recovery-only by design — `otp` always rejected). Both the page and the action use it. A signed-in non-recovery visitor sees the expired-link state (and a pointer to `/account/profile`), never the form. `updatePassword` returns the same safe expired-link error. App recovery is PKCE (`resetPasswordForEmail` → `{{ .ConfirmationURL }}` → `/auth/callback` `exchangeCodeForSession`) and issues `amr.method=recovery`; password sign-in issues `password`.
+
+**Blast radius**: `/reset-password` and `updatePassword` only. No migrations, RLS, or `tests/` edits.
+
+## Forgot / reset pages lagged sign-in shell and recovery UX (2027-01-01)
+
+**Fixed**: Forgot/reset used the same frame/panel primitives but carried vendor/dev copy (“Supabase sends…”, “mail catcher”), `ResetForm` had no confirm field or back-to-sign-in link, `/reset-password` did not detect a missing recovery session on load, `updatePassword` redirected to `/account` on success, and `/auth/callback` ignored provider `error` / `error_description`.
+
+**Fix**: v2.0.3 item 5 — customer-facing reset copy; confirm-password via `resetPasswordSchema` (signup min rules + match); AuthFlash `reset` / `denied`; expired session notice with send-a-new-link (no email from URL); `updatePassword` rejects without a session and on success signs out then `/login?reset=1`; callback maps provider errors through an allowlist to fixed `/login?error=` tokens only (never raw text, never email/token in URL or logs). Safe redirects stay on `safeNext` / `sanitizeNextPath`. Screenshots under `docs/audit/screenshots/v203-pr5-*`.
+
+**Blast radius**: Auth forgot/reset/login flash paths and `/auth/callback` only. No migrations, RLS, or `tests/` edits (test monitor).
+
 ## Material Symbols Resource Timing latched a permanent error on success (2026-12-31)
 
 **Fixed**: `stylesheetAlreadyFailed` treated `PerformanceResourceTiming.responseStatus === 0` as failure. The Material Symbols `<link>` has no `crossorigin`, so it is a no-cors cross-origin fetch: Chromium reports status `0` on a successful 200 and on a hidden 4xx. If the mount effect ran after the response but before `link.sheet` was set, `handleError()` latched phase `error`, ignored the later `load`, and icons never showed.
@@ -380,6 +396,7 @@ alter table public.orders alter column user_id drop not null;
 
 | Fixed | Where | What broke | Change |
 | --- | --- | --- | --- |
+| 2027-01-01 | `/reset-password` / `updatePassword` | Any signed-in session could open the reset form and set a new password. | Shared `getRecoverySession`: `getUser(accessToken)` then that same JWT’s `amr` method `recovery` within 15 minutes; signed-in non-recovery sees expired state. |
 | 2026-12-31 | Admin `/account` (`*FromSession`) | v2.0.3 #176 helpers dropped own-id filters; admin RLS `or is_admin()` leaked other users' profile/orders/reviews/returns on `/account`. | `getSessionUserId()` + `.eq` caller id on every `*FromSession` helper and `loadCanReviewFromSession`; empty when no session. Tests in `auth-request-dedupe` + `tests/commerce.mjs`. |
 | 2026-12-31 | Signup email enumeration | `signUp` returned a distinct “account already uses that email” message on `user_already_exists` / `email_exists` (auditor minor). | Same `/login?registered=1` redirect as confirmation-required success; generic errors otherwise; old string removed. |
 | 2026-12-31 | Signup → login toast copy | Existing-account signup (anti-enumeration, no mail) still showed only “check your inbox”. | `/login?registered=1` toast + notice also hint sign in or `/forgot-password`; same copy for everyone. |

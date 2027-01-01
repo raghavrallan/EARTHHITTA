@@ -18,7 +18,7 @@ export default function ForgotPasswordPage() {
         <AuthPanel
           eyebrow="Account"
           title="Reset a password"
-          lede="Enter the email on the account. Supabase sends a link to choose a new password."
+          lede="Enter the email on the account. We'll email you a link to choose a new password."
         >
           <ForgotForm />
         </AuthPanel>
