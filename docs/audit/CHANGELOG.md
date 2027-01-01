@@ -13,6 +13,7 @@ Speed release on `release/v2.0.3` (from `v2.0.2` / `main` `0f2a714f`). No migrat
 - v2.0.3 item 4 (font half) — Non-blocking Material Symbols: root layout uses `MaterialSymbolsLink` (`media="print"` → `all`, `display=block`, hide until `data-icons-ready`, native load/error listeners only) instead of a render-blocking Google stylesheet. Soft fail (~3 s timed-out) sets `data-icons-failed` (glyphs stay hidden; `.icon-only` shows `aria-label` text) and a late load may recover; a real `error` latches permanently. Icon-only chrome controls ≥24×24. Index migration (4b) held for owner approval — not in this PR. No migrations. No `tests/` edits. Docs: APPLICATION_ARCHITECTURE, BUGS, FEATURE_MAP, CHANGELOG, ISSUES_AND_RESOLUTIONS; before/after head proof + screenshots under `docs/audit/screenshots/v203-pr4-*`.
 - Material Symbols loader hardening (auditor / tests #183) — drop React `onLoad`/`onError` props (effect listeners only); explicit phase `pending|activating|ready|timed-out|error` so error is terminal and timed-out stays recoverable.
 - Material Symbols 0-status false fail — removed Resource Timing `stylesheetAlreadyFailed` (no-cors `responseStatus` is 0 on success). Pre-mount failure uses the failsafe / real `error` only. Failed-state drawer close CSS scoped to `.store-nav-close`.
+- Material Symbols font-load fallback — `FONT_LOAD_MS` reveal timer checks the error latch and is cleared on error and unmount.
 
 ## 2027-01-01 (v2.0.2)
 

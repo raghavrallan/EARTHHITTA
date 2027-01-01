@@ -56,6 +56,7 @@ function markIconsFailed() {
 export function MaterialSymbolsLink() {
   const linkRef = useRef<HTMLLinkElement>(null);
   const failsafeRef = useRef<number | null>(null);
+  const fontLoadRef = useRef<number | null>(null);
   const phaseRef = useRef<IconsPhase>("pending");
 
   useLayoutEffect(() => {
@@ -66,6 +67,13 @@ export function MaterialSymbolsLink() {
       if (failsafeRef.current != null) {
         window.clearTimeout(failsafeRef.current);
         failsafeRef.current = null;
+      }
+    };
+
+    const clearFontLoad = () => {
+      if (fontLoadRef.current != null) {
+        window.clearTimeout(fontLoadRef.current);
+        fontLoadRef.current = null;
       }
     };
 
@@ -89,13 +97,18 @@ export function MaterialSymbolsLink() {
       // timed-out (and pending) may recover — clear failed before reveal.
       document.documentElement.removeAttribute(ICONS_FAILED_ATTR);
 
-      const timeout = window.setTimeout(() => {
+      clearFontLoad();
+      fontLoadRef.current = window.setTimeout(() => {
+        fontLoadRef.current = null;
+        if (phaseRef.current === "error") {
+          return;
+        }
         phaseRef.current = "ready";
         revealIcons();
       }, FONT_LOAD_MS);
 
       const done = () => {
-        window.clearTimeout(timeout);
+        clearFontLoad();
         if (phaseRef.current === "error") {
           return;
         }
@@ -125,6 +138,7 @@ export function MaterialSymbolsLink() {
     const handleLoad = () => activate(link);
     const handleError = () => {
       clearFailsafe();
+      clearFontLoad();
       // Permanent: errorRef / errorLocked — later load must not recover.
       phaseRef.current = "error";
       markIconsFailed();
@@ -144,6 +158,7 @@ export function MaterialSymbolsLink() {
 
     return () => {
       clearFailsafe();
+      clearFontLoad();
       link.removeEventListener("load", handleLoad);
       link.removeEventListener("error", handleError);
     };
