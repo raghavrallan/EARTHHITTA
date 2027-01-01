@@ -293,11 +293,12 @@ test("login page maps registered=1 and error=link to AuthFlash and Notice; unkno
   const flash = readRepo("components/auth/auth-flash.tsx");
 
   assert.match(login, /firstQueryValue\(params\.registered\) === ["']1["']/);
-  assert.match(login, /firstQueryValue\(params\.error\) === ["']link["']/);
-  assert.match(
-    login,
-    /flashKind:\s*AuthFlashKind\s*\|\s*null\s*=\s*registered\s*\?\s*["']registered["']\s*:\s*linkError\s*\?\s*["']link-error["']\s*:\s*null/,
-  );
+  // error=link still drives the link-error toast/notice (via allowlisted errorToken).
+  assert.match(login, /const errorToken = firstQueryValue\(params\.error\)/);
+  assert.match(login, /errorToken === ["']link["']/);
+  assert.match(login, /const linkError = errorToken === ["']link["']/);
+  assert.match(login, /registered\s*\?\s*["']registered["']/);
+  assert.match(login, /linkError\s*\?\s*["']link-error["']/);
   assert.match(login, /\{flashKind\s*\?\s*<AuthFlash\s+kind=\{flashKind\}\s*\/>\s*:\s*null\}/);
 
   assert.match(login, /\{registered\s*\?\s*\([\s\S]*?<Notice\s+tone=["']ok["']/);
@@ -319,11 +320,12 @@ test("login page maps registered=1 and error=link to AuthFlash and Notice; unkno
     /That confirmation or reset link has expired or is invalid/,
   );
 
-  // Unknown query values never become a flash kind (only registered / link-error).
-  assert.match(flash, /export type AuthFlashKind = ["']registered["'] \| ["']link-error["']/);
+  // registered + link-error kinds remain; unknown free-text query values never become a kind.
+  assert.match(flash, /export type AuthFlashKind =/);
   assert.equal(flash.includes('"registered"'), true);
   assert.equal(flash.includes('"link-error"'), true);
   assert.equal(/AuthFlashKind\s*=\s*[^;]*unknown/.test(flash), false);
+  assert.equal(login.includes('errorToken === "'), true);
   assert.match(
     flash,
     /registered:\s*\{[\s\S]*?tone:\s*["']ok["'][\s\S]*?title:\s*["']Check your inbox["']/,

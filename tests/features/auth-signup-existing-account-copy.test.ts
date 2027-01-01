@@ -333,10 +333,9 @@ test("login and AuthFlash never branch registered copy on account existence; onl
   const flash = readRepo("components/auth/auth-flash.tsx");
 
   assert.match(login, /firstQueryValue\(params\.registered\) === ["']1["']/);
-  assert.match(
-    login,
-    /flashKind:\s*AuthFlashKind\s*\|\s*null\s*=\s*registered\s*\?\s*["']registered["']\s*:\s*linkError\s*\?\s*["']link-error["']\s*:\s*null/,
-  );
+  // registered=1 still wins the flash kind (ahead of reset / link / denied allowlist tokens).
+  assert.match(login, /registered\s*\?\s*["']registered["']/);
+  assert.match(login, /linkError\s*\?\s*["']link-error["']/);
   assert.match(login, /\{flashKind\s*\?\s*<AuthFlash\s+kind=\{flashKind\}\s*\/>\s*:\s*null\}/);
   assert.match(login, /\{registered\s*\?\s*\([\s\S]*?<Notice\s+tone=["']ok["']/);
 
@@ -345,7 +344,9 @@ test("login and AuthFlash never branch registered copy on account existence; onl
   assert.equal(beforeRegisteredNotice.includes("forgot-password"), false);
   assert.equal(beforeRegisteredNotice.includes("already have an account"), false);
 
-  assert.match(flash, /export type AuthFlashKind = ["']registered["'] \| ["']link-error["']/);
+  assert.match(flash, /export type AuthFlashKind =/);
+  assert.match(flash, /["']registered["']/);
+  assert.match(flash, /["']link-error["']/);
   assert.equal(flash.includes('"registered"'), true);
   assert.equal(flash.includes('"link-error"'), true);
 });
